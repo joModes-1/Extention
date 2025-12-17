@@ -1,0 +1,46 @@
+{
+  "name": "ai-validator",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "extensions/*"
+  ],
+  "scripts": {
+    "start": "turbo run start",
+    "start:all": "turbo run start --filter=@ai-validator/api --filter=@ai-validator/dashboard --filter=@ai-validator/worker",
+    "start:api": "turbo run start --filter=@ai-validator/api",
+    "start:dashboard": "turbo run start --filter=@ai-validator/dashboard",
+    "start:worker": "turbo run start --filter=@ai-validator/worker",
+    "dev": "turbo run dev",
+    "dev:api": "pnpm --filter @ai-validator/api dev",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "lint": "turbo run lint",
+    "format": "prettier --write \"**/*.{ts,tsx,md,json}\"",
+    "clean": "turbo run clean && rimraf node_modules",
+    "fix": "node fix-current-file.js",
+    "windsurf:fix": "node fix-current-file.js"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "@typescript-eslint/eslint-plugin": "^8.45.0",
+    "@typescript-eslint/parser": "^8.45.0",
+    "axios": "^1.12.2",
+    "concurrently": "^8.2.2",
+    "eslint": "^9.36.0",
+    "prettier": "^3.1.0",
+    "rimraf": "^5.0.5",
+    "turbo": "^1.13.4",
+    "typescript": "^5.3.0"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  },
+  "dependencies": {
+    "jsonwebtoken": "^9.0.2",
+    "openai": "^4.104.0"
+  }
+}

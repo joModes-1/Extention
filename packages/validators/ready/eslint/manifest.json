@@ -1,0 +1,17 @@
+{
+  "id": "eslint-ready",
+  "name": "ESLint Ready Validator",
+  "version": "1.0.0",
+  "main": "index.js",
+  "type": "static",
+  "capabilities": {
+    "incremental": true,
+    "batch": true,
+    "streaming": false,
+    "quickFix": true,
+    "contextAware": true,
+    "privacyCompliant": true,
+    "offlineCapable": true,
+    "requiresNetwork": false
+  }
+}

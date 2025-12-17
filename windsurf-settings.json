@@ -1,0 +1,16 @@
+{
+  "// AI Validator Extension Settings": "",
+  "// Add these to your Windsurf settings.json": "",
+  "// File > Preferences > Settings > Open Settings (JSON)": "",
+  
+  "aiValidator.apiUrl": "http://localhost:3000",
+  "aiValidator.apiKey": "e5174917-6c27-4b71-ac25-9099bb03385c",
+  "aiValidator.autoFixEnabled": true,
+  "aiValidator.autoValidate": true,
+  "aiValidator.privacyMode": "third-party-allowed",
+  "aiValidator.debounceDelay": 500,
+  "aiValidator.maxIssues": 200,
+  
+  "// Optional: Enable verbose logging": "",
+  "aiValidator.debug": true
+}

@@ -1,0 +1,112 @@
+// Patterns for sensitive data
+const SENSITIVE_PATTERNS = [
+  // API Keys
+  /(?:api[_-]?key|apikey|api_secret)[\s:="']*([a-zA-Z0-9_\-]{20,})/gi,
+  // AWS Keys
+  /(?:AKIA|A3T|AGPA|AIDA|AROA|AIPA|ANPA|ANVA|ASIA)[A-Z0-9]{16}/g,
+  // JWT tokens
+  /eyJ[a-zA-Z0-9_-]+\.eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+/g,
+  // Private keys
+  /-----BEGIN (?:RSA |EC )?PRIVATE KEY-----[\s\S]+?-----END (?:RSA |EC )?PRIVATE KEY-----/g,
+  // Database URLs
+  /(?:mongodb|postgres|mysql|redis):\/\/[^:]+:[^@]+@[^\s]+/gi,
+  // Email addresses (configurable)
+  /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g,
+  // Credit card numbers
+  /\b(?:\d{4}[\s-]?){3}\d{4}\b/g,
+  // Phone numbers
+  /\b(?:\+?1?[\s-]?)?\(?[0-9]{3}\)?[\s-]?[0-9]{3}[\s-]?[0-9]{4}\b/g,
+  // Social Security Numbers
+  /\b\d{3}-\d{2}-\d{4}\b/g,
+  // Generic secrets
+  /(?:password|passwd|pwd|secret|token)[\s:="']*([^\s"']{8,})/gi
+];
+
+export interface RedactionOptions {
+  redactEmails?: boolean;
+  redactPhones?: boolean;
+  redactNames?: boolean;
+  customPatterns?: RegExp[];
+  replacement?: string;
+}
+
+export function redactSensitiveData(
+  content: string,
+  options: RedactionOptions = {}
+): { content: string; redactionCount: number; redactedTypes: string[] } {
+  let redactedContent = content;
+  let redactionCount = 0;
+  const redactedTypes = new Set<string>();
+  const replacement = options.replacement || '[REDACTED]';
+
+  // Apply standard patterns
+  for (const pattern of SENSITIVE_PATTERNS) {
+    const matches = redactedContent.match(pattern);
+    if (matches) {
+      redactionCount += matches.length;
+      redactedTypes.add(getPatternType(pattern));
+      redactedContent = redactedContent.replace(pattern, replacement);
+    }
+  }
+
+  // Apply custom patterns
+  if (options.customPatterns) {
+    for (const pattern of options.customPatterns) {
+      const matches = redactedContent.match(pattern);
+      if (matches) {
+        redactionCount += matches.length;
+        redactedTypes.add('custom');
+        redactedContent = redactedContent.replace(pattern, replacement);
+      }
+    }
+  }
+
+  // Conditional redactions
+  if (!options.redactEmails) {
+    // Restore emails if not requested to redact
+    // (Implementation would need to track original values)
+  }
+
+  return {
+    content: redactedContent,
+    redactionCount,
+    redactedTypes: Array.from(redactedTypes)
+  };
+}
+
+function getPatternType(pattern: RegExp): string {
+  const source = pattern.source.toLowerCase();
+  if (source.includes('api')) return 'api_key';
+  if (source.includes('akia')) return 'aws_key';
+  if (source.includes('eyj')) return 'jwt';
+  if (source.includes('private key')) return 'private_key';
+  if (source.includes('mongodb')) return 'database_url';
+  if (source.includes('@')) return 'email';
+  if (source.includes('password')) return 'password';
+  return 'sensitive';
+}
+
+export function detectSensitiveContent(content: string): boolean {
+  for (const pattern of SENSITIVE_PATTERNS) {
+    if (pattern.test(content)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function truncateLargeData(
+  content: string,
+  maxLength: number = 10000,
+  preserveContext: number = 500
+): string {
+  if (content.length <= maxLength) {
+    return content;
+  }
+
+  const start = content.substring(0, preserveContext);
+  const end = content.substring(content.length - preserveContext);
+  const truncatedBytes = content.length - maxLength;
+  
+  return `${start}\n[... ${truncatedBytes} bytes truncated ...]\n${end}`;
+}

@@ -1,0 +1,13 @@
+{
+  "name": "@ai-validator/eslint-validator",
+  "version": "1.0.0",
+  "main": "index.js",
+  "dependencies": {
+    "@ai-validator/shared": "file:../../../shared",
+    "@ai-validator/validator-sdk": "file:../../../validator-sdk",
+    "@typescript-eslint/eslint-plugin": "^6.13.0",
+    "@typescript-eslint/parser": "^6.13.0",
+    "ai-validator": "file:../../../..",
+    "eslint": "^8.54.0"
+  }
+}

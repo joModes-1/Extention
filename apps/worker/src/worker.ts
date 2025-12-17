@@ -1,0 +1,99 @@
+import 'dotenv/config';
+import { Worker, Job } from 'bullmq';
+import { orchestrateValidation } from '@ai-validator/api/orchestrator';
+import { logger } from '@ai-validator/api/config/logger';
+import { config } from '@ai-validator/api/config';
+
+const connection = {
+  host: config.redis.host,
+  port: config.redis.port,
+  password: config.redis.password,
+  db: config.redis.db
+};
+
+async function processValidationJob(job: Job) {
+  const { 
+    content, 
+    fileName, 
+    fileType, 
+    language,
+    userId,
+    userPlan,
+    preferences,
+    selectionRanges,
+    validatorType
+  } = job.data;
+
+  try {
+    // Report progress
+    await job.updateProgress({
+      stage: 'running-local',
+      percent: 20,
+      message: 'Running local validators'
+    });
+
+    // Run orchestration
+    const result = await orchestrateValidation({
+      content,
+      fileName,
+      fileType,
+      language,
+      userId,
+      userPlan,
+      mode: 'async',
+      preferences,
+      selectionRanges,
+      validatorType
+    });
+
+    // Report completion
+    await job.updateProgress({
+      stage: 'completed',
+      percent: 100,
+      message: 'Validation complete'
+    });
+
+    return result;
+  } catch (error: any) {
+    logger.error(`Job ${job.id} failed:`, error);
+    throw error;
+  }
+}
+
+// Create worker
+const worker = new Worker(
+  'validation',
+  processValidationJob,
+  {
+    connection,
+    concurrency: config.queue.concurrency
+  }
+);
+
+// Worker event handlers
+worker.on('completed', (job, _returnValue) => {
+  logger.info(`Job ${job.id} completed successfully`);
+});
+
+worker.on('failed', (job, error) => {
+  logger.error(`Job ${job?.id} failed:`, error);
+});
+
+worker.on('error', (error) => {
+  logger.error('Worker error:', error);
+});
+
+// Graceful shutdown
+process.on('SIGTERM', async () => {
+  logger.info('SIGTERM received, shutting down worker...');
+  await worker.close();
+  process.exit(0);
+});
+
+process.on('SIGINT', async () => {
+  logger.info('SIGINT received, shutting down worker...');
+  await worker.close();
+  process.exit(0);
+});
+
+logger.info(`Worker started with concurrency: ${config.queue.concurrency}`);

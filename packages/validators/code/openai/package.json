@@ -1,0 +1,11 @@
+{
+  "name": "@ai-validator/openai-validator",
+  "version": "1.0.0",
+  "main": "index.js",
+  "dependencies": {
+    "@ai-validator/shared": "file:../../../shared",
+    "@ai-validator/validator-sdk": "file:../../../validator-sdk",
+    "ai-validator": "file:../../../..",
+    "openai": "^4.20.1"
+  }
+}

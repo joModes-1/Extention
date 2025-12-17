@@ -1,0 +1,189 @@
+{
+  "name": "ai-validator-vscode",
+  "displayName": "AI Validator",
+  "description": "Privacy-focused AI validation for code, text, and design",
+  "version": "1.0.0",
+  "publisher": "ai-validator",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Linters",
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onLanguage:javascript",
+    "onLanguage:typescript",
+    "onLanguage:javascriptreact",
+    "onLanguage:typescriptreact",
+    "onLanguage:python",
+    "onLanguage:java",
+    "onLanguage:csharp",
+    "onLanguage:cpp",
+    "onLanguage:c"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "aiValidator.validateSelection",
+        "title": "AI Validator: Validate Selection"
+      },
+      {
+        "command": "aiValidator.validateFile",
+        "title": "AI Validator: Validate File"
+      },
+      {
+        "command": "aiValidator.enableAutoFix",
+        "title": "AI Validator: Enable Auto-Fix Mode"
+      },
+      {
+        "command": "aiValidator.disableAutoFix",
+        "title": "AI Validator: Disable Auto-Fix Mode"
+      },
+      {
+        "command": "aiValidator.toggleAutoFix",
+        "title": "AI Validator: Toggle Auto-Fix Mode"
+      },
+      {
+        "command": "aiValidator.forceEnableAIFix",
+        "title": "🤖 AI Validator: Force Enable AI Fix Engine"
+      },
+      {
+        "command": "aiValidator.fixCurrentFile",
+        "title": "🔧 AI Validator: Fix Current File with AI"
+      },
+      {
+        "command": "aiValidator.fixEntireProject",
+        "title": "🚀 AI Validator: Fix Entire Project with AI"
+      },
+      {
+        "command": "aiValidator.acceptFix",
+        "title": "✅ AI Validator: Accept Fix at Cursor"
+      },
+      {
+        "command": "aiValidator.rejectFix",
+        "title": "❌ AI Validator: Reject Fix at Cursor"
+      },
+      {
+        "command": "aiValidator.openPanel",
+        "title": "AI Validator: Open Validation Panel"
+      },
+      {
+        "command": "aiValidator.configure",
+        "title": "⚙️ AI Validator: Configure Settings"
+      },
+      {
+        "command": "aiValidator.suppressRule",
+        "title": "🔇 AI Validator: Suppress Rule"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "aiValidator.acceptFix",
+        "key": "alt+a",
+        "mac": "alt+a",
+        "when": "editorFocus"
+      },
+      {
+        "command": "aiValidator.rejectFix",
+        "key": "alt+r",
+        "mac": "alt+r",
+        "when": "editorFocus"
+      },
+      {
+        "command": "aiValidator.fixCurrentFile",
+        "key": "alt+f",
+        "mac": "alt+f",
+        "when": "editorFocus"
+      },
+      {
+        "command": "aiValidator.validateFile",
+        "key": "ctrl+shift+v",
+        "mac": "cmd+shift+v",
+        "when": "editorFocus"
+      }
+    ],
+    "views": {
+      "ai-validator-sidebar-view": [
+        {
+          "id": "ai-validator-sidebar",
+          "name": "AI Validator",
+          "icon": "$(shield)",
+          "contextualTitle": "AI Validator"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ai-validator-sidebar-view",
+          "title": "AI Validator",
+          "icon": "$(shield)"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "AI Validator",
+      "properties": {
+        "aiValidator.apiUrl": {
+          "type": "string",
+          "default": "http://localhost:3000",
+          "description": "API server URL"
+        },
+        "aiValidator.apiKey": {
+          "type": "string",
+          "default": "",
+          "description": "API key for authentication"
+        },
+        "aiValidator.privacyMode": {
+          "type": "string",
+          "enum": [
+            "local-only",
+            "third-party-allowed",
+            "enterprise"
+          ],
+          "default": "third-party-allowed",
+          "description": "Privacy mode for data handling"
+        },
+        "aiValidator.autoValidate": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically validate files on save"
+        },
+        "aiValidator.debounceDelay": {
+          "type": "number",
+          "default": 500,
+          "description": "Delay in milliseconds before triggering validation"
+        },
+        "aiValidator.maxIssues": {
+          "type": "number",
+          "default": -1,
+          "description": "Maximum number of issues to display (-1 for unlimited)"
+        },
+        "aiValidator.autoFixEnabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "🤖 Enable AI Fix Engine - Smart AI automatically fixes code issues without line/column errors"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "dependencies": {
+    "@types/diff": "^8.0.0",
+    "axios": "^1.6.2",
+    "diff": "^8.0.2",
+    "socket.io-client": "^4.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "@types/vscode": "^1.74.0",
+    "typescript": "^5.3.0"
+  }
+}

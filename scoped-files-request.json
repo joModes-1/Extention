@@ -1,0 +1,15 @@
+{
+  "scope": {
+    "mode": "files",
+    "files": [
+      "test-comprehensive-errors.ts"
+    ],
+    "includeRelated": false,
+    "maxFiles": 5,
+    "maxDepth": 2
+  },
+  "preferences": {
+    "privacyMode": "third-party-allowed",
+    "maxIssues": 100
+  }
+}

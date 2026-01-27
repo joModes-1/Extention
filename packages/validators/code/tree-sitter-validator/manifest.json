@@ -1,0 +1,20 @@
+{
+  "id": "tree-sitter-validator",
+  "name": "TreeSitterValidator",
+  "version": "1.0.0",
+  "description": "A validator that uses tree-sitter with a custom grammar.",
+  "type": "static",
+  "entryPoint": "index.js",
+  "capabilities": {
+    "incremental": true,
+    "batch": true,
+    "streaming": true,
+    "quickFix": false,
+    "contextAware": false,
+    "privacyCompliant": true,
+    "offlineCapable": true,
+    "requiresNetwork": false,
+    "supportsRewrite": false,
+    "supportedLanguages": ["mygrammar", "javascript"]
+  }
+}

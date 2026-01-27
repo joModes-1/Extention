@@ -1,0 +1,12 @@
+{
+  "scope": {
+    "mode": "git-changed",
+    "includeRelated": false,
+    "maxFiles": 10,
+    "maxDepth": 1
+  },
+  "preferences": {
+    "privacyMode": "local-only",
+    "maxIssues": 50
+  }
+}

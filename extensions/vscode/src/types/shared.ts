@@ -1,0 +1,84 @@
+// Local types for VS Code extension (copied from shared package)
+
+export interface ValidationResult {
+  issues: Issue[]; // Merged issues for UI display
+  rawIssues?: Issue[]; // Raw unmerged issues for AI Fix Engine
+  metadata: ValidationMetadata;
+  summary?: {
+    total: number;
+    errors: number;
+    warnings: number;
+    info: number;
+  };
+}
+
+export interface Issue {
+  id: string;
+  message: string;
+  severity: 'error' | 'warning' | 'info' | 'minor' | 'major' | 'critical';
+  line: number;
+  column: number;
+  endLine?: number;
+  endColumn?: number;
+  validator: string;
+  ruleId?: string;
+  confidence?: number;
+  tags?: string[];
+  suggestedFix?: SuggestedFix;
+  source?: string;
+  range?: any;
+  docsUrl?: string;
+}
+
+export interface SuggestedFix {
+  description: string;
+  replacement: string;
+  range?: {
+    start: { line: number; character: number };
+    end: { line: number; character: number };
+  };
+}
+
+export interface ValidationMetadata {
+  validatorVersion: string;
+  executionTime: number;
+  validatorsUsed: string[];
+  language?: string;
+  fileName?: string;
+  contentLength?: number;
+}
+
+export interface ValidationRequest {
+  content: string;
+  language: string;
+  fileName?: string;
+  source?: string; // 'manual' | 'auto' | 'ai-generated'
+  options?: ValidationOptions;
+  preferences?: any;
+  selectionRanges?: any;
+}
+
+export interface AsyncValidationResponse {
+  success: boolean;
+  data: {
+    jobId: string;
+    status: string;
+    message: string;
+  };
+}
+
+export interface ValidationOptions {
+  enabledValidators?: string[];
+  severity?: 'error' | 'warning' | 'info';
+  maxIssues?: number;
+}
+
+export type Severity = 'error' | 'warning' | 'info' | 'minor' | 'major' | 'critical';
+
+// WebSocket Events
+export enum WebSocketEvent {
+  VALIDATION_STARTED = 'validation.started',
+  VALIDATION_PROGRESS = 'validation.progress',
+  VALIDATION_RESULT = 'validation.result',
+  VALIDATION_FAILED = 'validation.failed'
+}

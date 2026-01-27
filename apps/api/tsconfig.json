@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "lib": ["ES2022"],
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noResolve": false,
+    "forceConsistentCasingInFileNames": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "resolveJsonModule": true,
+    "moduleResolution": "node",
+    "allowSyntheticDefaultImports": true,
+    "typeRoots": ["./node_modules/@types", "../../node_modules/@types"],
+    "types": ["node", "express", "jest"],
+    "baseUrl": ".",
+    "paths": {
+      "@ai-validator/shared": ["../../packages/shared/dist/index.d.ts"],
+      "@ai-validator/shared/*": ["../../packages/shared/dist/*"],
+      "@ai-validator/validator-sdk": ["../../packages/validator-sdk/dist/index.d.ts"],
+      "@ai-validator/validator-sdk/*": ["../../packages/validator-sdk/dist/*"]
+    }
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", "**/*.test.ts", "**/*.spec.ts"]
+}

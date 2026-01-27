@@ -1,0 +1,19 @@
+{
+  "id": "groq-llama",
+  "name": "Groq LLaMA 3.1 Validator",
+  "version": "1.0.0",
+  "main": "index.js",
+  "type": "ai",
+  "capabilities": {
+    "incremental": true,
+    "batch": true,
+    "streaming": false,
+    "quickFix": true,
+    "contextAware": true,
+    "privacyCompliant": true,
+    "offlineCapable": false,
+    "requiresNetwork": true,
+    "supportsRewrite": true,
+    "supportedLanguages": ["javascript", "typescript", "python", "java", "csharp", "go", "rust"]
+  }
+}

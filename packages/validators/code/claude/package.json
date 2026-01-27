@@ -1,0 +1,10 @@
+{
+  "name": "claude-validator",
+  "version": "1.0.0",
+  "main": "index.js",
+  "dependencies": {
+    "@ai-validator/validator-sdk": "workspace:*",
+    "@anthropic-ai/sdk": "^0.20.9",
+    "openai": "^4.104.0"
+  }
+}

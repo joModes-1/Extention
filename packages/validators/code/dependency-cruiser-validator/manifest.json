@@ -1,0 +1,20 @@
+{
+  "id": "dependency-cruiser-validator",
+  "name": "DependencyCruiserValidator",
+  "version": "1.0.0",
+  "description": "A validator that uses dependency-cruiser to enforce architectural rules.",
+  "type": "static",
+  "entryPoint": "index.js",
+  "capabilities": {
+    "incremental": false,
+    "batch": true,
+    "streaming": true,
+    "quickFix": false,
+    "contextAware": false,
+    "privacyCompliant": true,
+    "offlineCapable": true,
+    "requiresNetwork": false,
+    "supportsRewrite": false,
+    "supportedLanguages": ["typescript", "javascript"]
+  }
+}

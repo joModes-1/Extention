@@ -1,0 +1,11 @@
+{
+  "name": "@ai-validator/tree-sitter-validator",
+  "version": "1.0.0",
+  "main": "index.js",
+  "dependencies": {
+    "@ai-validator/shared": "file:../../../shared",
+    "@ai-validator/validator-sdk": "file:../../../validator-sdk",
+    "ai-validator": "file:../../../..",
+    "tree-sitter": "^0.21.1"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "eslint",
+  "name": "ESLint",
+  "version": "1.0.0",
+  "description": "An advanced ESLint validator using the official npm package.",
+  "type": "static",
+  "entryPoint": "index.js",
+  "capabilities": {
+    "incremental": true,
+    "batch": true,
+    "streaming": true,
+    "quickFix": false,
+    "contextAware": false,
+    "privacyCompliant": true,
+    "offlineCapable": true,
+    "requiresNetwork": false,
+    "supportsRewrite": false,
+    "supportedLanguages": ["javascript", "typescript"]
+  }
+}

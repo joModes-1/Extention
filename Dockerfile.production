@@ -1,0 +1,56 @@
+# Multi-stage production Dockerfile for AI Validator
+
+# Stage 1: Base dependencies
+FROM node:18-alpine AS base
+RUN apk add --no-cache libc6-compat
+WORKDIR /app
+COPY package*.json ./
+COPY lerna.json ./
+COPY packages/*/package*.json ./packages/
+COPY apps/*/package*.json ./apps/
+COPY extensions/*/package*.json ./extensions/
+
+# Stage 2: Production dependencies
+FROM base AS prod-deps
+RUN npm ci --omit=dev
+
+# Stage 3: Build stage
+FROM base AS builder
+RUN npm ci
+COPY . .
+RUN npm run build
+
+# Stage 4: Runtime API
+FROM node:18-alpine AS api
+WORKDIR /app
+RUN apk add --no-cache tini
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=prod-deps /app/packages ./packages
+COPY --from=builder /app/apps/api/dist ./apps/api/dist
+COPY --from=builder /app/packages/*/dist ./packages/*/dist
+EXPOSE 3000
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["node", "apps/api/dist/index.js"]
+
+# Stage 5: Runtime Worker
+FROM node:18-alpine AS worker
+WORKDIR /app
+RUN apk add --no-cache tini
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=prod-deps /app/packages ./packages
+COPY --from=builder /app/apps/worker/dist ./apps/worker/dist
+COPY --from=builder /app/packages/*/dist ./packages/*/dist
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["node", "apps/worker/dist/index.js"]
+
+# Stage 6: Dashboard (Next.js)
+FROM node:18-alpine AS dashboard
+WORKDIR /app
+RUN apk add --no-cache tini
+COPY --from=builder /app/apps/dashboard/.next ./apps/dashboard/.next
+COPY --from=builder /app/apps/dashboard/public ./apps/dashboard/public
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=prod-deps /app/apps/dashboard/package*.json ./apps/dashboard/
+EXPOSE 3001
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["node", "apps/dashboard/.next/standalone/apps/dashboard/server.js"]

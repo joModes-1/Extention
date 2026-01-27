@@ -1,0 +1,20 @@
+{
+  "id": "typescript-validator",
+  "name": "TypeScriptValidator",
+  "version": "1.0.0",
+  "description": "A validator that uses the TypeScript compiler and ts-morph for semantic and type analysis.",
+  "type": "static",
+  "entryPoint": "index.js",
+  "capabilities": {
+    "incremental": true,
+    "batch": true,
+    "streaming": true,
+    "quickFix": false,
+    "contextAware": false,
+    "privacyCompliant": true,
+    "offlineCapable": true,
+    "requiresNetwork": false,
+    "supportsRewrite": false,
+    "supportedLanguages": ["typescript", "javascript"]
+  }
+}

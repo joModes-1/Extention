@@ -29,7 +29,7 @@ router.get('/', authenticate, async (req: AuthRequest, res, next) => {
     });
 
     // Get rate limit info from Redis
-    const redis = getRedisClient();
+    const redis = await getRedisClient();
     const rateLimitKey = `ratelimit:user:${userId}`;
     const currentCount = redis ? await redis.get(rateLimitKey) : null;
 

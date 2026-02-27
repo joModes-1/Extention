@@ -5,10 +5,9 @@
   ▲ Next.js 14.2.35
 
    Creating an optimized production build ...
-[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
  ✓ Compiled successfully
    Linting and checking validity of types ...
- ⨯ ESLint: Maximum call stack size exceeded Occurred while linting C:\Users\USER\Downloads\Extention-master\Extention-master\apps\dashboard\src\app\validate\page.tsx:1 Rule: "indent"
+ ⨯ ESLint: Error while loading rule '@typescript-eslint/no-unused-expressions': Cannot read properties of undefined (reading 'allowShortCircuit') Occurred while linting C:\Users\USER\Downloads\Extention-master\Extention-master\apps\dashboard\src\app\layout.tsx
    Collecting page data ...
 Failed to load Inter font, using system fonts as fallback
 Failed to load Inter font, using system fonts as fallback

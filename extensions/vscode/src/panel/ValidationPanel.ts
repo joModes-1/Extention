@@ -71,10 +71,18 @@ export class ValidationPanel {
             this.createPanel();
         }
 
-        if (this.webviewReady) {
-            this.panel!.webview.postMessage({
+        // Always try to send - if webview not ready, it will be sent when ready
+        this.panel!.webview.postMessage({
+            command: 'updateResults',
+            data: result
+        });
+    }
+
+    forceUpdate() {
+        if (this.lastResult && this.panel) {
+            this.panel.webview.postMessage({
                 command: 'updateResults',
-                data: result
+                data: this.lastResult
             });
         }
     }
@@ -235,8 +243,6 @@ export class ValidationPanel {
                 const vscode = acquireVsCodeApi();
                 let currentResults = null;
 
-                vscode.postMessage({ command: 'ready' });
-
                 window.addEventListener('message', event => {
                     const message = event.data;
                     switch (message.command) {
@@ -246,39 +252,131 @@ export class ValidationPanel {
                     }
                 });
 
+                // Important: only announce readiness after the message listener is registered
+                // so we don't miss the first update from the extension.
+                setTimeout(() => {
+                    vscode.postMessage({ command: 'ready' });
+                }, 0);
+
                 function updateResults(results) {
                     currentResults = results;
                     
+                    // DEBUG: Log what we received
+                    console.log('[AI Validator Panel] Received results:', results);
+                    console.log('[AI Validator Panel] results.issues:', results?.issues);
+                    console.log('[AI Validator Panel] results.issues type:', typeof results?.issues);
+                    console.log('[AI Validator Panel] Array.isArray(results.issues):', Array.isArray(results?.issues));
+                    
                     const issues = (results && results.issues && Array.isArray(results.issues)) ? results.issues : [];
-                    let counts = results?.summary?.countsBySeverity;
-                    if (!counts) {
-                        counts = { critical: 0, major: 0, minor: 0, info: 0 };
-                        issues.forEach(issue => {
-                            const severity = (issue && issue.severity) ? String(issue.severity).toLowerCase() : 'info';
-                            if (severity === 'critical') counts.critical++;
-                            else if (severity === 'major') counts.major++;
-                            else if (severity === 'minor') counts.minor++;
-                            else counts.info++;
-                        });
-                    }
+
+                    const rawIssues = (results && results.rawIssues && Array.isArray(results.rawIssues)) ? results.rawIssues : [];
+                    const allIssues = issues.length > 0 ? issues : rawIssues;
+
+                    const normalizeSeverity = (severityRaw) => {
+                        const s = String(severityRaw || 'info').toLowerCase();
+                        if (s === 'critical' || s === 'major' || s === 'minor' || s === 'info') return s;
+                        if (s === 'error') return 'major';
+                        if (s === 'warning') return 'minor';
+                        // Fallbacks for common AI/Linter outputs
+                        if (s.includes('error')) return 'major';
+                        if (s.includes('warn')) return 'minor';
+                        if (s.includes('info')) return 'info';
+                        return 'info';
+                    };
+
+                    const getIssueRangeKey = (issue) => {
+                        const r = issue && issue.range ? issue.range : {};
+                        const sl = Number(r.startLine || issue.line || 1);
+                        const sc = Number(r.startCol || issue.column || 1);
+                        const el = Number(r.endLine || sl);
+                        const ec = Number(r.endCol || sc);
+                        return String(sl) + ':' + String(sc) + '-' + String(el) + ':' + String(ec);
+                    };
+
+                    const getBaseMessage = (issue) => {
+                        const msg = String((issue && issue.message) || '').trim();
+                        if (!msg) return '';
+                        const prefixMatch = msg.match(/^AI assessment\s*\([^)]*\):\s*/i);
+                        const withoutPrefix = prefixMatch ? msg.replace(prefixMatch[0], '') : msg;
+                        const beforeImpact = withoutPrefix.split('|')[0];
+                        return String(beforeImpact).trim();
+                    };
+
+                    const deduped = new Map();
+                    allIssues.forEach((issue) => {
+                        if (!issue) return;
+                        const normalized = {
+                            ...issue,
+                            severity: normalizeSeverity(issue.severity),
+                            message: String(issue.message || '').trim() || 'Unknown issue'
+                        };
+
+                        // Use unique ID if available, otherwise build key
+                        const rangeKey = getIssueRangeKey(normalized);
+                        const baseMessage = getBaseMessage(normalized) || normalized.message;
+                        const ruleId = String(normalized.ruleId || '');
+                        const source = String(normalized.source || '');
+                        const key = normalized.id || (String(baseMessage) + '|' + String(rangeKey) + '|' + String(ruleId) + '|' + source);
+
+                        const existing = deduped.get(key);
+                        if (!existing) {
+                            deduped.set(key, normalized);
+                            return;
+                        }
+
+                        // Keep highest confidence
+                        const existingConf = Number(existing.confidence || 0);
+                        const nextConf = Number(normalized.confidence || 0);
+                        if (nextConf > existingConf) {
+                            deduped.set(key, normalized);
+                        }
+                    });
+
+                    const issuesToRender = Array.from(deduped.values());
+
+                    const isReadOnly = !!(results && (results.readOnly === true || results.metadata?.readOnly === true));
+
+                    const counts = { critical: 0, major: 0, minor: 0, info: 0 };
+                    issuesToRender.forEach(issue => {
+                        const severity = normalizeSeverity(issue && issue.severity);
+                        if (severity === 'critical') counts.critical++;
+                        else if (severity === 'major') counts.major++;
+                        else if (severity === 'minor') counts.minor++;
+                        else counts.info++;
+                    });
                     
                     // Update stats safely
-                    document.getElementById('critical-count').textContent = counts.critical || 0;
-                    document.getElementById('major-count').textContent = counts.major || 0;
-                    document.getElementById('minor-count').textContent = counts.minor || 0;
-                    document.getElementById('info-count').textContent = counts.info || 0;
+                    console.log('[AI Validator Panel] Final counts before DOM update:', JSON.stringify(counts));
+                    console.log('[AI Validator Panel] issuesToRender length:', issuesToRender.length);
+                    
+                    const critEl = document.getElementById('critical-count');
+                    const majEl = document.getElementById('major-count');
+                    const minEl = document.getElementById('minor-count');
+                    const infEl = document.getElementById('info-count');
+                    
+                    console.log('[AI Validator Panel] DOM Elements found:', !!critEl, !!majEl, !!minEl, !!infEl);
+                    
+                    if (critEl) critEl.textContent = counts.critical || 0;
+                    if (majEl) majEl.textContent = counts.major || 0;
+                    if (minEl) minEl.textContent = counts.minor || 0;
+                    if (infEl) infEl.textContent = counts.info || 0;
                     
                     // Update issues list
                     const issuesList = document.getElementById('issues-list');
-                    issuesList.innerHTML = '';
                     
-                    issues.forEach(issue => {
-                        const issueEl = createIssueElement(issue);
-                        issuesList.appendChild(issueEl);
-                    });
+                    // Add empty state message when no issues
+                    if (issuesToRender.length === 0) {
+                        issuesList.innerHTML = '<div style="text-align: center; padding: 40px; opacity: 0.6;">No issues found yet. Validating files...</div>';
+                    } else {
+                        issuesList.innerHTML = '';
+                        issuesToRender.forEach(issue => {
+                            const issueEl = createIssueElement(issue, isReadOnly);
+                            issuesList.appendChild(issueEl);
+                        });
+                    }
                 }
 
-                function createIssueElement(issue) {
+                function createIssueElement(issue, isReadOnly) {
                     const div = document.createElement('div');
                     div.className = 'issue';
                     div.onclick = () => gotoIssue(issue);
@@ -293,29 +391,33 @@ export class ValidationPanel {
                     // Safe access for line and column
                     const line = issue.range?.startLine || issue.line || 1;
                     const column = issue.range?.startCol || issue.column || 1;
+                    const fileName = issue.fileName || issue.file || issue.path || '';
                     const source = issue.source || issue.validator || 'AI Validator';
                     const confidence = issue.confidence || 0.5;
+
+                    const actionsHtml = (!isReadOnly && issue.suggestedFix)
+                        ? '<div class="issue-actions">'
+                            + '<button onclick="applyFix(\'' + String(issue.id) + '\'); event.stopPropagation();">Apply Fix</button>'
+                            + '<button onclick="rejectFix(\'' + String(issue.id) + '\'); event.stopPropagation();">Dismiss</button>'
+                          + '</div>'
+                        : '';
                     
-                    div.innerHTML = \`
-                        <div class="issue-header">
-                            <span class="issue-severity \${issue.severity || 'info'}" style="background-color: \${severityColor}20; color: \${severityColor}">
-                                \${issue.severity || 'info'}
-                            </span>
-                            <span class="issue-source">\${source}</span>
-                        </div>
-                        <div class="issue-message">\${issue.message}</div>
-                        <div class="issue-location">Line \${line}, Column \${column}</div>
-                        <div class="confidence-bar">
-                            <div class="confidence-fill" style="width: \${confidence * 100}%"></div>
-                        </div>
-                        <div style="font-size: 11px; opacity: 0.7;">Confidence: \${Math.round(confidence * 100)}%</div>
-                        \${issue.suggestedFix ? \`
-                            <div class="issue-actions">
-                                <button onclick="applyFix('\${issue.id}'); event.stopPropagation();">Apply Fix</button>
-                                <button onclick="rejectFix('\${issue.id}'); event.stopPropagation();">Dismiss</button>
-                            </div>
-                        \` : ''}
-                    \`;
+                    // Build HTML using string concatenation to avoid nested template literal issues
+                    let html = '<div class="issue-header">';
+                    html += '<span class="issue-severity ' + (issue.severity || 'info') + '" style="background-color: ' + severityColor + '20; color: ' + severityColor + '">';
+                    html += (issue.severity || 'info');
+                    html += '</span>';
+                    html += '<span class="issue-source">' + source + '</span>';
+                    html += '</div>';
+                    html += '<div class="issue-message">' + issue.message + '</div>';
+                    html += '<div class="issue-location">' + (fileName ? (fileName + ' — ') : '') + 'Line ' + line + ', Column ' + column + '</div>';
+                    html += '<div class="confidence-bar">';
+                    html += '<div class="confidence-fill" style="width: ' + (confidence * 100) + '%"></div>';
+                    html += '</div>';
+                    html += '<div style="font-size: 11px; opacity: 0.7;">Confidence: ' + Math.round(confidence * 100) + '%</div>';
+                    html += actionsHtml;
+                    
+                    div.innerHTML = html;
                     
                     return div;
                 }
@@ -326,7 +428,7 @@ export class ValidationPanel {
                     
                     vscode.postMessage({
                         command: 'gotoIssue',
-                        fileName: currentResults?.fileName || currentResults?.metadata?.fileName || '',
+                        fileName: issue.fileName || issue.file || issue.path || currentResults?.fileName || currentResults?.metadata?.fileName || '',
                         line: line,
                         column: column
                     });

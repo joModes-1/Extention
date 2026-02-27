@@ -14,7 +14,7 @@ class RedisStore {
   }
 
   async increment(key: string): Promise<{ totalHits: number; resetTime: Date | undefined }> {
-    const client = this.getClient();
+    const client = await this.getClient();
     if (!client) {
       // Fallback to in-memory counting when Redis is not available
       return { totalHits: 1, resetTime: new Date(Date.now() + 60000) };
@@ -23,19 +23,28 @@ class RedisStore {
     const fullKey = `${this.prefix}${key}`;
     const ttl = 60; // 1 minute window
     
-    const multi = client.multi();
-    multi.incr(fullKey);
-    multi.expire(fullKey, ttl);
-    const results = await multi.exec();
-    
-    const totalHits = results?.[0] as number || 1;
-    const resetTime = new Date(Date.now() + ttl * 1000);
-    
-    return { totalHits, resetTime };
+    try {
+      const multi = client.multi();
+      multi.incr(fullKey);
+      multi.expire(fullKey, ttl);
+      const results = await multi.exec();
+      
+      if (!results) {
+        throw new Error('Redis multi.exec returned null');
+      }
+      
+      const totalHits = results[0] as number || 1;
+      const resetTime = new Date(Date.now() + ttl * 1000);
+      
+      return { totalHits, resetTime };
+    } catch (error) {
+      // Fallback on error
+      return { totalHits: 1, resetTime: new Date(Date.now() + 60000) };
+    }
   }
 
   async decrement(key: string): Promise<void> {
-    const client = this.getClient();
+    const client = await this.getClient();
     if (!client) return; // Skip if Redis not available
 
     const fullKey = `${this.prefix}${key}`;
@@ -43,7 +52,7 @@ class RedisStore {
   }
 
   async resetKey(key: string): Promise<void> {
-    const client = this.getClient();
+    const client = await this.getClient();
     if (!client) return; // Skip if Redis not available
 
     const fullKey = `${this.prefix}${key}`;

@@ -1,7 +1,11 @@
-export interface ValidationResult {
+// Re-export shared types for backward compatibility
+export * from './shared';
+
+// Legacy types (deprecated - use shared types instead)
+export interface LegacyValidationResult {
   validatorId: string;
   validatorType: 'static' | 'ai' | 'hybrid';
-  issues: ValidationIssue[];
+  issues: LegacyValidationIssue[];
   metadata?: {
     executionTime?: number;
     confidence?: number;
@@ -9,7 +13,7 @@ export interface ValidationResult {
   };
 }
 
-export interface ValidationIssue {
+export interface LegacyValidationIssue {
   line: number;
   column?: number;
   endLine?: number;
@@ -19,10 +23,10 @@ export interface ValidationIssue {
   rule?: string;
   suggestion?: string;
   fixable?: boolean;
-  fix?: CodeFix;
+  fix?: LegacyCodeFix;
 }
 
-export interface CodeFix {
+export interface LegacyCodeFix {
   range: {
     startLine: number;
     startColumn: number;

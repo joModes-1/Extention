@@ -3,11 +3,11 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config';
 import { logger } from '../config/logger';
 import { queueEvents } from '../config/queue';
-import { WebSocketEvent } from '@ai-validator/shared/types';
+import { WebSocketEvent, UserPlan } from '@ai-validator/shared/types';
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
-  userPlan?: string;
+  userPlan?: UserPlan;
 }
 
 export function setupSocketHandlers(io: SocketServer): void {

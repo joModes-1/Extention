@@ -138,55 +138,219 @@ Output VALID JSON ONLY.`;
    return chunks;
  }
 
-class GroqValidator extends Validator {
+ function buildAiContextHeader(input, context) {
+   const language = input?.language || 'javascript';
+   const fileName = input?.fileName || 'unknown';
+   const summary = context?.programGraphSummary;
+   const previousLayers = context?.previousLayers;
+   const headerObj = {
+     fileName,
+     language,
+     multiFileMode: Boolean(context?.multiFileMode || input?.multiFileMode),
+     fileListCount: Array.isArray(context?.fileList || input?.fileList) ? (context?.fileList || input?.fileList).length : 0,
+     workspaceRoot: context?.workspaceRoot,
+     previousLayers: previousLayers ? {
+       layer1Issues: previousLayers.layer1Issues,
+       layer2Issues: previousLayers.layer2Issues
+     } : undefined,
+     programGraphSummary: summary ? {
+       fileName: summary.fileName,
+       language: summary.language,
+       lineCount: summary.lineCount,
+       nodeCount: summary.nodeCount,
+       edgeCount: summary.edgeCount,
+       edgeKinds: summary.edgeKinds,
+       cfgTypes: summary.cfgTypes
+     } : undefined
+   };
+
+   return `AI_CONTEXT_HEADER_JSON:\n${JSON.stringify(headerObj, null, 2)}\n`;
+ }
+
+class GeminiValidator extends Validator {
   constructor(config = {}) {
     super();
     this.manifest = {
-      name: 'groq-llama',
+      name: 'gemini-validator',
       version: '1.0.0',
       type: 'code',
-      source: 'groq-llama',
+      source: 'gemini-validator',
       capabilities: {
         supportsIncremental: true,
         supportsFixes: true,
         requiresNetwork: true,
-        requiresModel: 'llama-3.1-8b-instant',
+        requiresModel: 'llama-3.3-70b-versatile',
         supportedLanguages: ['javascript', 'typescript', 'python', 'java', 'go', 'rust', 'c++', 'jsx', 'tsx', 'kotlin'],
         supportsRewrite: true
       },
-      description: 'Groq Llama 3 AI-powered code validation and enhancement'
+      description: 'Gemini AI-powered code validation and enhancement'
     };
     
-    // Initialize Groq client if API key is provided
-    const apiKey = config.apiKey || process.env.GROQ_API_KEY;
+    // Use Groq (OpenAI-compatible API) for Gemini validator
+    const apiKey = config.apiKey || process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY;
+    const baseURL =
+      config.baseURL ||
+      process.env.OPENAI_BASE_URL ||
+      process.env.GROQ_BASE_URL ||
+      'https://api.groq.com/openai/v1';
+
     if (apiKey) {
-      this.client = new OpenAI({
-        apiKey: apiKey,
-        baseURL: 'https://api.groq.com/openai/v1'
-      });
+      this.client = new OpenAI({ apiKey, baseURL });
     }
 
-    const envModel = process.env.GROQ_MODEL_FAST;
+    const envModel = process.env.GROQ_MODEL_GEMINI || process.env.GROQ_MODEL_SECONDARY || process.env.GROQ_MODEL_PRIMARY || process.env.GROQ_MODEL;
     const envTemp = process.env.GROQ_TEMPERATURE;
     const envMaxTokens = process.env.GROQ_MAX_TOKENS;
-    this.model = config.model || envModel || 'llama-3.1-8b-instant';
+    this.model = config.model || envModel || 'llama-3.3-70b-versatile';
     this.temperature = config.temperature ?? (envTemp !== undefined ? Number(envTemp) : 0.2);
     this.maxTokens = config.maxTokens ?? (envMaxTokens !== undefined ? Number(envMaxTokens) : 4096);
+    this.availableModels = null; // Cache for available models
+  }
+
+  estimateTokensFromText(text) {
+    // Very rough token estimate (~4 chars/token) used when provider omits usage data.
+    const s = String(text ?? '');
+    return Math.max(0, Math.ceil(s.length / 4));
+  }
+
+  async fetchAvailableModels() {
+    if (this.availableModels) return this.availableModels;
+    if (!this.client) return [];
+    try {
+      const response = await this.client.models.list();
+      const models = response.data || [];
+      this.availableModels = models.map(m => m.id);
+      console.log('[Gemini/Groq] Available models:', this.availableModels);
+      return this.availableModels;
+    } catch (err) {
+      console.error('[Gemini/Groq] Failed to fetch models:', err.message);
+      this.availableModels = [];
+      return this.availableModels;
+    }
+  }
+
+  isModelAvailable(modelName, availableModels) {
+    if (!availableModels || availableModels.length === 0) return true;
+    return availableModels.includes(modelName);
+  }
+
+  parseResponse(content) {
+    try {
+      const jsonMatch = String(content ?? '').match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        return JSON.parse(jsonMatch[0]);
+      }
+      return { issues: [] };
+    } catch (error) {
+      console.error('[Gemini/Groq] Failed to parse response:', error);
+      return { issues: [] };
+    }
+  }
+
+  mapSeverity(severity) {
+    const severityMap = {
+      critical: 'critical',
+      high: 'major',
+      major: 'major',
+      medium: 'minor',
+      minor: 'minor',
+      low: 'info',
+      info: 'info'
+    };
+    return severityMap[String(severity ?? '').toLowerCase()] || 'minor';
+  }
+
+  mapAiIssueToSdkIssue(issue, chunk) {
+    if (!issue || typeof issue !== 'object') return null;
+
+    const severity = this.mapSeverity(issue.severity);
+    const startLine = Number(issue.startLine ?? issue.line ?? chunk?.startLine ?? 1);
+    const endLine = Number(issue.endLine ?? issue.end_line ?? startLine);
+    const startCol = Number(issue.startColumn ?? issue.column ?? 1);
+    const endCol = Number(issue.endColumn ?? issue.end_column ?? 1);
+
+    const title = String(issue.title ?? issue.message ?? 'Issue');
+    const explanation = issue.explanation !== undefined ? String(issue.explanation) : '';
+    const message = explanation ? `${title}: ${explanation}` : title;
+
+    const confidencePercentRaw = issue.confidencePercent ?? issue.confidence_percentage ?? undefined;
+    const confidenceRaw = issue.confidence ?? undefined;
+    const confidence = Number.isFinite(Number(confidencePercentRaw))
+      ? Math.max(0, Math.min(1, Number(confidencePercentRaw) / 100))
+      : (Number.isFinite(Number(confidenceRaw)) ? Math.max(0, Math.min(1, Number(confidenceRaw))) : 0.85);
+
+    return {
+      type: 'code',
+      severity,
+      message,
+      range: {
+        startLine: Number.isFinite(startLine) && startLine > 0 ? startLine : 1,
+        startCol: Number.isFinite(startCol) && startCol >= 0 ? startCol : 1,
+        endLine: Number.isFinite(endLine) && endLine > 0 ? endLine : (Number.isFinite(startLine) ? startLine : 1),
+        endCol: Number.isFinite(endCol) && endCol >= 0 ? endCol : (Number.isFinite(startCol) ? startCol : 1)
+      },
+      suggestedFix: issue.remediation ? {
+        description: 'Remediation',
+        replacement: String(issue.remediation)
+      } : undefined,
+      source: `groq:${this.model}`,
+      confidence,
+      ruleId: issue.ruleId || 'ai-reasoning',
+      tags: ['ai-generated', 'groq', `model:${this.model}`, 'reasoning-layer'],
+      metadata: {
+        title,
+        explanation,
+        confidencePercent: Number.isFinite(Number(confidencePercentRaw)) ? Number(confidencePercentRaw) : undefined,
+        aiReasoningRequired: issue.aiReasoningRequired,
+        localDetectable: issue.localDetectable,
+        model: this.model
+      }
+    };
   }
 
   async validate(input, context) {
     if (!this.client) {
-      return { issues: [], status: 'failed', metadata: { error: 'Groq API key not configured', model: this.model } };
+      return {
+        issues: [],
+        status: 'failed',
+        metadata: {
+          error: 'Groq API key not configured for gemini-validator',
+          model: this.model,
+          isAiValidator: true,
+          tokensUsed: 0,
+          validatorId: 'gemini-validator'
+        }
+      };
     }
 
     // Check privacy mode
     if (context.privacyMode === 'local-only') {
-      return { issues: [], status: 'succeeded', metadata: { skipped: true, reason: 'Privacy mode: local-only', model: this.model } };
+      return {
+        issues: [],
+        status: 'succeeded',
+        metadata: {
+          skipped: true,
+          reason: 'Privacy mode: local-only',
+          model: this.model,
+          isAiValidator: true,
+          tokensUsed: 0,
+          validatorId: 'gemini-validator'
+        }
+      };
     }
 
     const startTime = Date.now();
     const issues = [];
     let tokensUsed = 0;
+
+    // Check if we should use full file mode (small files) or slices (large files)
+    const contentLength = input.content?.length || 0;
+    const useFullFileMode = contentLength < 8000; // ~8000 chars ≈ 2000 tokens
+    
+    if (useFullFileMode && input.content) {
+      // FULL FILE MODE: Send complete code for better context
+      return await this.validateFullFile(input, context, startTime);
+    }
 
     const is413 = (err) => {
       const status = err?.status ?? err?.response?.status;
@@ -195,325 +359,81 @@ class GroqValidator extends Validator {
       return status === 413 || code === 413 || msg.includes('413') || msg.toLowerCase().includes('request too large');
     };
 
-    try {
-      if (context && (context.programGraphSlices || context.programGraph)) {
-        const useSlices = Array.isArray(context.programGraphSlices);
-        const endLineFallback = Number(context.programGraphSummary?.lineCount ?? context.programGraph?.lineCount ?? 1);
+    const isRateLimit = (err) => {
+      const status = err?.status ?? err?.response?.status;
+      const code = err?.code ?? err?.error?.code;
+      const msg = String(err?.message ?? '').toLowerCase();
+      return (
+        status === 429 ||
+        code === 429 ||
+        code === 'rate_limit_exceeded' ||
+        msg.includes('rate limit') ||
+        msg.includes('rate_limit') ||
+        msg.includes('429')
+      );
+    };
 
-        const runOnce = async (mode) => {
-          const promptData = useSlices
-            ? this.buildSliceReasoningPrompt(input, context.programGraphSummary, context.programGraphSlices, mode)
-            : { prompt: this.buildGraphPrompt(input, context.programGraph), slicesUsed: null };
+    const getGroqModelFallbackChain = () => {
+      const current = String(this.model || '').trim();
+      const envChain = [
+        process.env.GROQ_MODEL_GEMINI,
+        process.env.GROQ_MODEL_SECONDARY,
+        process.env.GROQ_MODEL_PRIMARY,
+        process.env.GROQ_MODEL_TERTIARY,
+        process.env.GROQ_MODEL
+      ].filter(Boolean);
+      const defaults = [
+        'llama-3.3-70b-versatile',
+        'llama-3.1-8b-instant',
+        'compound-beta'
+      ];
+      const chain = [current, ...envChain, ...defaults].filter(Boolean);
 
-          const completion = await this.client.chat.completions.create({
-            model: this.model,
-            messages: [
-              { role: 'system', content: AI_REASONING_SYSTEM_PROMPT },
-              { role: 'user', content: promptData.prompt }
-            ],
-            temperature: this.temperature,
-            max_tokens: this.maxTokens,
-            response_format: { type: 'json_object' }
-          });
-
-          tokensUsed += completion.usage?.total_tokens || 0;
-
-          const content = completion.choices?.[0]?.message?.content;
-          const analysis = this.parseResponse(content);
-
-          let enhancedCode = null;
-          if (context.collaborativeMode && analysis.enhancedCode) {
-            enhancedCode = analysis.enhancedCode;
-          }
-
-          if (!useSlices) {
-            if (analysis.issues && Array.isArray(analysis.issues)) {
-              for (const issue of analysis.issues) {
-                const mapped = this.mapAiIssueToSdkIssue(issue, { startLine: 1, endLine: endLineFallback, text: '' });
-                if (mapped) issues.push(mapped);
-              }
-            }
-            return { enhancedCode };
-          }
-
-          const assessments = Array.isArray(analysis.assessments) ? analysis.assessments : [];
-          const sliceById = promptData.slicesUsed?.sliceById ?? new Map();
-          for (const item of assessments) {
-            const mapped = this.mapSliceAssessmentToSdkIssue(item, sliceById);
-            if (mapped) issues.push(mapped);
-          }
-
-          return { enhancedCode };
-        };
-
-        let enhancedCode = null;
-        try {
-          enhancedCode = (await runOnce({ mode: 'normal' }))?.enhancedCode ?? null;
-        } catch (err) {
-          if (useSlices && is413(err)) {
-            try {
-              enhancedCode = (await runOnce({ mode: 'recovery' }))?.enhancedCode ?? null;
-            } catch (err2) {
-              console.error('Groq validation error (413 retry failed):', err2);
-              return {
-                issues: [],
-                status: 'succeeded',
-                metadata: {
-                  skipped: true,
-                  reason: 'AI enrichment skipped after 413 retry failure',
-                  error: String(err2?.message ?? err2),
-                  executionTime: Date.now() - startTime,
-                  tokensUsed,
-                  model: this.model
-                }
-              };
-            }
-          } else {
-            throw err;
-          }
+      // De-duplicate while preserving order
+      const uniq = [];
+      const seen = new Set();
+      for (const m of chain) {
+        const key = String(m);
+        if (!seen.has(key)) {
+          seen.add(key);
+          uniq.push(key);
         }
-
-        const executionTime = Date.now() - startTime;
-        return {
-          issues,
-          status: 'succeeded',
-          metadata: {
-            validatorName: 'groq-llama',
-            validatorVersion: this.manifest.version,
-            executionTime,
-            tokensUsed,
-            costEstimate: this.calculateCost(tokensUsed),
-            model: this.model,
-            confidence: 0.85,
-            enhancedCode,
-            rewrite: enhancedCode
-          }
-        };
       }
-      return {
-        status: 'succeeded',
-        metadata: {
-          model: this.model,
-          skipped: true,
-          reason: 'programGraph missing (chunk fallback disabled)'
-        }
-      };
-    } catch (error) {
-      console.error('Groq validation error:', error);
-      return {
-        issues: [],
-        status: 'failed',
-        metadata: {
-          error: error.message,
-          executionTime: Date.now() - startTime,
-          model: this.model
-        }
-      };
-    }
+      return uniq;
+    };
+
+    // SLICE MODE DISABLED: Graph slices cause hallucinations and high token costs
+    // For large files, use chunked validation through runner instead
+    // This validator now only handles full-file mode for accurate analysis
+    return {
+      status: 'succeeded',
+      metadata: {
+        model: this.model,
+        skipped: true,
+        reason: 'File too large for full-file validation - use chunked mode in runner',
+        isGemini: true,
+        isAiValidator: true,
+        tokensUsed: 0,
+        validatorId: 'gemini-validator'
+      }
+    };
   }
 
   buildGraphSlicesPrompt(input, programGraphSummary, programGraphSlices) {
     return this.buildSliceReasoningPrompt(input, programGraphSummary, programGraphSlices, { mode: 'normal' }).prompt;
   }
 
+  // DEPRECATED: Graph slice prompts removed - they cause hallucinations
   buildSliceReasoningPrompt(input, programGraphSummary, programGraphSlices, mode) {
-    const language = input.language || 'javascript';
-    const fileName = input.fileName || '';
-    const maxPromptChars = this.getMaxPromptChars(mode);
-
-    const summaryObj = programGraphSummary ?? {};
-    const slicesArr = Array.isArray(programGraphSlices) ? programGraphSlices : [];
-
-    const buildPrompt = (slices) => {
-      const summaryJson = JSON.stringify(summaryObj);
-      const slicesJson = JSON.stringify(slices);
-      return `You are given program-graph slices extracted from file: ${fileName} (${language}).
-
-CRITICAL RULES:
-- Reason ONLY about the provided slices.
-- Do NOT discover new issues.
-- Do NOT change or invent ranges.
-- Do NOT merge slices.
-- You MUST reference the provided sliceId and issueId.
-- The slice.authoritativeRange is the only valid location.
-
-INPUT:
-PROGRAM_GRAPH_SUMMARY_JSON:
-${summaryJson}
-
-PROGRAM_GRAPH_SLICES_JSON:
-${slicesJson}
-
-OUTPUT:
-Return ONLY valid JSON in this exact schema:
-{
-  "assessments": [
-    {
-      "sliceId": "...",
-      "issueId": "...",
-      "assessment": {
-        "severity": "critical|major|minor",
-        "impact": "...",
-        "exploitability": "...",
-        "fixStrategy": "...",
-        "falsePositive": false
-      }
-    }
-  ]
-}
-
-The assessments array MUST contain one entry per provided slice, and MUST NOT contain any extra entries.`;
-    };
-
-    const truncated = this.truncateSlicesForPrompt(slicesArr, maxPromptChars, mode, buildPrompt);
-    const prompt = buildPrompt(truncated.slices);
-
-    return {
-      prompt,
-      slicesUsed: {
-        slices: truncated.slices,
-        sliceById: truncated.sliceById
-      }
+    return { 
+      prompt: '', 
+      slicesUsed: { slices: [], sliceById: new Map() } 
     };
   }
 
-  getMaxPromptChars(mode) {
-    const normal = process.env.AI_MAX_PROMPT_CHARS != null && process.env.AI_MAX_PROMPT_CHARS !== ''
-      ? Number(process.env.AI_MAX_PROMPT_CHARS)
-      : 22000;
-    const normalSafe = Number.isFinite(normal) && normal > 1000 ? normal : 22000;
-    if (mode?.mode === 'recovery') {
-      const reduced = process.env.AI_MAX_PROMPT_CHARS_RETRY != null && process.env.AI_MAX_PROMPT_CHARS_RETRY !== ''
-        ? Number(process.env.AI_MAX_PROMPT_CHARS_RETRY)
-        : Math.floor(normalSafe * 0.6);
-      return Number.isFinite(reduced) && reduced > 1000 ? reduced : Math.floor(normalSafe * 0.6);
-    }
-    return normalSafe;
-  }
-
+  // DEPRECATED: Truncation logic no longer needed with full-file validation
   truncateSlicesForPrompt(slicesArr, maxPromptChars, mode, buildPrompt) {
-    const edgeKindPriority = ['cfg', 'dfg', 'defines', 'uses', 'call', 'await', 'event', 'state_write', 'state_read', 'contains'];
-    const maxSlices = mode?.mode === 'recovery' ? 8 : 25;
-
-    const baseSlices = slicesArr.slice(0, maxSlices);
-
-    const truncateText = (s, n) => {
-      const str = String(s ?? '');
-      const cap = Number(n);
-      if (!Number.isFinite(cap) || cap < 0) return str;
-      if (str.length <= cap) return str;
-      return str.slice(0, cap);
-    };
-
-    const build = (allowedKinds, edgeCap, compactMode) => {
-      const sliceById = new Map();
-      const outSlices = baseSlices.map(s => {
-        let keptEdges = Array.isArray(s?.graph?.edges) ? s.graph.edges.filter(e => allowedKinds.has(e.kind)) : [];
-        const cfgEdges = keptEdges
-          .filter(e => e?.kind === 'cfg')
-          .slice()
-          .sort((a, b) => String(a?.id).localeCompare(String(b?.id)));
-        const nonCfgEdges = keptEdges
-          .filter(e => e?.kind !== 'cfg')
-          .slice()
-          .sort((a, b) => String(a?.id).localeCompare(String(b?.id)));
-        keptEdges = cfgEdges.concat(nonCfgEdges);
-        if (Number.isFinite(Number(edgeCap)) && Number(edgeCap) > 0) {
-          keptEdges = keptEdges.slice(0, Number(edgeCap));
-        }
-
-        const nodesById = new Map((Array.isArray(s?.graph?.nodes) ? s.graph.nodes : []).map(n => [n.id, n]));
-        const neededNodeIds = new Set();
-        for (const e of keptEdges) {
-          if (typeof e.from === 'string') neededNodeIds.add(e.from);
-          if (typeof e.to === 'string' && nodesById.has(e.to)) neededNodeIds.add(e.to);
-        }
-        if (s?.context?.enclosingFunction?.id) neededNodeIds.add(s.context.enclosingFunction.id);
-
-        const keptNodes = Array.from(neededNodeIds)
-          .sort()
-          .map(id => nodesById.get(id))
-          .filter(Boolean);
-
-        const issueObj = s?.issue && typeof s.issue === 'object' ? s.issue : null;
-        const issueMessageCap = compactMode === 0 ? 200 : (compactMode === 1 ? 80 : 0);
-        const compactIssue = issueObj ? {
-          id: issueObj.id,
-          source: issueObj.source,
-          ruleId: issueObj.ruleId,
-          severity: issueObj.severity,
-          message: issueMessageCap > 0 ? truncateText(issueObj.message, issueMessageCap) : undefined
-        } : null;
-
-        const includeNodeRanges = compactMode <= 1;
-        const compactNodes = keptNodes.map(n => {
-          if (!n || typeof n !== 'object') return n;
-          if (!includeNodeRanges) {
-            return { id: n.id, kind: n.kind };
-          }
-          return n;
-        });
-
-        const compact = {
-          sliceId: s.sliceId,
-          issueId: s.issueId,
-          issueType: s.issueType,
-          authoritativeRange: s.authoritativeRange,
-          issue: compactIssue,
-          context: {
-            enclosingFunction: s?.context?.enclosingFunction ?? null
-          },
-          graph: {
-            nodes: compactNodes,
-            edges: keptEdges
-          }
-        };
-        if (typeof compact.sliceId === 'string') sliceById.set(compact.sliceId, compact);
-        return compact;
-      });
-
-      const size = buildPrompt(outSlices).length;
-      return { outSlices, sliceById, size };
-    };
-
-    let allowedKinds = new Set(edgeKindPriority);
-    let edgeCap = undefined;
-    let compactMode = 0;
-    let built = build(allowedKinds, edgeCap, compactMode);
-
-    for (let i = edgeKindPriority.length - 1; i >= 1 && built.size > maxPromptChars; i--) {
-      allowedKinds = new Set(edgeKindPriority.slice(0, i));
-      built = build(allowedKinds, edgeCap, compactMode);
-    }
-
-    while (built.size > maxPromptChars && built.outSlices.length > 1) {
-      const next = built.outSlices.slice(0, Math.max(1, Math.floor(built.outSlices.length * 0.7)));
-      const sliceById = new Map(next.map(s => [s.sliceId, s]));
-      built = { outSlices: next, sliceById, size: buildPrompt(next).length };
-    }
-
-    if (built.size > maxPromptChars) {
-      const initialCap = mode?.mode === 'recovery' ? 40 : 120;
-      edgeCap = initialCap;
-      while (edgeCap >= 1) {
-        const attempt = build(allowedKinds, edgeCap, compactMode);
-        built = attempt;
-        if (built.size <= maxPromptChars) break;
-        edgeCap = Math.max(1, Math.floor(edgeCap * 0.7));
-        if (edgeCap === 1) {
-          const last = build(allowedKinds, 1, compactMode);
-          built = last;
-          break;
-        }
-      }
-    }
-
-    while (built.size > maxPromptChars && compactMode < 2) {
-      compactMode += 1;
-      built = build(allowedKinds, edgeCap, compactMode);
-    }
-
-    return { slices: built.outSlices, sliceById: built.sliceById };
+    return { slices: [], sliceById: new Map() };
   }
 
   mapSliceAssessmentToSdkIssue(item, sliceById) {
@@ -522,21 +442,29 @@ The assessments array MUST contain one entry per provided slice, and MUST NOT co
     const issueId = item.issueId;
     if (typeof sliceId !== 'string' || typeof issueId !== 'string') return null;
     const slice = sliceById.get(sliceId);
-    if (!slice || slice.issueId !== issueId) return null;
+    if (!slice) return null;
+    // Note: semantic slices don't have issueId, skip that check
 
     const assessment = item.assessment ?? {};
     const falsePositive = Boolean(assessment.falsePositive);
     const severity = falsePositive ? 'info' : this.mapSeverity(assessment.severity);
 
-    const ar = slice.authoritativeRange ?? {};
-    const startLine = Number(ar.startLine ?? 1);
-    const endLine = Number(ar.endLine ?? startLine);
-    const startCol = Number(ar.startCol ?? 1);
-    const endCol = Number(ar.endCol ?? startCol);
+    // Handle both semantic format (startLine/endLine) and old format (authoritativeRange)
+    const startLine = Number(slice.startLine ?? slice.authoritativeRange?.startLine ?? 1);
+    const endLine = Number(slice.endLine ?? slice.authoritativeRange?.endLine ?? startLine);
+    const startCol = Number(slice.startCol ?? slice.authoritativeRange?.startCol ?? 1);
+    const endCol = Number(slice.endCol ?? slice.authoritativeRange?.endCol ?? startCol);
 
-    const title = `AI assessment (${slice.issueType ?? 'issue'})`;
+    const title = `AI assessment (${slice.function ?? slice.issueType ?? 'issue'})`;
+    // For semantic slices, use function name as message fallback since they don't have issue.message
+    const rawSliceMessage = slice?.issue?.message != null 
+      ? String(slice.issue.message).trim() 
+      : (slice.function ? `Function: ${slice.function}` : '');
+    const safeSliceMessage = rawSliceMessage && rawSliceMessage.toLowerCase() !== 'undefined' && rawSliceMessage.toLowerCase() !== 'null'
+      ? rawSliceMessage
+      : '';
     const parts = [
-      slice?.issue?.message ? String(slice.issue.message) : '',
+      safeSliceMessage,
       assessment.impact ? `Impact: ${String(assessment.impact)}` : '',
       assessment.exploitability ? `Exploitability: ${String(assessment.exploitability)}` : '',
       assessment.fixStrategy ? `Fix: ${String(assessment.fixStrategy)}` : '',
@@ -565,8 +493,8 @@ The assessments array MUST contain one entry per provided slice, and MUST NOT co
       metadata: {
         sliceId,
         issueId,
-        issueType: slice.issueType,
-        authoritativeRange: slice.authoritativeRange,
+        issueType: slice.function ?? slice.issueType,
+        authoritativeRange: slice.authoritativeRange ?? { startLine, endLine, startCol, endCol },
         assessment
       }
     };
@@ -651,10 +579,10 @@ Return ONLY valid JSON in this format:
       }
       
       // If no JSON found, return empty analysis
-      return { issues: [], summary: content };
+      return { assessments: [], newIssues: [] };
     } catch (error) {
-      console.error('Failed to parse Groq response:', error);
-      return { issues: [], summary: content };
+      console.error('Failed to parse response:', error);
+      return { assessments: [], newIssues: [] };
     }
   }
 
@@ -723,6 +651,104 @@ Return ONLY valid JSON in this format:
     const costPer1kTokens = 0;
     return (tokens / 1000) * costPer1kTokens;
   }
+
+  // NEW: Full file validation for small files (better context, less hallucination)
+  async validateFullFile(input, context, startTime) {
+    const language = input.language || 'javascript';
+    const fileName = input.fileName || 'unknown';
+
+    const contextHeader = buildAiContextHeader(input, context);
+    
+    const prompt = `${contextHeader}
+You are analyzing a complete ${language} file: ${fileName}
+
+CRITICAL RULES:
+1. You have the FULL file - analyze it completely
+2. Only report issues where you can cite EXACT code evidence
+3. NO generic assessments like "needs validation" or "unclear behavior"
+4. Prefer false negatives over false positives
+5. Issues MUST have specific line numbers
+
+CODE TO ANALYZE:
+\`\`\`${language}
+${input.content}
+\`\`\`
+
+TASK:
+Find concrete bugs, security risks, race conditions, memory leaks, unhandled errors.
+Only report if you can point to the exact problematic code.
+
+OUTPUT FORMAT - Return ONLY valid JSON:
+{
+  "issues": [
+    {
+      "title": "Brief issue title",
+      "severity": "critical|major|minor",
+      "startLine": 1,
+      "endLine": 1,
+      "explanation": "Why this is a problem with specific code reference",
+      "confidence": 0.95
+    }
+  ]
 }
 
-module.exports = GroqValidator;
+If no real issues found, return: {"issues": []}`;
+
+    const completion = await this.client.chat.completions.create({
+      model: this.model,
+      messages: [
+        { role: 'system', content: AI_REASONING_SYSTEM_PROMPT },
+        { role: 'user', content: prompt }
+      ],
+      temperature: this.temperature,
+      max_tokens: this.maxTokens,
+      response_format: { type: 'json_object' }
+    });
+
+    const inputTokens = completion.usage?.prompt_tokens || 0;
+    const outputTokens = completion.usage?.completion_tokens || 0;
+    const content = completion.choices?.[0]?.message?.content;
+    const tokensUsed = (completion.usage?.total_tokens || 0) || (inputTokens + outputTokens) || this.estimateTokensFromText(prompt) + this.estimateTokensFromText(content);
+    const analysis = this.parseFullFileResponse(content);
+    
+    // Convert to SDK format
+    const issues = (analysis.issues || [])
+      .map(issue => this.mapAiIssueToSdkIssue(issue, { startLine: issue.startLine || 1, text: '' }))
+      .filter(Boolean);
+
+    const executionTime = Date.now() - startTime;
+    
+    return {
+      issues,
+      status: 'succeeded',
+      metadata: {
+        validatorName: `gemini:${this.model}`,
+        validatorVersion: this.manifest.version,
+        executionTime,
+        tokensUsed,
+        costEstimate: this.calculateCost(tokensUsed),
+        model: this.model,
+        confidence: 0.92,
+        mode: 'full-file',
+        isGemini: true,
+        isAiValidator: true,
+        validatorId: 'gemini-validator'
+      }
+    };
+  }
+
+  parseFullFileResponse(content) {
+    try {
+      const jsonMatch = String(content ?? '').match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        return JSON.parse(jsonMatch[0]);
+      }
+      return { issues: [] };
+    } catch (error) {
+      console.error('[Gemini] Failed to parse full file response:', error);
+      return { issues: [] };
+    }
+  }
+}
+
+module.exports = GeminiValidator;

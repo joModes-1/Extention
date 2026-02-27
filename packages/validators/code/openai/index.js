@@ -138,43 +138,94 @@ Output VALID JSON ONLY.`;
    return chunks;
  }
 
-class GroqDeepSeekValidator extends Validator {
+ function buildAiContextHeader(input, context) {
+   const language = input?.language || 'javascript';
+   const fileName = input?.fileName || 'unknown';
+   const summary = context?.programGraphSummary;
+   const previousLayers = context?.previousLayers;
+   const headerObj = {
+     fileName,
+     language,
+     multiFileMode: Boolean(context?.multiFileMode || input?.multiFileMode),
+     fileListCount: Array.isArray(context?.fileList || input?.fileList) ? (context?.fileList || input?.fileList).length : 0,
+     workspaceRoot: context?.workspaceRoot,
+     previousLayers: previousLayers ? {
+       layer1Issues: previousLayers.layer1Issues,
+       layer2Issues: previousLayers.layer2Issues
+     } : undefined,
+     programGraphSummary: summary ? {
+       fileName: summary.fileName,
+       language: summary.language,
+       lineCount: summary.lineCount,
+       nodeCount: summary.nodeCount,
+       edgeCount: summary.edgeCount,
+       edgeKinds: summary.edgeKinds,
+       cfgTypes: summary.cfgTypes
+     } : undefined
+   };
+
+   return `AI_CONTEXT_HEADER_JSON:\n${JSON.stringify(headerObj, null, 2)}\n`;
+ }
+
+ function dedupeIssuesByFingerprint(issues) {
+   const seen = new Set();
+   const out = [];
+   for (const i of issues || []) {
+     const msg = String(i?.message ?? '');
+     const sl = Number(i?.range?.startLine ?? 0);
+     const ruleId = String(i?.ruleId ?? '');
+     const source = String(i?.source ?? '');
+     const key = `${sl}:${ruleId}:${source}:${msg.slice(0, 120)}`;
+     if (seen.has(key)) continue;
+     seen.add(key);
+     out.push(i);
+   }
+   return out;
+ }
+
+class OpenAIGPTValidator extends Validator {
   constructor(config = {}) {
     super();
     this.manifest = {
-      name: 'groq-llama-70b',
+      name: 'openai-gpt',
       version: '1.0.0',
       type: 'code',
-      source: 'groq-llama-70b',
+      source: 'openai-gpt',
       capabilities: {
         supportsIncremental: true,
         supportsFixes: true,
         requiresNetwork: true,
-        requiresModel: 'llama-3.3-70b-versatile',
+        requiresModel: 'gpt-4',
         supportedLanguages: ['javascript', 'typescript', 'python', 'java', 'go', 'rust', 'c++', 'jsx', 'tsx']
       },
-      description: 'Groq Llama 3.3 70B AI-powered code validation with advanced reasoning'
+      description: 'OpenAI GPT-4 AI-powered code validation with advanced reasoning'
     };
 
-    // Initialize Groq client if API key is provided
-    if (config.apiKey || process.env.GROQ_API_KEY) {
-      this.client = new OpenAI({
-        apiKey: config.apiKey || process.env.GROQ_API_KEY,
-        baseURL: 'https://api.groq.com/openai/v1'
-      });
+    // Initialize OpenAI client with REAL OpenAI API (not Groq)
+    if (config.apiKey || process.env.OPENAI_API_KEY) {
+      const clientConfig = {
+        apiKey: config.apiKey || process.env.OPENAI_API_KEY
+      };
+      // Only use custom baseURL if explicitly configured for OpenAI-compatible APIs
+      // By default, use real OpenAI API (api.openai.com)
+      const baseURL = config.baseURL || config.apiUrl;
+      if (baseURL) {
+        clientConfig.baseURL = baseURL;
+      }
+      this.client = new OpenAI(clientConfig);
     }
 
-    const envModel = process.env.GROQ_MODEL_REASONING;
-    const envTemp = process.env.GROQ_TEMPERATURE;
-    const envMaxTokens = process.env.GROQ_MAX_TOKENS;
-    this.model = config.model || envModel || 'llama-3.3-70b-versatile';
+    const envModel = process.env.OPENAI_MODEL;
+    const envTemp = process.env.OPENAI_TEMPERATURE;
+    const envMaxTokens = process.env.OPENAI_MAX_TOKENS;
+    this.model = config.model || envModel || 'gpt-4';
     this.temperature = config.temperature ?? (envTemp !== undefined ? Number(envTemp) : 0.2);
     this.maxTokens = config.maxTokens ?? (envMaxTokens !== undefined ? Number(envMaxTokens) : 4096);
   }
 
   async validate(input, context) {
     if (!this.client) {
-      return { issues: [], metadata: { error: 'Groq API key not configured' } };
+      return { issues: [], metadata: { error: 'OpenAI API key not configured' } };
     }
 
     // Check privacy mode
@@ -193,52 +244,176 @@ class GroqDeepSeekValidator extends Validator {
       return status === 413 || code === 413 || msg.includes('413') || msg.toLowerCase().includes('request too large');
     };
 
+    const isRateLimit = (err) => {
+      const status = err?.status ?? err?.response?.status;
+      const code = err?.code ?? err?.error?.code;
+      const msg = String(err?.message ?? '').toLowerCase();
+      return (
+        status === 429 ||
+        code === 429 ||
+        code === 'rate_limit_exceeded' ||
+        msg.includes('rate limit') ||
+        msg.includes('rate_limit') ||
+        msg.includes('429')
+      );
+    };
+
+    const getOpenAIModelFallbackChain = () => {
+      const current = String(this.model || '').trim();
+      const envChain = [
+        process.env.OPENAI_MODEL_GPT4,
+        process.env.OPENAI_MODEL_GPT4_TURBO,
+        process.env.OPENAI_MODEL_GPT35,
+        process.env.OPENAI_MODEL_PRIMARY,
+        process.env.OPENAI_MODEL_SECONDARY
+      ].filter(Boolean);
+      const defaults = [
+        'gpt-4',
+        'gpt-4-turbo',
+        'gpt-3.5-turbo'
+      ];
+      const chain = [current, ...envChain, ...defaults].filter(Boolean);
+      const uniq = [];
+      const seen = new Set();
+      for (const m of chain) {
+        const key = String(m);
+        if (!seen.has(key)) {
+          seen.add(key);
+          uniq.push(key);
+        }
+      }
+      return uniq;
+    };
+
+    const delay = async (ms) => {
+      if (!ms || ms <= 0) return;
+      await new Promise(resolve => setTimeout(resolve, ms));
+    };
+
     try {
       if (context && (context.programGraphSlices || context.programGraph)) {
         const useSlices = Array.isArray(context.programGraphSlices);
         const endLineFallback = Number(context.programGraphSummary?.lineCount ?? context.programGraph?.lineCount ?? 1);
 
-        const runOnce = async (mode) => {
-          const promptData = useSlices
-            ? this.buildSliceReasoningPrompt(input, context.programGraphSummary, context.programGraphSlices, mode)
-            : { prompt: this.buildGraphPrompt(input, context.programGraph), slicesUsed: null };
+        const contextHeader = buildAiContextHeader(input, context);
 
+        // Graph-first pass: produce *additional* issues from graph connectivity & summary.
+        // This intentionally does NOT replace the slice-based pass; it complements it.
+        const runGraphOnce = async () => {
+          if (!context.programGraph) return [];
+          const graphPrompt = `${contextHeader}\n${this.buildGraphPrompt(input, context.programGraph)}\n\nOUTPUT: Return ONLY valid JSON: {"issues": []}`;
           const completion = await this.client.chat.completions.create({
             model: this.model,
             messages: [
               { role: 'system', content: AI_REASONING_SYSTEM_PROMPT },
-              { role: 'user', content: promptData.prompt }
+              { role: 'user', content: graphPrompt }
             ],
             temperature: this.temperature,
-            max_tokens: this.maxTokens,
+            max_tokens: Math.min(this.maxTokens, 2000),
             response_format: { type: 'json_object' }
           });
 
           tokensUsed += completion.usage?.total_tokens || 0;
           const response = this.parseResponse(completion.choices?.[0]?.message?.content);
+          const graphIssues = Array.isArray(response.issues) ? response.issues : [];
+          const mapped = [];
+          for (const gi of graphIssues) {
+            const m = this.mapAiIssueToSdkIssue(gi, { startLine: 1, endLine: endLineFallback, text: '' });
+            if (m) mapped.push(m);
+          }
+          return mapped;
+        };
 
+        const runOnce = async (mode) => {
+          // Always use slices - never fall back to full graph
           if (!useSlices) {
-            const seen = new Set();
-            if (response.issues && Array.isArray(response.issues)) {
-              for (const issue of response.issues) {
-                const mapped = this.mapAiIssueToSdkIssue(issue, { startLine: 1, endLine: endLineFallback, text: '' });
-                if (!mapped) continue;
-                const dedupeKey = `${mapped.range?.startLine ?? 1}:${mapped.message}`;
-                if (seen.has(dedupeKey)) continue;
-                seen.add(dedupeKey);
-                issues.push(mapped);
-              }
+            throw new Error('programGraphSlices must be an array');
+          }
+          const promptData = this.buildSliceReasoningPrompt(input, context.programGraphSummary, context.programGraphSlices, mode);
+          const promptWithHeader = `${contextHeader}\n${promptData.prompt}`;
+
+          const chain = getOpenAIModelFallbackChain();
+          const maxAttempts = Math.min(chain.length, 6);
+          let lastError;
+          let completion = null;
+
+          for (let i = 0; i < maxAttempts; i++) {
+            const tryModel = chain[i];
+            if (tryModel && tryModel !== this.model) {
+              this.model = tryModel;
             }
-            return;
+
+            try {
+              completion = await this.client.chat.completions.create({
+                model: this.model,
+                messages: [
+                  { role: 'system', content: AI_REASONING_SYSTEM_PROMPT },
+                  { role: 'user', content: promptWithHeader }
+                ],
+                temperature: this.temperature,
+                max_tokens: this.maxTokens,
+                response_format: { type: 'json_object' }
+              });
+              lastError = undefined;
+              break;
+            } catch (err) {
+              lastError = err;
+              const code = err?.code ?? err?.error?.code;
+
+              // On rate limit, try next model after short delay
+              if (isRateLimit(err)) {
+                const retryAfter = err?.headers?.['retry-after'] ?? err?.response?.headers?.['retry-after'] ?? 1;
+                await delay(Number(retryAfter) * 1000);
+                continue;
+              }
+
+              // On model decommissioned, try next model immediately
+              if (code === 'model_decommissioned') {
+                continue;
+              }
+
+              // On 413, don't retry - let caller handle with recovery mode
+              if (is413(err)) {
+                throw err;
+              }
+
+              // Other errors: throw immediately
+              throw err;
+            }
           }
 
+          if (!completion) {
+            throw lastError ?? new Error('OpenAI completion failed after trying all models');
+          }
+
+          tokensUsed += completion.usage?.total_tokens || 0;
+          const response = this.parseResponse(completion.choices?.[0]?.message?.content);
+
           const assessments = Array.isArray(response.assessments) ? response.assessments : [];
+          const newIssues = Array.isArray(response.newIssues) ? response.newIssues : [];
           const sliceById = promptData.slicesUsed?.sliceById ?? new Map();
+          
+          // Process slice assessments
           for (const item of assessments) {
             const mapped = this.mapSliceAssessmentToSdkIssue(item, sliceById);
             if (mapped) issues.push(mapped);
           }
+          
+          // Process newly discovered issues from graph analysis
+          for (const issue of newIssues) {
+            const mapped = this.mapAiIssueToSdkIssue(issue, { startLine: 1, endLine: endLineFallback, text: '' });
+            if (mapped) issues.push(mapped);
+          }
         };
+
+        // Run the graph-first pass once before slice assessment.
+        // If it fails, do not fail the whole validator; keep slice pass results.
+        try {
+          const graphPassIssues = await runGraphOnce();
+          for (const gi of graphPassIssues) issues.push(gi);
+        } catch (e) {
+          // Non-fatal: graph can be large or unsupported; slice pass still provides value.
+        }
 
         try {
           await runOnce({ mode: 'normal' });
@@ -247,7 +422,7 @@ class GroqDeepSeekValidator extends Validator {
             try {
               await runOnce({ mode: 'recovery' });
             } catch (err2) {
-              console.error('Groq validation error (413 retry failed):', err2);
+              console.error('OpenAI validation error (413 retry failed):', err2);
               return {
                 issues: [],
                 status: 'succeeded',
@@ -255,7 +430,6 @@ class GroqDeepSeekValidator extends Validator {
                   skipped: true,
                   reason: 'AI enrichment skipped after 413 retry failure',
                   error: String(err2?.message ?? err2),
-                  validatorVersion: this.manifest.version,
                   executionTime: Date.now() - startTime,
                   tokensUsed,
                   model: this.model
@@ -267,10 +441,12 @@ class GroqDeepSeekValidator extends Validator {
           }
         }
 
+        const finalIssues = dedupeIssuesByFingerprint(issues);
         return {
-          issues,
+          issues: finalIssues,
           status: 'succeeded',
           metadata: {
+            validatorName: `openai:${this.model}`,
             validatorVersion: this.manifest.version,
             executionTime: Date.now() - startTime,
             tokensUsed,
@@ -279,7 +455,7 @@ class GroqDeepSeekValidator extends Validator {
         };
       }
     } catch (error) {
-      console.error('Groq validation error:', error);
+      console.error('OpenAI validation error:', error);
       return {
         issues: [],
         status: 'failed',
@@ -298,7 +474,7 @@ class GroqDeepSeekValidator extends Validator {
       metadata: {
         validatorVersion: this.manifest.version,
         executionTime: Date.now() - startTime,
-        model: this.model,
+        source: 'openai-gpt',
         skipped: true,
         reason: 'programGraph missing (chunk fallback disabled)'
       }
@@ -316,18 +492,109 @@ class GroqDeepSeekValidator extends Validator {
 
     const summaryObj = programGraphSummary ?? {};
     const slicesArr = Array.isArray(programGraphSlices) ? programGraphSlices : [];
+
+    // Check if using new semantic format
+    const isSemanticFormat = slicesArr.length > 0 && slicesArr[0]?.codeSnippet !== undefined;
+
+    if (isSemanticFormat) {
+      // New semantic compressed format - human readable
+      const maxSlices = mode?.mode === 'recovery' ? 5 : 10;
+      const keptSlices = slicesArr.slice(0, maxSlices);
+      
+      const slicesContent = keptSlices.map((s, i) => `
+=== SLICE ${i + 1}: ${s.function} ===
+Function: ${s.function}
+Signature: ${s.signature}
+Location: Lines ${s.lines} (${s.lineCount} lines)
+Complexity: ${s.complexity}
+Async: ${s.isAsync ? 'Yes' : 'No'}
+Exported: ${s.exported ? 'Yes' : 'No'}
+
+Code:
+\`\`\`${language}
+${s.codeSnippet}
+\`\`\`
+
+Semantic Summary:
+- Calls: ${s.semantics.calls.join(', ') || 'None'}
+- Call Count: ${s.semantics.callCount}
+- Has Async: ${s.semantics.hasAsync}
+- Has Error Handling: ${s.semantics.hasErrorHandling}
+- Has Loops: ${s.semantics.hasLoops}
+- Has Conditionals: ${s.semantics.hasConditionals}
+- State Mutations: ${s.semantics.mutations.join(', ') || 'None'}
+`).join('\n');
+
+      const summaryJson = JSON.stringify(summaryObj, null, 2);
+      
+      const prompt = `You are given code function slices extracted from file: ${fileName} (${language}).
+
+TASK:
+1. FIRST, assess each provided function slice for security risks, concurrency issues, async bugs, and architectural problems.
+2. THEN, analyze the code to discover ADDITIONAL high-impact issues not immediately visible.
+
+CRITICAL RULES:
+- You MUST assess ALL provided slices (one assessment per slice).
+- Only report issues where you can point to specific problematic code.
+- Focus on: security risks, race conditions, memory leaks, async bugs, unhandled errors.
+- Prefer false negatives over false positives - if unsure, skip it.
+
+INPUT:
+FILE SUMMARY:
+${summaryJson}
+
+FUNCTION SLICES:
+${slicesContent}
+
+OUTPUT:
+Return ONLY valid JSON in this exact schema:
+{
+  "assessments": [
+    {
+      "sliceId": "slice_N",
+      "issueId": "function-analysis:FUNCTION_NAME",
+      "assessment": {
+        "severity": "critical|major|minor",
+        "impact": "...",
+        "exploitability": "...",
+        "fixStrategy": "...",
+        "falsePositive": false
+      }
+    }
+  ],
+  "newIssues": [
+    {
+      "title": "Issue title",
+      "severity": "critical|major|minor",
+      "startLine": 1,
+      "endLine": 1,
+      "explanation": "Why this is a problem with specific code reference",
+      "fixStrategy": "How to fix"
+    }
+  ]
+}
+
+The assessments array MUST contain one entry per provided slice. The newIssues array SHOULD contain additional issues discovered from analysis.`;
+
+      const sliceById = new Map(keptSlices.map((s, i) => [`slice_${i}`, s]));
+      return { prompt, slicesUsed: { slices: keptSlices, sliceById } };
+    }
+
+    // Old format fallback
     const buildPrompt = (slices) => {
       const summaryJson = JSON.stringify(summaryObj);
       const slicesJson = JSON.stringify(slices);
       return `You are given program-graph slices extracted from file: ${fileName} (${language}).
 
+TASK:
+1. FIRST, assess each provided slice (severity, impact, exploitability, fix strategy).
+2. THEN, analyze the graph structure to discover ADDITIONAL high-impact issues not covered by slices.
+
 CRITICAL RULES:
-- Reason ONLY about the provided slices.
-- Do NOT discover new issues.
-- Do NOT change or invent ranges.
-- Do NOT merge slices.
-- You MUST reference the provided sliceId and issueId.
-- The slice.authoritativeRange is the only valid location.
+- You MUST assess ALL provided slices (one assessment per slice).
+- You MAY discover new issues by analyzing graph connectivity (CFG, DFG, call edges).
+- For new issues, use the exact line numbers from the graph nodes.
+- Focus on: security risks, race conditions, memory leaks, crypto weaknesses, async bugs.
 
 INPUT:
 PROGRAM_GRAPH_SUMMARY_JSON:
@@ -351,11 +618,20 @@ Return ONLY valid JSON in this exact schema:
         "falsePositive": false
       }
     }
+  ],
+  "newIssues": [
+    {
+      "title": "Issue title",
+      "severity": "critical|major|minor",
+      "startLine": 1,
+      "endLine": 1,
+      "explanation": "Why this is a problem",
+      "fixStrategy": "How to fix"
+    }
   ]
 }
 
-The assessments array MUST contain one entry per provided slice, and MUST NOT contain any extra entries.`;
-
+The assessments array MUST contain one entry per provided slice. The newIssues array SHOULD contain additional issues discovered from graph analysis.`;
     };
 
     const truncated = this.truncateSlicesForPrompt(slicesArr, maxPromptChars, mode, buildPrompt);
@@ -371,22 +647,30 @@ The assessments array MUST contain one entry per provided slice, and MUST NOT co
   }
 
   getMaxPromptChars(mode) {
-    const normal = process.env.AI_MAX_PROMPT_CHARS != null && process.env.AI_MAX_PROMPT_CHARS !== ''
-      ? Number(process.env.AI_MAX_PROMPT_CHARS)
-      : 22000;
-    const normalSafe = Number.isFinite(normal) && normal > 1000 ? normal : 22000;
+    // Token limits by model (rough: 1 token ≈ 4 characters)
+    const modelTokenLimits = {
+      'gpt-4': 6000,           // 8K token limit
+      'gpt-4-turbo': 10000,    // 128K context
+      'gpt-3.5-turbo': 3000    // 4K token limit
+    };
+    
+    const tokenLimit = modelTokenLimits[this.model] || 5000;
+    const charLimit = tokenLimit * 4; // Convert tokens to characters
+    
+    // Apply safety factor (80% of limit to be safe)
+    const safeLimit = Math.floor(charLimit * 0.8);
+    
     if (mode?.mode === 'recovery') {
-      const reduced = process.env.AI_MAX_PROMPT_CHARS_RETRY != null && process.env.AI_MAX_PROMPT_CHARS_RETRY !== ''
-        ? Number(process.env.AI_MAX_PROMPT_CHARS_RETRY)
-        : Math.floor(normalSafe * 0.6);
-      return Number.isFinite(reduced) && reduced > 1000 ? reduced : Math.floor(normalSafe * 0.6);
+      return Math.floor(safeLimit * 0.5); // 50% for recovery mode
     }
-    return normalSafe;
+    
+    return safeLimit;
   }
 
   truncateSlicesForPrompt(slicesArr, maxPromptChars, mode, buildPrompt) {
     const edgeKindPriority = ['cfg', 'dfg', 'defines', 'uses', 'call', 'await', 'event', 'state_write', 'state_read', 'contains'];
-    const maxSlices = mode?.mode === 'recovery' ? 8 : 25;
+    // Use much smaller slice limits - max 3 slices to fit within token budget
+    const maxSlices = mode?.mode === 'recovery' ? 2 : 3;
 
     const baseSlices = slicesArr.slice(0, maxSlices);
 
@@ -489,13 +773,13 @@ The assessments array MUST contain one entry per provided slice, and MUST NOT co
     // Last-resort deterministic shrink: cap the number of edges per slice.
     // This preserves slice headers + enclosing function and never truncates JSON mid-object.
     if (built.size > maxPromptChars) {
-      const initialCap = mode?.mode === 'recovery' ? 40 : 120;
+      const initialCap = mode?.mode === 'recovery' ? 10 : 20; // Much smaller caps
       edgeCap = initialCap;
       while (edgeCap >= 1) {
         const attempt = build(allowedKinds, edgeCap, compactMode);
         built = attempt;
         if (built.size <= maxPromptChars) break;
-        edgeCap = Math.max(1, Math.floor(edgeCap * 0.7));
+        edgeCap = Math.max(1, Math.floor(edgeCap * 0.5)); // More aggressive reduction
         if (edgeCap === 1) {
           // One final attempt at the minimal cap.
           const last = build(allowedKinds, 1, compactMode);
@@ -520,21 +804,41 @@ The assessments array MUST contain one entry per provided slice, and MUST NOT co
     const issueId = item.issueId;
     if (typeof sliceId !== 'string' || typeof issueId !== 'string') return null;
     const slice = sliceById.get(sliceId);
-    if (!slice || slice.issueId !== issueId) return null;
+    if (!slice) return null;
+
+    // Skip semantic/line-range slices - only process real issue-based slices
+    const isSemanticSlice = slice.issueType === 'line-range-analysis' || 
+                            slice.issueType === 'function-analysis' ||
+                            slice.issueType === 'semantic-analysis' ||
+                            slice.sliceId?.startsWith('line-range:') ||
+                            slice.sliceId?.startsWith('semantic:');
+    
+    if (isSemanticSlice) {
+      // For semantic slices, only return issues if AI found NEW issues (not assessments)
+      // Semantic slice assessments are just analysis, not issues
+      return null;
+    }
 
     const assessment = item.assessment ?? {};
     const falsePositive = Boolean(assessment.falsePositive);
     const severity = falsePositive ? 'info' : this.mapSeverity(assessment.severity);
 
-    const ar = slice.authoritativeRange ?? {};
-    const startLine = Number(ar.startLine ?? 1);
-    const endLine = Number(ar.endLine ?? startLine);
-    const startCol = Number(ar.startCol ?? 1);
-    const endCol = Number(ar.endCol ?? startCol);
+    // Handle both semantic format (startLine/endLine) and old format (authoritativeRange)
+    const startLine = Number(slice.startLine ?? slice.authoritativeRange?.startLine ?? 1);
+    const endLine = Number(slice.endLine ?? slice.authoritativeRange?.endLine ?? startLine);
+    const startCol = Number(slice.startCol ?? slice.authoritativeRange?.startCol ?? 1);
+    const endCol = Number(slice.endCol ?? slice.authoritativeRange?.endCol ?? startCol);
 
-    const title = `AI assessment (${slice.issueType ?? 'issue'})`;
+    const title = `AI assessment (${slice.function ?? slice.issueType ?? 'issue'})`;
+    // For semantic slices, use function name as message fallback since they don't have issue.message
+    const rawSliceMessage = slice?.issue?.message != null 
+      ? String(slice.issue.message).trim() 
+      : (slice.function ? `Function: ${slice.function}` : '');
+    const safeSliceMessage = rawSliceMessage && rawSliceMessage.toLowerCase() !== 'undefined' && rawSliceMessage.toLowerCase() !== 'null'
+      ? rawSliceMessage
+      : '';
     const parts = [
-      slice?.issue?.message ? String(slice.issue.message) : '',
+      safeSliceMessage,
       assessment.impact ? `Impact: ${String(assessment.impact)}` : '',
       assessment.exploitability ? `Exploitability: ${String(assessment.exploitability)}` : '',
       assessment.fixStrategy ? `Fix: ${String(assessment.fixStrategy)}` : '',
@@ -558,8 +862,8 @@ The assessments array MUST contain one entry per provided slice, and MUST NOT co
       metadata: {
         sliceId,
         issueId,
-        issueType: slice.issueType,
-        authoritativeRange: slice.authoritativeRange,
+        issueType: slice.function ?? slice.issueType,
+        authoritativeRange: slice.authoritativeRange ?? { startLine, endLine, startCol, endCol },
         assessment
       }
     });
@@ -639,10 +943,10 @@ Return ONLY valid JSON in this format:
     try {
       const jsonMatch = String(content ?? '').match(/\{[\s\S]*\}/);
       if (jsonMatch) return JSON.parse(jsonMatch[0]);
-      return { issues: [], summary: content };
+      return { assessments: [], newIssues: [] };
     } catch (error) {
-      console.error('Failed to parse Groq response:', error);
-      return { issues: [], summary: content };
+      console.error('Failed to parse response:', error);
+      return { assessments: [], newIssues: [] };
     }
   }
 
@@ -685,9 +989,9 @@ Return ONLY valid JSON in this format:
           endCol: Number.isFinite(endCol) && endCol >= 0 ? endCol : (Number.isFinite(startCol) ? startCol : 1)
         }
       } : undefined,
-      tags: ['ai-generated', 'groq', 'groq-llama-70b', 'reasoning-layer'],
+      tags: ['ai-generated', 'openai', `model:${this.model}`, 'reasoning-layer'],
       metadata: {
-        model: this.model,
+        source: 'openai-gpt',
         title,
         explanation,
         confidencePercent: Number.isFinite(Number(confidencePercentRaw)) ? Number(confidencePercentRaw) : undefined,
@@ -760,4 +1064,4 @@ Return ONLY valid JSON in this format:
   }
 }
 
-module.exports = GroqDeepSeekValidator;
+module.exports = OpenAIGPTValidator;

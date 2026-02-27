@@ -19,6 +19,8 @@ import {
   UserPlan
 } from '@ai-validator/shared/types';
 import { hashContent, generateCacheKey } from '@ai-validator/shared/utils';
+import { ProgressiveValidator } from '../services';
+import { logger } from '../config/logger';
 
 const router = Router();
 
@@ -171,25 +173,176 @@ async function expandRelatedFiles(
   return Array.from(visited);
 }
 
-// Apply rate limiting
 router.use(createBurstLimiter());
 router.use(createRateLimiter());
+
+// Streaming validation endpoint for chunked progressive validation
+const streamingSchema = z.object({
+  content: z.string(),
+  fileName: z.string().optional(),
+  language: z.string().optional(),
+  preferences: z.object({
+    severityThreshold: z.enum(['error', 'warning', 'info', 'hint']).optional(),
+    includeSuggestions: z.boolean().optional(),
+    maxIssues: z.number().int().min(1).max(1000).optional()
+  }).optional()
+});
+
+router.post('/stream', validateRequest(streamingSchema), async (req: any, res, next) => {
+  try {
+    const { content, fileName, language, preferences } = req.body;
+
+    // Set headers for SSE
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+
+    logger.info('Starting streaming validation', {
+      fileName,
+      contentLength: content.length
+    });
+
+    // Initialize progressive validator
+    const progressiveValidator = new ProgressiveValidator();
+
+    // Send initial status
+    const sendEvent = (event: string, data: any) => {
+      res.write(`event: ${event}\n`);
+      res.write(`data: ${JSON.stringify(data)}\n\n`);
+    };
+
+    sendEvent('init', {
+      status: 'starting',
+      fileName,
+      timestamp: Date.now()
+    });
+
+    // Set up progress callback
+    const onProgress = (progress: any) => {
+      sendEvent('progress', {
+        status: 'processing',
+        progress: {
+          totalChunks: progress.totalChunks,
+          completedChunks: progress.completedChunks,
+          pendingChunks: progress.pendingChunks,
+          processingChunks: progress.processingChunks,
+          percentComplete: progress.percentComplete,
+          estimatedTimeRemaining: progress.estimatedTimeRemaining
+        },
+        timestamp: Date.now()
+      });
+    };
+
+    // Set up chunk completion callback
+    const onChunkComplete = (chunk: any, issues: any[]) => {
+      sendEvent('chunk-complete', {
+        status: 'chunk-complete',
+        chunk: {
+          index: chunk.index,
+          total: chunk.totalChunks,
+          id: chunk.chunkId,
+          modelUsed: chunk.modelUsed,
+          slicesProcessed: chunk.slices.length
+        },
+        newIssues: issues.map(issue => ({
+          id: issue.id,
+          message: issue.message,
+          severity: issue.severity,
+          line: issue.range?.startLine,
+          source: issue.source
+        })),
+        timestamp: Date.now()
+      });
+    };
+
+    // Run progressive validation
+    const result = await progressiveValidator.validateProgressive(
+      { content, fileName, language },
+      {
+        privacyMode: 'third-party-allowed'
+      },
+      {
+        onProgress,
+        onChunkComplete,
+        noTimeLimit: true,
+        retryFailed: true
+      }
+    );
+
+    // Send completion event
+    sendEvent('complete', {
+      status: 'complete',
+      totalIssues: result.issues.length,
+      metadata: result.metadata,
+      issues: result.issues.map(issue => ({
+        id: issue.id,
+        message: issue.message,
+        severity: issue.severity,
+        line: issue.range?.startLine,
+        source: issue.source,
+        suggestedFix: issue.suggestedFix
+      })),
+      timestamp: Date.now()
+    });
+
+    res.end();
+
+  } catch (error: any) {
+    // Send error event before closing
+    res.write(`event: error\n`);
+    res.write(`data: ${JSON.stringify({
+      status: 'error',
+      error: error.message,
+      timestamp: Date.now()
+    })}\n\n`);
+    res.end();
+  }
+});
 
 // Sync validation
 router.post('/sync', validateRequest(ValidationRequestSchema), async (req: any, res, next) => {
   try {
     const validationRequest: ValidationRequest = req.body;
-    
+
+    // Always prefer reading the full file from disk when a fileName is provided.
+    // This ensures local validators see the complete file even if the client only
+    // sent a snippet or selection.
+    try {
+      if (
+        typeof validationRequest.fileName === 'string' &&
+        validationRequest.fileName.length > 0
+      ) {
+        const workspaceRoot = path.resolve(process.cwd(), '..', '..');
+        const absFile = path.isAbsolute(validationRequest.fileName)
+          ? validationRequest.fileName
+          : path.resolve(workspaceRoot, validationRequest.fileName);
+
+        if (isSubPath(workspaceRoot, absFile)) {
+          validationRequest.content = await safeReadTextFile(absFile, 250_000);
+        }
+      }
+    } catch {
+      // If anything goes wrong, just fall back to the provided content.
+    }
+
     if (validationRequest.content.length > 50000) {
       throw new AppError('Content too large for sync validation, use async endpoint', 413, 'CONTENT_TOO_LARGE');
     }
 
     // Execute validation
+    const userPlan = (validationRequest as { userPlan?: UserPlan }).userPlan;
+    const chunkedMode = (validationRequest as { options?: { chunkedMode?: boolean } }).options?.chunkedMode ?? false;
+    logger.info('Sync validation request', { chunkedMode, hasOptions: !!(validationRequest as { options?: unknown }).options });
+    
     const result = await orchestrateValidation({
       ...validationRequest,
       userId: 'anonymous',
-      userPlan: UserPlan.PRO, // Use PRO plan for testing AI validators
-      mode: 'sync'
+      // Default to PRO plan for richer validation (AI + remote validators),
+      // but allow an explicit userPlan from the request to override.
+      userPlan: userPlan ?? UserPlan.PRO,
+      mode: 'sync',
+      chunkedMode
     });
 
     res.json({
@@ -215,7 +368,7 @@ const scopedSyncSchema = z.object({
 router.post('/scoped-sync', validateRequest(scopedSyncSchema), async (req: any, res, next) => {
   try {
     const workspaceRoot = path.resolve(process.cwd(), '..', '..');
-    const { scope, preferences } = req.body as any;
+    const { scope, preferences } = req.body as { scope: { mode: 'git-changed' | 'files'; files?: string[]; includeRelated?: boolean; maxDepth?: number; maxFiles?: number }; preferences?: unknown };
 
     const maxDepth = scope.maxDepth ?? 2;
     const maxFiles = scope.maxFiles ?? 25;
@@ -392,7 +545,7 @@ router.get('/result/:jobId', authenticate, async (req: AuthRequest, res, next) =
     }
 
     // Check job ownership
-    const jobData = job.data as any;
+    const jobData = job.data as { userId: string };
     if (jobData.userId !== req.user!.id) {
       throw new AppError('Access denied', 403, 'ACCESS_DENIED');
     }

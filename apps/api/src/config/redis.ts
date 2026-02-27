@@ -2,14 +2,24 @@ import { createClient, RedisClientType } from 'redis';
 import { config } from './index';
 import { logger } from './logger';
 
-let redisClient: RedisClientType;
+let redisClient: RedisClientType | null;
 
-export async function connectRedis(): Promise<void> {
+export async function connectRedis(): Promise<RedisClientType | null> {
   try {
     // Check if using Redis Cloud URL or Upstash Redis URL
     if (process.env.REDIS_URL) {
       redisClient = createClient({
-        url: process.env.REDIS_URL
+        url: process.env.REDIS_URL,
+        socket: {
+          connectTimeout: Number(process.env.REDIS_CONNECT_TIMEOUT_MS) || 2000,
+          reconnectStrategy: (retries) => {
+            const maxRetries = Number(process.env.REDIS_MAX_RETRIES) || 3;
+            if (retries >= maxRetries) {
+              return false;
+            }
+            return Math.min(retries * 300, 1000);
+          }
+        }
       });
     } else {
       // Use traditional Redis configuration
@@ -17,22 +27,21 @@ export async function connectRedis(): Promise<void> {
         socket: {
           host: config.redis.host,
           port: config.redis.port,
-          connectTimeout: 5000, // 5 second timeout
+          connectTimeout: Number(process.env.REDIS_CONNECT_TIMEOUT_MS) || 2000,
           reconnectStrategy: (retries) => {
-            if (retries > 3) {
-              logger.warn('Redis reconnection failed after 3 attempts, giving up');
-              return false; // Stop reconnecting
+            const maxRetries = Number(process.env.REDIS_MAX_RETRIES) || 3;
+            if (retries >= maxRetries) {
+              return false;
             }
-            return Math.min(retries * 100, 3000); // Exponential backoff, max 3s
+            return Math.min(retries * 300, 1000);
           }
         },
-        password: config.redis.password,
-        database: config.redis.db
+        password: config.redis.password
       });
     }
 
     redisClient.on('error', (error) => {
-      logger.error('Redis error:', error);
+      logger.warn('Redis error:', error);
     });
 
     redisClient.on('connect', () => {
@@ -44,24 +53,79 @@ export async function connectRedis(): Promise<void> {
     });
 
     await redisClient.connect();
-  } catch (error) {
-    logger.error('Failed to connect to Redis:', error);
-    throw error;
-  }
-}
-
-export function getRedisClient(): RedisClientType | null {
-  if (!redisClient) {
-    logger.warn('Redis client not initialized, returning null');
+    return redisClient;
+  } catch (err) {
+    logger.warn('Redis unavailable - continuing without cache', err);
+    try {
+      await redisClient?.quit();
+    } catch {
+      // ignore
+    }
+    redisClient = null;
     return null;
   }
-  return redisClient;
 }
 
-export { redisClient };
+export async function getRedisClient(): Promise<RedisClientType | null> {
+  if (redisClient) {
+    return redisClient;
+  }
+  
+  try {
+    redisClient = createClient({
+      socket: {
+        host: config.redis.host,
+        port: config.redis.port,
+        connectTimeout: Number(process.env.REDIS_CONNECT_TIMEOUT_MS) || 2000,
+        reconnectStrategy: (retries) => {
+          const maxRetries = Number(process.env.REDIS_MAX_RETRIES) || 3;
+          if (retries >= maxRetries) {
+            return false;
+          }
+          return Math.min(retries * 300, 1000);
+        }
+      },
+      password: config.redis.password
+    });
+
+    redisClient.on('error', (error) => {
+      logger.warn('Redis error:', error);
+    });
+
+    redisClient.on('connect', () => {
+      logger.info('Redis connected');
+    });
+
+    redisClient.on('reconnecting', () => {
+      logger.info('Redis reconnecting...');
+    });
+
+    await redisClient.connect();
+    return redisClient;
+  } catch (err) {
+    logger.warn('Redis unavailable - continuing without cache', err);
+    try {
+      await redisClient?.quit();
+    } catch {
+      // ignore
+    }
+    redisClient = null;
+    return null;
+  }
+}
 
 export async function closeRedis(): Promise<void> {
   if (redisClient) {
-    await redisClient.disconnect();
+    try {
+      await redisClient.quit();
+    } catch {
+      try {
+        redisClient.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    redisClient = null;
   }
 }
+

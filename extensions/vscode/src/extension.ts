@@ -36,10 +36,13 @@ let inlineDiffProvider: InlineDiffProvider | undefined;
 let inlineCodeLensProvider: InlineCodeLensProvider | undefined;
 // let sidebarView: SidebarViewProvider | undefined; // Not used
 
+let extensionUriForPanel: vscode.Uri | undefined;
+
 let lastValidatedHash: Map<string, string> = new Map();
 let pendingAIFixFiles = new Set<string>();
 let validationInProgress = false;
 let queuedValidation: (() => Promise<void>) | null = null;
+let skippedFilesDuringScan = new Set<string>(); // Track files to skip during project scan
 
 function hashText(text: string): string {
     return crypto.createHash('sha256').update(text).digest('hex');
@@ -171,6 +174,8 @@ async function doInitialize(context: vscode.ExtensionContext): Promise<void> {
 
 export function activate(context: vscode.ExtensionContext) {
     console.log('AI Validator extension activating (fast mode)');
+
+    extensionUriForPanel = context.extensionUri;
     
     // Start background initialization immediately (non-blocking)
     setTimeout(() => {
@@ -417,6 +422,14 @@ async function validateSelection() {
         // Better error handling with specific messages
         let errorMessage = 'Validation failed';
         
+        if (error?.status === 429) {
+            const waitMs = Number(error?.retryAfterMs) || 0;
+            const waitSeconds = waitMs > 0 ? Math.ceil(waitMs / 1000) : undefined;
+            errorMessage = waitSeconds
+                ? `Rate limit exceeded. Try again in ${waitSeconds}s.`
+                : 'Rate limit exceeded. Please try again later.';
+        }
+        
         if (error.code === 'ECONNREFUSED') {
             errorMessage = 'Cannot connect to API server. Please ensure the server is running on ' + (configManager?.get('apiUrl') as string || 'http://localhost:3000');
         } else if (error.response) {
@@ -497,10 +510,12 @@ async function validateFile(targetDocument?: vscode.TextDocument) {
             // Update diagnostics to show squiggly lines in editor
             diagnosticsManager!.setDiagnostics(document.uri, result.issues);
             
-            // Update panel if it exists (user can open it manually)
-            if (panel) {
-                panel.update(result);
+            // Always create/update and show panel with results
+            if (!panel) {
+                panel = new ValidationPanel(extensionUriForPanel ?? vscode.Uri.file(process.cwd()));
             }
+            panel.update(result);
+            panel.show();
             
             // Show a message about the results
             const fixableCount = result.issues.filter((i: any) => i.suggestedFix).length;
@@ -1112,29 +1127,54 @@ async function fixEntireProject() {
     
     // Ask for confirmation
     const confirm = await vscode.window.showWarningMessage(
-        '🚀 This will validate and fix ALL code files in your project. This may take a while. Continue?',
-        'Yes, Fix All', 
+        '🚀 This will validate ALL code files in your project and show aggregated results. This may take a while. Continue?',
+        'Yes, Validate All',
         'Cancel'
     );
-    
-    if (confirm !== 'Yes, Fix All') {
+
+    if (confirm !== 'Yes, Validate All') {
         return;
-    }
-    
-    // Ensure auto-fix is enabled temporarily
-    const wasAutoFixEnabled = autoFixEnabled;
-    if (!wasAutoFixEnabled) {
-        autoFixEnabled = true;
     }
     
     const progress = vscode.window.withProgress({
         location: vscode.ProgressLocation.Notification,
-        title: "AI Validator: Fixing Project",
+        title: "AI Validator: Validating Project",
         cancellable: true
     }, async (progress, token) => {
-        let totalIssuesFixed = 0;
-        let filesFixed = 0;
         let filesProcessed = 0;
+        const aggregatedIssues: any[] = [];
+        const validatorsUsed = new Set<string>();
+        const startTime = Date.now();
+
+        const pushPanelUpdate = () => {
+            const totalMs = Date.now() - startTime;
+            const aggregatedResult: any = {
+                issues: aggregatedIssues,
+                metadata: {
+                    validatorVersion: 'project-scan',
+                    executionTime: totalMs,
+                    validatorsUsed: Array.from(validatorsUsed),
+                    contentLength: 0,
+                    fileName: 'workspace',
+                    readOnly: true
+                },
+                readOnly: true,
+                summary: {
+                    total: aggregatedIssues.length,
+                    errors: aggregatedIssues.filter((i: any) => i?.severity === 'critical' || i?.severity === 'major' || i?.severity === 'error').length,
+                    warnings: aggregatedIssues.filter((i: any) => i?.severity === 'minor' || i?.severity === 'warning').length,
+                    info: aggregatedIssues.filter((i: any) => i?.severity === 'info').length
+                }
+            };
+
+            if (!panel) {
+                panel = new ValidationPanel(extensionUriForPanel ?? vscode.Uri.file(process.cwd()));
+            }
+            panel.update(aggregatedResult);
+        };
+        
+        // Clear skipped files set at start of scan
+        skippedFilesDuringScan.clear();
         
         try {
             // Find all code files in the workspace
@@ -1163,6 +1203,14 @@ async function fixEntireProject() {
                 }
                 
                 const fileName = fileUri.fsPath.split(/[\\/]/).pop() || fileUri.fsPath;
+                const filePath = fileUri.fsPath;
+                
+                // Check if this file should be skipped
+                if (skippedFilesDuringScan.has(filePath)) {
+                    console.log(`[AI Validator] Skipping file: ${fileName}`);
+                    continue;
+                }
+                
                 filesProcessed++;
                 
                 progress.report({ 
@@ -1170,14 +1218,39 @@ async function fixEntireProject() {
                     message: `Processing ${fileName} (${filesProcessed}/${allFiles.length})`
                 });
                 
+                // Show skip button notification for long-running files
+                let skipButtonShown = false;
+                const skipNotificationTimeout = setTimeout(async () => {
+                    if (!skipButtonShown) {
+                        skipButtonShown = true;
+                        const result = await vscode.window.showInformationMessage(
+                            `⏳ Processing ${fileName} is taking a while...`,
+                            'Skip This File',
+                            'Continue'
+                        );
+                        if (result === 'Skip This File') {
+                            skippedFilesDuringScan.add(filePath);
+                            console.log(`[AI Validator] User chose to skip: ${fileName}`);
+                        }
+                    }
+                }, 3000); // Show skip button after 3 seconds
+                
                 try {
                     // Read file content
                     const document = await vscode.workspace.openTextDocument(fileUri);
                     const content = document.getText();
-                    const filePath = document.fileName;
+                    
+                    // Clear the skip button timeout since file loaded quickly
+                    clearTimeout(skipNotificationTimeout);
                     
                     // Skip empty files
                     if (!content.trim()) {
+                        continue;
+                    }
+                    
+                    // Check again if file should be skipped (user may have clicked skip while loading)
+                    if (skippedFilesDuringScan.has(filePath)) {
+                        console.log(`[AI Validator] Skipping file after load: ${fileName}`);
                         continue;
                     }
                     
@@ -1188,73 +1261,156 @@ async function fixEntireProject() {
                         language: document.languageId,
                         preferences: {
                             maxIssues: -1,
-                            privacyMode: 'local-only', // Use local-only for bulk operations
-                            validatorsFilter: ['eslint', 'typescript', 'javascript'],
-                            skipAI: true // Skip AI validators for speed in bulk operations
+                            privacyMode: (configManager?.get('privacyMode') as string) || 'third-party-allowed',
+                            skipArchitectural: true
+                        },
+                        options: {
+                            chunkedMode: true
                         }
                     });
                     
+                    // Clear skip button timeout if validation completed quickly
+                    clearTimeout(skipNotificationTimeout);
+                    skipButtonShown = true; // Prevent showing skip button after completion
+                    
                     if (!validationResult?.issues || validationResult.issues.length === 0) {
+                        // Skip empty results - no live update
                         continue;
                     }
-                    
-                    // Find fixable issues
-                    const fixableIssues = validationResult.issues.filter((issue: any) => issue.suggestedFix);
-                    
-                    if (fixableIssues.length === 0) {
-                        continue;
+
+                    // Collect issues and ensure they have a location + fileName for the panel
+                    for (const issue of validationResult.issues) {
+                        if (!issue) continue;
+
+                        if (!(issue as any).fileName) {
+                            (issue as any).fileName = filePath;
+                        }
+
+                        // Ensure line/column exist (panel expects these for navigation)
+                        if (issue.line == null && issue.range?.startLine != null) {
+                            issue.line = issue.range.startLine;
+                        }
+                        if (issue.column == null && issue.range?.startCol != null) {
+                            issue.column = issue.range.startCol;
+                        }
+                        if (issue.endLine == null && issue.range?.endLine != null) {
+                            issue.endLine = issue.range.endLine;
+                        }
+                        if (issue.endColumn == null && issue.range?.endCol != null) {
+                            issue.endColumn = issue.range.endCol;
+                        }
+
+                        aggregatedIssues.push(issue);
+                    }
+
+                    const used = (validationResult.metadata as any)?.validatorsUsed;
+                    if (Array.isArray(used)) {
+                        for (const v of used) validatorsUsed.add(String(v));
                     }
                     
-                    console.log(`[AI Validator] Fixing ${fixableIssues.length} issues in ${fileName}`);
-                    
-                    // Apply fixes
-                    const fixResult = await validationClient!.applyFixes(filePath, fixableIssues);
-                    
-                    if (fixResult.success || fixResult.data) {
-                        totalIssuesFixed += fixableIssues.length;
-                        filesFixed++;
-                        console.log(`[AI Validator] Fixed ${fileName}: ${fixableIssues.length} issues`);
-                    }
-                    
-                    // Add a small delay to prevent overwhelming the system
+                    // Delay to prevent overwhelming the system
                     await new Promise(resolve => setTimeout(resolve, 100));
                     
                 } catch (fileError: any) {
+                    // Clear skip button timeout on error
+                    clearTimeout(skipNotificationTimeout);
+
+                    // If rate-limited, wait and retry the same file once
+                    if (fileError?.status === 429) {
+                        const waitMs = Math.min(Number(fileError?.retryAfterMs) || 60_000, 10 * 60_000);
+                        console.warn(`[AI Validator] Rate limited while processing ${fileName}. Waiting ${Math.ceil(waitMs / 1000)}s then retrying...`);
+                        progress.report({ message: `Rate limited. Waiting ${Math.ceil(waitMs / 1000)}s...` });
+                        await new Promise(resolve => setTimeout(resolve, waitMs));
+
+                        try {
+                            const document = await vscode.workspace.openTextDocument(fileUri);
+                            const content = document.getText();
+                            if (!content.trim()) {
+                                continue;
+                            }
+                            if (skippedFilesDuringScan.has(filePath)) {
+                                continue;
+                            }
+                            const retryResult = await validationClient!.validateSync({
+                                content,
+                                fileName: filePath,
+                                language: document.languageId,
+                                preferences: {
+                                    maxIssues: -1,
+                                    privacyMode: (configManager?.get('privacyMode') as string) || 'third-party-allowed',
+                                    skipArchitectural: true
+                                },
+                                options: {
+                                    chunkedMode: true
+                                }
+                            });
+
+                            if (retryResult?.issues && retryResult.issues.length > 0) {
+                                for (const issue of retryResult.issues) {
+                                    if (!issue) continue;
+                                    if (!(issue as any).fileName) {
+                                        (issue as any).fileName = filePath;
+                                    }
+                                    if (issue.line == null && issue.range?.startLine != null) {
+                                        issue.line = issue.range.startLine;
+                                    }
+                                    if (issue.column == null && issue.range?.startCol != null) {
+                                        issue.column = issue.range.startCol;
+                                    }
+                                    if (issue.endLine == null && issue.range?.endLine != null) {
+                                        issue.endLine = issue.range.endLine;
+                                    }
+                                    if (issue.endColumn == null && issue.range?.endCol != null) {
+                                        issue.endColumn = issue.range.endCol;
+                                    }
+                                    aggregatedIssues.push(issue);
+                                }
+                                const used = (retryResult.metadata as any)?.validatorsUsed;
+                                if (Array.isArray(used)) {
+                                    for (const v of used) validatorsUsed.add(String(v));
+                                }
+                            }
+                            continue;
+                        } catch (retryErr: any) {
+                            console.error(`[AI Validator] Retry failed for ${fileName}:`, retryErr?.message || String(retryErr));
+                            continue;
+                        }
+                    }
+
                     console.error(`[AI Validator] Error processing ${fileName}:`, fileError.message);
                     // Continue with next file
                 }
             }
-            
+
+            // Update + show results once at the end (no progressive/live updates)
+            pushPanelUpdate();
+            (panel as any)?.show();
+
             // Show summary
-            if (totalIssuesFixed > 0) {
+            if (aggregatedIssues.length > 0) {
                 vscode.window.showInformationMessage(
-                    `✨ Project fix complete! Fixed ${totalIssuesFixed} issues in ${filesFixed} files (processed ${filesProcessed} files total)`
+                    `✅ Project validation complete! Found ${aggregatedIssues.length} issues across ${filesProcessed} files.`
                 );
                 if (statusBar) {
-                    statusBar.update(`✨ Fixed ${totalIssuesFixed} issues in ${filesFixed} files`, false);
+                    statusBar.update(`✅ ${aggregatedIssues.length} issues (project)`, false);
                 }
             } else {
                 vscode.window.showInformationMessage(
-                    `✅ No fixable issues found in ${filesProcessed} files`
+                    `✅ Project validation complete! No issues found in ${filesProcessed} files.`
                 );
                 if (statusBar) {
-                    statusBar.update('✅ No issues found', false);
+                    statusBar.update('✅ No issues found (project)', false);
                 }
             }
             
         } catch (error: any) {
             console.error('[AI Validator] Error during project fix:', error);
-            vscode.window.showErrorMessage(`Error fixing project: ${error.message}`);
+            vscode.window.showErrorMessage(`Error validating project: ${error.message}`);
             if (statusBar) {
                 statusBar.update('❌ Error', false);
             }
         }
     });
-    
-    // Restore auto-fix state
-    if (!wasAutoFixEnabled) {
-        autoFixEnabled = false;
-    }
 }
 
 /**
@@ -1795,12 +1951,7 @@ async function handleAICodeDetection(
             try {
                 // Step 1: Run validation to detect errors (with shorter timeout)
                 const content = document.getText();
-                
-                // Create a timeout promise - increase to 15 seconds for complex files
-                const timeoutPromise = new Promise<null>((_, reject) => {
-                    setTimeout(() => reject(new Error('Validation timeout')), 15000);
-                });
-                
+
                 // Race between validation and timeout
                 // Use multiple validators to find issues for AI Fix Engine
                 const validationPromise = client.validateSync({
@@ -1819,7 +1970,7 @@ async function handleAICodeDetection(
                 
                 let validationResult: any;
                 try {
-                    validationResult = await Promise.race([validationPromise, timeoutPromise]);
+                    validationResult = await validationPromise;
                     // Track successful validation attempt
                     validationAttempts.push(now);
                     // Reset rate limit counter on success

@@ -1,0 +1,4148 @@
+[
+  {
+    "id": "parser-error",
+    "message": "Failed to parse with tree-sitter: No native build was found for platform=win32 arch=x64 runtime=electron abi=137 uv=1 libc=glibc node=24.12.0\n    loaded from: C:\\Users\\USER\\Downloads\\Extention-master\\Extention-master\\node_modules\\.pnpm\\tree-sitter@0.25.0\\node_modules\\tree-sitter\n",
+    "severity": "critical",
+    "range": {
+      "startLine": 1,
+      "startCol": 1,
+      "endLine": 1,
+      "endCol": 1
+    },
+    "source": "tree-sitter-validator",
+    "type": "static"
+  },
+  {
+    "id": "ts-2792",
+    "message": "Cannot find module 'react'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option?",
+    "severity": "major",
+    "range": {
+      "startLine": 4,
+      "startCol": 37,
+      "endLine": 4,
+      "endCol": 44
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-2792",
+    "message": "Cannot find module 'fs'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option?",
+    "severity": "major",
+    "range": {
+      "startLine": 5,
+      "startCol": 16,
+      "endLine": 5,
+      "endCol": 20
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-2792",
+    "message": "Cannot find module 'path'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option?",
+    "severity": "major",
+    "range": {
+      "startLine": 6,
+      "startCol": 18,
+      "endLine": 6,
+      "endCol": 24
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-2322",
+    "message": "Type 'string' is not assignable to type 'number'.",
+    "severity": "major",
+    "range": {
+      "startLine": 9,
+      "startCol": 7,
+      "endLine": 9,
+      "endCol": 11
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-2322",
+    "message": "Type 'number' is not assignable to type 'string'.",
+    "severity": "major",
+    "range": {
+      "startLine": 10,
+      "startCol": 5,
+      "endLine": 10,
+      "endCol": 8
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-2322",
+    "message": "Type 'string' is not assignable to type 'number'.",
+    "severity": "major",
+    "range": {
+      "startLine": 18,
+      "startCol": 3,
+      "endLine": 18,
+      "endCol": 5
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-2304",
+    "message": "Cannot find name 'req'.",
+    "severity": "major",
+    "range": {
+      "startLine": 36,
+      "startCol": 19,
+      "endLine": 36,
+      "endCol": 22
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-2367",
+    "message": "This comparison appears to be unintentional because the types 'number' and 'string' have no overlap.",
+    "severity": "major",
+    "range": {
+      "startLine": 40,
+      "startCol": 5,
+      "endLine": 40,
+      "endCol": 21
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-2367",
+    "message": "This comparison appears to be unintentional because the types 'number' and 'string' have no overlap.",
+    "severity": "major",
+    "range": {
+      "startLine": 42,
+      "startCol": 12,
+      "endLine": 42,
+      "endCol": 26
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-2367",
+    "message": "This comparison appears to be unintentional because the types 'number' and 'string' have no overlap.",
+    "severity": "major",
+    "range": {
+      "startLine": 44,
+      "startCol": 12,
+      "endLine": 44,
+      "endCol": 30
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-2367",
+    "message": "This comparison appears to be unintentional because the types 'number' and 'string' have no overlap.",
+    "severity": "major",
+    "range": {
+      "startLine": 46,
+      "startCol": 12,
+      "endLine": 46,
+      "endCol": 28
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-2367",
+    "message": "This comparison appears to be unintentional because the types 'number' and 'string' have no overlap.",
+    "severity": "major",
+    "range": {
+      "startLine": 48,
+      "startCol": 12,
+      "endLine": 48,
+      "endCol": 26
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-2367",
+    "message": "This comparison appears to be unintentional because the types 'number' and 'string' have no overlap.",
+    "severity": "major",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-2792",
+    "message": "Cannot find module 'non-existent-package'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option?",
+    "severity": "major",
+    "range": {
+      "startLine": 68,
+      "startCol": 35,
+      "endLine": 68,
+      "endCol": 57
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-2792",
+    "message": "Cannot find module 'old-deprecated-package'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option?",
+    "severity": "major",
+    "range": {
+      "startLine": 69,
+      "startCol": 36,
+      "endLine": 69,
+      "endCol": 60
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-2792",
+    "message": "Cannot find module 'lodash'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option?",
+    "severity": "major",
+    "range": {
+      "startLine": 86,
+      "startCol": 24,
+      "endLine": 86,
+      "endCol": 32
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-2792",
+    "message": "Cannot find module 'moment'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option?",
+    "severity": "major",
+    "range": {
+      "startLine": 87,
+      "startCol": 24,
+      "endLine": 87,
+      "endCol": 32
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-7005",
+    "message": "Variable 'DB_' implicitly has an 'any' type.",
+    "severity": "major",
+    "range": {
+      "startLine": 96,
+      "startCol": 7,
+      "endLine": 96,
+      "endCol": 10
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-1005",
+    "message": "',' expected.",
+    "severity": "major",
+    "range": {
+      "startLine": 96,
+      "startCol": 10,
+      "endLine": 96,
+      "endCol": 11
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-7031",
+    "message": "Binding element 'REDACTED' implicitly has an 'any' type.",
+    "severity": "major",
+    "range": {
+      "startLine": 96,
+      "startCol": 11,
+      "endLine": 96,
+      "endCol": 19
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-1005",
+    "message": "',' expected.",
+    "severity": "major",
+    "range": {
+      "startLine": 96,
+      "startCol": 20,
+      "endLine": 96,
+      "endCol": 45
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-1002",
+    "message": "Unterminated string literal.",
+    "severity": "major",
+    "range": {
+      "startLine": 96,
+      "startCol": 45,
+      "endLine": 96,
+      "endCol": 45
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-7026",
+    "message": "JSX element implicitly has type 'any' because no interface 'JSX.IntrinsicElements' exists.",
+    "severity": "major",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 15
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-2792",
+    "message": "Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option?",
+    "severity": "major",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "ts-7026",
+    "message": "JSX element implicitly has type 'any' because no interface 'JSX.IntrinsicElements' exists.",
+    "severity": "major",
+    "range": {
+      "startLine": 113,
+      "startCol": 22,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "confidence": 0.9,
+    "source": "typescript-validator",
+    "type": "semantic"
+  },
+  {
+    "id": "eslint-timeout",
+    "message": "ESLint timed out after 10000ms",
+    "severity": "warning",
+    "range": {
+      "startLine": 1,
+      "startCol": 1,
+      "endLine": 1,
+      "endCol": 1
+    },
+    "source": "eslint",
+    "type": "static"
+  },
+  {
+    "type": "code",
+    "severity": "critical",
+    "message": "AI assessment (static): Failed to parse with tree-sitter: No native build was found for platform=win32 arch=x64 runtime=electron abi=137 uv=1 libc=glibc node=24.12.0\n    loaded from: C:\\Users\\USER\\Downloads\\Extention-master\\ | Impact: High | Exploitability: High | Fix: Review and fix the parser configuration",
+    "range": {
+      "startLine": 1,
+      "startCol": 1,
+      "endLine": 1,
+      "endCol": 1
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Review and fix the parser configuration"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:parser-error",
+      "issueId": "parser-error",
+      "issueType": "static",
+      "authoritativeRange": {
+        "startLine": 1,
+        "startCol": 1,
+        "endLine": 1,
+        "endCol": 1
+      },
+      "assessment": {
+        "severity": "critical",
+        "impact": "High",
+        "exploitability": "High",
+        "fixStrategy": "Review and fix the parser configuration",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: Medium | Exploitability: Medium | Fix: Add missing module imports or adjust module resolution options",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add missing module imports or adjust module resolution options"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add missing module imports or adjust module resolution options",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: Medium | Exploitability: Medium | Fix: Add missing module imports or adjust module resolution options",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add missing module imports or adjust module resolution options"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add missing module imports or adjust module resolution options",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: Medium | Exploitability: Medium | Fix: Add missing module imports or adjust module resolution options",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add missing module imports or adjust module resolution options"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add missing module imports or adjust module resolution options",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Type 'string' is not assignable to type 'number'. | Impact: Medium | Exploitability: Medium | Fix: Adjust type annotations to match expected types",
+    "range": {
+      "startLine": 18,
+      "startCol": 3,
+      "endLine": 18,
+      "endCol": 5
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust type annotations to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2322",
+      "issueId": "ts-2322",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 18,
+        "startCol": 3,
+        "endLine": 18,
+        "endCol": 5
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust type annotations to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Type 'string' is not assignable to type 'number'. | Impact: Medium | Exploitability: Medium | Fix: Adjust type annotations to match expected types",
+    "range": {
+      "startLine": 18,
+      "startCol": 3,
+      "endLine": 18,
+      "endCol": 5
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust type annotations to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2322",
+      "issueId": "ts-2322",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 18,
+        "startCol": 3,
+        "endLine": 18,
+        "endCol": 5
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust type annotations to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Type 'string' is not assignable to type 'number'. | Impact: Medium | Exploitability: Medium | Fix: Adjust type annotations to match expected types",
+    "range": {
+      "startLine": 18,
+      "startCol": 3,
+      "endLine": 18,
+      "endCol": 5
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust type annotations to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2322",
+      "issueId": "ts-2322",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 18,
+        "startCol": 3,
+        "endLine": 18,
+        "endCol": 5
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust type annotations to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find name 'req'. | Impact: Medium | Exploitability: Medium | Fix: Declare the 'req' variable or use a different name",
+    "range": {
+      "startLine": 36,
+      "startCol": 19,
+      "endLine": 36,
+      "endCol": 22
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Declare the 'req' variable or use a different name"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2304",
+      "issueId": "ts-2304",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 36,
+        "startCol": 19,
+        "endLine": 36,
+        "endCol": 22
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Declare the 'req' variable or use a different name",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: Medium | Exploitability: Medium | Fix: Adjust comparison operators to match expected types",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust comparison operators to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust comparison operators to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: Medium | Exploitability: Medium | Fix: Adjust comparison operators to match expected types",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust comparison operators to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust comparison operators to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: Medium | Exploitability: Medium | Fix: Adjust comparison operators to match expected types",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust comparison operators to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust comparison operators to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: Medium | Exploitability: Medium | Fix: Adjust comparison operators to match expected types",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust comparison operators to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust comparison operators to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: Medium | Exploitability: Medium | Fix: Adjust comparison operators to match expected types",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust comparison operators to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust comparison operators to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: Medium | Exploitability: Medium | Fix: Adjust comparison operators to match expected types",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust comparison operators to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust comparison operators to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: Medium | Exploitability: Medium | Fix: Add missing module imports or adjust module resolution options",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add missing module imports or adjust module resolution options"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add missing module imports or adjust module resolution options",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: Medium | Exploitability: Medium | Fix: Add missing module imports or adjust module resolution options",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add missing module imports or adjust module resolution options"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add missing module imports or adjust module resolution options",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: Medium | Exploitability: Medium | Fix: Add missing module imports or adjust module resolution options",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add missing module imports or adjust module resolution options"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add missing module imports or adjust module resolution options",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Variable 'DB_' implicitly has an 'any' type. | Impact: Medium | Exploitability: Medium | Fix: Declare the 'DB_' variable with a specific type",
+    "range": {
+      "startLine": 96,
+      "startCol": 7,
+      "endLine": 96,
+      "endCol": 10
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Declare the 'DB_' variable with a specific type"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-7005",
+      "issueId": "ts-7005",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 7,
+        "endLine": 96,
+        "endCol": 10
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Declare the 'DB_' variable with a specific type",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): ',' expected. | Impact: Medium | Exploitability: Medium | Fix: Add a comma to separate the 'DB_' and 'REDACTED' variables",
+    "range": {
+      "startLine": 96,
+      "startCol": 20,
+      "endLine": 96,
+      "endCol": 45
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add a comma to separate the 'DB_' and 'REDACTED' variables"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-1005",
+      "issueId": "ts-1005",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 20,
+        "endLine": 96,
+        "endCol": 45
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add a comma to separate the 'DB_' and 'REDACTED' variables",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Binding element 'REDACTED' implicitly has an 'any' type. | Impact: Medium | Exploitability: Medium | Fix: Declare the 'REDACTED' variable with a specific type",
+    "range": {
+      "startLine": 96,
+      "startCol": 11,
+      "endLine": 96,
+      "endCol": 19
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Declare the 'REDACTED' variable with a specific type"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-7031",
+      "issueId": "ts-7031",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 11,
+        "endLine": 96,
+        "endCol": 19
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Declare the 'REDACTED' variable with a specific type",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): ',' expected. | Impact: Medium | Exploitability: Medium | Fix: Add a comma to separate the 'DB_' and 'REDACTED' variables",
+    "range": {
+      "startLine": 96,
+      "startCol": 20,
+      "endLine": 96,
+      "endCol": 45
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add a comma to separate the 'DB_' and 'REDACTED' variables"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-1005",
+      "issueId": "ts-1005",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 20,
+        "endLine": 96,
+        "endCol": 45
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add a comma to separate the 'DB_' and 'REDACTED' variables",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Unterminated string literal. | Impact: Medium | Exploitability: Medium | Fix: Close the string literal with a closing quote",
+    "range": {
+      "startLine": 96,
+      "startCol": 45,
+      "endLine": 96,
+      "endCol": 45
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Close the string literal with a closing quote"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-1002",
+      "issueId": "ts-1002",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 45,
+        "endLine": 96,
+        "endCol": 45
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Close the string literal with a closing quote",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): JSX element implicitly has type 'any' because no interface 'JSX.IntrinsicElements' exists. | Impact: Medium | Exploitability: Medium | Fix: Add a type annotation for the JSX element",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 15
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add a type annotation for the JSX element"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-7026",
+      "issueId": "ts-7026",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 15
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add a type annotation for the JSX element",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: Medium | Exploitability: Medium | Fix: Add missing module imports or adjust module resolution options",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add missing module imports or adjust module resolution options"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add missing module imports or adjust module resolution options",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "critical",
+    "message": "AI assessment (static): Failed to parse with tree-sitter: No native build was found for platform=win32 arch=x64 runtime=electron abi=137 uv=1 libc=glibc node=24.12.0\n    loaded from: C:\\Users\\USER\\Downloads\\Extention-master\\ | Impact: The code will not compile due to a parser error, which can cause a system outage. | Exploitability: High | Fix: Check the native build for the platform and runtime, and ensure that the correct version is installed.",
+    "range": {
+      "startLine": 1,
+      "startCol": 1,
+      "endLine": 1,
+      "endCol": 1
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:parser-error",
+      "issueId": "parser-error",
+      "issueType": "static",
+      "authoritativeRange": {
+        "startLine": 1,
+        "startCol": 1,
+        "endLine": 1,
+        "endCol": 1
+      },
+      "assessment": {
+        "severity": "critical",
+        "impact": "The code will not compile due to a parser error, which can cause a system outage.",
+        "exploitability": "High",
+        "fixStrategy": "Check the native build for the platform and runtime, and ensure that the correct version is installed.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: The code will not compile due to a missing module, which can cause incorrect behavior. | Exploitability: Medium | Fix: Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing module, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: The code will not compile due to a missing module, which can cause incorrect behavior. | Exploitability: Medium | Fix: Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing module, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: The code will not compile due to a missing module, which can cause incorrect behavior. | Exploitability: Medium | Fix: Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing module, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Type 'string' is not assignable to type 'number'. | Impact: The code will not compile due to a type mismatch, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the type of the variable to match the expected type.",
+    "range": {
+      "startLine": 18,
+      "startCol": 3,
+      "endLine": 18,
+      "endCol": 5
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2322",
+      "issueId": "ts-2322",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 18,
+        "startCol": 3,
+        "endLine": 18,
+        "endCol": 5
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a type mismatch, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the type of the variable to match the expected type.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Type 'string' is not assignable to type 'number'. | Impact: The code will not compile due to a type mismatch, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the type of the variable to match the expected type.",
+    "range": {
+      "startLine": 18,
+      "startCol": 3,
+      "endLine": 18,
+      "endCol": 5
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2322",
+      "issueId": "ts-2322",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 18,
+        "startCol": 3,
+        "endLine": 18,
+        "endCol": 5
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a type mismatch, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the type of the variable to match the expected type.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Type 'string' is not assignable to type 'number'. | Impact: The code will not compile due to a type mismatch, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the type of the variable to match the expected type.",
+    "range": {
+      "startLine": 18,
+      "startCol": 3,
+      "endLine": 18,
+      "endCol": 5
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2322",
+      "issueId": "ts-2322",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 18,
+        "startCol": 3,
+        "endLine": 18,
+        "endCol": 5
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a type mismatch, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the type of the variable to match the expected type.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find name 'req'. | Impact: The code will not compile due to a missing variable, which can cause incorrect behavior. | Exploitability: Medium | Fix: Declare the missing variable or import it from another module.",
+    "range": {
+      "startLine": 36,
+      "startCol": 19,
+      "endLine": 36,
+      "endCol": 22
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2304",
+      "issueId": "ts-2304",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 36,
+        "startCol": 19,
+        "endLine": 36,
+        "endCol": 22
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing variable, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Declare the missing variable or import it from another module.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: The code will not compile due to an unintentional comparison, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the comparison to match the expected types.",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an unintentional comparison, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the comparison to match the expected types.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: The code will not compile due to an unintentional comparison, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the comparison to match the expected types.",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an unintentional comparison, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the comparison to match the expected types.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: The code will not compile due to an unintentional comparison, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the comparison to match the expected types.",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an unintentional comparison, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the comparison to match the expected types.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: The code will not compile due to an unintentional comparison, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the comparison to match the expected types.",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an unintentional comparison, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the comparison to match the expected types.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: The code will not compile due to an unintentional comparison, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the comparison to match the expected types.",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an unintentional comparison, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the comparison to match the expected types.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: The code will not compile due to an unintentional comparison, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the comparison to match the expected types.",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an unintentional comparison, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the comparison to match the expected types.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: The code will not compile due to a missing module, which can cause incorrect behavior. | Exploitability: Medium | Fix: Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing module, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: The code will not compile due to a missing module, which can cause incorrect behavior. | Exploitability: Medium | Fix: Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing module, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: The code will not compile due to a missing module, which can cause incorrect behavior. | Exploitability: Medium | Fix: Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing module, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: The code will not compile due to a missing module, which can cause incorrect behavior. | Exploitability: Medium | Fix: Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing module, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Variable 'DB_' implicitly has an 'any' type. | Impact: The code will not compile due to an implicitly typed variable, which can cause incorrect behavior. | Exploitability: Medium | Fix: Explicitly type the variable to match the expected type.",
+    "range": {
+      "startLine": 96,
+      "startCol": 7,
+      "endLine": 96,
+      "endCol": 10
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-7005",
+      "issueId": "ts-7005",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 7,
+        "endLine": 96,
+        "endCol": 10
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an implicitly typed variable, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Explicitly type the variable to match the expected type.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): ',' expected. | Impact: The code will not compile due to a syntax error, which can cause incorrect behavior. | Exploitability: Medium | Fix: Fix the syntax error by adding a comma.",
+    "range": {
+      "startLine": 96,
+      "startCol": 20,
+      "endLine": 96,
+      "endCol": 45
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-1005",
+      "issueId": "ts-1005",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 20,
+        "endLine": 96,
+        "endCol": 45
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a syntax error, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Fix the syntax error by adding a comma.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Binding element 'REDACTED' implicitly has an 'any' type. | Impact: The code will not compile due to an implicitly typed binding element, which can cause incorrect behavior. | Exploitability: Medium | Fix: Explicitly type the binding element to match the expected type.",
+    "range": {
+      "startLine": 96,
+      "startCol": 11,
+      "endLine": 96,
+      "endCol": 19
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-7031",
+      "issueId": "ts-7031",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 11,
+        "endLine": 96,
+        "endCol": 19
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an implicitly typed binding element, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Explicitly type the binding element to match the expected type.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): ',' expected. | Impact: The code will not compile due to a syntax error, which can cause incorrect behavior. | Exploitability: Medium | Fix: Fix the syntax error by adding a comma.",
+    "range": {
+      "startLine": 96,
+      "startCol": 20,
+      "endLine": 96,
+      "endCol": 45
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-1005",
+      "issueId": "ts-1005",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 20,
+        "endLine": 96,
+        "endCol": 45
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a syntax error, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Fix the syntax error by adding a comma.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Unterminated string literal. | Impact: The code will not compile due to an unterminated string literal, which can cause incorrect behavior. | Exploitability: Medium | Fix: Terminate the string literal with a closing quote.",
+    "range": {
+      "startLine": 96,
+      "startCol": 45,
+      "endLine": 96,
+      "endCol": 45
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-1002",
+      "issueId": "ts-1002",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 45,
+        "endLine": 96,
+        "endCol": 45
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an unterminated string literal, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Terminate the string literal with a closing quote.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): JSX element implicitly has type 'any' because no interface 'JSX.IntrinsicElements' exists. | Impact: The code will not compile due to an implicitly typed JSX element, which can cause incorrect behavior. | Exploitability: Medium | Fix: Explicitly type the JSX element to match the expected type.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 15
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-7026",
+      "issueId": "ts-7026",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 15
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an implicitly typed JSX element, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Explicitly type the JSX element to match the expected type.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: The code will not compile due to a missing module, which can cause incorrect behavior. | Exploitability: Medium | Fix: Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "source": "groq-llama-70b-alt",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing module, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+        "falsePositive": false
+      },
+      "model": "llama-3.3-70b-versatile"
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-vkl7bo4k1",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "critical",
+    "confidence": 0.8,
+    "message": "AI assessment (static): Failed to parse with tree-sitter: No native build was found for platform=win32 arch=x64 runtime=electron abi=137 uv=1 libc=glibc node=24.12.0\n    loaded from: C:\\Users\\USER\\Downloads\\Extention-master\\ | Impact: The code will not compile due to a parser error, which can cause a system outage. | Exploitability: High | Fix: Check the native build for the platform and runtime, and ensure that the correct version is installed.",
+    "range": {
+      "startLine": 1,
+      "startCol": 1,
+      "endLine": 1,
+      "endCol": 1
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:parser-error",
+      "issueId": "parser-error",
+      "issueType": "static",
+      "authoritativeRange": {
+        "startLine": 1,
+        "startCol": 1,
+        "endLine": 1,
+        "endCol": 1
+      },
+      "assessment": {
+        "severity": "critical",
+        "impact": "The code will not compile due to a parser error, which can cause a system outage.",
+        "exploitability": "High",
+        "fixStrategy": "Check the native build for the platform and runtime, and ensure that the correct version is installed.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-3ojbp0syt",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: The code will not compile due to a missing module, which can cause incorrect behavior. | Exploitability: Medium | Fix: Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing module, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-9wjf4087l",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: The code will not compile due to a missing module, which can cause incorrect behavior. | Exploitability: Medium | Fix: Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing module, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-g71yaxysh",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: The code will not compile due to a missing module, which can cause incorrect behavior. | Exploitability: Medium | Fix: Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing module, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-je8arqy34",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): Type 'string' is not assignable to type 'number'. | Impact: The code will not compile due to a type mismatch, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the type of the variable to match the expected type.",
+    "range": {
+      "startLine": 18,
+      "startCol": 3,
+      "endLine": 18,
+      "endCol": 5
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2322",
+      "issueId": "ts-2322",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 18,
+        "startCol": 3,
+        "endLine": 18,
+        "endCol": 5
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a type mismatch, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the type of the variable to match the expected type.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-xmp8qeh37",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): Type 'string' is not assignable to type 'number'. | Impact: The code will not compile due to a type mismatch, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the type of the variable to match the expected type.",
+    "range": {
+      "startLine": 18,
+      "startCol": 3,
+      "endLine": 18,
+      "endCol": 5
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2322",
+      "issueId": "ts-2322",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 18,
+        "startCol": 3,
+        "endLine": 18,
+        "endCol": 5
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a type mismatch, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the type of the variable to match the expected type.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-c1cc2hvki",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): Type 'string' is not assignable to type 'number'. | Impact: The code will not compile due to a type mismatch, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the type of the variable to match the expected type.",
+    "range": {
+      "startLine": 18,
+      "startCol": 3,
+      "endLine": 18,
+      "endCol": 5
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2322",
+      "issueId": "ts-2322",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 18,
+        "startCol": 3,
+        "endLine": 18,
+        "endCol": 5
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a type mismatch, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the type of the variable to match the expected type.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-g8kpnbu2u",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): Cannot find name 'req'. | Impact: The code will not compile due to a missing variable, which can cause incorrect behavior. | Exploitability: Medium | Fix: Declare the missing variable or import it from another module.",
+    "range": {
+      "startLine": 36,
+      "startCol": 19,
+      "endLine": 36,
+      "endCol": 22
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2304",
+      "issueId": "ts-2304",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 36,
+        "startCol": 19,
+        "endLine": 36,
+        "endCol": 22
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing variable, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Declare the missing variable or import it from another module.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-sn67oguee",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: The code will not compile due to an unintentional comparison, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the comparison to match the expected types.",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an unintentional comparison, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the comparison to match the expected types.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-2y6rjvyb1",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: The code will not compile due to an unintentional comparison, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the comparison to match the expected types.",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an unintentional comparison, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the comparison to match the expected types.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-3i8la68e1",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: The code will not compile due to an unintentional comparison, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the comparison to match the expected types.",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an unintentional comparison, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the comparison to match the expected types.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-67pvfvo13",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: The code will not compile due to an unintentional comparison, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the comparison to match the expected types.",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an unintentional comparison, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the comparison to match the expected types.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-a5ikzdye0",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: The code will not compile due to an unintentional comparison, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the comparison to match the expected types.",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an unintentional comparison, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the comparison to match the expected types.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-p7mtvs5gq",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: The code will not compile due to an unintentional comparison, which can cause incorrect behavior. | Exploitability: Medium | Fix: Change the comparison to match the expected types.",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an unintentional comparison, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Change the comparison to match the expected types.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-3n76r6tpv",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: The code will not compile due to a missing module, which can cause incorrect behavior. | Exploitability: Medium | Fix: Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing module, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-dujcvt7o6",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: The code will not compile due to a missing module, which can cause incorrect behavior. | Exploitability: Medium | Fix: Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing module, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-y1z8csn7s",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: The code will not compile due to a missing module, which can cause incorrect behavior. | Exploitability: Medium | Fix: Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing module, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-npoghphug",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: The code will not compile due to a missing module, which can cause incorrect behavior. | Exploitability: Medium | Fix: Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing module, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-npxeedyja",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): Variable 'DB_' implicitly has an 'any' type. | Impact: The code will not compile due to an implicitly typed variable, which can cause incorrect behavior. | Exploitability: Medium | Fix: Explicitly type the variable to match the expected type.",
+    "range": {
+      "startLine": 96,
+      "startCol": 7,
+      "endLine": 96,
+      "endCol": 10
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-7005",
+      "issueId": "ts-7005",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 7,
+        "endLine": 96,
+        "endCol": 10
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an implicitly typed variable, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Explicitly type the variable to match the expected type.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-691osioy7",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): ',' expected. | Impact: The code will not compile due to a syntax error, which can cause incorrect behavior. | Exploitability: Medium | Fix: Fix the syntax error by adding a comma.",
+    "range": {
+      "startLine": 96,
+      "startCol": 20,
+      "endLine": 96,
+      "endCol": 45
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-1005",
+      "issueId": "ts-1005",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 20,
+        "endLine": 96,
+        "endCol": 45
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a syntax error, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Fix the syntax error by adding a comma.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-fqjjprkq8",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): Binding element 'REDACTED' implicitly has an 'any' type. | Impact: The code will not compile due to an implicitly typed binding element, which can cause incorrect behavior. | Exploitability: Medium | Fix: Explicitly type the binding element to match the expected type.",
+    "range": {
+      "startLine": 96,
+      "startCol": 11,
+      "endLine": 96,
+      "endCol": 19
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-7031",
+      "issueId": "ts-7031",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 11,
+        "endLine": 96,
+        "endCol": 19
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an implicitly typed binding element, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Explicitly type the binding element to match the expected type.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-ruyvrt6fj",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): ',' expected. | Impact: The code will not compile due to a syntax error, which can cause incorrect behavior. | Exploitability: Medium | Fix: Fix the syntax error by adding a comma.",
+    "range": {
+      "startLine": 96,
+      "startCol": 20,
+      "endLine": 96,
+      "endCol": 45
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-1005",
+      "issueId": "ts-1005",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 20,
+        "endLine": 96,
+        "endCol": 45
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a syntax error, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Fix the syntax error by adding a comma.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-f68bskbgz",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): Unterminated string literal. | Impact: The code will not compile due to an unterminated string literal, which can cause incorrect behavior. | Exploitability: Medium | Fix: Terminate the string literal with a closing quote.",
+    "range": {
+      "startLine": 96,
+      "startCol": 45,
+      "endLine": 96,
+      "endCol": 45
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-1002",
+      "issueId": "ts-1002",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 45,
+        "endLine": 96,
+        "endCol": 45
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an unterminated string literal, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Terminate the string literal with a closing quote.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-mv8xks1ue",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): JSX element implicitly has type 'any' because no interface 'JSX.IntrinsicElements' exists. | Impact: The code will not compile due to an implicitly typed JSX element, which can cause incorrect behavior. | Exploitability: Medium | Fix: Explicitly type the JSX element to match the expected type.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 15
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-7026",
+      "issueId": "ts-7026",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 15
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to an implicitly typed JSX element, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Explicitly type the JSX element to match the expected type.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "id": "groq-llama-70b-1769744816470-katujk59e",
+    "type": "code",
+    "source": "groq-llama-70b",
+    "severity": "major",
+    "confidence": 0.8,
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: The code will not compile due to a missing module, which can cause incorrect behavior. | Exploitability: Medium | Fix: Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "The code will not compile due to a missing module, which can cause incorrect behavior.",
+        "exploitability": "Medium",
+        "fixStrategy": "Install the missing module or set the 'moduleResolution' option to 'nodenext', or add aliases to the 'paths' option.",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "critical",
+    "message": "AI assessment (static): Failed to parse with tree-sitter: No native build was found for platform=win32 arch=x64 runtime=electron abi=137 uv=1 libc=glibc node=24.12.0\n    loaded from: C:\\Users\\USER\\Downloads\\Extention-master\\ | Impact: High | Exploitability: High | Fix: Review and fix the parser configuration",
+    "range": {
+      "startLine": 1,
+      "startCol": 1,
+      "endLine": 1,
+      "endCol": 1
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Review and fix the parser configuration"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:parser-error",
+      "issueId": "parser-error",
+      "issueType": "static",
+      "authoritativeRange": {
+        "startLine": 1,
+        "startCol": 1,
+        "endLine": 1,
+        "endCol": 1
+      },
+      "assessment": {
+        "severity": "critical",
+        "impact": "High",
+        "exploitability": "High",
+        "fixStrategy": "Review and fix the parser configuration",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: Medium | Exploitability: Medium | Fix: Add missing module imports or adjust module resolution options",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add missing module imports or adjust module resolution options"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add missing module imports or adjust module resolution options",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: Medium | Exploitability: Medium | Fix: Add missing module imports or adjust module resolution options",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add missing module imports or adjust module resolution options"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add missing module imports or adjust module resolution options",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: Medium | Exploitability: Medium | Fix: Add missing module imports or adjust module resolution options",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add missing module imports or adjust module resolution options"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add missing module imports or adjust module resolution options",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Type 'string' is not assignable to type 'number'. | Impact: Medium | Exploitability: Medium | Fix: Adjust type annotations to match expected types",
+    "range": {
+      "startLine": 18,
+      "startCol": 3,
+      "endLine": 18,
+      "endCol": 5
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust type annotations to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2322",
+      "issueId": "ts-2322",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 18,
+        "startCol": 3,
+        "endLine": 18,
+        "endCol": 5
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust type annotations to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Type 'string' is not assignable to type 'number'. | Impact: Medium | Exploitability: Medium | Fix: Adjust type annotations to match expected types",
+    "range": {
+      "startLine": 18,
+      "startCol": 3,
+      "endLine": 18,
+      "endCol": 5
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust type annotations to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2322",
+      "issueId": "ts-2322",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 18,
+        "startCol": 3,
+        "endLine": 18,
+        "endCol": 5
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust type annotations to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Type 'string' is not assignable to type 'number'. | Impact: Medium | Exploitability: Medium | Fix: Adjust type annotations to match expected types",
+    "range": {
+      "startLine": 18,
+      "startCol": 3,
+      "endLine": 18,
+      "endCol": 5
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust type annotations to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2322",
+      "issueId": "ts-2322",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 18,
+        "startCol": 3,
+        "endLine": 18,
+        "endCol": 5
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust type annotations to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find name 'req'. | Impact: Medium | Exploitability: Medium | Fix: Declare the 'req' variable or use a different name",
+    "range": {
+      "startLine": 36,
+      "startCol": 19,
+      "endLine": 36,
+      "endCol": 22
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Declare the 'req' variable or use a different name"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2304",
+      "issueId": "ts-2304",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 36,
+        "startCol": 19,
+        "endLine": 36,
+        "endCol": 22
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Declare the 'req' variable or use a different name",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: Medium | Exploitability: Medium | Fix: Adjust comparison operators to match expected types",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust comparison operators to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust comparison operators to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: Medium | Exploitability: Medium | Fix: Adjust comparison operators to match expected types",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust comparison operators to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust comparison operators to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: Medium | Exploitability: Medium | Fix: Adjust comparison operators to match expected types",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust comparison operators to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust comparison operators to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: Medium | Exploitability: Medium | Fix: Adjust comparison operators to match expected types",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust comparison operators to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust comparison operators to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: Medium | Exploitability: Medium | Fix: Adjust comparison operators to match expected types",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust comparison operators to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust comparison operators to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): This comparison appears to be unintentional because the types 'number' and 'string' have no overlap. | Impact: Medium | Exploitability: Medium | Fix: Adjust comparison operators to match expected types",
+    "range": {
+      "startLine": 50,
+      "startCol": 12,
+      "endLine": 50,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Adjust comparison operators to match expected types"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2367",
+      "issueId": "ts-2367",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 50,
+        "startCol": 12,
+        "endLine": 50,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Adjust comparison operators to match expected types",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: Medium | Exploitability: Medium | Fix: Add missing module imports or adjust module resolution options",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add missing module imports or adjust module resolution options"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add missing module imports or adjust module resolution options",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: Medium | Exploitability: Medium | Fix: Add missing module imports or adjust module resolution options",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add missing module imports or adjust module resolution options"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add missing module imports or adjust module resolution options",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: Medium | Exploitability: Medium | Fix: Add missing module imports or adjust module resolution options",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add missing module imports or adjust module resolution options"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add missing module imports or adjust module resolution options",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Variable 'DB_' implicitly has an 'any' type. | Impact: Medium | Exploitability: Medium | Fix: Declare the 'DB_' variable with a specific type",
+    "range": {
+      "startLine": 96,
+      "startCol": 7,
+      "endLine": 96,
+      "endCol": 10
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Declare the 'DB_' variable with a specific type"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-7005",
+      "issueId": "ts-7005",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 7,
+        "endLine": 96,
+        "endCol": 10
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Declare the 'DB_' variable with a specific type",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): ',' expected. | Impact: Medium | Exploitability: Medium | Fix: Add a comma to separate the 'DB_' and 'REDACTED' variables",
+    "range": {
+      "startLine": 96,
+      "startCol": 20,
+      "endLine": 96,
+      "endCol": 45
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add a comma to separate the 'DB_' and 'REDACTED' variables"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-1005",
+      "issueId": "ts-1005",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 20,
+        "endLine": 96,
+        "endCol": 45
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add a comma to separate the 'DB_' and 'REDACTED' variables",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Binding element 'REDACTED' implicitly has an 'any' type. | Impact: Medium | Exploitability: Medium | Fix: Declare the 'REDACTED' variable with a specific type",
+    "range": {
+      "startLine": 96,
+      "startCol": 11,
+      "endLine": 96,
+      "endCol": 19
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Declare the 'REDACTED' variable with a specific type"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-7031",
+      "issueId": "ts-7031",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 11,
+        "endLine": 96,
+        "endCol": 19
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Declare the 'REDACTED' variable with a specific type",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): ',' expected. | Impact: Medium | Exploitability: Medium | Fix: Add a comma to separate the 'DB_' and 'REDACTED' variables",
+    "range": {
+      "startLine": 96,
+      "startCol": 20,
+      "endLine": 96,
+      "endCol": 45
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add a comma to separate the 'DB_' and 'REDACTED' variables"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-1005",
+      "issueId": "ts-1005",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 20,
+        "endLine": 96,
+        "endCol": 45
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add a comma to separate the 'DB_' and 'REDACTED' variables",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Unterminated string literal. | Impact: Medium | Exploitability: Medium | Fix: Close the string literal with a closing quote",
+    "range": {
+      "startLine": 96,
+      "startCol": 45,
+      "endLine": 96,
+      "endCol": 45
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Close the string literal with a closing quote"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-1002",
+      "issueId": "ts-1002",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 96,
+        "startCol": 45,
+        "endLine": 96,
+        "endCol": 45
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Close the string literal with a closing quote",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): JSX element implicitly has type 'any' because no interface 'JSX.IntrinsicElements' exists. | Impact: Medium | Exploitability: Medium | Fix: Add a type annotation for the JSX element",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 15
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add a type annotation for the JSX element"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-7026",
+      "issueId": "ts-7026",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 15
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add a type annotation for the JSX element",
+        "falsePositive": false
+      }
+    }
+  },
+  {
+    "type": "code",
+    "severity": "major",
+    "message": "AI assessment (semantic): Cannot find module 'react/jsx-runtime'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option? | Impact: Medium | Exploitability: Medium | Fix: Add missing module imports or adjust module resolution options",
+    "range": {
+      "startLine": 113,
+      "startCol": 10,
+      "endLine": 113,
+      "endCol": 28
+    },
+    "suggestedFix": {
+      "description": "Fix strategy",
+      "replacement": "Add missing module imports or adjust module resolution options"
+    },
+    "source": "groq-llama",
+    "confidence": 0.8,
+    "ruleId": "ai-assessment",
+    "tags": [
+      "ai-assessment",
+      "graph-slice"
+    ],
+    "metadata": {
+      "sliceId": "slice:ts-2792",
+      "issueId": "ts-2792",
+      "issueType": "semantic",
+      "authoritativeRange": {
+        "startLine": 113,
+        "startCol": 10,
+        "endLine": 113,
+        "endCol": 28
+      },
+      "assessment": {
+        "severity": "major",
+        "impact": "Medium",
+        "exploitability": "Medium",
+        "fixStrategy": "Add missing module imports or adjust module resolution options",
+        "falsePositive": false
+      }
+    }
+  }
+]

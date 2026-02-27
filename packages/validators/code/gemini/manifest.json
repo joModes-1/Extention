@@ -1,6 +1,6 @@
 {
-  "id": "groq-llama",
-  "name": "Groq LLaMA 3.1 Validator",
+  "id": "gemini-validator",
+  "name": "Gemini Validator",
   "version": "1.0.0",
   "main": "index.js",
   "type": "ai",
@@ -13,6 +13,7 @@
     "privacyCompliant": true,
     "offlineCapable": false,
     "requiresNetwork": true,
+    "requiresModel": "llama-3.3-70b-versatile",
     "supportsRewrite": true,
     "supportedLanguages": ["javascript", "typescript", "python", "java", "csharp", "go", "rust"]
   }

@@ -21,7 +21,8 @@
     "format": "prettier --write \"**/*.{ts,tsx,md,json}\"",
     "clean": "turbo run clean && rimraf node_modules",
     "fix": "node fix-current-file.js",
-    "windsurf:fix": "node fix-current-file.js"
+    "windsurf:fix": "node fix-current-file.js",
+    "test:stress": "pnpm --filter=@ai-validator/worker test -- ../../stress-test-large.ts"
   },
   "devDependencies": {
     "@types/node": "^20.10.0",
@@ -43,6 +44,7 @@
     "npm": ">=9.0.0"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.39.0",
     "jsonwebtoken": "^9.0.2",
     "openai": "^4.104.0",
     "tree-sitter": "^0.21.1",

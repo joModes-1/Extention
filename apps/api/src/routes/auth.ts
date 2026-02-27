@@ -128,7 +128,11 @@ router.post('/refresh', validateRequest(RefreshTokenSchema), async (req, res, ne
     const jwtSecret: Secret = config.auth.jwtSecret;
 
     // Verify refresh token
-    const decoded = verify(refreshToken, jwtSecret) as any;
+    interface TokenPayload {
+      sub: string;
+      type: string;
+    }
+    const decoded = verify(refreshToken, jwtSecret) as TokenPayload;
     
     if (decoded.type !== 'refresh') {
       throw new AppError('Invalid refresh token', 401, 'INVALID_TOKEN');

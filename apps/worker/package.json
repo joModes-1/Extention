@@ -6,7 +6,8 @@
     "dev": "nodemon --watch src --exec ts-node src/worker.ts",
     "build": "tsc",
     "start": "node dist/worker.js",
-    "clean": "rimraf dist"
+    "clean": "rimraf dist",
+    "test": "jest"
   },
   "dependencies": {
     "@ai-validator/api": "file:../api",

@@ -1,6 +1,6 @@
 {
-  "id": "groq-llama-70b",
-  "name": "Groq LLaMA 70B Validator",
+  "id": "openai-gpt",
+  "name": "OpenAI GPT Validator",
   "version": "1.0.0",
   "main": "index.js",
   "type": "ai",

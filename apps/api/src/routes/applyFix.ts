@@ -84,6 +84,12 @@ router.post('/', async (req, res) => {
         aiFixEngine.removeListener('noFixesApplied', onNoFixes);
       };
 
+      // Handle connection close (client disconnect)
+      req.on('close', () => {
+        cleanup();
+        reject(new Error('Connection closed'));
+      });
+
       const onApplied = (data: any) => {
         if (data.file === absolutePath) {
           cleanup();
@@ -218,7 +224,7 @@ router.get('/status', async (req, res) => {
  */
 router.get('/history/*', async (req, res) => {
   try {
-    const filePath = (req.params as any)[0]; // Get full path including slashes
+    const filePath = (req.params as Record<string, string>)['0']; // Get full path including slashes
     
     const aiFixEngine = enhancedOrchestrator.autoFixEngine; // This is actually AIFixEngine
     

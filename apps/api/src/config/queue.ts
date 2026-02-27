@@ -6,18 +6,30 @@ export let validationQueue: Queue;
 export let validationWorker: Worker;
 export let queueEvents: QueueEvents;
 
-function redisUrlToConnectionOptions(redisUrl: string) {
+let isInitialized = false;
+let cleanupCallbacks: Array<() => void> = [];
+
+interface RedisConnectionOptions {
+  host: string;
+  port: number;
+  username?: string;
+  password?: string;
+  db?: number;
+  tls?: Record<string, unknown>;
+}
+
+function redisUrlToConnectionOptions(redisUrl: string): RedisConnectionOptions {
   const url = new URL(redisUrl);
 
   const dbFromPath = url.pathname?.startsWith('/') ? url.pathname.slice(1) : url.pathname;
   const db = dbFromPath ? parseInt(dbFromPath, 10) : undefined;
 
-  const connectionOptions: any = {
+  const connectionOptions: RedisConnectionOptions = {
     host: url.hostname,
     port: url.port ? parseInt(url.port, 10) : 6379,
     username: url.username || undefined,
     password: url.password || undefined,
-    db: Number.isFinite(db as any) ? db : undefined
+    db: Number.isFinite(db) ? db : undefined
   };
 
   if (url.protocol === 'rediss:') {
@@ -37,6 +49,11 @@ const connection = process.env.REDIS_URL
     };
 
 export async function initializeQueue(): Promise<void> {
+  if (isInitialized) {
+    logger.warn('Queue already initialized, skipping');
+    return;
+  }
+
   try {
     // Initialize validation queue
     validationQueue = new Queue('validation', {
@@ -55,27 +72,52 @@ export async function initializeQueue(): Promise<void> {
     // Initialize queue events for monitoring
     queueEvents = new QueueEvents('validation', { connection });
 
-    queueEvents.on('completed', ({ jobId, returnvalue }) => {
+    const onCompleted = ({ jobId, returnvalue }: { jobId: string; returnvalue: unknown }) => {
       logger.info(`Job ${jobId} completed`);
-    });
-
-    queueEvents.on('failed', ({ jobId, failedReason }) => {
+    };
+    const onFailed = ({ jobId, failedReason }: { jobId: string; failedReason: string }) => {
       logger.error(`Job ${jobId} failed: ${failedReason}`);
-    });
-
-    queueEvents.on('progress', ({ jobId, data }) => {
+    };
+    const onProgress = ({ jobId, data }: { jobId: string; data: unknown }) => {
       logger.debug(`Job ${jobId} progress:`, data);
+    };
+
+    queueEvents.on('completed', onCompleted);
+    queueEvents.on('failed', onFailed);
+    queueEvents.on('progress', onProgress);
+    
+    // Store cleanup callbacks
+    cleanupCallbacks.push(() => {
+      queueEvents.off('completed', onCompleted);
+      queueEvents.off('failed', onFailed);
+      queueEvents.off('progress', onProgress);
     });
 
     logger.info('Queue system initialized');
+    isInitialized = true;
   } catch (error) {
     logger.error('Failed to initialize queue:', error);
     throw error;
   }
 }
 
-export async function getQueueStatus() {
-  if (!validationQueue) {
+export async function closeQueue(): Promise<void> {
+  // Clean up event listeners
+  cleanupCallbacks.forEach(cb => cb());
+  cleanupCallbacks = [];
+  
+  if (validationQueue) {
+    await validationQueue.close();
+  }
+  if (queueEvents) {
+    await queueEvents.close();
+  }
+  isInitialized = false;
+  logger.info('Queue system closed');
+}
+
+export async function getQueueStatus(): Promise<{ waiting: number; active: number; completed: number; failed: number }> {
+  if (!validationQueue || !isInitialized) {
     throw new Error('Queue not initialized');
   }
 

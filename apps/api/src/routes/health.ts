@@ -38,7 +38,7 @@ router.get('/', async (req, res) => {
     // Check Redis connection
     let cacheHealthy = false;
     try {
-      const redis = getRedisClient();
+      const redis = await getRedisClient();
       if (redis) {
         await redis.ping();
         cacheHealthy = true;

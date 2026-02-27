@@ -10,17 +10,22 @@ export class NormalizationService {
   buildProgramGraphSummary(programGraph: any): any {
     const pg = programGraph ?? {};
     const edges = Array.isArray(pg.edges) ? pg.edges : [];
+    const nodes = Array.isArray(pg.nodes) ? pg.nodes : [];
+    
+    // Get just the counts and basic info, not all the details
+    const edgeKinds = [...new Set(edges.slice(0, 100).map((e: any) => e.kind).filter(Boolean))].sort();
+    const cfgTypes = [...new Set(edges.slice(0, 100).filter((e: any) => e.kind === 'cfg').map((e: any) => e.cfgType).filter(Boolean))].sort();
+    
     return {
       version: pg.version,
       kind: pg.kind,
       fileName: pg.fileName,
       language: pg.language,
       lineCount: pg.lineCount,
-      entryPoints: pg.entryPoints,
-      nodeCount: Array.isArray(pg.nodes) ? pg.nodes.length : 0,
-      edgeCount: edges.length,
-      edgeKinds: [...new Set(edges.map((e: any) => e.kind).filter(Boolean))].sort(),
-      cfgTypes: [...new Set(edges.filter((e: any) => e.kind === 'cfg').map((e: any) => e.cfgType).filter(Boolean))].sort()
+      nodeCount: Math.min(nodes.length, 100), // Cap the count
+      edgeCount: Math.min(edges.length, 100),  // Cap the count
+      edgeKinds: edgeKinds.slice(0, 10),       // Limit to 10 kinds
+      cfgTypes: cfgTypes.slice(0, 10)         // Limit to 10 types
     };
   }
 
@@ -30,10 +35,10 @@ export class NormalizationService {
     const edges = Array.isArray(pg.edges) ? pg.edges : [];
 
     const opts = {
-      maxSlices: 25,
-      maxHops: 2,
-      maxNodes: 80,
-      maxEdges: 160,
+      maxSlices: 5,      // Reduced from 25 - fewer slices
+      maxHops: 1,        // Reduced from 2 - less graph traversal
+      maxNodes: 20,      // Reduced from 80 - smaller slices
+      maxEdges: 40,      // Reduced from 160 - fewer edges
       ...(options ?? {})
     };
 
@@ -59,7 +64,9 @@ export class NormalizationService {
       adj.set(k, v);
     }
 
-    const normalizedIssues = (Array.isArray(issues) ? issues : []).slice(0, opts.maxSlices);
+    const normalizedIssues = (Array.isArray(issues) ? issues : [])
+      .filter((issue: any) => issue?.range?.startLine || issue?.line) // Only issues with line numbers
+      .slice(0, opts.maxSlices);
 
     const getIssueRange = (issue: any) => {
       const r = issue?.range ?? {};
@@ -277,7 +284,14 @@ export class NormalizationService {
       }
 
       const enclosingFunction = sliceNodes.find((n: any) => n.kind === 'function' && nodeOverlaps(n, ir)) ?? null;
-      const summary = this.buildProgramGraphSummary(pg);
+      
+      // Create a minimal context, NOT the full program graph summary
+      const minimalContext = {
+        fileName: pg.fileName,
+        lineCount: pg.lineCount,
+        totalNodes: Math.min(nodes.length, 100),
+        totalEdges: Math.min(edges.length, 100)
+      };
 
       return {
         sliceId,
@@ -295,142 +309,487 @@ export class NormalizationService {
         context: {
           enclosingFunction,
           sliceNodeCount: sliceNodes.length,
-          sliceEdgeCount: sliceEdges.length
+          sliceEdgeCount: sliceEdges.length,
+          fileContext: minimalContext  // Minimal context instead of full summary
         },
         graph: {
           nodes: sliceNodes,
           edges: sliceEdges
-        },
-        programGraphSummary: summary
+        }
+        // REMOVED: programGraphSummary - was causing massive duplication
       };
     };
 
     const slices: any[] = [];
+    console.log(`[Graph Slicer] Building issue-based slices from ${normalizedIssues.length} issues`);
+    
     for (const issue of normalizedIssues) {
       const slice = buildSlice(issue);
-      if (slice) slices.push(slice);
+      if (slice) {
+        slices.push(slice);
+        const graph = (slice as any).graph || {};
+        const enclosingFn = (slice as any).context?.enclosingFunction;
+        console.log(`[Graph Slicer] Issue slice: ${(slice as any).issueType} - ${(graph.nodes || []).length} nodes, ${(graph.edges || []).length} edges, function: ${enclosingFn?.name || 'N/A'}`);
+      }
     }
+    
+    console.log(`[Graph Slicer] Created ${slices.length} issue-based slices`);
+    return slices;
+  }
+
+  /**
+   * Build line-range based slices to cover entire file from line 1 to last line.
+   * This ensures the AI validators see ALL code, not just functions.
+   * @param pg - The program graph
+   * @param linesPerSlice - Number of lines per slice (default 30)
+   * @returns Array of slices covering the entire file
+   */
+  buildLineRangeSlices(pg: any, linesPerSlice: number = 30): any[] {
+    if (!pg || typeof pg !== 'object') return [];
+
+    const nodes: any[] = Array.isArray(pg.nodes) ? pg.nodes : [];
+    const edges: any[] = Array.isArray(pg.edges) ? pg.edges : [];
+    const lineCount = pg.lineCount || 1;
+    const fileName = pg.fileName || 'file';
+
+    console.log(`[Graph Slicer] Building line-range slices: ${lineCount} total lines, ${linesPerSlice} lines per slice`);
+
+    const slices: any[] = [];
+    let sliceIndex = 0;
+
+    // Calculate number of slices needed
+    const numSlices = Math.ceil(lineCount / linesPerSlice);
+    const batchId = `${fileName}-${Date.now()}`;
+
+    for (let i = 0; i < numSlices; i++) {
+      const startLine = i * linesPerSlice + 1;
+      const endLine = Math.min((i + 1) * linesPerSlice, lineCount);
+
+      // Find all nodes within this line range
+      const relevantNodes = nodes.filter((n: any) => {
+        if (!n.range) return false;
+        // Include nodes that overlap with this slice's line range
+        return (n.range.startLine >= startLine && n.range.startLine <= endLine) ||
+               (n.range.endLine >= startLine && n.range.endLine <= endLine) ||
+               (n.range.startLine <= startLine && n.range.endLine >= endLine);
+      });
+
+      // Find edges connecting these nodes
+      const nodeIds = new Set(relevantNodes.map((n: any) => n.id));
+      const relevantEdges = edges.filter((e: any) => {
+        return nodeIds.has(e.from) || nodeIds.has(e.to);
+      }).slice(0, 50); // Limit edges per slice
+
+      // Create minimal context
+      const minimalContext = {
+        fileName: fileName,
+        lineCount: lineCount,
+        sliceStartLine: startLine,
+        sliceEndLine: endLine,
+        totalNodes: Math.min(nodes.length, 100),
+        totalEdges: Math.min(edges.length, 100)
+      };
+
+      // Add batch labeling so AI knows this is part of a sequence
+      const batchPosition = {
+        batchId,
+        position: i + 1,
+        totalSlices: numSlices,
+        isFirst: i === 0,
+        isLast: i === numSlices - 1,
+        fileStartLine: 1,
+        fileEndLine: lineCount
+      };
+
+      const sliceId = `line-range:${startLine}-${endLine}:${sliceIndex++}`;
+
+      slices.push({
+        sliceId,
+        issueId: `line-range-analysis:${startLine}-${endLine}`,
+        issueType: 'line-range-analysis',
+        authoritativeRange: { startLine, startCol: 1, endLine, endCol: 1 },
+        issue: {
+          id: `line-range:${startLine}-${endLine}`,
+          source: 'graph-analysis',
+          ruleId: 'line-range-slice',
+          message: `Line range analysis: lines ${startLine}-${endLine}`,
+          severity: 'info',
+          range: { startLine, startCol: 1, endLine, endCol: 1 }
+        },
+        context: {
+          enclosingFunction: null,
+          sliceNodeCount: relevantNodes.length,
+          sliceEdgeCount: relevantEdges.length,
+          fileContext: minimalContext,
+          rangeMetadata: {
+            startLine,
+            endLine,
+            linesPerSlice
+          },
+          batchPosition  // ← AI now knows: "slice 3 of 10, not first, not last"
+        },
+        graph: {
+          nodes: relevantNodes.map((n: any) => ({
+            id: n.id,
+            kind: n.kind,
+            range: n.range,
+            name: n.name,
+            fnId: n.fnId
+          })),
+          edges: relevantEdges.map((e: any) => ({
+            id: e.id,
+            kind: e.kind,
+            from: e.from,
+            to: e.to,
+            cfgType: e.cfgType
+          }))
+        }
+      });
+
+      console.log(`[Graph Slicer] Line-range slice ${sliceIndex}: lines ${startLine}-${endLine} - ${relevantNodes.length} nodes, ${relevantEdges.length} edges`);
+    }
+
+    console.log(`[Graph Slicer] Created ${slices.length} line-range slices covering all ${lineCount} lines`);
+
+    // Second pass: build cross-slice references for perfect tracking
+    const nodeToSliceMap = new Map<string, number>(); // nodeId -> sliceIndex
+    const functionNodes = new Map<string, { name: string; sliceIndex: number; nodeId: string }>(); // functionName -> info
+    
+    // Map which nodes belong to which slices
+    slices.forEach((slice, idx) => {
+      slice.graph?.nodes?.forEach((n: any) => {
+        if (n.id) nodeToSliceMap.set(n.id, idx);
+        if (n.kind === 'function' && n.name) {
+          functionNodes.set(n.name, { name: n.name, sliceIndex: idx, nodeId: n.id });
+        }
+      });
+    });
+
+    // For each slice, find which functions it calls that are defined in other slices
+    slices.forEach((slice, idx) => {
+      const crossSliceRefs: any[] = [];
+      const externalCalls: string[] = [];
+      
+      slice.graph?.edges?.forEach((e: any) => {
+        if (e.kind === 'call' || e.kind === 'await') {
+          const targetNodeId = e.to;
+          const targetSliceIdx = nodeToSliceMap.get(targetNodeId);
+          
+          if (targetSliceIdx !== undefined && targetSliceIdx !== idx) {
+            const targetSlice = slices[targetSliceIdx];
+            const targetFunction = targetSlice.graph?.nodes?.find((n: any) => n.id === targetNodeId);
+            
+            if (targetFunction) {
+              crossSliceRefs.push({
+                targetSliceIndex: targetSliceIdx,
+                targetSliceId: targetSlice.sliceId,
+                targetFunction: targetFunction.name,
+                relation: e.kind,
+                targetLines: `${targetSlice.context?.rangeMetadata?.startLine}-${targetSlice.context?.rangeMetadata?.endLine}`
+              });
+            }
+          } else if (targetSliceIdx === undefined) {
+            // External function not in any slice
+            const funcName = typeof e.to === 'string' ? e.to.split(':')[1] || e.to : 'unknown';
+            if (funcName && !externalCalls.includes(funcName)) {
+              externalCalls.push(funcName);
+            }
+          }
+        }
+      });
+
+      // Add cross-slice refs to context
+      slice.context.crossSliceRefs = crossSliceRefs.slice(0, 10); // Limit
+      slice.context.externalCalls = externalCalls.slice(0, 10);
+      slice.context.hasCrossSliceDeps = crossSliceRefs.length > 0;
+    });
 
     return slices;
   }
 
-  async buildProgramGraphFromContent(content: string, fileName?: string, language?: string): Promise<any> {
-    const text = String(content ?? '');
-    const safeFileName = fileName ?? 'file';
-    const safeLanguage = language ?? '';
+  /**
+   * Build semantic compressed slices with actual code snippets.
+   * This replaces raw graph data with meaningful semantic summaries.
+   */
+  buildSemanticSlices(pg: any, maxSlices: number = 10): any[] {
+    try {
+      if (!pg || typeof pg !== 'object') return [];
 
-    const sourceFile = ts.createSourceFile(
-      safeFileName,
-      text,
-      ts.ScriptTarget.Latest,
-      true,
-      this.inferScriptKind(safeFileName, safeLanguage)
-    );
+      const nodes: any[] = Array.isArray(pg.nodes) ? pg.nodes : [];
+      const edges: any[] = Array.isArray(pg.edges) ? pg.edges : [];
+      const sourceText: string = pg.sourceText || '';
+      const lines = sourceText.split('\n');
 
-    const nodes: any[] = [];
-    const edges: any[] = [];
+      // Get all function nodes
+      const functionNodes = nodes.filter((n: any) => n.kind === 'function');
+      
+      console.log(`[Semantic Slicer] Building compressed slices: ${functionNodes.length} functions, max ${maxSlices}`);
+      
+      // Sort: exported first, then by line number
+      const sortedFunctions = functionNodes.sort((a: any, b: any) => {
+        if (a.exported && !b.exported) return -1;
+        if (!a.exported && b.exported) return 1;
+        return (a.range?.startLine || 0) - (b.range?.startLine || 0);
+      });
 
-    const fileNodeId = this.makeStableId('file', safeFileName, 1, 1, 1, 1);
-    nodes.push({
-      id: fileNodeId,
-      kind: 'file',
-      fileName: safeFileName,
-      language: safeLanguage,
-      range: { startLine: 1, startCol: 1, endLine: this.lineCount(sourceFile), endCol: 1 }
-    });
+      const selectedFunctions = sortedFunctions.slice(0, maxSlices);
+      const slices: any[] = [];
 
-    const functionByName = new Map<string, any>();
-    const globalDecls = new Set<string>();
-    const exportedNames = this.extractExportedNamesFromAst(sourceFile);
+      for (const fn of selectedFunctions) {
+        if (!fn || !fn.id || !fn.range) continue;
 
-    const addNode = (node: any) => {
-      nodes.push(node);
-      return node.id;
-    };
-    const addEdge = (edge: any) => {
-      edges.push(edge);
-    };
+        const startLine = fn.range.startLine;
+        const endLine = fn.range.endLine;
+        const lineCount = endLine - startLine + 1;
 
-    for (const stmt of sourceFile.statements) {
-      if (ts.isVariableStatement(stmt)) {
-        for (const decl of stmt.declarationList.declarations) {
-          if (ts.isIdentifier(decl.name)) {
-            globalDecls.add(decl.name.text);
+        // Skip trivial functions (< 3 lines, simple getters)
+        if (lineCount < 3 && !fn.isAsync && !fn.exported) {
+          continue;
+        }
+
+        // Extract actual code snippet
+        const codeLines = lines.slice(startLine - 1, endLine);
+        const signature = codeLines[0]?.trim() || `${fn.name}()`;
+        const body = codeLines.slice(1).join('\n').substring(0, 1500); // Cap body
+
+        // Find edges for this function
+        const fnEdges = edges.filter((e: any) => e.from === fn.id || e.to === fn.id);
+        
+        // Build semantic summary from edges (compressed, no raw IDs)
+        const calls: string[] = [];
+        const mutations: string[] = [];
+        let hasAsync = false;
+        let hasErrorHandling = false;
+        let hasLoops = false;
+        let hasConditionals = false;
+
+        for (const edge of fnEdges) {
+          if (edge.kind === 'call') {
+            const callee = typeof edge.to === 'string' ? edge.to.split(':')[1] || edge.to : String(edge.to);
+            if (callee && !calls.includes(callee)) calls.push(callee);
           }
+          if (edge.kind === 'await') hasAsync = true;
+          if (edge.kind === 'state_write') {
+            const state = edge.state || edge.to;
+            if (state && !mutations.includes(state)) mutations.push(state);
+          }
+          if (edge.kind === 'cfg' && edge.cfgType === 'try') hasErrorHandling = true;
+        }
+
+        // Check for control flow in code
+        const bodyLower = body.toLowerCase();
+        hasLoops = /\b(for|while|do\s*\()/.test(body);
+        hasConditionals = /\b(if\s*\(|switch\s*\()/.test(body);
+
+        // Calculate complexity
+        let complexity = 'low';
+        if (hasAsync && (calls.length > 3 || mutations.length > 0)) complexity = 'high';
+        else if (calls.length > 2 || mutations.length > 0 || hasLoops) complexity = 'medium';
+        else if (lineCount > 20 || hasConditionals) complexity = 'medium';
+
+        // Skip if too simple and not exported
+        if (complexity === 'low' && !fn.exported && calls.length === 0 && !hasAsync) {
+          continue;
+        }
+
+        slices.push({
+          function: fn.name,
+          signature: signature.substring(0, 200),
+          lines: `${startLine}-${endLine}`,
+          lineCount,
+          exported: fn.exported || false,
+          isAsync: fn.isAsync || false,
+          complexity,
+          semantics: {
+            calls: calls.slice(0, 8), // Limit
+            callCount: calls.length,
+            mutations: mutations.slice(0, 5),
+            hasAsync,
+            hasErrorHandling,
+            hasLoops,
+            hasConditionals
+          },
+          codeSnippet: body.substring(0, 1200), // Actual code, compressed
+          fileName: pg.fileName
+        });
+      }
+
+      console.log(`[Semantic Slicer] Created ${slices.length} compressed slices (filtered ${functionNodes.length - slices.length} trivial functions)`);
+      
+      // Log token estimate
+      const totalChars = JSON.stringify(slices).length;
+      const estimatedTokens = Math.ceil(totalChars / 4);
+      console.log(`[Semantic Slicer] Estimated tokens: ~${estimatedTokens} (${totalChars} chars)`);
+
+      return slices;
+    } catch (error) {
+      console.error('[buildSemanticSlices] Error:', error);
+      return [];
+    }
+  }
+
+  async buildProgramGraphFromContent(content: string, fileName?: string, language?: string): Promise<any> {
+    try {
+      const text = String(content ?? '');
+      const safeFileName = fileName ?? 'file';
+      const safeLanguage = language ?? '';
+
+      // Validate inputs
+      if (text.length > 10_000_000) {
+        throw new Error('File content too large (>10MB)');
+      }
+      if (!safeFileName || safeFileName.includes('..')) {
+        throw new Error('Invalid file name');
+      }
+
+      const sourceFile = ts.createSourceFile(
+        safeFileName,
+        text,
+        ts.ScriptTarget.Latest,
+        true,
+        this.inferScriptKind(safeFileName, safeLanguage)
+      );
+
+      const nodes: any[] = [];
+      const edges: any[] = [];
+
+      const fileNodeId = this.makeStableId('file', safeFileName, 1, 1, 1, 1);
+      nodes.push({
+        id: fileNodeId,
+        kind: 'file',
+        fileName: safeFileName,
+        language: safeLanguage,
+        range: { startLine: 1, startCol: 1, endLine: this.lineCount(sourceFile), endCol: 1 }
+      });
+
+      const functionByName = new Map<string, any>();
+      const globalDecls = new Set<string>();
+      const exportedNames = this.extractExportedNamesFromAst(sourceFile);
+
+      const addNode = (node: any) => {
+        if (nodes.length >= 500) return null; // Limit total nodes - return null when not added
+        nodes.push(node);
+        return node.id;
+      };
+      const addEdge = (edge: any) => {
+        if (edges.length >= 1000) return null; // Limit total edges - return null when not added
+        edges.push(edge);
+        return edge.id;
+      };
+
+      for (const stmt of sourceFile.statements) {
+        if (ts.isVariableStatement(stmt)) {
+          for (const decl of stmt.declarationList.declarations) {
+            if (ts.isIdentifier(decl.name)) {
+              globalDecls.add(decl.name.text);
+            }
+          }
+        }
+
+        const fnInfo = this.extractTopLevelFunction(stmt, sourceFile);
+        if (!fnInfo) continue;
+
+        const fnId = this.makeStableId('fn', fnInfo.name, fnInfo.range.startLine, fnInfo.range.startCol, fnInfo.range.endLine, fnInfo.range.endCol);
+        const fnNode = {
+          id: fnId,
+          kind: 'function',
+          name: fnInfo.name,
+          isAsync: fnInfo.isAsync,
+          exported: exportedNames.has(fnInfo.name),
+          range: fnInfo.range
+        };
+        const addedId = addNode(fnNode);
+        // Only create edge and store reference if node was actually added
+        if (addedId) {
+          addEdge({ id: `${fileNodeId}->${fnId}:contains`, kind: 'contains', from: fileNodeId, to: fnId });
+          functionByName.set(fnInfo.name, fnNode);
         }
       }
 
-      const fnInfo = this.extractTopLevelFunction(stmt, sourceFile);
-      if (!fnInfo) continue;
+      const stateGlobals = new Set<string>([
+        ...globalDecls,
+        'memoryCache',
+        'locks',
+        'retryTracker',
+        'auditLog',
+        'CONFIG',
+        'bus'
+      ]);
 
-      const fnId = this.makeStableId('fn', fnInfo.name, fnInfo.range.startLine, fnInfo.range.startCol, fnInfo.range.endLine, fnInfo.range.endCol);
-      const fnNode = {
-        id: fnId,
-        kind: 'function',
-        name: fnInfo.name,
-        isAsync: fnInfo.isAsync,
-        exported: exportedNames.has(fnInfo.name),
-        range: fnInfo.range
+      const entryPoints: any[] = [];
+      for (const fn of functionByName.values()) {
+        if (fn.exported) entryPoints.push({ kind: 'export', name: fn.name, line: fn.range.startLine });
+      }
+
+      const graphIndex = {
+        functions: Array.from(functionByName.values()).map(f => ({ id: f.id, name: f.name, startLine: f.range.startLine, endLine: f.range.endLine, isAsync: f.isAsync, exported: f.exported })),
+        globals: Array.from(globalDecls)
       };
-      addNode(fnNode);
-      addEdge({ id: `${fileNodeId}->${fnId}:contains`, kind: 'contains', from: fileNodeId, to: fnId });
-      functionByName.set(fnInfo.name, fnNode);
+
+      for (const fn of functionByName.values()) {
+        // Skip functions beyond limit to control graph size
+        if (nodes.length >= 400) break;
+        
+        const fnAst = this.findFunctionAstForName(sourceFile, fn.name);
+        if (!fnAst) continue;
+
+        const body = (fnAst as any).body;
+        if (!body || !ts.isBlock(body)) continue;
+
+        const cfg = this.buildCfgForBlock(body, sourceFile, fn.id);
+        for (const n of cfg.nodes) {
+          if (addNode(n)) {
+            // Only add edges for successfully added nodes
+            const nodeEdges = cfg.edges.filter((e: any) => e.from === n.id || e.to === n.id);
+            for (const e of nodeEdges) addEdge(e);
+          }
+        }
+
+        const dfg = this.buildDfgForFunction(body, sourceFile, fn.id);
+        for (const n of dfg.nodes) {
+          if (addNode(n)) {
+            // Only add edges for successfully added nodes
+            const nodeEdges = dfg.edges.filter((e: any) => e.from === n.id || e.to === n.id);
+            for (const e of nodeEdges) addEdge(e);
+          }
+        }
+
+        const calls = this.extractCallAndAsyncEdges(body, sourceFile, fn.id, functionByName);
+        for (const e of calls.edges) addEdge(e);
+        for (const ep of calls.entryPoints) entryPoints.push(ep);
+
+        const state = this.extractStateEdges(body, sourceFile, fn.id, stateGlobals);
+        for (const e of state.edges) addEdge(e);
+      }
+
+      return {
+        version: 2,
+        kind: 'program_graph',
+        fileName: safeFileName,
+        language: safeLanguage,
+        lineCount: this.lineCount(sourceFile),
+        index: graphIndex,
+        entryPoints,
+        nodes,
+        edges,
+        sourceText: text.substring(0, 50000) // Store first 50K chars for code extraction
+      };
+    } catch (error) {
+      console.error('[buildProgramGraphFromContent] Error:', error);
+      // Return minimal valid graph on error
+      return {
+        version: 2,
+        kind: 'program_graph',
+        fileName: fileName ?? 'error',
+        language: language ?? '',
+        lineCount: 0,
+        index: { functions: [], globals: [] },
+        entryPoints: [],
+        nodes: [],
+        edges: [],
+        error: String(error)
+      };
     }
-
-    const stateGlobals = new Set<string>([
-      ...globalDecls,
-      'memoryCache',
-      'locks',
-      'retryTracker',
-      'auditLog',
-      'CONFIG',
-      'bus'
-    ]);
-
-    const entryPoints: any[] = [];
-    for (const fn of functionByName.values()) {
-      if (fn.exported) entryPoints.push({ kind: 'export', name: fn.name, line: fn.range.startLine });
-    }
-
-    const graphIndex = {
-      functions: Array.from(functionByName.values()).map(f => ({ id: f.id, name: f.name, startLine: f.range.startLine, endLine: f.range.endLine, isAsync: f.isAsync, exported: f.exported })),
-      globals: Array.from(globalDecls)
-    };
-
-    for (const fn of functionByName.values()) {
-      const fnAst = this.findFunctionAstForName(sourceFile, fn.name);
-      if (!fnAst) continue;
-
-      const body = (fnAst as any).body;
-      if (!body || !ts.isBlock(body)) continue;
-
-      const cfg = this.buildCfgForBlock(body, sourceFile, fn.id);
-      for (const n of cfg.nodes) addNode(n);
-      for (const e of cfg.edges) addEdge(e);
-
-      const dfg = this.buildDfgForFunction(body, sourceFile, fn.id);
-      for (const n of dfg.nodes) addNode(n);
-      for (const e of dfg.edges) addEdge(e);
-
-      const calls = this.extractCallAndAsyncEdges(body, sourceFile, fn.id, functionByName);
-      for (const e of calls.edges) addEdge(e);
-      for (const ep of calls.entryPoints) entryPoints.push(ep);
-
-      const state = this.extractStateEdges(body, sourceFile, fn.id, stateGlobals);
-      for (const e of state.edges) addEdge(e);
-    }
-
-    return {
-      version: 2,
-      kind: 'program_graph',
-      fileName: safeFileName,
-      language: safeLanguage,
-      lineCount: this.lineCount(sourceFile),
-      index: graphIndex,
-      entryPoints,
-      nodes,
-      edges
-    };
   }
 
   private inferScriptKind(fileName: string, language: string): ts.ScriptKind {
@@ -525,17 +884,19 @@ export class NormalizationService {
     const edges: any[] = [];
 
     const mkNode = (node: ts.Node, nodeKind: string) => {
+      if (nodes.length >= 100) return null; // Limit nodes per function CFG - return null when not added
       const r = this.toRange(sf, node);
       const id = this.makeStableId(nodeKind, fnId, r.startLine, r.startCol, r.endLine, r.endCol);
       nodes.push({ id, kind: nodeKind, fnId, syntaxKind: ts.SyntaxKind[node.kind], range: r });
       return id;
     };
 
-    const addCfgEdge = (from: string, to: string, cfgType: string) => {
+    const addCfgEdge = (from: string | null, to: string | null, cfgType: string) => {
+      if (edges.length >= 200 || !from || !to) return; // Limit edges per function CFG - skip if no valid IDs
       edges.push({ id: `${from}->${to}:cfg:${cfgType}`, kind: 'cfg', from, to, cfgType });
     };
 
-    type BuildResult = { entry: string | null; exits: string[] };
+    type BuildResult = { entry: string | null; exits: (string | null)[] };
 
     type FlowCtx = {
       breakTarget?: string;
@@ -575,7 +936,7 @@ export class NormalizationService {
         const thenRes = buildStmt(stmt.thenStatement, ctx);
         if (thenRes.entry) {
           addCfgEdge(condId, thenRes.entry, 'true');
-          for (const e of thenRes.exits) addCfgEdge(e, joinId, 'join');
+          for (const e of thenRes.exits) if (e) addCfgEdge(e, joinId, 'join');
         } else {
           addCfgEdge(condId, joinId, 'true_empty');
         }
@@ -584,7 +945,7 @@ export class NormalizationService {
           const elseRes = buildStmt(stmt.elseStatement, ctx);
           if (elseRes.entry) {
             addCfgEdge(condId, elseRes.entry, 'false');
-            for (const e of elseRes.exits) addCfgEdge(e, joinId, 'join');
+            for (const e of elseRes.exits) if (e) addCfgEdge(e, joinId, 'join');
           } else {
             addCfgEdge(condId, joinId, 'false_empty');
           }
@@ -592,7 +953,7 @@ export class NormalizationService {
           addCfgEdge(condId, joinId, 'false');
         }
 
-        return { entry: condId, exits: [joinId] };
+        return { entry: condId, exits: [joinId].filter(Boolean) };
       }
 
       if (ts.isSwitchStatement(stmt)) {
@@ -613,19 +974,19 @@ export class NormalizationService {
 
           const clauseCtx: FlowCtx = {
             ...ctx,
-            breakTarget: joinId,
+            breakTarget: joinId ?? undefined,
           };
 
           const bodyRes = buildSeq(clause.statements, clauseCtx);
           if (bodyRes.entry) {
             addCfgEdge(caseId, bodyRes.entry, 'case_body');
-            for (const e of bodyRes.exits) addCfgEdge(e, nextCaseId, 'fallthrough');
+            for (const e of bodyRes.exits) if (e) addCfgEdge(e, nextCaseId, 'fallthrough');
           } else {
             addCfgEdge(caseId, nextCaseId, 'fallthrough');
           }
         }
 
-        return { entry: switchId, exits: [joinId] };
+        return { entry: switchId, exits: [joinId].filter(Boolean) };
       }
 
       if (ts.isTryStatement(stmt)) {
@@ -649,15 +1010,15 @@ export class NormalizationService {
         const finallyRes = finallyBlock ? buildSeq(finallyBlock.statements, ctx) : { entry: null, exits: [] };
 
         if (finallyRes.entry) {
-          for (const e of tryRes.exits) addCfgEdge(e, finallyRes.entry, 'finally');
-          for (const e of catchRes.exits) addCfgEdge(e, finallyRes.entry, 'finally');
-          for (const e of finallyRes.exits) addCfgEdge(e, joinId, 'join');
+          for (const e of tryRes.exits) if (e) addCfgEdge(e, finallyRes.entry, 'finally');
+          for (const e of catchRes.exits) if (e) addCfgEdge(e, finallyRes.entry, 'finally');
+          for (const e of finallyRes.exits) if (e) addCfgEdge(e, joinId, 'join');
         } else {
-          for (const e of tryRes.exits) addCfgEdge(e, joinId, 'join');
-          for (const e of catchRes.exits) addCfgEdge(e, joinId, 'join');
+          for (const e of tryRes.exits) if (e) addCfgEdge(e, joinId, 'join');
+          for (const e of catchRes.exits) if (e) addCfgEdge(e, joinId, 'join');
         }
 
-        return { entry: tryId, exits: [joinId] };
+        return { entry: tryId, exits: [joinId].filter(Boolean) };
       }
 
       if (ts.isWhileStatement(stmt) || ts.isForStatement(stmt) || ts.isDoStatement(stmt)) {
@@ -666,32 +1027,32 @@ export class NormalizationService {
 
         const bodyStmt = ts.isDoStatement(stmt) ? stmt.statement : (stmt as ts.WhileStatement | ts.ForStatement).statement;
 
-        const bodyRes = buildStmt(bodyStmt, { ...ctx, breakTarget: exitId, continueTarget: headerId });
+        const bodyRes = buildStmt(bodyStmt, { ...ctx, breakTarget: exitId ?? undefined, continueTarget: headerId ?? undefined });
         if (bodyRes.entry) {
           addCfgEdge(headerId, bodyRes.entry, 'loop');
-          for (const e of bodyRes.exits) addCfgEdge(e, headerId, 'back');
+          for (const e of bodyRes.exits) if (e) addCfgEdge(e, headerId, 'back');
         } else {
           addCfgEdge(headerId, headerId, 'back');
         }
 
         addCfgEdge(headerId, exitId, 'exit');
-        return { entry: headerId, exits: [exitId] };
+        return { entry: headerId, exits: [exitId].filter(Boolean) };
       }
 
       const id = mkNode(stmt, 'cfg_node');
-      return { entry: id, exits: [id] };
+      return { entry: id, exits: [id].filter(Boolean) };
     };
 
     const buildSeq = (stmts: readonly ts.Statement[], ctx?: FlowCtx): BuildResult => {
       let entry: string | null = null;
-      let openExits: string[] = [];
+      let openExits: (string | null)[] = [];
 
       for (const stmt of stmts) {
         const res = buildStmt(stmt, ctx);
         if (!entry && res.entry) entry = res.entry;
 
         for (const e of openExits) {
-          if (res.entry) addCfgEdge(e, res.entry, 'next');
+          if (res.entry && e) addCfgEdge(e, res.entry, 'next');
         }
 
         openExits = res.exits;
@@ -710,6 +1071,7 @@ export class NormalizationService {
 
     const defByName = new Map<string, string>();
     const mkVarNode = (role: 'def' | 'use', name: string, r: any) => {
+      if (nodes.length >= 50) return null; // Limit nodes per function DFG - return null when not added
       const nodeKind = role === 'def' ? 'var_def' : 'var_use';
       const id = this.makeStableId(nodeKind, `${fnId}:${name}`, r.startLine, r.startCol, r.endLine, r.endCol);
       nodes.push({ id, kind: nodeKind, fnId, name, range: r });
@@ -719,17 +1081,21 @@ export class NormalizationService {
     const recordDef = (name: string, node: ts.Node) => {
       const r = this.toRange(sf, node);
       const defId = mkVarNode('def', name, r);
-      defByName.set(name, defId);
-      edges.push({ id: `${fnId}->${defId}:defines`, kind: 'defines', from: fnId, to: defId });
+      if (defId) {
+        defByName.set(name, defId);
+        edges.push({ id: `${fnId}->${defId}:defines`, kind: 'defines', from: fnId, to: defId });
+      }
     };
 
     const recordUse = (name: string, node: ts.Node) => {
       const r = this.toRange(sf, node);
       const useId = mkVarNode('use', name, r);
-      edges.push({ id: `${fnId}->${useId}:uses`, kind: 'uses', from: fnId, to: useId });
-      const defId = defByName.get(name);
-      if (defId) {
-        edges.push({ id: `${defId}->${useId}:dfg`, kind: 'dfg', from: defId, to: useId });
+      if (useId) {
+        edges.push({ id: `${fnId}->${useId}:uses`, kind: 'uses', from: fnId, to: useId });
+        const defId = defByName.get(name);
+        if (defId) {
+          edges.push({ id: `${defId}->${useId}:dfg`, kind: 'dfg', from: defId, to: useId });
+        }
       }
     };
 
@@ -777,7 +1143,10 @@ export class NormalizationService {
         const r = this.toRange(sf, node);
         if (callee) {
           const to = functionByName.get(callee)?.id;
-          add({ id: `${fnId}->${to ?? callee}:${r.startLine}:${r.startCol}:await`, kind: 'await', from: fnId, to: to ?? callee, line: r.startLine, range: r });
+          // Only create edge if target function exists in the graph
+          if (to) {
+            add({ id: `${fnId}->${to}:${r.startLine}:${r.startCol}:await`, kind: 'await', from: fnId, to, line: r.startLine, range: r });
+          }
         }
       }
 
@@ -786,7 +1155,10 @@ export class NormalizationService {
         const r = this.toRange(sf, node);
         if (callee) {
           const to = functionByName.get(callee)?.id;
-          add({ id: `${fnId}->${to ?? callee}:${r.startLine}:${r.startCol}:call`, kind: 'call', from: fnId, to: to ?? callee, line: r.startLine, range: r });
+          // Only create edge if target function exists in the graph
+          if (to) {
+            add({ id: `${fnId}->${to}:${r.startLine}:${r.startCol}:call`, kind: 'call', from: fnId, to, line: r.startLine, range: r });
+          }
         }
 
         if (ts.isIdentifier(node.expression) && (node.expression.text === 'setTimeout' || node.expression.text === 'setInterval')) {
@@ -878,7 +1250,9 @@ export class NormalizationService {
   private normalizeIssues(validatorResults: any[]): any[] {
     // This is where you would convert each validator's unique output format
     // into a single, consistent schema for the AI Reasoner.
-    const allIssues = validatorResults.flatMap(r => r.issues);
+    const allIssues = validatorResults
+      .flatMap(r => r.issues || []) // Handle undefined issues array
+      .filter(issue => issue != null); // Filter out any null/undefined issues
 
     return allIssues.map(issue => ({
       id: issue.id || `${issue.source}-${Date.now()}`,

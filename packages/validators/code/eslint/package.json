@@ -1,11 +1,9 @@
 {
-  "name": "@ai-validator/eslint-validator",
+  "name": "eslint-validator",
   "version": "1.0.0",
   "main": "index.js",
   "dependencies": {
-    "@ai-validator/shared": "file:../../../shared",
-    "@ai-validator/validator-sdk": "file:../../../validator-sdk",
-    "ai-validator": "file:../../../..",
+    "@ai-validator/validator-sdk": "workspace:*",
     "eslint": "^9.36.0"
   }
 }

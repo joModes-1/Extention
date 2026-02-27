@@ -3,40 +3,243 @@ import { ValidatorResult } from '@ai-validator/validator-sdk';
 import { adjustSeverity } from '@ai-validator/shared/utils';
 import { logger } from '../config/logger';
 
+ function normalizeSeverity(severity: any): Severity {
+   const s = String(severity ?? '').toLowerCase();
+   if (s === Severity.CRITICAL) return Severity.CRITICAL;
+   if (s === Severity.MAJOR) return Severity.MAJOR;
+   if (s === Severity.MINOR) return Severity.MINOR;
+   if (s === Severity.INFO) return Severity.INFO;
+
+   if (s === 'error' || s === 'high' || s === 'fatal' || s === 'blocker') return Severity.MAJOR;
+   if (s === 'warning' || s === 'warn' || s === 'medium') return Severity.MINOR;
+   if (s === 'suggestion' || s === 'low') return Severity.INFO;
+
+   const n = typeof severity === 'number' ? severity : Number.NaN;
+   if (!Number.isNaN(n)) {
+     if (n >= 2) return Severity.MAJOR;
+     if (n === 1) return Severity.MINOR;
+     return Severity.INFO;
+   }
+
+   return Severity.INFO;
+ }
+
+ function normalizeRange(issue: any): Issue['range'] {
+   const range = issue?.range ?? {};
+   const startLine = Number(range.startLine ?? 1);
+   const endLine = Number(range.endLine ?? startLine);
+   const startCol = Number(range.startCol ?? range.startColumn ?? 1);
+   const endCol = Number(range.endCol ?? range.endColumn ?? startCol);
+   return {
+     startLine: Number.isFinite(startLine) && startLine > 0 ? startLine : 1,
+     startCol: Number.isFinite(startCol) && startCol > 0 ? startCol : 1,
+     endLine: Number.isFinite(endLine) && endLine > 0 ? endLine : 1,
+     endCol: Number.isFinite(endCol) && endCol > 0 ? endCol : 1
+   };
+ }
+
 export function mergeResults(results: ValidatorResult[]): Issue[] {
   const mergedIssues: Issue[] = [];
-  const issuesByRange = new Map<string, Issue[]>();
+  const seen = new Map<string, Issue>();
+  
+  const isAiValidatorResult = (result: ValidatorResult): boolean => {
+    const rr: any = result as any;
+    const md: any = rr?.metadata ?? {};
+    if (md?.isAiValidator) return true;
+    const id = String(md?.validatorId ?? '').toLowerCase();
+    const name = String(md?.validatorName ?? '').toLowerCase();
+    return id.includes('openai') || id.includes('claude') || id.includes('anthropic') || id.includes('gemini') ||
+      name.includes('openai') || name.includes('claude') || name.includes('anthropic') || name.includes('gemini');
+  };
 
-  // Collect all issues
+  // Count AI validators that actually made a real AI call (not skipped/errored/no-token)
+  const aiResults = results.filter((r) => {
+    const rr: any = r as any;
+    const md: any = rr?.metadata ?? {};
+    if (rr?.status !== 'succeeded') return false;
+    if (!isAiValidatorResult(r)) return false;
+    if (md?.skipped) return false;
+    return (md?.tokensUsed || 0) > 0;
+  });
+
+  const totalAiValidators = aiResults.length;
+  const consensusPossible = totalAiValidators >= 2;
+  // STRICT: Require at least 2 validators to agree (or 50%+ if more than 3 validators)
+  const consensusThreshold = consensusPossible
+    ? Math.max(2, Math.ceil(totalAiValidators * 0.5))
+    : 1;
+
+  logger.info(
+    `Merging results from ${totalAiValidators} AI validators, consensus threshold: ${consensusThreshold}+ validators must agree`,
+    { consensusPossible }
+  );
+
+  // Group issues by location and message similarity
+  const issueGroups = new Map<string, Issue[]>();
+
+  const normalizeText = (text: string): string => {
+    return String(text ?? '')
+      .toLowerCase()
+      .replace(/[`'"\[\]{}()]/g, ' ')
+      .replace(/[^a-z0-9_\s:-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
+
+  const getSemanticSignature = (issue: Issue): string => {
+    const ruleId = String((issue as any)?.ruleId ?? '').toLowerCase();
+    const type = String((issue as any)?.type ?? '').toLowerCase();
+    const msg = normalizeText(String(issue.message ?? ''));
+
+    // If a validator provides a stable ruleId/type, prefer that.
+    if (ruleId && !ruleId.includes('ai-')) {
+      return `rule:${ruleId}`;
+    }
+    if (type && type !== 'unknown') {
+      return `type:${type}`;
+    }
+
+    // Heuristics for AI messages so different phrasings still cluster.
+    if (msg.includes('sql injection') || (msg.includes('sql') && msg.includes('inject'))) return 'ai:sqli';
+    if (msg.includes('out-of-bounds') || (msg.includes('out of bounds')) || (msg.includes('index') && msg.includes('undefined'))) return 'ai:oob';
+    if ((msg.includes('toupperc') || msg.includes('tolowerc')) && (msg.includes('number') || msg.includes('string'))) return 'ai:type-method-mismatch';
+    if (msg.includes('weak password') || (msg.includes('password') && msg.includes('length'))) return 'ai:weak-password';
+    if (msg.includes('json.parse') || (msg.includes('json') && msg.includes('parse') && msg.includes('try'))) return 'ai:json-parse';
+    if (msg.includes('race condition') || (msg.includes('concurrent') && msg.includes('race'))) return 'ai:race';
+    if (msg.includes('null') && msg.includes('undefined')) return 'ai:null-undefined';
+
+    // Fallback: first ~12 tokens
+    return `ai:text:${msg.split(' ').slice(0, 12).join(' ')}`;
+  };
+
+  const getValidatorIdentity = (result: ValidatorResult): string => {
+    const rr: any = result as any;
+    const md: any = rr?.metadata ?? {};
+    return String(md?.validatorId ?? md?.validatorName ?? md?.validator ?? 'unknown-validator');
+  };
+
   for (const result of results) {
+    // Skip results with no issues array
+    if (!result.issues || !Array.isArray(result.issues)) {
+      continue;
+    }
+
+    // If this is an AI validator result but it didn't actually call the model, exclude it from consensus.
+    // This prevents validators that short-circuit (misconfigured API key, rate limit, etc.) from forcing 2+ agreement.
+    const md: any = (result as any)?.metadata ?? {};
+    if (isAiValidatorResult(result) && (md?.tokensUsed || 0) <= 0) {
+      continue;
+    }
+    
     for (const issue of result.issues) {
-      const rangeKey = `${issue.range.startLine}:${issue.range.startCol}-${issue.range.endLine}:${issue.range.endCol}`;
+      const normalizedRange = normalizeRange(issue);
+      const normalizedSeverity = normalizeSeverity((issue as any).severity);
+
+      const validatorIdentity = getValidatorIdentity(result);
+
+      const message = String((issue as any)?.message ?? (issue as any)?.title ?? 'Unknown issue');
+      const source = String((issue as any)?.source ?? 'unknown');
+      const ruleId = (issue as any)?.ruleId != null ? String((issue as any).ruleId) : '';
+      const type = (issue as any)?.type != null ? String((issue as any).type) : undefined;
       
-      if (!issuesByRange.has(rangeKey)) {
-        issuesByRange.set(rangeKey, []);
+      // Create a location-first group key (within 3 lines is "same location").
+      // Do NOT include message text here; models often describe the same bug differently.
+      const fileKey = String((issue as any)?.metadata?.fileName ?? (issue as any)?.fileName ?? '');
+      const locationKey = `${fileKey}:${Math.floor(normalizedRange.startLine / 5)}`;
+      const signature = getSemanticSignature({ ...(issue as any), message } as Issue);
+      const groupKey = `${locationKey}:${signature}`;
+
+      const normalizedIssue: Issue = {
+        ...(issue as any),
+        message,
+        source,
+        ruleId,
+        type,
+        range: normalizedRange,
+        severity: normalizedSeverity,
+        confidence: (issue as any).confidence ?? 0.8,
+        metadata: {
+          ...((issue as any).metadata ?? {}),
+          mergedCount: 1,
+          sources: [source],
+          validatorIdentity,
+          semanticSignature: signature
+        }
+      };
+
+      // Group by location+signature (more likely to represent the same underlying issue)
+      if (!issueGroups.has(groupKey)) {
+        issueGroups.set(groupKey, []);
       }
-      issuesByRange.get(rangeKey)!.push(issue);
+      issueGroups.get(groupKey)!.push(normalizedIssue);
     }
   }
 
-  // Merge issues at same location
-  for (const [rangeKey, issues] of issuesByRange.entries()) {
-    if (issues.length === 1) {
-      // Single issue at this location
-      mergedIssues.push(issues[0]);
+  // Apply consensus filtering
+  let consensusKept = 0;
+  let consensusRejected = 0;
+  
+  for (const [_groupKey, issues] of issueGroups) {
+    const issuesForConsensus = issues;
+
+    // Count unique validators for this location
+    const uniqueValidators = new Set(issuesForConsensus.map(i => String((i.metadata as any)?.validatorIdentity ?? i.source)));
+    const consensusCount = uniqueValidators.size;
+    
+    // Get the best issue from this group (highest confidence)
+    const bestIssue = issuesForConsensus.reduce((best, current) => 
+      (current.confidence || 0) > (best.confidence || 0) ? current : best
+    );
+    
+    // Apply consensus threshold
+    if (consensusCount >= consensusThreshold) {
+      // Consensus met - boost confidence
+      const consensusBoost = Math.min(0.2 * (consensusCount - 1), 0.4);
+      bestIssue.confidence = Math.min(1, (bestIssue.confidence || 0.8) + consensusBoost);
+      bestIssue.metadata = {
+        ...bestIssue.metadata,
+        mergedCount: issuesForConsensus.length,
+        sources: Array.from(uniqueValidators),
+        consensus: true,
+        consensusCount,
+        totalValidators: totalAiValidators
+      };
+      mergedIssues.push(bestIssue);
+      consensusKept++;
     } else {
-      // Multiple issues at same location - need to merge
-      const merged = mergeOverlappingIssues(issues);
-      mergedIssues.push(merged);
+      // No consensus - reject unless confidence is very high OR consensus is not possible.
+      if (!consensusPossible) {
+        bestIssue.metadata = {
+          ...bestIssue.metadata,
+          sources: Array.from(uniqueValidators),
+          consensus: false,
+          consensusCount,
+          totalValidators: totalAiValidators,
+          warning: 'Only one AI validator succeeded; consensus not possible'
+        };
+        mergedIssues.push(bestIssue);
+        consensusKept++;
+      } else if ((bestIssue.confidence || 0) >= 0.95) {
+        // Single validator with very high confidence might be valid
+        bestIssue.metadata = {
+          ...bestIssue.metadata,
+          sources: Array.from(uniqueValidators),
+          consensus: false,
+          consensusCount,
+          totalValidators: totalAiValidators,
+          warning: 'Low consensus - verify manually'
+        };
+        mergedIssues.push(bestIssue);
+        consensusKept++;
+      } else {
+        consensusRejected++;
+      }
     }
   }
 
-  // Also check for nearby issues that might be related
-  const finalIssues = mergeNearbyIssues(mergedIssues);
-
-  logger.info(`Merged ${results.reduce((sum, r) => sum + r.issues.length, 0)} issues into ${finalIssues.length}`);
-
-  return finalIssues;
+  logger.info(`Consensus filtering: ${consensusKept} issues kept (${consensusRejected} rejected due to low consensus)`);
+  
+  return mergedIssues;
 }
 
 function mergeOverlappingIssues(issues: Issue[]): Issue {

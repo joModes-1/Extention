@@ -46,9 +46,17 @@ export async function getValidatorInstances(): Promise<Validator[]> {
   if (!loaderRef) return instances;
 
   const plugins = registry.getAll();
-  const blacklist = ['tree-sitter-validator'];
+  const disabledRaw = process.env.DISABLED_VALIDATORS;
+  const blacklist: string[] = String(disabledRaw ?? '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
   for (const plugin of plugins as any[]) {
     if (blacklist.includes(plugin.id)) {
+      logger.warn(`🚫 Skipping blacklisted validator: ${plugin.name} (${plugin.id})`);
+      continue;
+    }
+    if (blacklist.includes(plugin.name)) {
       logger.warn(`🚫 Skipping blacklisted validator: ${plugin.name} (${plugin.id})`);
       continue;
     }

@@ -58,7 +58,7 @@ export class AIReasoningService {
       // Rule 1: Conflict Resolution (ESLint vs. TypeScript)
       // If ESLint says a variable is unused, but the graph (from TypeScript) knows it's used as a type, suppress it.
       if (issue.engine === 'eslint' && issue.id.includes('no-unused-vars')) {
-        const symbolInfo = graph.symbols[issue.symbol];
+        const symbolInfo = graph?.symbols?.[issue.symbol];
         if (symbolInfo && symbolInfo.isTypeUsage) {
           curatedActions.push({
             action: 'suppress',

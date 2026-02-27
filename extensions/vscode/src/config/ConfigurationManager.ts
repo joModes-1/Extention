@@ -29,7 +29,8 @@ export class ConfigurationManager {
             privacyMode: this.get('privacyMode'),
             autoValidate: this.get('autoValidate'),
             debounceDelay: this.get('debounceDelay'),
-            maxIssues: this.get('maxIssues')
+            maxIssues: this.get('maxIssues'),
+            autoFixEnabled: this.get('autoFixEnabled')
         };
     }
 

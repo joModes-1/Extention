@@ -1,12 +1,13 @@
 import { OptimizedValidationWorker, JobPriority, ValidationJobData } from '../optimizedWorker';
 import { Queue } from 'bullmq';
 import IORedis from 'ioredis';
+import { UserPlan } from '@ai-validator/shared/types';
 
 // Mock dependencies
 jest.mock('ioredis');
 jest.mock('bullmq');
-jest.mock('../../../api/src/orchestrator');
-jest.mock('../../../api/src/config/logger', () => ({
+jest.mock('@ai-validator/api/orchestrator');
+jest.mock('@ai-validator/api/config/logger', () => ({
   logger: {
     info: jest.fn(),
     error: jest.fn(),
@@ -14,7 +15,7 @@ jest.mock('../../../api/src/config/logger', () => ({
     debug: jest.fn()
   }
 }));
-jest.mock('../../../api/src/config', () => ({
+jest.mock('@ai-validator/api/config', () => ({
   config: {
     redis: {
       host: 'localhost',
@@ -64,7 +65,7 @@ describe('OptimizedValidationWorker', () => {
         fileType: 'typescript',
         language: 'typescript',
         userId: 'user-123',
-        userPlan: 'pro',
+        userPlan: UserPlan.PRO,
         priority: JobPriority.CRITICAL
       };
 
@@ -88,7 +89,7 @@ describe('OptimizedValidationWorker', () => {
         fileType: 'typescript',
         language: 'typescript',
         userId: 'user-123',
-        userPlan: 'free',
+        userPlan: UserPlan.FREE,
         priority: JobPriority.NORMAL
       };
 
@@ -105,7 +106,7 @@ describe('OptimizedValidationWorker', () => {
         fileType: 'typescript',
         language: 'typescript',
         userId: 'user-123',
-        userPlan: 'free',
+        userPlan: UserPlan.FREE,
         priority: JobPriority.LOW
       };
 
@@ -128,7 +129,7 @@ describe('OptimizedValidationWorker', () => {
         fileType: 'typescript',
         language: 'typescript',
         userId: 'user-123',
-        userPlan: 'pro'
+        userPlan: UserPlan.PRO
         // No priority specified
       };
 
@@ -262,7 +263,7 @@ describe('OptimizedValidationWorker', () => {
           fileType: 'typescript',
           language: 'typescript',
           userId: 'user-123',
-          userPlan: 'free'
+          userPlan: UserPlan.FREE
         },
         attemptsMade: 3,
         opts: { attempts: 3 }

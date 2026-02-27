@@ -15,6 +15,6 @@
     "offlineCapable": true,
     "requiresNetwork": false,
     "supportsRewrite": false,
-    "supportedLanguages": ["mygrammar", "javascript"]
+    "supportedLanguages": ["javascript", "typescript", "mygrammar"]
   }
 }

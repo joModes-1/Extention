@@ -1,11 +1,9 @@
 {
-  "name": "@ai-validator/dependency-cruiser-validator",
+  "name": "dependency-cruiser-validator",
   "version": "1.0.0",
   "main": "index.js",
   "dependencies": {
-    "@ai-validator/shared": "file:../../../shared",
-    "@ai-validator/validator-sdk": "file:../../../validator-sdk",
-    "ai-validator": "file:../../../..",
+    "@ai-validator/validator-sdk": "workspace:*",
     "dependency-cruiser": "^17.3.7"
   }
 }

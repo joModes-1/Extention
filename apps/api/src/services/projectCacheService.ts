@@ -55,6 +55,7 @@ export class ProjectCacheService {
   private redis: Redis;
   private config: ProjectCacheConfig;
   private stats: Map<string, ProjectStats>;
+  private cleanupTimer: NodeJS.Timeout | null = null;
   private globalStats: {
     hits: number;
     misses: number;
@@ -85,11 +86,21 @@ export class ProjectCacheService {
   }
 
   /**
+   * Stop the service and cleanup resources
+   */
+  public stop(): void {
+    if (this.cleanupTimer) {
+      clearInterval(this.cleanupTimer);
+      this.cleanupTimer = null;
+    }
+  }
+
+  /**
    * Initialize periodic cleanup job
    */
   private initializeCleanupJob(): void {
     // Run cleanup every hour
-    setInterval(async () => {
+    this.cleanupTimer = setInterval(async () => {
       await this.cleanupExpiredEntries();
     }, 3600000);
   }
@@ -373,7 +384,13 @@ export class ProjectCacheService {
    */
   private async incrementHitCounter(key: string, entry: CacheEntry): Promise<void> {
     entry.metadata.hits++;
-    await this.redis.set(key, JSON.stringify(entry));
+    // Get remaining TTL to preserve it
+    const ttl = await this.redis.ttl(key);
+    if (ttl > 0) {
+      await this.redis.setex(key, ttl, JSON.stringify(entry));
+    } else {
+      await this.redis.set(key, JSON.stringify(entry));
+    }
   }
 
   /**

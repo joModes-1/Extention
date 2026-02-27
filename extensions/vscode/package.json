@@ -56,7 +56,7 @@
       },
       {
         "command": "aiValidator.fixEntireProject",
-        "title": "🚀 AI Validator: Fix Entire Project with AI"
+        "title": "🚀 AI Validator: Validate Entire Project"
       },
       {
         "command": "aiValidator.acceptFix",

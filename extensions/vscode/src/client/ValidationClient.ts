@@ -1,7 +1,7 @@
 import axios, { AxiosInstance } from 'axios';
 import { io, Socket } from 'socket.io-client';
 import * as vscode from 'vscode';
-import { ValidationRequest, ValidationResult, AsyncValidationResponse } from '../types/shared';
+import { ValidationRequest, ValidationResult, AsyncValidationResponse, ValidationOptions } from '../types/shared';
 import { ConfigurationManager } from '../config/ConfigurationManager';
 
 export class ValidationClient {
@@ -11,6 +11,8 @@ export class ValidationClient {
     private apiUrl: string;
     private apiKey: string;
     private jobCallbacks: Map<string, (result: ValidationResult) => void> = new Map();
+    private rateLimitedUntilMs: number = 0;
+    private lastRateLimitNoticeMs: number = 0;
 
     constructor(config: ConfigurationManager) {
         this.config = config;
@@ -23,7 +25,7 @@ export class ValidationClient {
             headers: {
                 'X-API-Key': this.apiKey
             },
-            timeout: 60000,  // 60 second timeout for AI processing
+            timeout: 0,  // 60 second timeout for AI processing
             validateStatus: (status) => status < 500  // Don't throw on 4xx errors
         });
 
@@ -43,9 +45,57 @@ export class ValidationClient {
         });
     }
 
+    private throwIfRateLimited(): void {
+        const now = Date.now();
+        if (now < this.rateLimitedUntilMs) {
+            const waitMs = this.rateLimitedUntilMs - now;
+            const err: any = new Error(`Rate limited. Try again in ${Math.ceil(waitMs / 1000)}s.`);
+            err.status = 429;
+            err.retryAfterMs = waitMs;
+            throw err;
+        }
+    }
+
+    private handle429AndThrow(resp: any): never {
+        const now = Date.now();
+
+        // Axios normalizes header keys to lowercase
+        const retryAfterHeader = resp?.headers?.['retry-after'];
+        const retryAfterSeconds = retryAfterHeader != null ? Number(retryAfterHeader) : NaN;
+
+        // Default to 60s when server doesn't provide Retry-After
+        const retryAfterMs = Number.isFinite(retryAfterSeconds)
+            ? Math.max(0, retryAfterSeconds) * 1000
+            : 60_000;
+
+        this.rateLimitedUntilMs = Math.max(this.rateLimitedUntilMs, now + retryAfterMs);
+
+        // Avoid spamming the user with popups
+        if (now - this.lastRateLimitNoticeMs > 10_000) {
+            this.lastRateLimitNoticeMs = now;
+            vscode.window.showWarningMessage(
+                `AI Validator rate limit hit. Pausing requests for ${Math.ceil(retryAfterMs / 1000)}s.`
+            );
+        }
+
+        const err: any = new Error('Rate limit exceeded');
+        err.status = 429;
+        err.retryAfterMs = retryAfterMs;
+        throw err;
+    }
+
     async validateSync(request: ValidationRequest): Promise<ValidationResult> {
+        this.throwIfRateLimited();
         const privacyMode = this.config.get('privacyMode');
         const maxIssues = this.config.get('maxIssues');
+
+        // Detect large files (>15 functions) and enable chunked mode
+        const functionCount = this.countFunctions(request.content, request.language);
+        const shouldUseChunkedMode = functionCount > 15;
+
+        if (shouldUseChunkedMode) {
+            console.log(`[ValidationClient] Large file detected (${functionCount} functions), enabling chunked progressive validation`);
+        }
 
         const resp = await this.axios.post('/validate/sync', {
             ...request,
@@ -54,15 +104,83 @@ export class ValidationClient {
                 privacyMode,
                 // Pass undefined if maxIssues is -1 (unlimited)
                 maxIssues: maxIssues === -1 ? undefined : maxIssues
+            },
+            options: {
+                ...request.options,
+                chunkedMode: shouldUseChunkedMode
             }
         });
 
-        return resp.data?.data ?? resp.data;
+        if (resp.status === 429) {
+            return this.handle429AndThrow(resp);
+        }
+
+        // If backend returns a structured error payload, surface it as an exception
+        const payload = (resp as any)?.data;
+        if (payload && payload.success === false) {
+            const msg = payload?.error?.message || payload?.data?.message || 'Validation failed';
+            const err: any = new Error(msg);
+            err.status = resp.status;
+            throw err;
+        }
+
+        return payload?.data ?? payload;
+    }
+
+    private countFunctions(content: string, language?: string): number {
+        // Count function declarations, expressions, and arrow functions
+        let count = 0;
+        
+        // Match various function patterns
+        const patterns = [
+            /function\s+\w+\s*\(/g,           // function declarations
+            /const\s+\w+\s*=\s*function/g,   // const x = function
+            /const\s+\w+\s*=\s*\(/g,          // const x = (...
+            /let\s+\w+\s*=\s*function/g,     // let x = function  
+            /let\s+\w+\s*=\s*\(/g,           // let x = (...
+            /var\s+\w+\s*=\s*function/g,     // var x = function
+            /\w+\s*:\s*function/g,           // method: function
+            /\w+\s*\([^)]*\)\s*=>/g,         // arrow functions with params
+            /async\s+function/g,             // async functions
+            /async\s+\w+\s*\(/g,              // async arrow/declarations
+        ];
+
+        for (const pattern of patterns) {
+            const matches = content.match(pattern);
+            if (matches) {
+                count += matches.length;
+            }
+        }
+
+        // For TypeScript, also count interface methods and class methods
+        if (language === 'typescript' || language === 'ts') {
+            const tsPatterns = [
+                /\w+\s*\([^)]*\)\s*:\s*\w+/g,  // method(): type
+                /constructor\s*\(/g,             // constructor
+            ];
+            for (const pattern of tsPatterns) {
+                const matches = content.match(pattern);
+                if (matches) {
+                    count += matches.length;
+                }
+            }
+        }
+
+        return count;
     }
 
     async validateAsync(request: ValidationRequest): Promise<string> {
+        this.throwIfRateLimited();
         const privacyMode = this.config.get('privacyMode');
         const maxIssues = this.config.get('maxIssues');
+
+        // Detect large files (>15 functions) and enable chunked mode
+        const functionCount = this.countFunctions(request.content, request.language);
+        const shouldUseChunkedMode = functionCount > 15;
+
+        if (shouldUseChunkedMode) {
+            console.log(`[ValidationClient] Large file detected (${functionCount} functions), enabling chunked progressive validation (async)`);
+        }
 
         const resp = await this.axios.post<AsyncValidationResponse>('/validate/async', {
             ...request,
@@ -71,8 +189,24 @@ export class ValidationClient {
                 privacyMode,
                 // Pass undefined if maxIssues is -1 (unlimited)
                 maxIssues: maxIssues === -1 ? undefined : maxIssues
+            },
+            options: {
+                ...request.options,
+                chunkedMode: shouldUseChunkedMode
             }
         });
+
+        if ((resp as any).status === 429) {
+            return this.handle429AndThrow(resp);
+        }
+
+        const payload = (resp as any)?.data;
+        if (payload && (payload as any).success === false) {
+            const msg = (payload as any)?.error?.message || (payload as any)?.data?.message || 'Async validation failed';
+            const err: any = new Error(msg);
+            err.status = (resp as any).status;
+            throw err;
+        }
 
         return (resp.data as any)?.data?.jobId ?? (resp.data as any)?.jobId;
     }
@@ -148,7 +282,7 @@ export class ValidationClient {
                     reconnection: true,
                     reconnectionAttempts: 3,
                     reconnectionDelay: 1000,
-                    timeout: 15000,  // 15 second timeout for complex validation
+                    timeout: 0,  // 15 second timeout for complex validation
                     autoConnect: true
                 });
 

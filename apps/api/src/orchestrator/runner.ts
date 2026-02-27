@@ -1,23 +1,27 @@
 import { Validator, ValidatorInput, ValidatorContext, ValidatorResult } from '@ai-validator/validator-sdk';
+import { UserPlan } from '@ai-validator/shared/types';
 import { logger } from '../config/logger';
 import { AIFixEngine } from '../services/autostart'; // Using AI Fix Engine
-// import { AutoFixEngine } from '../services/autoFixEngine'; // Regular AutoFixEngine
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { NormalizationService } from '../reasoner';
+import { ProgressiveValidator } from '../services';
+
+// Re-export types
+export { ValidatorResult };
 
 export interface RunnerOptions {
   maxConcurrency?: number;
   timeout?: number;
   priorityMode?: boolean;
   layeredMode?: boolean; // Enable 3-layer token optimization
-  userPlan?: 'free' | 'pro' | 'team' | 'enterprise';
+  chunkedMode?: boolean; // Enable chunked progressive validation for large files
+  onProgress?: (progress: any) => void; // Callback for progress updates in chunked mode
+  userPlan?: UserPlan;
   sequential?: boolean; // Enable sequential Layer 1→Fix→Layer 2→Fix→Layer 3→Rewrite
   autoFixEngine?: AIFixEngine; // For sequential mode using AI Fix Engine
 }
-
-const normalizationService = new NormalizationService();
 
 export async function runValidators(
   validators: Validator[],
@@ -27,19 +31,26 @@ export async function runValidators(
 ): Promise<ValidatorResult[]> {
   const {
     maxConcurrency = 5,
-    timeout = 10000,
+    timeout = 0,
     priorityMode = false,
     layeredMode = false,
-    userPlan = 'free'
+    chunkedMode = false,
+    onProgress,
+    userPlan = UserPlan.FREE
   } = options;
 
   const envTimeoutRaw = process.env.VALIDATOR_TIMEOUT_MS;
   const envTimeoutMs = envTimeoutRaw != null && envTimeoutRaw !== '' ? Number(envTimeoutRaw) : undefined;
   const effectiveTimeout = envTimeoutMs != null && !Number.isNaN(envTimeoutMs) ? envTimeoutMs : timeout;
   const timeoutsEnabled = effectiveTimeout > 0;
-  logger.info('Runner timeout config', { timeoutMs: effectiveTimeout, timeoutsEnabled });
+  logger.info('Runner timeout config', { timeoutMs: effectiveTimeout, timeoutsEnabled, layeredMode, chunkedMode });
 
   const results: ValidatorResult[] = [];
+
+  // DISABLED: ProgressiveValidator blocked parallel AI validator execution
+  // Consensus requires ALL AI validators to run simultaneously
+  // Use standard mode or layeredMode instead for proper parallel execution
+  logger.info('Chunked mode disabled - using standard parallel validation', { chunkedMode: false });
 
   // If layered mode is enabled, use 3-layer optimization
   if (layeredMode) {
@@ -49,14 +60,14 @@ export async function runValidators(
     logger.info('Using standard validation mode');
   }
 
-  // Sort validators by priority if needed
+  // Sort validators by priority if needed (create copy to avoid mutating original)
   if (priorityMode) {
-    validators.sort((a, b) => b.priority - a.priority);
+    validators = [...validators].sort((a, b) => b.priority - a.priority);
   }
 
   // Split into local and remote validators
-  const localValidators = validators.filter(v => !v.manifest.capabilities.requiresNetwork);
-  const remoteValidators = validators.filter(v => v.manifest.capabilities.requiresNetwork);
+  const localValidators = validators.filter(v => !v.manifest.capabilities?.requiresNetwork);
+  const remoteValidators = validators.filter(v => v.manifest.capabilities?.requiresNetwork);
 
   // Run local validators first (fast, no network)
   const localResults = await runBatch(localValidators, input, context, {
@@ -99,10 +110,10 @@ async function runBatch(
     // Start new validators up to concurrency limit
     while (running.size < options.maxConcurrency && queue.length > 0) {
       const validator = queue.shift()!;
+      
       const promise = runSingleValidator(validator, input, context, options.timeout)
         .then(result => {
           results.push(result);
-          running.delete(promise);
         })
         .catch(error => {
           logger.error(`Validator ${validator.manifest.name} failed:`, error);
@@ -118,10 +129,13 @@ async function runBatch(
           (failedResult.metadata as any).validatorId = (validator.manifest as any)?.id;
           (failedResult.metadata as any).validatorName = validator.manifest.name;
           results.push(failedResult);
-          running.delete(promise);
         });
       
-      running.add(promise);
+      // Store wrapper with completion tracking
+      const wrappedPromise = promise.then(() => {}).finally(() => {
+        running.delete(wrappedPromise);
+      });
+      running.add(wrappedPromise);
     }
 
     // Wait for at least one to complete
@@ -144,7 +158,7 @@ async function runSingleValidator(
   logger.info('Validator start', {
     validator: validator.manifest.name,
     id: validatorId,
-    requiresNetwork: validator.manifest.capabilities.requiresNetwork
+    requiresNetwork: validator.manifest.capabilities?.requiresNetwork
   });
   
   // Create abort controller for timeout
@@ -255,8 +269,8 @@ async function runLayeredValidation(
 
   // Categorize validators by whether they need network access.
   // Layer 1 should include *all* local validators (ESLint, TypeScript, dependency-cruiser, etc.).
-  const localValidators = validators.filter(v => !v.manifest.capabilities.requiresNetwork);
-  const aiValidators = validators.filter(v => v.manifest.capabilities.requiresNetwork);
+  const localValidators = validators.filter(v => !v.manifest.capabilities?.requiresNetwork);
+  const aiValidators = validators.filter(v => v.manifest.capabilities?.requiresNetwork);
 
   logger.info('Validator distribution', { layer1: localValidators.length, layer2: 0, layer3: aiValidators.length });
 
@@ -272,15 +286,16 @@ async function runLayeredValidation(
       timeout: (() => {
         const envTimeoutRaw = process.env.VALIDATOR_TIMEOUT_MS;
         const envTimeoutMs = envTimeoutRaw != null && envTimeoutRaw !== '' ? Number(envTimeoutRaw) : undefined;
-        const effectiveTimeout = envTimeoutMs != null && !Number.isNaN(envTimeoutMs) ? envTimeoutMs : 10000;
+        const effectiveTimeout = envTimeoutMs != null && !Number.isNaN(envTimeoutMs) ? envTimeoutMs : 0;
         return effectiveTimeout;
       })()
     }
   );
   results.push(...layer1Results);
-  const layer1IssueCount = layer1Results.reduce((sum, r) => sum + r.issues.length, 0);
+  const layer1IssueCount = layer1Results.reduce((sum, r) => sum + (r.issues?.length || 0), 0);
   stats.layer1Issues = layer1IssueCount;
   logger.info(`Layer 1 complete in ${Date.now() - layer1Start}ms, found ${layer1IssueCount} issues`);
+
   
   // Apply Layer 1 fixes if sequential mode
   if (options.sequential && options.autoFixEngine) {
@@ -326,11 +341,67 @@ async function runLayeredValidation(
     logger.info('Layer 3: Running AI validators', { models: aiValidators.map(v => v.manifest.name) });
     
     const layer3Start = Date.now();
+    
+    // Create a new instance per request to avoid state pollution
+    const normalizationService = new NormalizationService();
 
     const programGraph = await normalizationService.buildProgramGraphFromContent(currentContent, input.fileName, input.language);
     const layer1AllIssues = layer1Results.flatMap(r => (r as any)?.issues ?? []);
     const programGraphSummary = normalizationService.buildProgramGraphSummary(programGraph);
-    const programGraphSlices = normalizationService.buildProgramGraphSlicesForIssues(programGraph, layer1AllIssues);
+    // Get issue-based slices AND semantic compressed function slices
+    const issueBasedSlices = normalizationService.buildProgramGraphSlicesForIssues(programGraph, layer1AllIssues);
+    const semanticSlices = normalizationService.buildSemanticSlices(programGraph, 15);
+    // Combine: issue slices first, then semantic function slices
+    const programGraphSlices = [...issueBasedSlices, ...semanticSlices];
+    
+    // Enhanced logging for slices
+    logger.info('Slice Analysis', {
+      issueBasedCount: issueBasedSlices.length,
+      semanticCount: semanticSlices.length,
+      totalSlices: programGraphSlices.length,
+      fileName: input.fileName,
+      lineCount: programGraphSummary?.lineCount || 0,
+      nodeCount: programGraphSummary?.nodeCount || 0,
+      edgeCount: programGraphSummary?.edgeCount || 0
+    });
+    
+    // Log each slice detail
+    programGraphSlices.forEach((slice, index) => {
+      const isSemantic = (slice as any).semantics !== undefined;
+      const isIssueBased = (slice as any).graph !== undefined;
+      
+      if (isSemantic) {
+        // Semantic slice logging
+        logger.info(`Slice ${index + 1}/${programGraphSlices.length}`, {
+          type: 'semantic',
+          function: (slice as any).function,
+          lines: (slice as any).lines,
+          lineCount: (slice as any).lineCount,
+          complexity: (slice as any).complexity,
+          exported: (slice as any).exported,
+          isAsync: (slice as any).isAsync,
+          calls: ((slice as any).semantics?.calls || []).length,
+          hasAsync: (slice as any).semantics?.hasAsync,
+          snippetPreview: (slice as any).codeSnippet?.substring(0, 60) + '...'
+        });
+      } else if (isIssueBased) {
+        // Issue-based slice logging (legacy format)
+        const graph = (slice as any).graph || {};
+        const issue = (slice as any).issue || {};
+        const enclosingFn = (slice as any).context?.enclosingFunction;
+        
+        logger.info(`Slice ${index + 1}/${programGraphSlices.length}`, {
+          type: 'issue-based',
+          sliceId: (slice as any).sliceId,
+          issueType: (slice as any).issueType,
+          nodes: (graph.nodes || []).length,
+          edges: (graph.edges || []).length,
+          lineRange: `${(slice as any).authoritativeRange?.startLine || '?'} - ${(slice as any).authoritativeRange?.endLine || '?'}`,
+          enclosingFunction: enclosingFn?.name || enclosingFn?.id || 'N/A',
+          issueMessage: issue.message ? issue.message.substring(0, 60) + (issue.message.length > 60 ? '...' : '') : 'N/A'
+        });
+      }
+    });
     // Enhanced context for AI collaboration
     const aiContext = {
       ...context,
@@ -349,19 +420,15 @@ async function runLayeredValidation(
     
     // Env-gated debug: show exactly what AI validators receive
     if (process.env.DEBUG_PROGRAM_GRAPH) {
-      const pg = aiContext.programGraph;
+      const summary = aiContext.programGraphSummary;
       const snapshot = {
-        version: pg.version,
-        kind: pg.kind,
-        fileName: pg.fileName,
-        language: pg.language,
-        lineCount: pg.lineCount,
-        entryPoints: pg.entryPoints,
-        nodeCount: pg.nodes?.length ?? 0,
-        edgeCount: pg.edges?.length ?? 0,
+        fileName: summary?.fileName,
+        language: summary?.language,
+        lineCount: summary?.lineCount,
+        nodeCount: summary?.nodeCount ?? 0,
+        edgeCount: summary?.edgeCount ?? 0,
         sliceCount: Array.isArray((aiContext as any).programGraphSlices) ? (aiContext as any).programGraphSlices.length : 0,
-        edgeKinds: pg.edges ? [...new Set(pg.edges.map((e: any) => e.kind))] : [],
-        cfgTypes: pg.edges ? [...new Set(pg.edges.filter((e: any) => e.kind === 'cfg').map((e: any) => e.cfgType))] : []
+        edgeKinds: summary?.edgeKinds ?? []
       };
       console.log('[DEBUG_PROGRAM_GRAPH] AI context snapshot (Layer 3)', snapshot);
     }
@@ -373,9 +440,31 @@ async function runLayeredValidation(
       aiContext, 
       {
         maxConcurrency: 3, // Run up to 3 AI models in parallel
-        timeout: 15000 // Longer timeout for AI
+        timeout: 0
       }
     );
+    
+    // Log each AI validator result individually for transparency
+    aiResults.forEach((result, index) => {
+      const md = (result as any).metadata || {};
+      const validatorName = aiValidators[index]?.manifest?.name || `AI-${index}`;
+      const validatorId = md.validatorId || md.model || 'unknown';
+      const tokensUsed = md.tokensUsed || 0;
+      const status = result.status || 'unknown';
+      const issueCount = result.issues?.length || 0;
+      const error = md.error || null;
+      
+      logger.info(`AI Validator Result: ${validatorName}`, {
+        validatorId,
+        status,
+        issues: issueCount,
+        tokensUsed,
+        model: md.model,
+        isRealClaude: md.isRealClaude,
+        error: error,
+        executionTime: md.executionTime
+      });
+    });
     
     
     if (options.sequential && aiResults.length > 0) {
@@ -403,7 +492,7 @@ async function runLayeredValidation(
       results.push(...aiResults);
     }
     
-    stats.layer3Issues = aiResults.reduce((sum, r) => sum + r.issues.length, 0);
+    stats.layer3Issues = aiResults.reduce((sum, r) => sum + (r.issues?.length || 0), 0);
     stats.totalTokensUsed = aiResults.reduce((sum, r) =>
       sum + (Number((r.metadata as any)?.tokensUsed) || 0),
       0
@@ -637,11 +726,6 @@ async function applyAISolution(
   });
 }
 
-// Legacy function for backward compatibility
-function selectBestRewrite(aiResults: ValidatorResult[]): string | null {
-  const bestSolution = selectBestAISolution(aiResults);
-  return bestSolution?.content || null;
-}
 
 /**
  * Build consensus from multiple AI validator results

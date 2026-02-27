@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@anthropic-ai/sdk':
+        specifier: ^0.39.0
+        version: 0.39.0(encoding@0.1.13)
       jsonwebtoken:
         specifier: ^9.0.2
         version: 9.0.2
@@ -15,14 +18,14 @@ importers:
         specifier: ^4.104.0
         version: 4.104.0(encoding@0.1.13)(zod@3.25.76)
       tree-sitter:
-        specifier: ^0.25.0
-        version: 0.25.0
+        specifier: ^0.21.1
+        version: 0.21.1
       tree-sitter-javascript:
         specifier: ^0.21.0
-        version: 0.21.4(tree-sitter@0.25.0)
+        version: 0.21.4(tree-sitter@0.21.1)
       tree-sitter-typescript:
         specifier: ^0.23.0
-        version: 0.23.2(tree-sitter@0.25.0)
+        version: 0.23.2(tree-sitter@0.21.1)
     devDependencies:
       '@types/node':
         specifier: ^20.10.0
@@ -358,38 +361,23 @@ importers:
         specifier: workspace:*
         version: link:../../../validator-sdk
       '@anthropic-ai/sdk':
-        specifier: ^0.20.9
-        version: 0.20.9(encoding@0.1.13)
-      openai:
-        specifier: ^4.104.0
-        version: 4.104.0(encoding@0.1.13)(zod@3.25.76)
+        specifier: ^0.39.0
+        version: 0.39.0(encoding@0.1.13)
 
   packages/validators/code/dependency-cruiser-validator:
     dependencies:
-      '@ai-validator/shared':
-        specifier: file:../../../shared
-        version: link:../../../shared
       '@ai-validator/validator-sdk':
-        specifier: file:../../../validator-sdk
+        specifier: workspace:*
         version: link:../../../validator-sdk
-      ai-validator:
-        specifier: file:../../../..
-        version: file:(encoding@0.1.13)(zod@3.25.76)
       dependency-cruiser:
         specifier: ^17.3.7
         version: 17.3.7
 
   packages/validators/code/eslint:
     dependencies:
-      '@ai-validator/shared':
-        specifier: file:../../../shared
-        version: link:../../../shared
       '@ai-validator/validator-sdk':
-        specifier: file:../../../validator-sdk
+        specifier: workspace:*
         version: link:../../../validator-sdk
-      ai-validator:
-        specifier: file:../../../..
-        version: file:(encoding@0.1.13)(zod@3.25.76)
       eslint:
         specifier: ^9.36.0
         version: 9.36.0(jiti@1.21.7)
@@ -402,51 +390,33 @@ importers:
       '@google/generative-ai':
         specifier: ^0.7.1
         version: 0.7.1
-      openai:
-        specifier: ^4.104.0
-        version: 4.104.0(encoding@0.1.13)(zod@3.25.76)
 
   packages/validators/code/openai:
     dependencies:
-      '@ai-validator/shared':
-        specifier: file:../../../shared
-        version: link:../../../shared
       '@ai-validator/validator-sdk':
-        specifier: file:../../../validator-sdk
+        specifier: workspace:*
         version: link:../../../validator-sdk
-      ai-validator:
-        specifier: file:../../../..
-        version: file:(encoding@0.1.13)(zod@3.25.76)
       openai:
         specifier: ^4.104.0
         version: 4.104.0(encoding@0.1.13)(zod@3.25.76)
 
   packages/validators/code/tree-sitter-validator:
     dependencies:
-      '@ai-validator/shared':
-        specifier: file:../../../shared
-        version: link:../../../shared
       '@ai-validator/validator-sdk':
-        specifier: file:../../../validator-sdk
+        specifier: workspace:*
         version: link:../../../validator-sdk
-      ai-validator:
-        specifier: file:../../../..
-        version: file:(encoding@0.1.13)(zod@3.25.76)
       tree-sitter:
-        specifier: ^0.25.0
-        version: 0.25.0
+        specifier: ^0.21.1
+        version: 0.21.1
 
   packages/validators/code/typescript-validator:
     dependencies:
-      '@ai-validator/shared':
-        specifier: file:../../../shared
-        version: link:../../../shared
       '@ai-validator/validator-sdk':
-        specifier: file:../../../validator-sdk
+        specifier: workspace:*
         version: link:../../../validator-sdk
-      ai-validator:
-        specifier: file:../../../..
-        version: file:(encoding@0.1.13)(zod@3.25.76)
+      ts-morph:
+        specifier: ^21.0.0
+        version: 21.0.1
       typescript:
         specifier: ^5.3.0
         version: 5.9.2
@@ -469,8 +439,8 @@ packages:
   '@anthropic-ai/sdk@0.10.2':
     resolution: {integrity: sha512-ranlsLhft0njz4s0YdKxUtbouoPPTIlnmpBxUNZfmKplF6GCNIomC9YjHf4GJNJyrUHrsikl10GnvPVU6LK+WA==}
 
-  '@anthropic-ai/sdk@0.20.9':
-    resolution: {integrity: sha512-Lq74+DhiEQO6F9/gdVOLmHx57pX45ebK2Q/zH14xYe1157a7QeUVknRqIp0Jz5gQI01o7NKbuv9Dag2uQsLjDg==}
+  '@anthropic-ai/sdk@0.39.0':
+    resolution: {integrity: sha512-eMyDIPRZbt1CCLErRCi3exlAvNkBtRe+kW5vvJyef93PmNr/clstYgHhtvmkxN82nlKgzyGPCyGxrm0JQ1ZIdg==}
 
   '@babel/code-frame@7.27.1':
     resolution: {integrity: sha512-cjQ7ZlQ0Mv3b47hABuTevyTuYN4i+loJKGeV9flcCgIK37cCXRh+L1bd3iBHlynerhQ7BhCkn2BPbQUL+rGqFg==}
@@ -1088,6 +1058,9 @@ packages:
   '@tootallnate/once@2.0.0':
     resolution: {integrity: sha512-XCuKFP5PS55gnMVu3dty8KPatLqUoy/ZYzDzAGCQ8JNFCkLXzmI7vNHCR+XpbZaMWQK/vQubr7PkYq8g470J/A==}
     engines: {node: '>= 10'}
+
+  '@ts-morph/common@0.22.0':
+    resolution: {integrity: sha512-HqNBuV/oIlMKdkLshXd1zKBqNQCsuPEsgQOkfFQ/eUKjRlwndXW1AjN9LVkBEIukm00gGXSRmfkl0Wv5VXLnlw==}
 
   '@ts-morph/common@0.28.1':
     resolution: {integrity: sha512-W74iWf7ILp1ZKNYXY5qbddNaml7e9Sedv5lvU1V8lftlitkc9Pq1A+jlH23ltDgWYeZFFEqGCD1Ies9hqu3O+g==}
@@ -1839,6 +1812,9 @@ packages:
   co@4.6.0:
     resolution: {integrity: sha512-QVb0dM5HvG+uaxitm8wONl7jltx8dqhfU33DcqtOZcLSVIKSDDLDi7+0LbAKiyI8hD9u42m2YxXSkMGWThaecQ==}
     engines: {iojs: '>= 1.0.0', node: '>= 0.12.0'}
+
+  code-block-writer@12.0.0:
+    resolution: {integrity: sha512-q4dMFMlXtKR3XNBHyMHt/3pwYNA69EDk00lloMOaaUMKPUXBw6lpXtbu3MMVG6/uOihGnRDOlkyqsONEUj60+w==}
 
   code-block-writer@13.0.3:
     resolution: {integrity: sha512-Oofo0pq3IKnsFtuHqSF7TqBfr71aeyZDVJ0HpmqB7FBM2qEigL0iPONSCZSO9pE9dZTAxANe5XHG9Uy0YMv8cg==}
@@ -3397,6 +3373,11 @@ packages:
     resolution: {integrity: sha512-qOOzS1cBTWYF4BH8fVePDBOO9iptMnGUEZwNc/cMWnTV2nVLZ7VoNWEPHkYczZA0pdoA7dl6e7FL659nX9S2aw==}
     engines: {node: '>=16 || 14 >=14.17'}
 
+  mkdirp@3.0.1:
+    resolution: {integrity: sha512-+NsyUUAZDmo6YVHzL/stxSu3t9YS1iljliy3BSDrXJ/dkn1KYdmtZODGGjLcc9XLgVVpH4KshHB8XmZgMhaBXg==}
+    engines: {node: '>=10'}
+    hasBin: true
+
   mongodb-connection-string-url@3.0.2:
     resolution: {integrity: sha512-rMO7CGo/9BFwyZABcKAWL8UJwH/Kc2x0g72uhDWzG48URRax5TCIcJ7Rc3RZqffZzO/Gwff/jyKwCU9TN8gehA==}
 
@@ -4354,8 +4335,8 @@ packages:
       tree-sitter:
         optional: true
 
-  tree-sitter@0.25.0:
-    resolution: {integrity: sha512-PGZZzFW63eElZJDe/b/R/LbsjDDYJa5UEjLZJB59RQsMX+fo0j54fqBPn1MGKav/QNa0JR0zBiVaikYDWCj5KQ==}
+  tree-sitter@0.21.1:
+    resolution: {integrity: sha512-7dxoA6kYvtgWw80265MyqJlkRl4yawIjO7S5MigytjELkX43fV2WsAXzsNfO7sBpPPCF5Gp0+XzHk0DwLCq3xQ==}
 
   triple-beam@1.4.1:
     resolution: {integrity: sha512-aZbgViZrg1QNcG+LULa7nhZpJTZSLm/mXnHXnbAbjmN5aSa0y7V+wvv6+4WaBtpISJzThKy+PIPxc1Nq1EJ9mg==}
@@ -4402,6 +4383,9 @@ packages:
         optional: true
       jest-util:
         optional: true
+
+  ts-morph@21.0.1:
+    resolution: {integrity: sha512-dbDtVdEAncKctzrVZ+Nr7kHpHkv+0JDJb2MjjpBaj8bFeCkePU9rHfMklmhuLFnpeq/EJZk2IhStY6NzqgjOkg==}
 
   ts-morph@27.0.2:
     resolution: {integrity: sha512-fhUhgeljcrdZ+9DZND1De1029PrE+cMkIP7ooqkLRTrRLTqcki2AstsyJm0vRNbTbVCNJ0idGlbBrfqc7/nA8w==}
@@ -4774,7 +4758,7 @@ snapshots:
     transitivePeerDependencies:
       - encoding
 
-  '@anthropic-ai/sdk@0.20.9(encoding@0.1.13)':
+  '@anthropic-ai/sdk@0.39.0(encoding@0.1.13)':
     dependencies:
       '@types/node': 18.19.127
       '@types/node-fetch': 2.6.13
@@ -4783,7 +4767,6 @@ snapshots:
       form-data-encoder: 1.7.2
       formdata-node: 4.4.1
       node-fetch: 2.7.0(encoding@0.1.13)
-      web-streams-polyfill: 3.3.3
     transitivePeerDependencies:
       - encoding
 
@@ -5508,6 +5491,13 @@ snapshots:
 
   '@tootallnate/once@2.0.0': {}
 
+  '@ts-morph/common@0.22.0':
+    dependencies:
+      fast-glob: 3.3.3
+      minimatch: 9.0.5
+      mkdirp: 3.0.1
+      path-browserify: 1.0.1
+
   '@ts-morph/common@0.28.1':
     dependencies:
       minimatch: 10.0.3
@@ -6001,11 +5991,12 @@ snapshots:
 
   ai-validator@file:(encoding@0.1.13)(zod@3.25.76):
     dependencies:
+      '@anthropic-ai/sdk': 0.39.0(encoding@0.1.13)
       jsonwebtoken: 9.0.2
       openai: 4.104.0(encoding@0.1.13)(zod@3.25.76)
-      tree-sitter: 0.25.0
-      tree-sitter-javascript: 0.21.4(tree-sitter@0.25.0)
-      tree-sitter-typescript: 0.23.2(tree-sitter@0.25.0)
+      tree-sitter: 0.21.1
+      tree-sitter-javascript: 0.21.4(tree-sitter@0.21.1)
+      tree-sitter-typescript: 0.23.2(tree-sitter@0.21.1)
     transitivePeerDependencies:
       - encoding
       - tree_sitter
@@ -6378,6 +6369,8 @@ snapshots:
   cluster-key-slot@1.1.2: {}
 
   co@4.6.0: {}
+
+  code-block-writer@12.0.0: {}
 
   code-block-writer@13.0.3: {}
 
@@ -8392,6 +8385,8 @@ snapshots:
 
   minipass@7.1.2: {}
 
+  mkdirp@3.0.1: {}
+
   mongodb-connection-string-url@3.0.2:
     dependencies:
       '@types/whatwg-url': 11.0.5
@@ -9435,28 +9430,28 @@ snapshots:
 
   tree-kill@1.2.2: {}
 
-  tree-sitter-javascript@0.21.4(tree-sitter@0.25.0):
+  tree-sitter-javascript@0.21.4(tree-sitter@0.21.1):
     dependencies:
       node-addon-api: 8.5.0
       node-gyp-build: 4.8.4
-      tree-sitter: 0.25.0
+      tree-sitter: 0.21.1
 
-  tree-sitter-javascript@0.23.1(tree-sitter@0.25.0):
+  tree-sitter-javascript@0.23.1(tree-sitter@0.21.1):
     dependencies:
       node-addon-api: 8.5.0
       node-gyp-build: 4.8.4
     optionalDependencies:
-      tree-sitter: 0.25.0
+      tree-sitter: 0.21.1
 
-  tree-sitter-typescript@0.23.2(tree-sitter@0.25.0):
+  tree-sitter-typescript@0.23.2(tree-sitter@0.21.1):
     dependencies:
       node-addon-api: 8.5.0
       node-gyp-build: 4.8.4
-      tree-sitter-javascript: 0.23.1(tree-sitter@0.25.0)
+      tree-sitter-javascript: 0.23.1(tree-sitter@0.21.1)
     optionalDependencies:
-      tree-sitter: 0.25.0
+      tree-sitter: 0.21.1
 
-  tree-sitter@0.25.0:
+  tree-sitter@0.21.1:
     dependencies:
       node-addon-api: 8.5.0
       node-gyp-build: 4.8.4
@@ -9492,6 +9487,11 @@ snapshots:
       '@jest/types': 29.6.3
       babel-jest: 29.7.0(@babel/core@7.28.4)
       jest-util: 29.7.0
+
+  ts-morph@21.0.1:
+    dependencies:
+      '@ts-morph/common': 0.22.0
+      code-block-writer: 12.0.0
 
   ts-morph@27.0.2:
     dependencies:

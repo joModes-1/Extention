@@ -1,5 +1,7 @@
 // Local types for VS Code extension (copied from shared package)
 
+export type Severity = 'error' | 'warning' | 'info' | 'minor' | 'major' | 'critical';
+
 export interface ValidationResult {
   issues: Issue[]; // Merged issues for UI display
   rawIssues?: Issue[]; // Raw unmerged issues for AI Fix Engine
@@ -15,7 +17,7 @@ export interface ValidationResult {
 export interface Issue {
   id: string;
   message: string;
-  severity: 'error' | 'warning' | 'info' | 'minor' | 'major' | 'critical';
+  severity: Severity;
   line: number;
   column: number;
   endLine?: number;
@@ -71,9 +73,8 @@ export interface ValidationOptions {
   enabledValidators?: string[];
   severity?: 'error' | 'warning' | 'info';
   maxIssues?: number;
+  chunkedMode?: boolean; // Enable progressive chunked validation for large files
 }
-
-export type Severity = 'error' | 'warning' | 'info' | 'minor' | 'major' | 'critical';
 
 // WebSocket Events
 export enum WebSocketEvent {

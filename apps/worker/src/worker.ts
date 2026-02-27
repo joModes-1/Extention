@@ -6,7 +6,6 @@ import { logger } from '@ai-validator/api/config/logger';
 import { config } from '@ai-validator/api/config';
 
 dotenv.config({ path: path.resolve(__dirname, '../../..', '.env') });
-dotenv.config({ path: path.resolve(__dirname, '../../..', '.enV') });
 dotenv.config();
 
 function redisUrlToConnectionOptions(redisUrl: string) {

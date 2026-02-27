@@ -41,11 +41,15 @@ export interface OrchestrationOptions {
   userPlan: UserPlan;
   mode: 'sync' | 'async' | 'auto-fix';
   preferences?: any;
+  skipCache?: boolean;
   selectionRanges?: Array<{ start: number; end: number }>;
   source?: 'manual' | 'auto' | 'ai-generated' | 'human';
   aiTool?: 'windsurf' | 'cursor' | 'copilot' | 'other';
   autoFix?: boolean;
   sequential?: boolean; // Enable sequential Layer 1→Fix→Layer 2→Fix→Layer 3
+  chunkedMode?: boolean; // Enable chunked progressive validation for large files
+  multiFileMode?: boolean; // Enable cross-file analysis
+  fileList?: Array<{ path: string; name: string; content?: string }>; // Individual files for per-file validation
 }
 
 export interface AutoFixOrchestrator extends EventEmitter {
@@ -151,7 +155,7 @@ class EnhancedOrchestrator extends EventEmitter implements AutoFixOrchestrator {
         fileName: change.file,
         language: this.detectLanguage(change.file),
         userId: 'auto-system', // System user for auto-validation
-        userPlan: 'pro' as UserPlan, // Use pro plan for auto-validation
+        userPlan: UserPlan.PRO, // Use pro plan for auto-validation
         mode: 'auto-fix',
         source: source as any,
         aiTool: change.aiTool,
@@ -254,10 +258,17 @@ class EnhancedOrchestrator extends EventEmitter implements AutoFixOrchestrator {
 
     this.requestCounts.set(key, count + 1);
     
-    // Clean old entries
-    for (const [k, _] of this.requestCounts) {
-      const keyMinute = parseInt(k.split('-')[1]);
-      if (minute - keyMinute > 2) {
+    // Clean old entries - limit map size to prevent memory leak
+    if (this.requestCounts.size > 20) {
+      const keysToDelete: string[] = [];
+      for (const [k, _] of this.requestCounts) {
+        const keyMinute = parseInt(k.split('-')[1]);
+        if (minute - keyMinute > 2) {
+          keysToDelete.push(k);
+        }
+      }
+      // Delete old keys
+      for (const k of keysToDelete) {
         this.requestCounts.delete(k);
       }
     }
@@ -292,7 +303,7 @@ export async function orchestrateValidation(
   });
   
   const startTime = Date.now();
-  const redis = getRedisClient();
+  const redis = await getRedisClient();
   
   try {
     // 1. Redact sensitive data
@@ -309,16 +320,19 @@ export async function orchestrateValidation(
     const contentHash = hashContent(
       redactedContent,
       options.language,
-      '1.0.0', // validator version
+      '1.0.2', // validator version
       undefined, // rules hash
       options.preferences?.privacyMode
     );
     const cacheKey = generateCacheKey(contentHash);
 
     // 3. Check cache
-    const cached = redis ? await redis.get(cacheKey) : null;
-    // Bypass cache if privacyMode is 'local-only' for testing purposes
-    if (cached && options.preferences?.privacyMode !== 'local-only') {
+    const skipCache = Boolean(options.skipCache);
+    const cached = (!skipCache && redis && options.preferences?.privacyMode !== 'local-only')
+      ? await redis.get(cacheKey)
+      : null;
+    // Bypass cache if privacyMode is 'local-only' OR explicit skipCache flag
+    if (cached && !skipCache && options.preferences?.privacyMode !== 'local-only') {
       logger.info(`Cache hit for key: ${cacheKey}`);
       
       const cachedResult = JSON.parse(cached) as ValidationResult;
@@ -366,31 +380,154 @@ export async function orchestrateValidation(
     }
 
     // 5. Build runner input/context and execute validators
-    const runnerInput: any = {
-      content: redactedContent,
-      fileName: options.fileName,
-      language: options.language,
-      options: {
-        maxIssues: options.preferences?.maxIssues || 200
+    // MULTI-FILE MODE: Run local validators per-file, AI validators on combined content
+    let validatorResults: any[] = [];
+    
+    if (options.multiFileMode && options.fileList && options.fileList.length > 0) {
+      logger.info('Multi-file mode: running local validators per-file, AI validators on combined content');
+      
+      // Split validators into local (no network) and AI (requires network)
+      const localValidators = instancesToRun.filter(v => !v.manifest.capabilities?.requiresNetwork);
+      const aiValidators = instancesToRun.filter(v => v.manifest.capabilities?.requiresNetwork);
+      
+      logger.info(`Validator split: ${localValidators.length} local, ${aiValidators.length} AI`);
+      
+      // 5a. Run local validators on each individual file
+      const localResults: any[] = [];
+      for (const file of options.fileList) {
+        if (!file.content) continue;
+        
+        const fileInput = {
+          content: file.content,
+          fileName: file.name,
+          language: options.language,
+          options: { maxIssues: options.preferences?.maxIssues || 200 }
+        };
+        
+        const fileContext = {
+          userId: options.userId,
+          privacyMode: options.preferences?.privacyMode || 'third-party-allowed',
+          preferences: options.preferences,
+          workspaceRoot: path.resolve(process.cwd(), '..', '..'),
+          multiFileMode: false, // Local validators run in single-file mode
+          fileList: undefined
+        };
+        
+        logger.info(`Running ${localValidators.length} local validators on ${file.name}`);
+        const fileResults = await runValidators(localValidators as any, fileInput, fileContext, {
+          priorityMode: true,
+          layeredMode: false, // No layered mode for per-file local validation
+          chunkedMode: false,
+          userPlan: options.userPlan
+        });
+        
+        // Tag issues with file attribution
+        for (const result of fileResults) {
+          for (const issue of result.issues) {
+            if (!issue.metadata) issue.metadata = {};
+            issue.metadata.fileName = file.name;
+            issue.metadata.filePath = file.path;
+          }
+          (result.metadata as any) = {
+            ...(result.metadata || {}),
+            fileName: file.name,
+            filePath: file.path
+          };
+        }
+        
+        localResults.push(...fileResults);
       }
-    };
+      
+      // 5b. Run AI validators once on combined content (for cross-file analysis)
+      let aiResults: any[] = [];
+      if (aiValidators.length > 0 && options.preferences?.privacyMode !== 'local-only') {
+        const combinedInput = {
+          content: redactedContent,
+          fileName: options.fileName || `multi-file-${options.fileList.length}-files`,
+          language: options.language,
+          options: { maxIssues: options.preferences?.maxIssues || 200 }
+        };
+        
+        const combinedContext = {
+          userId: options.userId,
+          privacyMode: options.preferences?.privacyMode || 'third-party-allowed',
+          preferences: options.preferences,
+          workspaceRoot: path.resolve(process.cwd(), '..', '..'),
+          multiFileMode: true,
+          fileList: options.fileList.map(f => ({ path: f.path, name: f.name }))
+        };
+        
+        logger.info(`Running ${aiValidators.length} AI validators on combined content`);
+        aiResults = await runValidators(aiValidators as any, combinedInput, combinedContext, {
+          priorityMode: true,
+          layeredMode: true, // Layered mode for AI validators
+          chunkedMode: options.chunkedMode,
+          userPlan: options.userPlan
+        });
+      } else if (aiValidators.length > 0) {
+        logger.info('Skipping AI validators due to local-only privacy mode');
+        // Add skipped results for AI validators
+        for (const validator of aiValidators) {
+          aiResults.push({
+            issues: [],
+            status: 'succeeded',
+            metadata: {
+              validatorId: (validator.manifest as any)?.id,
+              validatorName: validator.manifest.name,
+              skipped: true,
+              isAiValidator: true,
+              tokensUsed: 0,
+              reason: 'local-only privacy mode'
+            }
+          });
+        }
+      }
+      
+      validatorResults = [...localResults, ...aiResults];
+      
+    } else {
+      // STANDARD SINGLE-FILE MODE
+      const runnerInput: any = {
+        content: redactedContent,
+        fileName: options.fileName,
+        language: options.language,
+        options: {
+          maxIssues: options.preferences?.maxIssues || 200
+        }
+      };
 
-    const runnerContext: any = {
-      userId: options.userId,
-      privacyMode: options.preferences?.privacyMode || 'third-party-allowed',
-      preferences: options.preferences,
-      // Resolve to monorepo root. When running the API from `apps/api`, process.cwd()
-      // points at that folder, so `../..` is the repo root.
-      workspaceRoot: path.resolve(process.cwd(), '..', '..')
-    };
+      const runnerContext: any = {
+        userId: options.userId,
+        privacyMode: options.preferences?.privacyMode || 'third-party-allowed',
+        preferences: options.preferences,
+        workspaceRoot: path.resolve(process.cwd(), '..', '..'),
+        multiFileMode: options.multiFileMode,
+        fileList: options.fileList
+      };
 
-    const validatorResults = await runValidators(instancesToRun as any, runnerInput, runnerContext, {
-      priorityMode: true,
-      layeredMode: true, // Always enable 3-layer token optimization
-      sequential: options.sequential && options.autoFix, // Enable sequential mode
-      autoFixEngine: options.sequential ? enhancedOrchestrator.autoFixEngine : undefined,
-      userPlan: options.userPlan
-    });
+      logger.info('Orchestration options', { 
+        chunkedMode: options.chunkedMode, 
+        layeredMode: true,
+        userPlan: options.userPlan,
+        fileName: options.fileName 
+      });
+
+      validatorResults = await runValidators(instancesToRun as any, runnerInput, runnerContext, {
+        priorityMode: true,
+        layeredMode: true,
+        chunkedMode: options.chunkedMode,
+        onProgress: (progress: any) => {
+          logger.info('Progress update', { 
+            percentComplete: progress.percentComplete,
+            completedChunks: progress.completedChunks,
+            totalChunks: progress.totalChunks
+          });
+        },
+        sequential: options.sequential && options.autoFix,
+        autoFixEngine: options.sequential ? enhancedOrchestrator.autoFixEngine : undefined,
+        userPlan: options.userPlan
+      });
+    }
 
     logger.info('Validator run summary', {
       validators: validatorResults.map(r => ({
@@ -407,32 +544,56 @@ export async function orchestrateValidation(
     // 6. Extract raw unmerged issues (for AI Fix Engine)
     const rawIssues = validatorResults.flatMap(r => r.issues);
 
+    // 7. Merge results (for UI display)
+    const mergedIssues = mergeResults(validatorResults);
+    const sortedIssues = sortIssues(mergedIssues);
+    logger.info(`Merged ${mergedIssues.length} issues for UI display`);
+
     // 8. Normalization and AI Reasoning Layer
     const { normalizedIssues, graph } = await enhancedOrchestrator.normalizationService.normalizeAndBuildGraph(validatorResults);
     const curatedActions = await enhancedOrchestrator.aiReasoningService.reason(normalizedIssues, graph);
 
     // Filter raw issues based on AI reasoner's decisions
     const issuesToFix = rawIssues.filter(issue => 
-      curatedActions.some(action => action.action === 'fix' && action.issueId === issue.id)
+      issue?.id && curatedActions.some(action => action.action === 'fix' && action.issueId === issue.id)
     );
     logger.info(`AI Reasoner curated ${issuesToFix.length} issues to be fixed`);
-    
-    // 7. Merge results (for UI display)
-    const mergedIssues = mergeResults(validatorResults);
-    const sortedIssues = sortIssues(mergedIssues);
-    logger.info(`Merged ${mergedIssues.length} issues for UI display`);
-    
-    // 8. Calculate confidence
+
+    // 9. Calculate confidence
     const confidence = calculateConfidence(mergedIssues);
     
-    // 9. Filter by priority if needed
+    // 10. Filter by priority if needed
     const maxIssues = options.preferences?.maxIssues || 100;
     const filteredIssues = filterIssuesByPriority(sortedIssues, maxIssues);
 
-    // 9. Generate summary
+    logger.info('Issue counts', {
+      rawIssues: rawIssues.length,
+      mergedIssues: mergedIssues.length,
+      returnedIssues: filteredIssues.length,
+      maxIssues
+    });
+
+    logger.info(
+      'Merged issues (returned to UI)',
+      {
+        issues: filteredIssues.slice(0, 200).map((i, idx) => ({
+          idx,
+          severity: i.severity,
+          source: i.source,
+          ruleId: i.ruleId,
+          message: i.message,
+          range: i.range,
+          confidence: i.confidence,
+          mergedCount: (i.metadata as any)?.mergedCount,
+          sources: (i.metadata as any)?.sources
+        }))
+      }
+    );
+
+    // 11. Generate summary
     const summary = generateSummary(filteredIssues, confidence);
 
-    // 10. Calculate stats
+    // 12. Calculate stats
     const stats: ValidationStats = {
       cacheHit: false,
       latencyMs: Date.now() - startTime,
@@ -455,17 +616,22 @@ export async function orchestrateValidation(
       layersCompleted: 'all' // Could be more specific if layered mode was used
     };
 
-    // 11. Cache result (if not local-only mode and Redis is available)
+    // 13. Cache result (if not local-only mode and Redis is available)
     if (redis && options.preferences?.privacyMode !== 'local-only') {
       const ttl = getCacheTTL(validatorType);
       await redis.setEx(cacheKey, ttl, JSON.stringify(result));
       logger.info(`Cached result with key: ${cacheKey}, TTL: ${ttl}s`);
     }
 
-    // 12. Log to database
-    await logValidation(options, result, contentHash, false);
+    // 14. Log to database
+    try {
+      await logValidation(options, result, contentHash, false);
+    } catch (logError) {
+      logger.error('Failed to log validation to database:', logError);
+      // Continue without failing the entire request
+    }
 
-    // 13. Queue auto-fixes if in auto-fix mode
+    // 15. Queue auto-fixes if in auto-fix mode
     if (options.autoFix && issuesToFix.length > 0 && options.fileName) {
       const priority = options.source === 'ai-generated' ? 8 : 5;
       enhancedOrchestrator.autoFixEngine.queueFixes(
@@ -577,6 +743,18 @@ async function logValidation(
   cacheHit: boolean
 ): Promise<void> {
   try {
+    if (!options.userId) {
+      logger.warn('Skipping validation logging: missing userId');
+      return;
+    }
+
+    // Import mongoose to check connection state
+    const mongoose = require('mongoose');
+    if (mongoose.connection.readyState !== 1) {
+      logger.warn('Skipping validation logging: database not connected');
+      return;
+    }
+
     const validation = new Validation({
       userId: options.userId,
       fileName: options.fileName,
@@ -599,7 +777,14 @@ async function logValidation(
       }
     });
 
-    await validation.save();
+    // Race with timeout to prevent Mongo buffering from blocking validation
+    const saveWithTimeout = Promise.race([
+      validation.save(),
+      new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('DB save timeout')), 2000)
+      )
+    ]);
+    await saveWithTimeout;
 
     // Save individual results (sample for performance)
     if (result.issues.length > 0 && result.issues.length <= 100) {
@@ -609,18 +794,24 @@ async function logValidation(
         ...issue
       }));
       
-      // Use bulk write with upsert to handle duplicates
+      // Use bulk write with upsert to handle duplicates, also with timeout
       try {
-        await ValidationResultModel.insertMany(resultDocs, { ordered: false });
+        const insertWithTimeout = Promise.race([
+          ValidationResultModel.insertMany(resultDocs, { ordered: false }),
+          new Promise((_, reject) => 
+            setTimeout(() => reject(new Error('DB insertMany timeout')), 2000)
+          )
+        ]);
+        await insertWithTimeout;
       } catch (error: any) {
-        // Ignore duplicate key errors
-        if (error.code !== 11000) {
+        // Ignore duplicate key errors and timeouts
+        if (error.code !== 11000 && !error.message?.includes('timeout')) {
           throw error;
         }
       }
     }
   } catch (error) {
-    logger.error('Failed to log validation:', error);
+    logger.warn('Failed to log validation (non-fatal):', error);
     // Don't throw - logging failures shouldn't break validation
   }
 }

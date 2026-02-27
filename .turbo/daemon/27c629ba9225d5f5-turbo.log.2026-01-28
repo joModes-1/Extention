@@ -1,0 +1,67 @@
+2026-01-28T18:38:55.733045Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf(".turbo\\cookies"), AnchoredSystemPathBuf(".turbo\\cookies\\1.cookie")}
+2026-01-28T18:38:55.753157Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Root, path: AnchoredSystemPathBuf("") }}))
+2026-01-28T18:38:55.826493Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf(".turbo"), AnchoredSystemPathBuf(".turbo\\cookies")}
+2026-01-28T18:38:55.826511Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Root, path: AnchoredSystemPathBuf("") }}))
+2026-01-28T18:38:55.921898Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf(".turbo\\cookies\\.turbo-cookie")}
+2026-01-28T18:38:55.921915Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Root, path: AnchoredSystemPathBuf("") }}))
+2026-01-28T18:38:56.079134Z  WARN daemon_server: turborepo_lib::commands::daemon: daemon already running
+2026-01-28T18:38:56.498885Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf(".turbo\\cookies"), AnchoredSystemPathBuf(".turbo")}
+2026-01-28T18:38:56.498908Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Root, path: AnchoredSystemPathBuf("") }}))
+2026-01-28T18:38:57.099324Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf(".turbo\\daemon\\27c629ba9225d5f5-turbo.log.2026-01-28")}
+2026-01-28T18:38:57.099342Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Root, path: AnchoredSystemPathBuf("") }}))
+2026-01-28T18:39:05.399134Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf(".turbo\\cookies\\2.cookie")}
+2026-01-28T18:39:05.399157Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Root, path: AnchoredSystemPathBuf("") }}))
+2026-01-28T18:39:05.505697Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("packages\\shared\\.turbo\\turbo-build.log")}
+2026-01-28T18:39:05.505718Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/shared"), path: AnchoredSystemPathBuf("packages\\shared") }}))
+2026-01-28T18:39:05.602165Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf(".turbo\\cookies")}
+2026-01-28T18:39:05.602188Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Root, path: AnchoredSystemPathBuf("") }}))
+2026-01-28T18:39:12.804224Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("packages\\shared\\.turbo\\turbo-build.log")}
+2026-01-28T18:39:12.804250Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/shared"), path: AnchoredSystemPathBuf("packages\\shared") }}))
+2026-01-28T18:39:13.135989Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("packages\\validator-sdk\\.turbo\\turbo-build.log"), AnchoredSystemPathBuf(".turbo\\cookies"), AnchoredSystemPathBuf("packages\\shared\\.turbo\\turbo-build.log"), AnchoredSystemPathBuf(".turbo\\cookies\\3.cookie"), AnchoredSystemPathBuf(".turbo\\cookies\\4.cookie")}
+2026-01-28T18:39:13.136013Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/shared"), path: AnchoredSystemPathBuf("packages\\shared") }, WorkspacePackage { name: Other("@ai-validator/validator-sdk"), path: AnchoredSystemPathBuf("packages\\validator-sdk") }, WorkspacePackage { name: Root, path: AnchoredSystemPathBuf("") }}))
+2026-01-28T18:39:13.136088Z  WARN turborepo_lib::package_changes_watcher: hashes are the same, no need to rerun
+2026-01-28T18:39:17.413853Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("packages\\validator-sdk\\.turbo\\turbo-build.log")}
+2026-01-28T18:39:17.413873Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/validator-sdk"), path: AnchoredSystemPathBuf("packages\\validator-sdk") }}))
+2026-01-28T18:39:17.598177Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("apps\\api\\.turbo\\turbo-build.log"), AnchoredSystemPathBuf("packages\\validator-sdk\\.turbo\\turbo-build.log"), AnchoredSystemPathBuf(".turbo\\cookies\\5.cookie"), AnchoredSystemPathBuf(".turbo\\cookies\\6.cookie"), AnchoredSystemPathBuf(".turbo\\cookies")}
+2026-01-28T18:39:17.598202Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/api"), path: AnchoredSystemPathBuf("apps\\api") }, WorkspacePackage { name: Root, path: AnchoredSystemPathBuf("") }, WorkspacePackage { name: Other("@ai-validator/validator-sdk"), path: AnchoredSystemPathBuf("packages\\validator-sdk") }}))
+2026-01-28T18:39:17.670241Z  WARN turborepo_lib::package_changes_watcher: hashes are the same, no need to rerun
+2026-01-28T18:39:32.108331Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf(".turbo\\cookies\\7.cookie"), AnchoredSystemPathBuf("apps\\api\\.turbo\\turbo-build.log"), AnchoredSystemPathBuf(".turbo\\cookies"), AnchoredSystemPathBuf(".turbo\\cookies\\8.cookie")}
+2026-01-28T18:39:32.108354Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/api"), path: AnchoredSystemPathBuf("apps\\api") }, WorkspacePackage { name: Root, path: AnchoredSystemPathBuf("") }}))
+2026-01-28T18:39:32.327060Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("apps\\worker\\.turbo\\turbo-build.log")}
+2026-01-28T18:39:32.327077Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/worker"), path: AnchoredSystemPathBuf("apps\\worker") }}))
+2026-01-28T18:39:36.100038Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("packages\\shared\\.turbo\\turbo-build.log")}
+2026-01-28T18:39:36.100060Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/shared"), path: AnchoredSystemPathBuf("packages\\shared") }}))
+2026-01-28T18:39:37.438472Z  WARN turborepo_lib::package_changes_watcher: hashes are the same, no need to rerun
+2026-01-28T18:39:37.440583Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("packages\\validator-sdk\\.turbo\\turbo-build.log"), AnchoredSystemPathBuf("apps\\api\\.turbo\\turbo-build.log"), AnchoredSystemPathBuf("apps\\worker\\.turbo\\turbo-build.log")}
+2026-01-28T18:39:37.440604Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/api"), path: AnchoredSystemPathBuf("apps\\api") }, WorkspacePackage { name: Other("@ai-validator/worker"), path: AnchoredSystemPathBuf("apps\\worker") }, WorkspacePackage { name: Other("@ai-validator/validator-sdk"), path: AnchoredSystemPathBuf("packages\\validator-sdk") }}))
+2026-01-28T18:39:38.246715Z  WARN turborepo_lib::package_changes_watcher: hashes are the same, no need to rerun
+2026-01-28T18:39:38.562381Z  WARN turborepo_lib::package_changes_watcher: hashes are the same, no need to rerun
+2026-01-28T18:39:38.562448Z  WARN turborepo_lib::package_changes_watcher: hashes are the same, no need to rerun
+2026-01-28T18:39:38.700749Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf(".turbo\\cookies\\9.cookie"), AnchoredSystemPathBuf("apps\\worker\\.turbo\\turbo-build.log")}
+2026-01-28T18:39:38.700773Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Root, path: AnchoredSystemPathBuf("") }, WorkspacePackage { name: Other("@ai-validator/worker"), path: AnchoredSystemPathBuf("apps\\worker") }}))
+2026-01-28T18:39:39.197553Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("apps\\worker\\.turbo\\turbo-build.log")}
+2026-01-28T18:39:39.197572Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/worker"), path: AnchoredSystemPathBuf("apps\\worker") }}))
+2026-01-28T18:39:39.197601Z  WARN turborepo_lib::package_changes_watcher: hashes are the same, no need to rerun
+2026-01-28T18:39:40.098793Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf(".turbo\\cookies")}
+2026-01-28T18:39:40.098854Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Root, path: AnchoredSystemPathBuf("") }}))
+2026-01-28T18:39:43.700265Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("apps\\worker\\.turbo\\turbo-build.log")}
+2026-01-28T18:39:43.700287Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/worker"), path: AnchoredSystemPathBuf("apps\\worker") }}))
+2026-01-28T18:39:43.833544Z  WARN turborepo_lib::package_changes_watcher: hashes are the same, no need to rerun
+2026-01-28T18:40:04.299684Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("apps\\worker\\package.json")}
+2026-01-28T18:40:04.299705Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/worker"), path: AnchoredSystemPathBuf("apps\\worker") }}))
+2026-01-28T18:40:04.521072Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("apps\\worker\\package.json")}
+2026-01-28T18:40:04.521088Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/worker"), path: AnchoredSystemPathBuf("apps\\worker") }}))
+2026-01-28T18:40:04.521110Z  WARN turborepo_lib::package_changes_watcher: hashes are the same, no need to rerun
+2026-01-28T18:40:20.103209Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("package.json")}
+2026-01-28T18:40:20.103225Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(All)
+2026-01-28T18:41:41.913663Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("apps\\worker\\jest.config.js")}
+2026-01-28T18:41:41.913693Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/worker"), path: AnchoredSystemPathBuf("apps\\worker") }}))
+2026-01-28T18:46:04.218357Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("apps\\api\\logs\\combined.log")}
+2026-01-28T18:46:04.218431Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/api"), path: AnchoredSystemPathBuf("apps\\api") }}))
+2026-01-28T18:46:38.209868Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("apps\\api\\logs\\error.log"), AnchoredSystemPathBuf("apps\\api\\logs\\combined.log")}
+2026-01-28T18:46:38.209896Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/api"), path: AnchoredSystemPathBuf("apps\\api") }}))
+2026-01-28T18:51:00.646341Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("apps\\api\\logs\\combined.log")}
+2026-01-28T18:51:00.646493Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/api"), path: AnchoredSystemPathBuf("apps\\api") }}))
+2026-01-28T18:51:24.008007Z  WARN turborepo_lib::package_changes_watcher: changed_files: {AnchoredSystemPathBuf("apps\\api\\logs\\combined.log")}
+2026-01-28T18:51:24.008081Z  WARN turborepo_lib::package_changes_watcher: changed_packages: Ok(Some({WorkspacePackage { name: Other("@ai-validator/api"), path: AnchoredSystemPathBuf("apps\\api") }}))
+2026-01-28T18:51:24.256985Z  WARN turborepo_lib::package_changes_watcher: hashes are the same, no need to rerun

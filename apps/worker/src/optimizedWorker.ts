@@ -249,17 +249,18 @@ export class OptimizedValidationWorker {
   /**
    * Check if user can process another job
    */
-  private async checkUserConcurrency(userId: string, userPlan: string): Promise<boolean> {
+  private async checkUserConcurrency(userId: string, userPlan: UserPlan): Promise<boolean> {
     const current = this.userConcurrency.get(userId) || 0;
     
     // Set limits based on plan
-    const limits = {
-      free: 1,
-      pro: 3,
-      enterprise: 10
+    const limits: Record<UserPlan, number> = {
+      [UserPlan.FREE]: 1,
+      [UserPlan.PRO]: 3,
+      [UserPlan.TEAM]: 5,
+      [UserPlan.ENTERPRISE]: 10
     };
     
-    const limit = limits[userPlan as keyof typeof limits] || 1;
+    const limit = limits[userPlan] || 1;
     
     return current < limit;
   }

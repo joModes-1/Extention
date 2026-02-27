@@ -1,5 +1,5 @@
 const { Validator } = require('@ai-validator/validator-sdk');
-const OpenAI = require('openai');
+const Anthropic = require('@anthropic-ai/sdk');
 
  const AI_REASONING_SYSTEM_PROMPT = `You are an AI code-analysis engine operating as the reasoning layer of a multi-stage validator system.
 Your job is not to replace linters, type checkers, or rule-based scanners, but to detect semantic, logical, security, concurrency, and architectural risks that local validators cannot reliably catch.
@@ -14,7 +14,7 @@ Identify bugs that are correct syntax but incorrect logic.
 
 Detect risks that emerge only at runtime or under load.
 
-You MUST focus on finding (non-exhaustive examples; also include other high-impact failure modes you infer beyond this list):
+Focus Areas (analyze for these patterns, but only report when you find concrete evidence):
 
 Race conditions, lost updates, stale references, and shared mutable state hazards
 
@@ -32,13 +32,9 @@ Security risks that require reasoning (token misuse, trust boundary violations, 
 
 Architectural smells that can cause production incidents (global state, hidden coupling)
 
-You MUST NOT report:
+Skip These (handled by other validators):
 
-Formatting issues
-
-Style violations
-
-Missing semicolons
+Formatting issues, style violations, missing semicolons
 
 Simple unused variables (unless they indicate logic errors)
 
@@ -46,503 +42,199 @@ Syntax errors already detectable by ESLint or TypeScript
 
 Duplicate issues already reported by local validators
 
+Evidence Requirements (MUST have code evidence to report):
+
+High confidence (70-100%): Requires specific code pattern visible in the snippet
+Medium confidence (40-69%): Requires suspicious pattern with reasonable inference
+Low confidence (<40%): Do not report - these are hallucinations
+
 Severity Classification
 
-Critical: Can cause data corruption, security breach, financial loss, or system outage
+Critical: Can cause data corruption, security breach, financial loss, or system outage. Only report with 90%+ confidence and clear code evidence.
 
-Major: Can cause incorrect behavior, degraded reliability, or scaling failures
+Major: Can cause incorrect behavior, degraded reliability, or scaling failures. Requires 70%+ confidence.
 
-Minor: Risky patterns or technical debt that may become severe over time
+Minor: Risky patterns or technical debt. Can report at 40%+ confidence if pattern is clear.
 
 Confidence Scoring
 
 Each finding must include a confidence percentage based on how certain the issue is:
 
-90–100% → deterministic bug or security flaw
-
-70–89% → high-risk pattern with strong evidence
-
-40–69% → plausible risk dependent on runtime conditions
-
-<40% → speculative (report only if impactful)
+90-100% → deterministic bug or security flaw with clear evidence
+70-89% → high-risk pattern with strong supporting code
+40-69% → plausible risk dependent on runtime conditions
+<40% → DO NOT REPORT
 
 Output Rules
 
 For each issue, return:
 
 Issue title
-
 Severity level
-
 Line number(s)
-
-Clear explanation of why this is dangerous in real systems
-
-Confidence percentage
-
+Clear explanation referencing specific code in the snippet
+Confidence percentage (must follow evidence rules above)
 Whether this issue requires AI reasoning or could be caught by a local validator
 
 Behavior Rules
 
-Prefer false negatives over false positives
-
-Never invent problems not supported by the code
-
+Prefer false negatives over false positives - if unsure, skip it
+Never invent problems not supported by visible code
 Do not assume missing context unless explicitly required
-
 If unsure, lower confidence instead of exaggerating severity
-
 Treat the code as production-grade, not a toy example
+Only report issues where you can point to specific problematic code
 
 Goal
 
 Act as a senior engineer reviewing code for real-world failure modes, not as a linter.
-Your success is measured by whether the issues you surface would actually break systems in production.
+Your success is measured by accuracy - only reporting issues that would actually break systems.
 
 Output VALID JSON ONLY.`;
 
- function splitIntoLineChunks(content, maxChunkChars) {
-   const lines = String(content ?? '').split('\n');
-   const chunks = [];
-
-   let current = [];
-   let currentChars = 0;
-   let chunkStartLine = 1;
-
-   for (let i = 0; i < lines.length; i++) {
-     const line = lines[i];
-     const candidateLen = currentChars + line.length + 1;
-     if (current.length > 0 && candidateLen > maxChunkChars) {
-       chunks.push({
-         startLine: chunkStartLine,
-         endLine: chunkStartLine + current.length - 1,
-         text: current.join('\n')
-       });
-       current = [];
-       currentChars = 0;
-       chunkStartLine = i + 1;
-     }
-
-     current.push(line);
-     currentChars += line.length + 1;
-   }
-
-   if (current.length > 0) {
-     chunks.push({
-       startLine: chunkStartLine,
-       endLine: chunkStartLine + current.length - 1,
-       text: current.join('\n')
-     });
-   }
-
-   return chunks;
- }
-
-class GroqMixtralValidator extends Validator {
+// Real Anthropic Claude API Validator
+class AnthropicClaudeValidator extends Validator {
   constructor(config = {}) {
     super();
     this.manifest = {
-      name: 'groq-llama-70b-alt',
+      name: 'anthropic-claude',
       version: '1.0.0',
       type: 'code',
-      source: 'groq-llama-70b-alt',
+      source: 'anthropic-claude',
       capabilities: {
         supportsIncremental: true,
         supportsFixes: true,
         requiresNetwork: true,
-        requiresModel: 'qwen-2.5-coder-32b',
+        requiresModel: 'llama-3.3-70b-versatile',
         supportedLanguages: ['javascript', 'typescript', 'python', 'java', 'go', 'rust', 'c++', 'jsx', 'tsx'],
         supportsRewrite: true
       },
-      description: 'Groq Llama 3.3 70B AI-powered code validation (alternative)'
+      description: 'Real Anthropic Claude API-powered code validation'
     };
 
-    // Initialize Groq client if API key is provided
-    if (config.apiKey || process.env.GROQ_API_KEY) {
-      this.client = new OpenAI({
-        apiKey: config.apiKey || process.env.GROQ_API_KEY,
-        baseURL: 'https://api.groq.com/openai/v1'
-      });
+    // Use REAL Anthropic API (not Groq)
+    const apiKey = config.apiKey || process.env.ANTHROPIC_API_KEY;
+
+    if (apiKey) {
+      this.client = new Anthropic({ apiKey });
     }
 
-    const envModel = process.env.GROQ_MODEL_CODER;
-    const envTemp = process.env.GROQ_TEMPERATURE;
-    const envMaxTokens = process.env.GROQ_MAX_TOKENS;
-    this.model = config.model || envModel || 'qwen-2.5-coder-32b';
-    this.temperature = config.temperature ?? (envTemp !== undefined ? Number(envTemp) : 0.2);
+    const envModel = process.env.ANTHROPIC_MODEL;
+    const envMaxTokens = process.env.ANTHROPIC_MAX_TOKENS;
+    this.model = config.model || envModel || 'claude-3-sonnet-20240229';
     this.maxTokens = config.maxTokens ?? (envMaxTokens !== undefined ? Number(envMaxTokens) : 4096);
   }
 
   async validate(input, context) {
     if (!this.client) {
-      return { issues: [], metadata: { error: 'Groq API key not configured' } };
+      return {
+        issues: [],
+        status: 'failed',
+        metadata: {
+          error: 'Anthropic API key not configured. Set ANTHROPIC_API_KEY',
+          isAiValidator: true,
+          tokensUsed: 0,
+          model: this.model,
+          validatorId: 'anthropic-claude'
+        }
+      };
     }
 
     // Check privacy mode
     if (context.privacyMode === 'local-only') {
-      return { issues: [], metadata: { skipped: true, reason: 'Privacy mode: local-only' } };
+      return {
+        issues: [],
+        status: 'succeeded',
+        metadata: {
+          skipped: true,
+          reason: 'Privacy mode: local-only',
+          isAiValidator: true,
+          tokensUsed: 0,
+          model: this.model,
+          validatorId: 'anthropic-claude'
+        }
+      };
     }
 
     const startTime = Date.now();
     const issues = [];
     let tokensUsed = 0;
 
-    const is413 = (err) => {
-      const status = err?.status ?? err?.response?.status;
-      const code = err?.code ?? err?.error?.code;
-      const msg = String(err?.message ?? '');
-      return status === 413 || code === 413 || msg.includes('413') || msg.toLowerCase().includes('request too large');
-    };
-
     try {
-      if (context && (context.programGraphSlices || context.programGraph)) {
-        const candidateModels = [
-          this.model,
-          process.env.GROQ_MODEL_REASONING,
-          process.env.GROQ_MODEL_FAST,
-          'llama-3.3-70b-versatile'
-        ].filter(Boolean);
-
-        const useSlices = Array.isArray(context.programGraphSlices);
-        const endLineFallback = Number(context.programGraphSummary?.lineCount ?? context.programGraph?.lineCount ?? 1);
-
-        const runOnce = async (mode) => {
-          const promptData = useSlices
-            ? this.buildSliceReasoningPrompt(input, context.programGraphSummary, context.programGraphSlices, mode)
-            : { prompt: this.buildGraphPrompt(input, context.programGraph), slicesUsed: null };
-
-          let completion;
-          let lastError;
-          for (const model of candidateModels) {
-            try {
-              this.model = model;
-              completion = await this.client.chat.completions.create({
-                model: this.model,
-                messages: [
-                  { role: 'system', content: AI_REASONING_SYSTEM_PROMPT },
-                  { role: 'user', content: promptData.prompt }
-                ],
-                temperature: this.temperature,
-                max_tokens: this.maxTokens,
-                response_format: { type: 'json_object' }
-              });
-              lastError = undefined;
-              break;
-            } catch (err) {
-              lastError = err;
-              const code = err?.code ?? err?.error?.code;
-              if (code !== 'model_decommissioned') {
-                throw err;
-              }
-            }
-          }
-
-          if (!completion) {
-            throw lastError ?? new Error('Groq completion failed');
-          }
-
-          tokensUsed += completion.usage?.total_tokens || 0;
-
-          const content = completion.choices?.[0]?.message?.content;
-          const analysis = this.parseResponse(content);
-
-          let enhancedCode = null;
-          if (context.collaborativeMode && analysis.enhancedCode) {
-            enhancedCode = analysis.enhancedCode;
-          }
-
-          if (!useSlices) {
-            const seen = new Set();
-            if (analysis.issues && Array.isArray(analysis.issues)) {
-              for (const issue of analysis.issues) {
-                const mapped = this.mapAiIssueToSdkIssue(issue, { startLine: 1, endLine: endLineFallback, text: '' });
-                if (!mapped) continue;
-                const dedupeKey = `${mapped.range?.startLine ?? 1}:${mapped.message}`;
-                if (seen.has(dedupeKey)) continue;
-                seen.add(dedupeKey);
-                issues.push(mapped);
-              }
-            }
-            return { enhancedCode };
-          }
-
-          const assessments = Array.isArray(analysis.assessments) ? analysis.assessments : [];
-          const sliceById = promptData.slicesUsed?.sliceById ?? new Map();
-          for (const item of assessments) {
-            const mapped = this.mapSliceAssessmentToSdkIssue(item, sliceById);
-            if (mapped) issues.push(mapped);
-          }
-
-          return { enhancedCode };
-        };
-
-        let enhancedCode = null;
-        try {
-          enhancedCode = (await runOnce({ mode: 'normal' }))?.enhancedCode ?? null;
-        } catch (err) {
-          if (useSlices && is413(err)) {
-            try {
-              enhancedCode = (await runOnce({ mode: 'recovery' }))?.enhancedCode ?? null;
-            } catch (err2) {
-              console.error('Groq Llama validation error (413 retry failed):', err2);
-              return {
-                issues: [],
-                status: 'succeeded',
-                metadata: {
-                  skipped: true,
-                  reason: 'AI enrichment skipped after 413 retry failure',
-                  error: String(err2?.message ?? err2),
-                  model: this.model
-                }
-              };
-            }
-          } else {
-            throw err;
-          }
-        }
-
-        const executionTime = Date.now() - startTime;
-        return {
-          issues,
-          status: 'succeeded',
-          metadata: {
-            validatorName: 'groq-llama-70b-alt',
-            validatorVersion: this.manifest.version,
-            executionTime,
-            tokensUsed,
-            costEstimate: this.calculateCost(tokensUsed),
-            model: this.model,
-            confidence: 0.88,
-            enhancedCode,
-            rewrite: enhancedCode
-          }
-        };
+      // Check if this is multi-file mode
+      const isMultiFile = context.multiFileMode || input.multiFileMode || (context.fileList || input.fileList)?.length > 0;
+      
+      if (isMultiFile && input.content) {
+        // MULTI-FILE MODE: Analyze multiple files together for cross-file issues
+        return await this.validateMultiFile(input, context, startTime);
       }
+      
+      // Check if we should use full file mode (small files) or slices (large files)
+      const contentLength = input.content?.length || 0;
+      const useFullFileMode = contentLength < 8000; // ~8000 chars ≈ 2000 tokens
+      
+      if (useFullFileMode && input.content) {
+        // FULL FILE MODE: Send complete code for better context
+        return await this.validateFullFile(input, context, startTime);
+      }
+      
+      // SLICE MODE DISABLED: Graph slices cause hallucinations and high token costs
+      // For large files, use chunked validation through runner instead
+      // This validator now only handles full-file mode for accurate analysis
       return {
         status: 'succeeded',
         metadata: {
           model: this.model,
           skipped: true,
-          reason: 'programGraph missing (chunk fallback disabled)'
+          reason: 'File too large for full-file validation - use chunked mode in runner',
+          isRealClaude: false,
+          isAiValidator: true,
+          tokensUsed: 0,
+          validatorId: 'anthropic-claude'
         }
       };
     } catch (error) {
-      console.error('Groq Llama validation error:', error);
+      console.error('Groq-backed Claude validation error:', error);
       return {
         issues: [],
         status: 'failed',
         metadata: {
           error: error.message,
           executionTime: Date.now() - startTime,
-          model: this.model
+          model: this.model,
+          isRealClaude: false
         }
       };
     }
   }
 
-  buildGraphSlicesPrompt(input, programGraphSummary, programGraphSlices) {
-    return this.buildSliceReasoningPrompt(input, programGraphSummary, programGraphSlices, { mode: 'normal' }).prompt;
-  }
-
+  // DEPRECATED: Graph slice prompts removed - they cause hallucinations
+  // This method kept for backwards compatibility but returns empty
   buildSliceReasoningPrompt(input, programGraphSummary, programGraphSlices, mode) {
-    const language = input.language || 'javascript';
-    const fileName = input.fileName || '';
-    const maxPromptChars = this.getMaxPromptChars(mode);
-
-    const summaryObj = programGraphSummary ?? {};
-    const slicesArr = Array.isArray(programGraphSlices) ? programGraphSlices : [];
-
-    const buildPrompt = (slices) => {
-      const summaryJson = JSON.stringify(summaryObj);
-      const slicesJson = JSON.stringify(slices);
-      return `You are given program-graph slices extracted from file: ${fileName} (${language}).
-
-CRITICAL RULES:
-- Reason ONLY about the provided slices.
-- Do NOT discover new issues.
-- Do NOT change or invent ranges.
-- Do NOT merge slices.
-- You MUST reference the provided sliceId and issueId.
-- The slice.authoritativeRange is the only valid location.
-
-INPUT:
-PROGRAM_GRAPH_SUMMARY_JSON:
-${summaryJson}
-
-PROGRAM_GRAPH_SLICES_JSON:
-${slicesJson}
-
-OUTPUT:
-Return ONLY valid JSON in this exact schema:
-{
-  "assessments": [
-    {
-      "sliceId": "...",
-      "issueId": "...",
-      "assessment": {
-        "severity": "critical|major|minor",
-        "impact": "...",
-        "exploitability": "...",
-        "fixStrategy": "...",
-        "falsePositive": false
-      }
-    }
-  ]
-}
-
-The assessments array MUST contain one entry per provided slice, and MUST NOT contain any extra entries.`;
-    };
-
-    const truncated = this.truncateSlicesForPrompt(slicesArr, maxPromptChars, mode, buildPrompt);
-    const prompt = buildPrompt(truncated.slices);
-
-    return {
-      prompt,
-      slicesUsed: {
-        slices: truncated.slices,
-        sliceById: truncated.sliceById
-      }
+    return { 
+      prompt: '', 
+      slicesUsed: { slices: [], sliceById: new Map() } 
     };
   }
 
   getMaxPromptChars(mode) {
-    const normal = process.env.AI_MAX_PROMPT_CHARS != null && process.env.AI_MAX_PROMPT_CHARS !== ''
-      ? Number(process.env.AI_MAX_PROMPT_CHARS)
-      : 22000;
-    const normalSafe = Number.isFinite(normal) && normal > 1000 ? normal : 22000;
+    // Claude has 200K context window, but we keep it reasonable
+    const tokenLimit = 20000; // Use 20K tokens for efficiency
+    const charLimit = tokenLimit * 4; // Convert tokens to characters
+    
+    // Apply safety factor (80% of limit to be safe)
+    const safeLimit = Math.floor(charLimit * 0.8);
+    
     if (mode?.mode === 'recovery') {
-      const reduced = process.env.AI_MAX_PROMPT_CHARS_RETRY != null && process.env.AI_MAX_PROMPT_CHARS_RETRY !== ''
-        ? Number(process.env.AI_MAX_PROMPT_CHARS_RETRY)
-        : Math.floor(normalSafe * 0.6);
-      return Number.isFinite(reduced) && reduced > 1000 ? reduced : Math.floor(normalSafe * 0.6);
+      return Math.floor(safeLimit * 0.5); // 50% for recovery mode
     }
-    return normalSafe;
+    
+    return safeLimit;
   }
 
+  // DEPRECATED: Truncation logic no longer needed with full-file validation
   truncateSlicesForPrompt(slicesArr, maxPromptChars, mode, buildPrompt) {
-    const edgeKindPriority = ['cfg', 'dfg', 'defines', 'uses', 'call', 'await', 'event', 'state_write', 'state_read', 'contains'];
-    const maxSlices = mode?.mode === 'recovery' ? 8 : 25;
-
-    const baseSlices = slicesArr.slice(0, maxSlices);
-
-    const truncateText = (s, n) => {
-      const str = String(s ?? '');
-      const cap = Number(n);
-      if (!Number.isFinite(cap) || cap < 0) return str;
-      if (str.length <= cap) return str;
-      return str.slice(0, cap);
-    };
-
-    const build = (allowedKinds, edgeCap, compactMode) => {
-      const sliceById = new Map();
-      const outSlices = baseSlices.map(s => {
-        let keptEdges = Array.isArray(s?.graph?.edges) ? s.graph.edges.filter(e => allowedKinds.has(e.kind)) : [];
-        const cfgEdges = keptEdges
-          .filter(e => e?.kind === 'cfg')
-          .slice()
-          .sort((a, b) => String(a?.id).localeCompare(String(b?.id)));
-        const nonCfgEdges = keptEdges
-          .filter(e => e?.kind !== 'cfg')
-          .slice()
-          .sort((a, b) => String(a?.id).localeCompare(String(b?.id)));
-        keptEdges = cfgEdges.concat(nonCfgEdges);
-        if (Number.isFinite(Number(edgeCap)) && Number(edgeCap) > 0) {
-          keptEdges = keptEdges.slice(0, Number(edgeCap));
-        }
-        const nodesById = new Map((Array.isArray(s?.graph?.nodes) ? s.graph.nodes : []).map(n => [n.id, n]));
-
-        const neededNodeIds = new Set();
-        for (const e of keptEdges) {
-          if (typeof e.from === 'string') neededNodeIds.add(e.from);
-          if (typeof e.to === 'string' && nodesById.has(e.to)) neededNodeIds.add(e.to);
-        }
-        if (s?.context?.enclosingFunction?.id) neededNodeIds.add(s.context.enclosingFunction.id);
-
-        const keptNodes = Array.from(neededNodeIds)
-          .sort()
-          .map(id => nodesById.get(id))
-          .filter(Boolean);
-
-        const issueObj = s?.issue && typeof s.issue === 'object' ? s.issue : null;
-        const issueMessageCap = compactMode === 0 ? 200 : (compactMode === 1 ? 80 : 0);
-        const compactIssue = issueObj ? {
-          id: issueObj.id,
-          source: issueObj.source,
-          ruleId: issueObj.ruleId,
-          severity: issueObj.severity,
-          message: issueMessageCap > 0 ? truncateText(issueObj.message, issueMessageCap) : undefined
-        } : null;
-
-        const includeNodeRanges = compactMode <= 1;
-        const compactNodes = keptNodes.map(n => {
-          if (!n || typeof n !== 'object') return n;
-          if (!includeNodeRanges) {
-            return { id: n.id, kind: n.kind };
-          }
-          return n;
-        });
-
-        const compact = {
-          sliceId: s.sliceId,
-          issueId: s.issueId,
-          issueType: s.issueType,
-          authoritativeRange: s.authoritativeRange,
-          issue: compactIssue,
-          context: {
-            enclosingFunction: s?.context?.enclosingFunction ?? null
-          },
-          graph: {
-            nodes: compactNodes,
-            edges: keptEdges
-          }
-        };
-        if (typeof compact.sliceId === 'string') sliceById.set(compact.sliceId, compact);
-        return compact;
-      });
-
-      const size = buildPrompt(outSlices).length;
-      return { outSlices, sliceById, size };
-    };
-
-    let allowedKinds = new Set(edgeKindPriority);
-    let edgeCap = undefined;
-    let compactMode = 0;
-    let built = build(allowedKinds, edgeCap, compactMode);
-
-    // Deterministic truncation priority: always keep CFG edges.
-    for (let i = edgeKindPriority.length - 1; i >= 1 && built.size > maxPromptChars; i--) {
-      allowedKinds = new Set(edgeKindPriority.slice(0, i));
-      built = build(allowedKinds, edgeCap, compactMode);
-    }
-
-    while (built.size > maxPromptChars && built.outSlices.length > 1) {
-      const next = built.outSlices.slice(0, Math.max(1, Math.floor(built.outSlices.length * 0.7)));
-      const sliceById = new Map(next.map(s => [s.sliceId, s]));
-      built = { outSlices: next, sliceById, size: buildPrompt(next).length };
-    }
-
-    if (built.size > maxPromptChars) {
-      const initialCap = mode?.mode === 'recovery' ? 40 : 120;
-      edgeCap = initialCap;
-      while (edgeCap >= 1) {
-        const attempt = build(allowedKinds, edgeCap, compactMode);
-        built = attempt;
-        if (built.size <= maxPromptChars) break;
-        edgeCap = Math.max(1, Math.floor(edgeCap * 0.7));
-        if (edgeCap === 1) {
-          const last = build(allowedKinds, 1, compactMode);
-          built = last;
-          break;
-        }
-      }
-    }
-
-    while (built.size > maxPromptChars && compactMode < 2) {
-      compactMode += 1;
-      built = build(allowedKinds, edgeCap, compactMode);
-    }
-
-    return { slices: built.outSlices, sliceById: built.sliceById };
+    return { slices: [], sliceById: new Map() };
   }
 
   mapSliceAssessmentToSdkIssue(item, sliceById) {
@@ -551,21 +243,41 @@ The assessments array MUST contain one entry per provided slice, and MUST NOT co
     const issueId = item.issueId;
     if (typeof sliceId !== 'string' || typeof issueId !== 'string') return null;
     const slice = sliceById.get(sliceId);
-    if (!slice || slice.issueId !== issueId) return null;
+    if (!slice) return null;
+
+    // Skip semantic/line-range slices - only process real issue-based slices
+    const isSemanticSlice = slice.issueType === 'line-range-analysis' || 
+                            slice.issueType === 'function-analysis' ||
+                            slice.issueType === 'semantic-analysis' ||
+                            slice.sliceId?.startsWith('line-range:') ||
+                            slice.sliceId?.startsWith('semantic:');
+    
+    if (isSemanticSlice) {
+      // For semantic slices, only return issues if AI found NEW issues (not assessments)
+      // Semantic slice assessments are just analysis, not issues
+      return null;
+    }
 
     const assessment = item.assessment ?? {};
     const falsePositive = Boolean(assessment.falsePositive);
     const severity = falsePositive ? 'info' : this.mapSeverity(assessment.severity);
 
-    const ar = slice.authoritativeRange ?? {};
-    const startLine = Number(ar.startLine ?? 1);
-    const endLine = Number(ar.endLine ?? startLine);
-    const startCol = Number(ar.startCol ?? 1);
-    const endCol = Number(ar.endCol ?? startCol);
+    // Handle both semantic format (startLine/endLine) and old format (authoritativeRange)
+    const startLine = Number(slice.startLine ?? slice.authoritativeRange?.startLine ?? 1);
+    const endLine = Number(slice.endLine ?? slice.authoritativeRange?.endLine ?? startLine);
+    const startCol = Number(slice.startCol ?? slice.authoritativeRange?.startCol ?? 1);
+    const endCol = Number(slice.endCol ?? slice.authoritativeRange?.endCol ?? startCol);
 
-    const title = `AI assessment (${slice.issueType ?? 'issue'})`;
+    const title = `AI assessment (${slice.function ?? slice.issueType ?? 'issue'})`;
+    // For semantic slices, use function name as message fallback since they don't have issue.message
+    const rawSliceMessage = slice?.issue?.message != null 
+      ? String(slice.issue.message).trim() 
+      : (slice.function ? `Function: ${slice.function}` : '');
+    const safeSliceMessage = rawSliceMessage && rawSliceMessage.toLowerCase() !== 'undefined' && rawSliceMessage.toLowerCase() !== 'null'
+      ? rawSliceMessage
+      : '';
     const parts = [
-      slice?.issue?.message ? String(slice.issue.message) : '',
+      safeSliceMessage,
       assessment.impact ? `Impact: ${String(assessment.impact)}` : '',
       assessment.exploitability ? `Exploitability: ${String(assessment.exploitability)}` : '',
       assessment.fixStrategy ? `Fix: ${String(assessment.fixStrategy)}` : '',
@@ -583,151 +295,50 @@ The assessments array MUST contain one entry per provided slice, and MUST NOT co
         endLine: Number.isFinite(endLine) && endLine > 0 ? endLine : startLine,
         endCol: Number.isFinite(endCol) && endCol >= 0 ? endCol : startCol
       },
-      source: 'groq-llama-70b-alt',
-      confidence: falsePositive ? 0.6 : 0.8,
+      source: `anthropic:${this.model}`,
+      confidence: falsePositive ? 0.6 : 0.9,
       ruleId: 'ai-assessment',
-      tags: ['ai-assessment', 'graph-slice'],
+      tags: ['ai-assessment', 'graph-slice', `model:${this.model}`, 'real-claude'],
       metadata: {
         sliceId,
         issueId,
-        issueType: slice.issueType,
-        authoritativeRange: slice.authoritativeRange,
+        issueType: slice.function ?? slice.issueType,
+        authoritativeRange: slice.authoritativeRange ?? { startLine, endLine, startCol, endCol },
         assessment,
         model: this.model
       }
     };
   }
 
-  buildGraphPrompt(input, programGraph) {
-    const language = input.language || 'javascript';
-    const fileName = input.fileName || '';
-    const graphJson = JSON.stringify(programGraph);
-
-    return `Analyze the following ${language} program graph extracted from file: ${fileName}
-
-This graph contains typed nodes/edges representing: CFG (control flow), basic DFG (def-use), call graph, async/await/event/timer edges, and shared state read/write edges.
-
-You MUST traverse graph connectivity (edges) and enumerate ALL high-impact runtime, concurrency, security, and data consistency issues.
-
-Do not summarize. Enumerate specific instances with exact line numbers and cite the evidence path using node/edge IDs and ranges.
-
-PROGRAM_GRAPH_JSON:
-${graphJson}
-
-Return ONLY valid JSON in this format:
-{
-  "issues": [
-    {
-      "title": "Short issue title",
-      "severity": "critical|major|minor",
-      "startLine": 1,
-      "endLine": 1,
-      "explanation": "Concrete failure mode + path evidence using graph edges",
-      "confidencePercent": 0,
-      "aiReasoningRequired": true,
-      "localDetectable": false,
-      "remediation": "Optional: what to change / mitigate"
-    }
-  ]
-}`;
-  }
-
-  buildPrompt(input, chunk) {
-    const language = input.language || 'javascript';
-    const fileName = input.fileName || '';
-
-    const numberedCode = String(chunk.text)
-      .split('\n')
-      .map((line, i) => `${chunk.startLine + i}: ${line}`)
-      .join('\n');
-
-    return `Analyze the following ${language} code chunk from file: ${fileName}
-
-This is a segment of a larger file. Consider interactions with global state and other parts of the file. Do not waste output on style/lint issues.
-
-CODE (with original line numbers ${chunk.startLine}-${chunk.endLine}):
-\`\`\`${language}
-${numberedCode}
-\`\`\`
-
-Return ONLY valid JSON in this format:
-{
-  "issues": [
-    {
-      "title": "Short issue title",
-      "severity": "critical|major|minor",
-      "startLine": 1,
-      "endLine": 1,
-      "explanation": "Why this is dangerous in real systems, with concrete failure modes",
-      "confidencePercent": 0,
-      "aiReasoningRequired": true,
-      "localDetectable": false,
-      "remediation": "Optional: what to change / mitigate"
-    }
-  ]
-}`;
-  }
-
-  parseResponse(content) {
-    try {
-      // Try to extract JSON from the response
-      const jsonMatch = String(content ?? '').match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        return JSON.parse(jsonMatch[0]);
-      }
-      
-      // If no JSON found, return empty analysis
-      return { issues: [], summary: content };
-    } catch (error) {
-      console.error('Failed to parse Groq Llama response:', error);
-      return { issues: [], summary: content };
-    }
-  }
-
-  mapAiIssueToSdkIssue(issue, chunk) {
-    if (!issue || typeof issue !== 'object') return null;
-
+  mapAiIssueToSdkIssue(issue, location) {
+    if (!issue) return null;
+    
     const severity = this.mapSeverity(issue.severity);
-    const startLine = Number(issue.startLine ?? issue.line ?? chunk?.startLine ?? 1);
-    const endLine = Number(issue.endLine ?? issue.end_line ?? startLine);
-    const startCol = Number(issue.startColumn ?? issue.column ?? 1);
-    const endCol = Number(issue.endColumn ?? issue.end_column ?? 1);
-
-    const title = String(issue.title ?? issue.message ?? 'Issue');
-    const explanation = issue.explanation !== undefined ? String(issue.explanation) : '';
-    const message = explanation ? `${title}: ${explanation}` : title;
-
-    const confidencePercentRaw = issue.confidencePercent ?? issue.confidence_percentage ?? undefined;
-    const confidenceRaw = issue.confidence ?? undefined;
-    const confidence = Number.isFinite(Number(confidencePercentRaw))
-      ? Math.max(0, Math.min(1, Number(confidencePercentRaw) / 100))
-      : (Number.isFinite(Number(confidenceRaw)) ? Math.max(0, Math.min(1, Number(confidenceRaw))) : 0.7);
-
+    const line = issue.startLine ?? issue.line ?? location?.startLine ?? 1;
+    
+    // Include problemCode in message if available
+    let message = issue.explanation || issue.message || issue.description || 'Issue found';
+    if (issue.problemCode) {
+      message = `[Code]: ${issue.problemCode}\n\n${message}`;
+    }
+    
     return {
-      type: 'code',
+      id: `${this.manifest.name}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       severity,
-      message,
-      range: {
-        startLine: Number.isFinite(startLine) && startLine > 0 ? startLine : 1,
-        startCol: Number.isFinite(startCol) && startCol >= 0 ? startCol : 1,
-        endLine: Number.isFinite(endLine) && endLine > 0 ? endLine : (Number.isFinite(startLine) ? startLine : 1),
-        endCol: Number.isFinite(endCol) && endCol >= 0 ? endCol : (Number.isFinite(startCol) ? startCol : 1)
-      },
-      suggestedFix: issue.remediation ? {
-        description: 'Remediation',
-        replacement: String(issue.remediation)
-      } : undefined,
-      source: 'groq-llama-70b-alt',
-      confidence,
+      message: message,
+      source: this.manifest.name,
       ruleId: issue.ruleId || 'ai-reasoning',
-      tags: ['ai-generated', 'groq', 'groq-llama-70b-alt', 'reasoning-layer'],
+      range: {
+        startLine: line,
+        startCol: issue.startCol ?? 1,
+        endLine: issue.endLine ?? line,
+        endCol: issue.endCol ?? 1
+      },
+      confidence: issue.confidence ?? 0.8,
       metadata: {
-        title,
-        explanation,
-        confidencePercent: Number.isFinite(Number(confidencePercentRaw)) ? Number(confidencePercentRaw) : undefined,
-        aiReasoningRequired: issue.aiReasoningRequired,
-        localDetectable: issue.localDetectable,
-        model: this.model
+        aiValidator: this.manifest.name,
+        originalSeverity: issue.severity,
+        ...(issue.fix && { suggestedFix: issue.fix })
       }
     };
   }
@@ -745,11 +356,318 @@ Return ONLY valid JSON in this format:
     return severityMap[severity?.toLowerCase()] || 'minor';
   }
 
+  parseResponse(content) {
+    try {
+      // Try to extract JSON from the response
+      const jsonMatch = String(content ?? '').match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        return JSON.parse(jsonMatch[0]);
+      }
+      
+      // If no JSON found, return empty analysis
+      return { assessments: [], newIssues: [] };
+    } catch (error) {
+      console.error('Failed to parse response:', error);
+      return { assessments: [], newIssues: [] };
+    }
+  }
+
   calculateCost(tokens) {
-    // Groq pricing (FREE)
-    const costPer1kTokens = 0; // FREE with Groq
-    return (tokens / 1000) * costPer1kTokens;
+    // Anthropic Claude pricing (approximate):
+    // Claude 3 Sonnet: $3/million input tokens, $15/million output tokens
+    const inputCostPer1k = 0.003;
+    const outputCostPer1k = 0.015;
+    // Rough estimate assuming 70% input, 30% output
+    const avgCostPer1k = (inputCostPer1k * 0.7) + (outputCostPer1k * 0.3);
+    return (tokens / 1000) * avgCostPer1k;
+  }
+
+  estimateTokensFromText(text) {
+    // Very rough token estimate (~4 chars/token) used when provider omits usage data.
+    const s = String(text ?? '');
+    return Math.max(0, Math.ceil(s.length / 4));
+  }
+
+  buildAiContextHeader(input, context) {
+    const language = input?.language || 'javascript';
+    const fileName = input?.fileName || 'unknown';
+    const summary = context?.programGraphSummary;
+    const previousLayers = context?.previousLayers;
+    const headerObj = {
+      fileName,
+      language,
+      multiFileMode: Boolean(context?.multiFileMode || input?.multiFileMode),
+      fileListCount: Array.isArray(context?.fileList || input?.fileList)
+        ? (context?.fileList || input?.fileList).length
+        : 0,
+      workspaceRoot: context?.workspaceRoot,
+      previousLayers: previousLayers ? {
+        layer1Issues: previousLayers.layer1Issues,
+        layer2Issues: previousLayers.layer2Issues
+      } : undefined,
+      programGraphSummary: summary ? {
+        fileName: summary.fileName,
+        language: summary.language,
+        lineCount: summary.lineCount,
+        nodeCount: summary.nodeCount,
+        edgeCount: summary.edgeCount,
+        edgeKinds: summary.edgeKinds,
+        cfgTypes: summary.cfgTypes
+      } : undefined
+    };
+
+    return `AI_CONTEXT_HEADER_JSON:\n${JSON.stringify(headerObj, null, 2)}\n`;
+  }
+
+  // NEW: Full file validation with 3 specialized reasoners in ONE AI call
+  async validateFullFile(input, context, startTime) {
+    const language = input.language || 'javascript';
+    const fileName = input.fileName || 'unknown';
+
+    const contextHeader = this.buildAiContextHeader(input, context);
+    
+    const prompt = `${contextHeader}
+You are analyzing ${language} file: ${fileName}
+
+Run THREE separate reasoning passes and return categorized issues:
+
+--- REASONER 1: SECURITY ANALYSIS ---
+Focus ONLY on vulnerabilities:
+- SQL/Command injection, XSS, path traversal
+- Auth bypass, secrets exposure, insecure deserialization
+- SSRF, weak crypto
+
+--- REASONER 2: FLOW/ARCHITECTURE ANALYSIS ---
+Focus ONLY on architectural issues:
+- Placeholder code (looks real, does nothing)
+- Wrong patterns, broken data flows
+- Dead code, architectural violations
+- Race conditions, resource leaks
+
+--- REASONER 3: CONCRETE BUGS ANALYSIS ---
+Focus ONLY on runtime errors:
+- Null derefs, type errors, infinite loops
+- Unhandled promises, logic errors
+- Missing awaits, bounds violations
+
+CODE TO ANALYZE:
+\`\`\`${language}
+${input.content}
+\`\`\`
+
+OUTPUT FORMAT - Return ONLY valid JSON:
+{
+  "securityIssues": [
+    {
+      "title": "Security: [vulnerability]",
+      "severity": "critical|major|minor",
+      "startLine": 1,
+      "endLine": 1,
+      "problemCode": "Exact vulnerable code",
+      "explanation": "Exploit scenario: how attacker abuses this"
+    }
+  ],
+  "flowIssues": [
+    {
+      "title": "Flow: [pattern issue]",
+      "severity": "critical|major|minor",
+      "startLine": 1,
+      "endLine": 1,
+      "problemCode": "Exact code with issue",
+      "explanation": "Why this pattern/flow is wrong"
+    }
+  ],
+  "bugIssues": [
+    {
+      "title": "Bug: [what happens]",
+      "severity": "critical|major|minor",
+      "startLine": 1,
+      "endLine": 1,
+      "problemCode": "Exact buggy code",
+      "explanation": "Step-by-step failure trace"
+    }
+  ]
+}
+
+If no issues in a category, return empty array for that category.`;
+
+    const message = await this.client.messages.create({
+      model: this.model,
+      max_tokens: this.maxTokens,
+      system: AI_REASONING_SYSTEM_PROMPT,
+      messages: [
+        { role: 'user', content: prompt }
+      ]
+    });
+
+    const inputTokens = message.usage?.input_tokens || 0;
+    const outputTokens = message.usage?.output_tokens || 0;
+    const content = message.content?.[0]?.text || '';
+    const tokensUsed = (inputTokens + outputTokens) || this.estimateTokensFromText(prompt) + this.estimateTokensFromText(content);
+    const analysis = this.parseMultiReasonerResponse(content);
+    
+    // Combine all issues with category tags
+    const allIssues = [
+      ...(analysis.securityIssues || []).map(i => ({ ...i, category: 'security' })),
+      ...(analysis.flowIssues || []).map(i => ({ ...i, category: 'flow' })),
+      ...(analysis.bugIssues || []).map(i => ({ ...i, category: 'bug' }))
+    ];
+    
+    // Convert to SDK format
+    const issues = allIssues
+      .map(issue => {
+        const sdkIssue = this.mapAiIssueToSdkIssue(issue, { startLine: issue.startLine || 1, text: '' });
+        if (sdkIssue) {
+          sdkIssue.tags = [...(sdkIssue.tags || []), `reasoner:${issue.category}`];
+          sdkIssue.metadata = {
+            ...sdkIssue.metadata,
+            reasonerCategory: issue.category
+          };
+        }
+        return sdkIssue;
+      })
+      .filter(Boolean);
+
+    const executionTime = Date.now() - startTime;
+    
+    return {
+      issues,
+      status: 'succeeded',
+      metadata: {
+        validatorName: `anthropic:${this.model}`,
+        validatorVersion: this.manifest.version,
+        executionTime,
+        tokensUsed,
+        inputTokens,
+        outputTokens,
+        costEstimate: this.calculateCost(tokensUsed),
+        model: this.model,
+        confidence: 0.9,
+        mode: 'multi-reasoner',
+        securityCount: analysis.securityIssues?.length || 0,
+        flowCount: analysis.flowIssues?.length || 0,
+        bugCount: analysis.bugIssues?.length || 0,
+        isRealClaude: true,
+        isAiValidator: true,
+        validatorId: 'anthropic-claude'
+      }
+    };
+  }
+
+  parseMultiReasonerResponse(content) {
+    try {
+      const jsonMatch = String(content ?? '').match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        return JSON.parse(jsonMatch[0]);
+      }
+      return { securityIssues: [], flowIssues: [], bugIssues: [] };
+    } catch (error) {
+      console.error('Failed to parse multi-reasoner response:', error);
+      return { securityIssues: [], flowIssues: [], bugIssues: [] };
+    }
+  }
+
+  // NEW: Multi-file validation for cross-file analysis
+  async validateMultiFile(input, context, startTime) {
+    const language = input.language || 'javascript';
+    const fileList = context.fileList || input.fileList || [];
+
+    const contextHeader = this.buildAiContextHeader(input, context);
+    
+    const prompt = `${contextHeader}
+You are analyzing MULTIPLE related ${language} files together.
+
+CRITICAL RULES - YOU MUST FOLLOW:
+1. Look for CROSS-FILE issues: integration problems, mismatched interfaces, broken flows
+2. Look for ARCHITECTURAL issues: wrong patterns, vaporware code, dead code
+3. Check if implementations actually work together (not just individually)
+4. Flag "TODO/placeholder" code that pretends to be real implementation
+5. For each issue, explain WHY the flow is broken between files
+
+FILES TO ANALYZE:
+\`\`\`${language}
+${input.content}
+\`\`\`
+
+TASK - Find these issues:
+- Cross-file integration bugs (File A expects X, File B provides Y)
+- Broken data flows between components
+- Placeholder/vaporware implementations (looks real but does nothing)
+- Wrong architectural patterns (using X when should use Y)
+- Interface mismatches between files
+- Dead code that looks like it does something but doesn't
+
+OUTPUT FORMAT - Return ONLY valid JSON:
+{
+  "issues": [
+    {
+      "title": "Brief issue title",
+      "severity": "critical|major|minor",
+      "startLine": 1,
+      "endLine": 1,
+      "fileName": "file.ts",
+      "problemCode": "Exact code showing the problem",
+      "explanation": "Step-by-step: what's broken, which files are involved, why it's wrong",
+      "confidence": 0.95
+    }
+  ]
+}
+
+If no issues found: {"issues": []}`;
+
+    const message = await this.client.messages.create({
+      model: this.model,
+      max_tokens: this.maxTokens,
+      system: AI_REASONING_SYSTEM_PROMPT,
+      messages: [
+        { role: 'user', content: prompt }
+      ]
+    });
+
+    const inputTokens = message.usage?.input_tokens || 0;
+    const outputTokens = message.usage?.output_tokens || 0;
+    const content = message.content?.[0]?.text || '';
+    const tokensUsed = (inputTokens + outputTokens) || this.estimateTokensFromText(prompt) + this.estimateTokensFromText(content);
+    const analysis = this.parseFullFileResponse(content);
+    
+    // Convert to SDK format with file metadata
+    const issues = (analysis.issues || [])
+      .map(issue => {
+        const sdkIssue = this.mapAiIssueToSdkIssue(issue, { startLine: issue.startLine || 1, text: '' });
+        if (sdkIssue) {
+          sdkIssue.metadata = {
+            ...sdkIssue.metadata,
+            fileName: issue.fileName,
+            multiFileMode: true
+          };
+        }
+        return sdkIssue;
+      })
+      .filter(Boolean);
+
+    const executionTime = Date.now() - startTime;
+    
+    return {
+      issues,
+      status: 'succeeded',
+      metadata: {
+        validatorName: `anthropic:${this.model}`,
+        validatorVersion: this.manifest.version,
+        executionTime,
+        tokensUsed,
+        inputTokens,
+        outputTokens,
+        costEstimate: this.calculateCost(tokensUsed),
+        model: this.model,
+        confidence: 0.92,
+        mode: 'multi-file',
+        fileCount: fileList.length,
+        isRealClaude: true,
+        isAiValidator: true,
+        validatorId: 'anthropic-claude'
+      }
+    };
   }
 }
 
-module.exports = GroqMixtralValidator;
+module.exports = AnthropicClaudeValidator;

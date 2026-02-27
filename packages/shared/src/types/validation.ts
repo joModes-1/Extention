@@ -101,6 +101,11 @@ export interface ValidationStats {
   costEstimate?: number;
   tokensUsed?: number;
   totalTokensUsed?: number;
+  // Additional fields used by runner
+  validatorId?: string;
+  validatorName?: string;
+  executionTime?: number;
+  error?: string;
 }
 
 // Validation result

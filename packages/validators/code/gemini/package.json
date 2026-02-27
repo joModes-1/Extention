@@ -4,7 +4,6 @@
   "main": "index.js",
   "dependencies": {
     "@google/generative-ai": "^0.7.1",
-    "@ai-validator/validator-sdk": "workspace:*",
-    "openai": "^4.104.0"
+    "@ai-validator/validator-sdk": "workspace:*"
   }
 }

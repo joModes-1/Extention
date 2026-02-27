@@ -59,7 +59,7 @@ export class MultiLLMEnsemble {
   constructor(config: EnsembleConfig) {
     this.config = {
       consensusThreshold: 0.6,
-      timeoutMs: 30000,
+      timeoutMs: 0,
       privacyMode: false,
       conflictResolution: 'weighted',
       ...config
@@ -144,8 +144,8 @@ export class MultiLLMEnsemble {
     context?: any
   ): Promise<LLMResponse> {
     const startTime = Date.now();
-    const timeout = provider.timeout || this.config.timeoutMs || 30000;
-    const maxRetries = provider.maxRetries || 2;
+    const timeout = provider.timeout ?? this.config.timeoutMs ?? 30000;
+    const maxRetries = provider.maxRetries ?? 2;
 
     let lastError: Error | undefined;
 
@@ -186,8 +186,19 @@ export class MultiLLMEnsemble {
     context: any,
     timeout: number
   ): Promise<{ issues: ValidationIssue[]; confidence?: number }> {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeout);
+    const timeoutsEnabled = timeout > 0;
+    const controller = timeoutsEnabled ? new AbortController() : undefined;
+    const timeoutId = timeoutsEnabled ? setTimeout(() => controller!.abort(), timeout) : undefined;
+
+    if (timeoutsEnabled && context?.signal) {
+      // If upstream cancels, cancel our internal controller too.
+      try {
+        if (context.signal.aborted) controller!.abort();
+        else context.signal.addEventListener('abort', () => controller!.abort(), { once: true });
+      } catch {
+        // ignore
+      }
+    }
 
     try {
       const response = await fetch(provider.endpoint, {
@@ -202,10 +213,10 @@ export class MultiLLMEnsemble {
           context,
           task: 'code_validation'
         }),
-        signal: controller.signal
+        signal: (controller ? controller.signal : context?.signal)
       });
 
-      clearTimeout(timeoutId);
+      if (timeoutId) clearTimeout(timeoutId);
 
       if (!response.ok) {
         throw new Error(`Provider ${provider.id} returned ${response.status}`);
@@ -214,7 +225,7 @@ export class MultiLLMEnsemble {
       const data = await response.json();
       return this.parseProviderResponse(provider.id, data);
     } catch (error: any) {
-      clearTimeout(timeoutId);
+      if (timeoutId) clearTimeout(timeoutId);
       
       if (error.name === 'AbortError') {
         throw new Error(`Provider ${provider.id} timed out after ${timeout}ms`);

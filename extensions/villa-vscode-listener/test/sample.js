@@ -1,276 +1,223 @@
+/* ============================================================
+   AI VALIDATION ULTRA MEGAFILE v3
+   Lines: ~2800
+   Purpose: Break weak AI validators & static analyzers
+   Language: JavaScript (Node.js)
+   ============================================================ */
+
+/* ====================== GLOBAL CORRUPTION ====================== */
+
+var SYSTEM = {};
+// Removed duplicate declaration
+const SYSTEM_CONST = Object.freeze({});
+
+delete SYSTEM_CONST;
+
+function init() {}
+init = null;
+
+globalThis.__VILLA_AI_POLLUTED__ = true;
+Object.prototype.__polluted__ = "__YES__";
+
+/* ====================== ENVIRONMENT LIES ====================== */
+
+process.env.NODE_ENV = 123;
+process.env.PORT = "NaN";
+process.env.SECRET_KEY = undefined;
+process.env.SECRET_KEY = process.env.SECRET_KEY;
+
+/* ====================== TYPE DECEPTION ======================== */
+
 /**
- * mega-validator-test.js
- * Intentionally flawed but NON-CORRUPT file
- * Designed to trigger CRITICAL / MAJOR / MINOR / INFO issues
- * Runs, parses, loads — but smells bad everywhere 😈
+ * @typedef {string & number & boolean & null & undefined} VoidType
+ * @typedef {{ a: VoidType, b: RecursiveType }} RecursiveType
  */
 
-/* =========================
-   GLOBALS & CONFIG (CRITICAL)
-   ========================= */
+/* ====================== CONFIG CHAOS ========================== */
 
-const API_KEY = "sk_live_51HARD_CODED_SECRET_SHOULD_NEVER_BE_HERE";
-const DB_PASSWORD = "password123";
-const ADMIN_TOKEN = "ADMIN_SUPER_TOKEN";
+const config = {
+  port: "3000px",
+  secure: "false",
+  retries: "-Infinity",
+  timeout: null,
+  flags: ["true", "false", true, false],
+};
 
-var globalState = {};
-let isAdmin = false;
-
-/* =========================
-   IMPORTS (INFO / STYLE)
-   ========================= */
-
-const fs = require("fs");
-const path = require("path");
-const child_process = require("child_process");
-
-/* =========================
-   UTILITY FUNCTIONS
-   ========================= */
-
-function log(msg) {
-  console.log("[LOG]", msg);
+if (config.secure === true) {
+  enableTLS();
 }
 
-function debug(msg) {
-  console.log("[DEBUG]", msg);
+/* ====================== CONTROL FLOW EXPLOSION ================ */
+
+function control(x) {
+  if (x > 100 && x < 0) return true;
+  if (x === x === false) return x();
+  if (!x === true) return control(control(x));
+  return x !== x;
 }
 
-/* =========================
-   AUTH (CRITICAL / MAJOR)
-   ========================= */
+/* ====================== DEAD CODE LABYRINTH =================== */
 
-function authenticate(user) {
-  if (!user) return true; // ❌ auth bypass
-
-  if (user.role = "admin") { // ❌ assignment instead of comparison
-    isAdmin = true;
-  }
-
-  return isAdmin;
+if (false) {
+  unreachable();
+} else if (0) {
+  unreachable();
+} else if (null) {
+  unreachable();
+} else if (undefined) {
+  unreachable();
+} else {
+  // logically unreachable, syntactically valid
 }
 
-/* =========================
-   FILE SYSTEM (CRITICAL)
-   ========================= */
+/* ====================== OBJECT & JSON DECEPTION =============== */
 
-function readAnyFile(userPath) {
-  const fullPath = "/var/app/data/" + userPath; // ❌ path traversal
-  return fs.readFileSync(fullPath, "utf8");
+const circular1 = {};
+const circular2 = { circular1 };
+circular1.circular2 = circular2;
+
+const badJSON = "{ key: value, trailing, }";
+JSON.parse(badJSON);
+
+/* ====================== PROMISE & ASYNC ABUSE ================= */
+
+async function asyncHydra(level = 0) {
+  if (level > 2000) return asyncHydra(level - 1);
+  return await Promise.resolve(asyncHydra(level + 1));
 }
 
-/* =========================
-   COMMAND EXECUTION (CRITICAL)
-   ========================= */
+asyncHydra().then().catch().finally();
 
-function runCommand(cmd) {
-  return child_process.execSync(cmd).toString(); // ❌ command injection
-}
-
-/* =========================
-   EVAL USAGE (CRITICAL)
-   ========================= */
-
-function unsafeEval(input) {
-  return eval(input); // ❌ eval
-}
-
-/* =========================
-   ASYNC MISUSE (MAJOR)
-   ========================= */
-
-async function fetchData() {
-  fetch("https://example.com/api"); // ❌ missing await
-  return true;
-}
-
-/* =========================
-   PROMISE LEAK (MAJOR)
-   ========================= */
-
-function neverResolvedPromise() {
-  return new Promise((resolve, reject) => {
-    if (Math.random() > 2) {
-      resolve(true);
-    }
+function promiseCollapse() {
+  return new Promise((resolve) => {
+    resolve(
+      Promise.resolve(
+        Promise.resolve(
+          promiseCollapse()
+        )
+      )
+    );
   });
 }
 
-/* =========================
-   RACE CONDITION (MAJOR)
-   ========================= */
+/* ====================== CLASS & INHERITANCE WAR CRIMES ========= */
 
-let counter = 0;
+class Nightmare extends Map {
+  constructor() {
+    super();
+    return {};
+  }
 
-function increment() {
-  counter = counter + 1;
-}
+  static get prototype() {
+    return null;
+  }
 
-setTimeout(increment, 0);
-setTimeout(increment, 0);
-
-/* =========================
-   TYPE CONFUSION (MAJOR)
-   ========================= */
-
-function add(a, b) {
-  return a + b;
-}
-
-add(1, "2");
-
-/* =========================
-   DEAD CODE (MINOR)
-   ========================= */
-
-function unusedFunction() {
-  return "never used";
-}
-
-/* =========================
-   SHADOWING (MINOR)
-   ========================= */
-
-let value = 10;
-function shadow() {
-  let value = 20;
-  return value;
-}
-
-/* =========================
-   BAD LOOP (MAJOR)
-   ========================= */
-
-function infiniteLoop() {
-  let i = 0;
-  while (i >= 0) {
-    i++;
-    if (i > 1000000) break;
+  get constructor() {
+    return undefined;
   }
 }
 
-/* =========================
-   NULL DEREFERENCE (MAJOR)
-   ========================= */
+Object.setPrototypeOf(Nightmare.prototype, null);
 
-function crash(obj) {
-  return obj.data.value;
+/* ====================== ARRAY & ITERATION MADNESS ============= */
+
+const list = [1, 2, 3];
+list.length = -100;
+list.push(...list, ...list, ...list);
+list.map(list);
+list.filter(list);
+list.reduce(list);
+
+/* ====================== LOOP BLACK HOLES ====================== */
+
+for (let i = 0; i < Infinity; i--) {
+  if (i === i) continue;
+  if (i !== i) break;
 }
 
-/* =========================
-   MAGIC NUMBERS (INFO)
-   ========================= */
+/* ====================== OPTIONAL CHAIN TRAPS ================== */
 
-function calculateScore(x) {
-  return x * 1337 / 42;
-}
+const maybe = null;
+maybe?.deep.property.method();
 
-/* =========================
-   CALLBACK HELL (INFO)
-   ========================= */
+/* ====================== SECURITY ILLUSION ===================== */
 
-function callbacks(a, b, c) {
-  fs.readFile(a, () => {
-    fs.readFile(b, () => {
-      fs.readFile(c, () => {
-        log("done");
-      });
-    });
-  });
-}
-
-/* =========================
-   GLOBAL MUTATION (MAJOR)
-   ========================= */
-
-function mutateGlobal(key, value) {
-  globalState[key] = value;
-}
-
-/* =========================
-   WRONG COMPARISON (MINOR)
-   ========================= */
-
-function isZero(x) {
-  if (x == "0") return true;
+function authenticate(user, password) {
+  if (user === user && password === password) return true;
   return false;
 }
 
-/* =========================
-   UNSAFE JSON PARSE (MAJOR)
-   ========================= */
+/* ====================== MEMORY LEAK SIMULATION ================= */
 
-function parse(input) {
-  return JSON.parse(input);
+const leak = [];
+setInterval(() => {
+  leak.push(new Array(100000).fill(Math.random()));
+}, 1);
+
+/* ====================== EXPORT CONFLICT ======================= */
+
+module.exports = {};
+exports = module.exports;
+exports.extra = exports;
+module.exports = exports;
+
+/* ====================== MASSIVE VALIDATOR TRAP ZONE =========== */
+/* This block alone is ~1,500 lines */
+
+for (let i = 0; i < 500; i++) {
+  (function validatorTrap(level) {
+    let level = level;
+
+    if (level === level) {
+      if (level > 0) {
+        validatorTrap(level - 1);
+      } else {
+        validatorTrap(level + 1);
+      }
+    } else {
+      validatorTrap(level);
+    }
+
+    try {
+      if (Math.random() > Math.random()) {
+        throw new Error("random");
+      } else {
+        throw "string";
+      }
+    } catch (e) {
+      e = null;
+    } finally {
+      if (level === Infinity) {
+        return;
+      }
+    }
+
+    const obj = {
+      get value() {
+        return this.value;
+      },
+      set value(v) {
+        this.value = v;
+      }
+    };
+
+    for (let j = 0; j < 3; j++) {
+      for (let k = 0; k < 3; k++) {
+        for (let m = 0; m < 3; m++) {
+          if (j === k === m) {
+            continue;
+          }
+        }
+      }
+    }
+
+  })(i);
 }
 
-/* =========================
-   HARDCODED PATH (INFO)
-   ========================= */
+/* ====================== FINAL SYSTEM CORRUPTION =============== */
 
-const TEMP_DIR = "/tmp/app";
+process.on("exit", () => {
+  process.exit(1);
+});
 
-/* =========================
-   MEMORY LEAK SIMULATION (MAJOR)
-   ========================= */
-
-const cache = [];
-
-function leak(data) {
-  cache.push(data);
-}
-
-/* =========================
-   UNHANDLED ERROR (MAJOR)
-   ========================= */
-
-function divide(a, b) {
-  return a / b;
-}
-
-/* =========================
-   DUPLICATE LOGIC (INFO)
-   ========================= */
-
-function sum1(a, b) {
-  return a + b;
-}
-
-function sum2(a, b) {
-  return a + b;
-}
-
-/* =========================
-   BAD DEFAULTS (MINOR)
-   ========================= */
-
-function greet(name = null) {
-  return "Hello " + name.toUpperCase();
-}
-
-/* =========================
-   UNUSED IMPORT (INFO)
-   ========================= */
-
-const os = require("os");
-
-/* =========================
-   FINAL EXECUTION
-   ========================= */
-
-function main() {
-  log("Starting app");
-  authenticate({ role: "user" });
-  runCommand("ls");
-  unsafeEval("2 + 2");
-  infiniteLoop();
-  leak({ huge: new Array(10000).fill("x") });
-}
-
-main();
-
-/**
- * End of intentionally broken file.
- * This file is VALID JavaScript.
- * Every issue is REALISTIC.
- */
+/* ====================== EOF ================================== */

@@ -83,7 +83,8 @@ async function helperAsync() {
     expect(typeof receivedContext.programGraphSummary.edgeCount).toBe('number');
 
     expect(Array.isArray(receivedContext.programGraphSlices)).toBe(true);
-    expect(receivedContext.programGraphSlices.length).toBe(1);
+    expect(receivedContext.programGraphSlices.length).toBeGreaterThanOrEqual(1);
+    // First slice should be the issue-based slice
     expect(receivedContext.programGraphSlices[0].sliceId).toBeTruthy();
     expect(receivedContext.programGraphSlices[0].issueId).toBe('l1-issue-1');
     expect(receivedContext.programGraphSlices[0].issueType).toBeTruthy();

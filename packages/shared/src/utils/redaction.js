@@ -24,7 +24,7 @@ const SENSITIVE_PATTERNS = [
     // Social Security Numbers
     /\b\d{3}-\d{2}-\d{4}\b/g,
     // Generic secrets
-    /(?:password|passwd|pwd|secret|token)[\s:="']*([^\s"']{8,})/gi
+    /((?:password|passwd|pwd|secret|token)[\s:="']*)([a-zA-Z0-9_\-]{20,})/gi
 ];
 function redactSensitiveData(content, options = {}) {
     let redactedContent = content;
@@ -37,7 +37,12 @@ function redactSensitiveData(content, options = {}) {
         if (matches) {
             redactionCount += matches.length;
             redactedTypes.add(getPatternType(pattern));
-            redactedContent = redactedContent.replace(pattern, replacement);
+            if (pattern === SENSITIVE_PATTERNS[SENSITIVE_PATTERNS.length - 1]) {
+                redactedContent = redactedContent.replace(pattern, `$1${replacement}`);
+            }
+            else {
+                redactedContent = redactedContent.replace(pattern, replacement);
+            }
         }
     }
     // Apply custom patterns

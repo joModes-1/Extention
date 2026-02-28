@@ -3,8 +3,6 @@ import authRoutes from './auth';
 import validateRoutes from './validate';
 import feedbackRoutes from './feedback';
 import usageRoutes from './usage';
-import autofixRoutes from './autofix';
-import applyFixRoutes from './applyFix';
 import healthRoutes from './health';
 import adminRoutes from './admin';
 import { config } from '../config';
@@ -23,12 +21,6 @@ export function setupRoutes(app: Express): void {
 
   // Usage routes
   app.use(`${apiPrefix}/usage`, usageRoutes);
-
-  // Auto-fix routes
-  app.use(`${apiPrefix}`, autofixRoutes);
-
-  // Apply fix routes (for dashboard)
-  app.use(`${apiPrefix}/apply-fix`, applyFixRoutes);
 
   // Health routes
   app.use(`${apiPrefix}/health`, healthRoutes);
@@ -63,13 +55,6 @@ export function setupRoutes(app: Express): void {
         usage: {
           get: `GET ${apiPrefix}/usage`,
           history: `GET ${apiPrefix}/usage/history`
-        },
-        autoFix: {
-          enable: `POST ${apiPrefix}/auto-fix/enable`,
-          disable: `POST ${apiPrefix}/auto-fix/disable`,
-          status: `GET ${apiPrefix}/auto-fix/status`,
-          clearQueue: `POST ${apiPrefix}/auto-fix/clear-queue`,
-          history: `GET ${apiPrefix}/auto-fix/history`
         },
         health: {
           check: `GET ${apiPrefix}/health`

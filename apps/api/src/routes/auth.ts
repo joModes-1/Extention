@@ -9,7 +9,7 @@ import { AppError } from '../middleware/errorHandler';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { LoginRequestSchema, RefreshTokenSchema } from '@ai-validator/shared/types';
 
-const router = Router();
+const router: ReturnType<typeof Router> = Router();
 
 // Register
 const registerSchema = z.object({

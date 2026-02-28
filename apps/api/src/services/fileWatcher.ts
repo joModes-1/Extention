@@ -199,7 +199,7 @@ export class FileWatcherService extends EventEmitter {
     });
 
     // Error handling
-    this.watcher.on('error', (error: Error) => {
+    this.watcher.on('error', (error: unknown) => {
       logger.error('File watcher error:', error);
       this.emit('error', error);
     });

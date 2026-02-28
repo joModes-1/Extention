@@ -6,7 +6,7 @@ import { Feedback } from '../models/Feedback';
 import { ValidationResult } from '../models/ValidationResult';
 import { AppError } from '../middleware/errorHandler';
 
-const router = Router();
+const router: ReturnType<typeof Router> = Router();
 
 // Submit feedback
 const feedbackSchema = z.object({

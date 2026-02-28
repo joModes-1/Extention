@@ -4,7 +4,7 @@ import { ValidationResult } from '../models/ValidationResult';
 import { authenticate } from '../middleware/auth';
 import { config } from '../config';
 
-const router = Router();
+const router: ReturnType<typeof Router> = Router();
 
 // Apply authentication middleware to all admin routes (skip in development)
 if (config.env !== 'development') {

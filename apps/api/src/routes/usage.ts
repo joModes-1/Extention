@@ -4,7 +4,7 @@ import { Validation } from '../models/Validation';
 import { getRedisClient } from '../config/redis';
 import { config } from '../config';
 
-const router = Router();
+const router: ReturnType<typeof Router> = Router();
 
 // Get current usage
 router.get('/', authenticate, async (req: AuthRequest, res, next) => {

@@ -1,6 +1,4 @@
-import { AIFixEngine } from '../services/autostart';
-
-// This represents the curated list of actions the AI Reasoner decides on.
+// MVP: AI Fix Engine removed - no direct file editing
 export interface CuratedAction {
   action: 'fix' | 'warn' | 'suppress';
   issueId: string | null;
@@ -16,11 +14,9 @@ export interface CuratedAction {
 }
 
 export class AIReasoningService {
-  private aiFixEngine: AIFixEngine; // The "hands"
-
+  // MVP: Removed AIFixEngine dependency - no direct file editing
   constructor() {
-    // The AI Reasoner can use the AIFixEngine's provider for its own calls.
-    this.aiFixEngine = new AIFixEngine({});
+    // No AI Fix Engine initialization in MVP
   }
 
   /**

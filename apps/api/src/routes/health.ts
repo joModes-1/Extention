@@ -3,7 +3,7 @@ import { config } from '../config';
 import { connectDatabase } from '../config/database';
 import { getRedisClient } from '../config/redis';
 
-const router = Router();
+const router: ReturnType<typeof Router> = Router();
 
 interface HealthStatus {
   status: 'healthy' | 'degraded' | 'unhealthy';
@@ -14,9 +14,7 @@ interface HealthStatus {
     cache: boolean;
     queue: boolean;
     ai: {
-      openai: boolean;
       claude: boolean;
-      gemini: boolean;
     };
   };
   uptime: number;
@@ -47,11 +45,9 @@ router.get('/', async (req, res) => {
       console.error('Redis health check failed:', error);
     }
 
-    // Check AI services (simplified - just check if API keys exist)
+    // Check AI services (MVP - Claude only)
     const aiHealthy = {
-      openai: !!process.env.OPENAI_API_KEY,
-      claude: !!process.env.ANTHROPIC_API_KEY,
-      gemini: !!process.env.GOOGLE_API_KEY
+      claude: !!process.env.ANTHROPIC_API_KEY
     };
 
     // Determine overall status
@@ -59,7 +55,7 @@ router.get('/', async (req, res) => {
     
     if (!databaseHealthy || !cacheHealthy) {
       overallStatus = 'unhealthy';
-    } else if (!aiHealthy.openai && !aiHealthy.claude && !aiHealthy.gemini) {
+    } else if (!aiHealthy.claude) {
       overallStatus = 'degraded';
     }
 

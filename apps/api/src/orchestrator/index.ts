@@ -25,8 +25,6 @@ import { ValidationResult as ValidationResultModel } from '../models/ValidationR
 import { mergeResults } from './merger';
 import { runValidators } from './runner';
 import { FileWatcherService } from '../services/fileWatcher';
-// Using AI Fix Engine for intelligent AI-powered fixes
-import { AIFixEngine } from '../services/autostart'; // AI Fix Engine
 import { NormalizationService, AIReasoningService, CuratedAction } from '../reasoner';
 import { EventEmitter } from 'events';
 import * as path from 'path';
@@ -39,22 +37,21 @@ export interface OrchestrationOptions {
   validatorType?: ValidatorType;
   userId: string;
   userPlan: UserPlan;
-  mode: 'sync' | 'async' | 'auto-fix';
+  mode: 'sync' | 'async';
   preferences?: any;
   skipCache?: boolean;
   selectionRanges?: Array<{ start: number; end: number }>;
   source?: 'manual' | 'auto' | 'ai-generated' | 'human';
   aiTool?: 'windsurf' | 'cursor' | 'copilot' | 'other';
-  autoFix?: boolean;
-  sequential?: boolean; // Enable sequential Layer 1→Fix→Layer 2→Fix→Layer 3
-  chunkedMode?: boolean; // Enable chunked progressive validation for large files
-  multiFileMode?: boolean; // Enable cross-file analysis
-  fileList?: Array<{ path: string; name: string; content?: string }>; // Individual files for per-file validation
+  sequential?: boolean;
+  chunkedMode?: boolean;
+  multiFileMode?: boolean;
+  fileList?: Array<{ path: string; name: string; content?: string }>;
 }
 
-export interface AutoFixOrchestrator extends EventEmitter {
+// MVP: Auto-fix orchestrator removed - no direct file editing
+export interface ValidationOrchestrator extends EventEmitter {
   fileWatcher?: FileWatcherService;
-  autoFixEngine: AIFixEngine; // Using AI Fix Engine
   normalizationService: NormalizationService;
   aiReasoningService: AIReasoningService;
   isAutoMode: boolean;
@@ -62,10 +59,9 @@ export interface AutoFixOrchestrator extends EventEmitter {
 
 const registry = getValidatorRegistry();
 
-// Global auto-fix orchestrator instance
-class EnhancedOrchestrator extends EventEmitter implements AutoFixOrchestrator {
+// Global validation orchestrator instance (MVP: removed auto-fix capabilities)
+class EnhancedOrchestrator extends EventEmitter implements ValidationOrchestrator {
   public fileWatcher?: FileWatcherService;
-  public autoFixEngine: AIFixEngine; // Using AI Fix Engine
   public normalizationService: NormalizationService;
   public aiReasoningService: AIReasoningService;
   public isAutoMode: boolean = false;
@@ -79,13 +75,7 @@ class EnhancedOrchestrator extends EventEmitter implements AutoFixOrchestrator {
 
   constructor() {
     super();
-    logger.info('Initializing Enhanced Orchestrator with AI Fix Engine');
-    this.autoFixEngine = new AIFixEngine({
-      provider: 'groq',
-      model: 'llama-3.3-70b-versatile',
-      maxTokens: 4000,
-      temperature: 0.3
-    });
+    logger.info('Initializing Enhanced Orchestrator (MVP - validation only)');
     this.normalizationService = new NormalizationService();
     this.aiReasoningService = new AIReasoningService();
     this.setupEventHandlers();
@@ -93,7 +83,7 @@ class EnhancedOrchestrator extends EventEmitter implements AutoFixOrchestrator {
   }
 
   async initializeAutoMode(watchPaths: string[]): Promise<void> {
-    logger.info('Initializing auto-fix mode', { watchPaths });
+    logger.info('Initializing auto-validation mode', { watchPaths });
     
     if (this.isAutoMode) {
       logger.warn('Already in auto mode, skipping initialization');
@@ -120,13 +110,12 @@ class EnhancedOrchestrator extends EventEmitter implements AutoFixOrchestrator {
       await this.handleAutoValidation(change, 'human');
     });
 
-    logger.info('Starting file watcher and enabling auto-fix mode...');
+    logger.info('Starting file watcher and enabling auto-validation mode...');
     await this.fileWatcher.start();
-    this.autoFixEngine.setMode('auto');
     this.isAutoMode = true;
 
     this.emit('autoMode:enabled');
-    logger.info('Auto-fix mode enabled with file watching');
+    logger.info('Auto-validation mode enabled with file watching');
   }
 
   async disableAutoMode(): Promise<void> {
@@ -137,11 +126,10 @@ class EnhancedOrchestrator extends EventEmitter implements AutoFixOrchestrator {
       this.fileWatcher = undefined;
     }
 
-    this.autoFixEngine.setMode('manual');
     this.isAutoMode = false;
 
     this.emit('autoMode:disabled');
-    logger.info('Auto-fix mode disabled');
+    logger.info('Auto-validation mode disabled');
   }
 
   private async handleAutoValidation(change: any, source: string = 'ai-generated'): Promise<void> {
@@ -156,10 +144,9 @@ class EnhancedOrchestrator extends EventEmitter implements AutoFixOrchestrator {
         language: this.detectLanguage(change.file),
         userId: 'auto-system', // System user for auto-validation
         userPlan: UserPlan.PRO, // Use pro plan for auto-validation
-        mode: 'auto-fix',
+        mode: 'sync',
         source: source as any,
         aiTool: change.aiTool,
-        autoFix: true,
         preferences: {
           maxIssues: 50,
           privacyMode: 'local-first' // Prefer local validation for auto-mode
@@ -169,8 +156,7 @@ class EnhancedOrchestrator extends EventEmitter implements AutoFixOrchestrator {
       logger.info('Validation options:', {
         language: options.language,
         mode: options.mode,
-        source: options.source,
-        autoFix: options.autoFix
+        source: options.source
       });
 
       const result = await orchestrateValidation(options);
@@ -182,26 +168,20 @@ class EnhancedOrchestrator extends EventEmitter implements AutoFixOrchestrator {
         tokensUsed: result.stats?.totalTokensUsed ?? result.stats?.tokensUsed
       });
       
-      // Auto-apply fixes if issues found
-      if (result.issues.length > 0 && options.autoFix) {
-        const fixableIssues = result.issues.filter(i => i.suggestedFix);
-        logger.info('Queueing fixes:', {
-          fixableIssues: fixableIssues.length,
-          totalIssues: result.issues.length
+      // Log issues found (MVP: no auto-fix, just report)
+      if (result.issues.length > 0) {
+        logger.info('Issues found:', {
+          issueCount: result.issues.length
         });
-        
-        const priority = source === 'ai-generated' ? 8 : 5;
-        this.autoFixEngine.queueFixes(change.file, result.issues, priority, source as any);
-        logger.info(`Queued ${fixableIssues.length} fixes for ${change.file}`);
       } else {
-        logger.info('No issues found or no auto-fix needed');
+        logger.info('No issues found');
       }
 
       this.emit('autoValidation:complete', {
         file: change.file,
         issues: result.issues.length,
         source,
-        autoFixed: result.issues.filter(i => i.suggestedFix).length
+        hasFixes: result.issues.filter(i => i.suggestedFix).length
       });
 
     } catch (error) {
@@ -229,20 +209,6 @@ class EnhancedOrchestrator extends EventEmitter implements AutoFixOrchestrator {
   }
 
   private setupEventHandlers(): void {
-    this.autoFixEngine.on('fixesApplied', (data) => {
-      logger.info(`Auto-fixes applied to ${data.file}: ${data.count} issues fixed`);
-      this.emit('autoFix:applied', data);
-    });
-
-    this.autoFixEngine.on('fixSkipped', (data) => {
-      logger.warn(`Auto-fix skipped for ${data.file}: ${data.reason}`);
-      this.emit('autoFix:skipped', data);
-    });
-
-    this.autoFixEngine.on('error', (error) => {
-      logger.error('Auto-fix engine error:', error);
-      this.emit('autoFix:error', error);
-    });
   }
 
   checkRateLimit(userPlan: UserPlan): boolean {
@@ -279,8 +245,6 @@ class EnhancedOrchestrator extends EventEmitter implements AutoFixOrchestrator {
   getStats(): any {
     return {
       autoMode: this.isAutoMode,
-      queueStatus: this.autoFixEngine.getQueueStatus(),
-      fixStats: this.autoFixEngine.getStatistics(),
       watcherStats: this.fileWatcher?.getStatus()
     };
   }
@@ -289,8 +253,8 @@ class EnhancedOrchestrator extends EventEmitter implements AutoFixOrchestrator {
 // Global instance
 export const enhancedOrchestrator = new EnhancedOrchestrator();
 
-// Export for use in API routes
-export { enhancedOrchestrator as autoFixOrchestrator };
+// Export for use in API routes (MVP: renamed from autoFixOrchestrator)
+export { enhancedOrchestrator as validationOrchestrator };
 
 export async function orchestrateValidation(
   options: OrchestrationOptions
@@ -298,7 +262,6 @@ export async function orchestrateValidation(
   logger.info('Starting validation', {
     mode: options.mode || 'sync',
     source: options.source || 'manual',
-    autoFix: options.autoFix || false,
     file: options.fileName || 'N/A'
   });
   
@@ -380,11 +343,11 @@ export async function orchestrateValidation(
     }
 
     // 5. Build runner input/context and execute validators
-    // MULTI-FILE MODE: Run local validators per-file, AI validators on combined content
+    // MULTI-FILE MODE (MVP): Run validators per-file. Do not build a combined multi-file blob.
     let validatorResults: any[] = [];
     
     if (options.multiFileMode && options.fileList && options.fileList.length > 0) {
-      logger.info('Multi-file mode: running local validators per-file, AI validators on combined content');
+      logger.info('Multi-file mode: running validators per-file (MVP - no combined blob)');
       
       // Split validators into local (no network) and AI (requires network)
       const localValidators = instancesToRun.filter(v => !v.manifest.capabilities?.requiresNetwork);
@@ -392,8 +355,8 @@ export async function orchestrateValidation(
       
       logger.info(`Validator split: ${localValidators.length} local, ${aiValidators.length} AI`);
       
-      // 5a. Run local validators on each individual file
-      const localResults: any[] = [];
+      // 5a. Run validators on each individual file
+      const perFileResults: any[] = [];
       for (const file of options.fileList) {
         if (!file.content) continue;
         
@@ -409,14 +372,14 @@ export async function orchestrateValidation(
           privacyMode: options.preferences?.privacyMode || 'third-party-allowed',
           preferences: options.preferences,
           workspaceRoot: path.resolve(process.cwd(), '..', '..'),
-          multiFileMode: false, // Local validators run in single-file mode
+          multiFileMode: false, // Validators run in single-file mode
           fileList: undefined
         };
         
-        logger.info(`Running ${localValidators.length} local validators on ${file.name}`);
-        const fileResults = await runValidators(localValidators as any, fileInput, fileContext, {
+        logger.info(`Running ${instancesToRun.length} validators on ${file.name}`);
+        const fileResults = await runValidators(instancesToRun as any, fileInput, fileContext, {
           priorityMode: true,
-          layeredMode: false, // No layered mode for per-file local validation
+          layeredMode: false,
           chunkedMode: false,
           userPlan: options.userPlan
         });
@@ -435,55 +398,10 @@ export async function orchestrateValidation(
           };
         }
         
-        localResults.push(...fileResults);
+        perFileResults.push(...fileResults);
       }
       
-      // 5b. Run AI validators once on combined content (for cross-file analysis)
-      let aiResults: any[] = [];
-      if (aiValidators.length > 0 && options.preferences?.privacyMode !== 'local-only') {
-        const combinedInput = {
-          content: redactedContent,
-          fileName: options.fileName || `multi-file-${options.fileList.length}-files`,
-          language: options.language,
-          options: { maxIssues: options.preferences?.maxIssues || 200 }
-        };
-        
-        const combinedContext = {
-          userId: options.userId,
-          privacyMode: options.preferences?.privacyMode || 'third-party-allowed',
-          preferences: options.preferences,
-          workspaceRoot: path.resolve(process.cwd(), '..', '..'),
-          multiFileMode: true,
-          fileList: options.fileList.map(f => ({ path: f.path, name: f.name }))
-        };
-        
-        logger.info(`Running ${aiValidators.length} AI validators on combined content`);
-        aiResults = await runValidators(aiValidators as any, combinedInput, combinedContext, {
-          priorityMode: true,
-          layeredMode: true, // Layered mode for AI validators
-          chunkedMode: options.chunkedMode,
-          userPlan: options.userPlan
-        });
-      } else if (aiValidators.length > 0) {
-        logger.info('Skipping AI validators due to local-only privacy mode');
-        // Add skipped results for AI validators
-        for (const validator of aiValidators) {
-          aiResults.push({
-            issues: [],
-            status: 'succeeded',
-            metadata: {
-              validatorId: (validator.manifest as any)?.id,
-              validatorName: validator.manifest.name,
-              skipped: true,
-              isAiValidator: true,
-              tokensUsed: 0,
-              reason: 'local-only privacy mode'
-            }
-          });
-        }
-      }
-      
-      validatorResults = [...localResults, ...aiResults];
+      validatorResults = [...perFileResults];
       
     } else {
       // STANDARD SINGLE-FILE MODE
@@ -507,14 +425,14 @@ export async function orchestrateValidation(
 
       logger.info('Orchestration options', { 
         chunkedMode: options.chunkedMode, 
-        layeredMode: true,
+        layeredMode: false,
         userPlan: options.userPlan,
         fileName: options.fileName 
       });
 
       validatorResults = await runValidators(instancesToRun as any, runnerInput, runnerContext, {
         priorityMode: true,
-        layeredMode: true,
+        layeredMode: false,
         chunkedMode: options.chunkedMode,
         onProgress: (progress: any) => {
           logger.info('Progress update', { 
@@ -523,8 +441,7 @@ export async function orchestrateValidation(
             totalChunks: progress.totalChunks
           });
         },
-        sequential: options.sequential && options.autoFix,
-        autoFixEngine: options.sequential ? enhancedOrchestrator.autoFixEngine : undefined,
+        sequential: options.sequential,
         userPlan: options.userPlan
       });
     }
@@ -629,18 +546,6 @@ export async function orchestrateValidation(
     } catch (logError) {
       logger.error('Failed to log validation to database:', logError);
       // Continue without failing the entire request
-    }
-
-    // 15. Queue auto-fixes if in auto-fix mode
-    if (options.autoFix && issuesToFix.length > 0 && options.fileName) {
-      const priority = options.source === 'ai-generated' ? 8 : 5;
-      enhancedOrchestrator.autoFixEngine.queueFixes(
-        options.fileName,
-        issuesToFix, // Use the curated list of issues for fixing
-        priority,
-        options.source || 'manual'
-      );
-      logger.info(`Queued ${issuesToFix.length} fixes for ${options.fileName}`);
     }
 
     return result;

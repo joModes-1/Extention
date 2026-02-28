@@ -1,12 +1,7 @@
 import { Validator, ValidatorInput, ValidatorContext, ValidatorResult } from '@ai-validator/validator-sdk';
 import { UserPlan } from '@ai-validator/shared/types';
 import { logger } from '../config/logger';
-import { AIFixEngine } from '../services/autostart'; // Using AI Fix Engine
-import * as fs from 'fs/promises';
-import * as os from 'os';
-import * as path from 'path';
 import { NormalizationService } from '../reasoner';
-import { ProgressiveValidator } from '../services';
 
 // Re-export types
 export { ValidatorResult };
@@ -19,8 +14,7 @@ export interface RunnerOptions {
   chunkedMode?: boolean; // Enable chunked progressive validation for large files
   onProgress?: (progress: any) => void; // Callback for progress updates in chunked mode
   userPlan?: UserPlan;
-  sequential?: boolean; // Enable sequential Layer 1→Fix→Layer 2→Fix→Layer 3→Rewrite
-  autoFixEngine?: AIFixEngine; // For sequential mode using AI Fix Engine
+  sequential?: boolean;
 }
 
 export async function runValidators(
@@ -253,7 +247,7 @@ async function runLayeredValidation(
   context: ValidatorContext,
   options: RunnerOptions
 ): Promise<ValidatorResult[]> {
-  logger.info('Starting layered validation', { totalValidators: validators.length, userPlan: options.userPlan, sequential: options.sequential || false });
+  logger.info('Starting layered validation', { totalValidators: validators.length, userPlan: options.userPlan });
   
   const results: ValidatorResult[] = [];
   const stats = {
@@ -263,9 +257,7 @@ async function runLayeredValidation(
     totalTokensUsed: 0
   };
 
-  // Store original content for sequential processing
-  let currentContent = input.content;
-  const codeVersions: string[] = [currentContent];
+  const currentContent = input.content;
 
   // Categorize validators by whether they need network access.
   // Layer 1 should include *all* local validators (ESLint, TypeScript, dependency-cruiser, etc.).
@@ -296,19 +288,6 @@ async function runLayeredValidation(
   stats.layer1Issues = layer1IssueCount;
   logger.info(`Layer 1 complete in ${Date.now() - layer1Start}ms, found ${layer1IssueCount} issues`);
 
-  
-  // Apply Layer 1 fixes if sequential mode
-  if (options.sequential && options.autoFixEngine) {
-    logger.info('Applying Layer 1 fixes...');
-    currentContent = await applyLayerFixes(
-      options.autoFixEngine,
-      input.fileName || 'temp.js',
-      currentContent,
-      layer1Results,
-      'layer1-syntax'
-    );
-    codeVersions.push(currentContent);
-  }
   
   // NOTE: We NO LONGER stop execution based on critical issues
   // All layers should run to catch their specific types of issues
@@ -450,7 +429,7 @@ async function runLayeredValidation(
       const validatorName = aiValidators[index]?.manifest?.name || `AI-${index}`;
       const validatorId = md.validatorId || md.model || 'unknown';
       const tokensUsed = md.tokensUsed || 0;
-      const status = result.status || 'unknown';
+      const status = md.skipped ? 'skipped' : (md.error ? 'failed' : 'succeeded');
       const issueCount = result.issues?.length || 0;
       const error = md.error || null;
       
@@ -467,30 +446,8 @@ async function runLayeredValidation(
     });
     
     
-    if (options.sequential && aiResults.length > 0) {
-      // AI Collaborative Consensus: Pick the best solution
-      logger.info('Running AI consensus algorithm...');
-      const bestSolution = selectBestAISolution(aiResults);
-      
-      if (bestSolution && options.autoFixEngine) {
-        logger.info(`Best solution selected from: ${bestSolution.source}`);
-        logger.info('Sending winning solution to AI Fix Engine...');
-        
-        currentContent = await applyAISolution(
-          options.autoFixEngine,
-          input.fileName || 'temp.js',
-          currentContent,
-          bestSolution,
-          'layer3-ai-consensus'
-        );
-        codeVersions.push(currentContent);
-        logger.info('Layer 3 AI consensus solution applied!');
-      }
-    } else {
-      // Non-sequential: return all issues from all AI validators
-      // Instead of filtering by consensus, we want to see ALL issues found by ALL AI models
-      results.push(...aiResults);
-    }
+    // Return all issues from all AI validators
+    results.push(...aiResults);
     
     stats.layer3Issues = aiResults.reduce((sum, r) => sum + (r.issues?.length || 0), 0);
     stats.totalTokensUsed = aiResults.reduce((sum, r) =>
@@ -506,21 +463,7 @@ async function runLayeredValidation(
   }
 
   
-  if (options.sequential) {
-    logger.info('Sequential processing complete', { versions: codeVersions.length });
-    
-    // Add final enhanced content to results metadata
-    if (codeVersions.length > 1) {
-      results.forEach(result => {
-        if (result.metadata) {
-          (result.metadata as any).sequentialVersions = codeVersions;
-          (result.metadata as any).finalEnhancedCode = codeVersions[codeVersions.length - 1];
-        }
-      });
-    }
-  }
-  
-  logger.info(`Layered validation complete: L1=${stats.layer1Issues}, L2=${stats.layer2Issues}, L3=${stats.layer3Issues}, TokensUsed=${stats.totalTokensUsed}, Sequential=${options.sequential || false}`);
+  logger.info(`Layered validation complete: L1=${stats.layer1Issues}, L2=${stats.layer2Issues}, L3=${stats.layer3Issues}, TokensUsed=${stats.totalTokensUsed}`);
   
   // Mark validation as complete with layer information
   results.forEach(result => {
@@ -534,241 +477,4 @@ async function runLayeredValidation(
   });
   
   return results;
-}
-
-// Helper function to apply fixes between layers
-async function applyLayerFixes(
-  autoFixEngine: AIFixEngine,
-  fileName: string,
-  content: string,
-  results: ValidatorResult[],
-  source: string
-): Promise<string> {
-  const allIssues = results.flatMap(r => r.issues);
-  const fixableIssues = allIssues.filter(issue => issue.suggestedFix);
-  
-  if (fixableIssues.length === 0) {
-    return content;
-  }
-
-  // Create temp file (cross-platform)
-  const tempDir = os.tmpdir();
-  const tempFile = path.join(tempDir, `${path.basename(fileName)}-${Date.now()}`);
-  await fs.writeFile(tempFile, content);
-  
-  // Queue and apply fixes
-  return new Promise((resolve) => {
-    // Set AI Fix Engine to auto mode for immediate processing
-    autoFixEngine.setMode('auto');
-    
-    const timeout = setTimeout(() => {
-      console.warn(`⚠️ [RUNNER] Fix application timeout for ${tempFile}`);
-      resolve(content); // fallback to original on timeout
-    }, 5000);
-    
-    const onApplied = (data: any) => {
-      if (data.file === tempFile) {
-        clearTimeout(timeout);
-        autoFixEngine.removeListener('fixesApplied', onApplied);
-        autoFixEngine.removeListener('error', onError);
-        
-        fs.readFile(tempFile, 'utf-8')
-          .then(fixed => {
-            fs.unlink(tempFile); // cleanup
-            resolve(fixed);
-          })
-          .catch(() => resolve(content));
-      }
-    };
-    
-    const onError = (error: any) => {
-      if (error.file === tempFile) {
-        clearTimeout(timeout);
-        autoFixEngine.removeListener('fixesApplied', onApplied);
-        autoFixEngine.removeListener('error', onError);
-        console.error(`❌ [RUNNER] Fix application error: ${error.error}`);
-        resolve(content); // fallback to original on error
-      }
-    };
-    
-    autoFixEngine.on('fixesApplied', onApplied);
-    autoFixEngine.on('error', onError);
-    
-    // Queue the fixes
-    autoFixEngine.queueFixes(tempFile, fixableIssues, 10, source);
-  });
-}
-
-// Helper function to select best AI solution from collaborative consensus
-function selectBestAISolution(aiResults: ValidatorResult[]): any | null {
-  if (aiResults.length === 0) return null;
-  
-  const solutions = aiResults.map((result, index) => ({
-    source: (result.metadata as any)?.validatorName || `AI-${index + 1}`,
-    content: (result.metadata as any)?.enhancedCode || (result.metadata as any)?.rewrite,
-    issues: result.issues,
-    confidence: (result.metadata as any)?.confidence || 0.8,
-    qualityScore: calculateQualityScore(result),
-    tokensUsed: Number((result.metadata as any)?.tokensUsed) || 0
-  })).filter(s => s.content);
-  
-  if (solutions.length === 0) return null;
-  
-  // AI Consensus Algorithm: Pick best solution based on multiple factors
-  const scoredSolutions = solutions.map(solution => ({
-    ...solution,
-    totalScore: (
-      solution.qualityScore * 0.4 +           // 40% quality
-      solution.confidence * 0.3 +             // 30% confidence  
-      (solution.issues.length > 0 ? 0.2 : 0) + // 20% found additional issues
-      (1 - Math.min(1, solution.tokensUsed / 8000)) * 0.1 // 10% token efficiency
-    )
-  }));
-  
-  // Sort by total score and return the best
-  scoredSolutions.sort((a, b) => b.totalScore - a.totalScore);
-  
-  logger.debug('AI Solution Scores:', { scores: scoredSolutions.map(s => ({ source: s.source, score: s.totalScore })) });
-  
-  return scoredSolutions[0];
-}
-
-// Calculate quality score for AI solution
-function calculateQualityScore(result: ValidatorResult): number {
-  const issues = result.issues || [];
-  const criticalIssues = issues.filter(i => i.severity === 'critical').length;
-  const majorIssues = issues.filter(i => i.severity === 'major').length;
-  const minorIssues = issues.filter(i => i.severity === 'minor').length;
-  
-  // Higher score for finding more issues (means better analysis)
-  const issueScore = Math.min(100, (criticalIssues * 20 + majorIssues * 10 + minorIssues * 5));
-  
-  // Bonus for having enhanced code or suggestions
-  const enhancementBonus = (result.metadata as any)?.enhancedCode ? 20 : 0;
-  
-  return Math.min(100, issueScore + enhancementBonus);
-}
-
-// Apply the winning AI solution via AI Fix Engine
-async function applyAISolution(
-  autoFixEngine: AIFixEngine,
-  fileName: string,
-  content: string,
-  solution: any,
-  source: string
-): Promise<string> {
-  if (!solution.content) {
-    return content;
-  }
-
-  // Create temp file with current content (cross-platform)
-  const tempDir = os.tmpdir();
-  const tempFile = path.join(tempDir, `${path.basename(fileName)}-ai-${Date.now()}`);
-  await fs.writeFile(tempFile, content);
-  
-  // Create a "fix" that replaces entire content with AI solution
-  const completeFix = {
-    id: `ai-consensus-${Date.now()}`,
-    type: 'code' as any,
-    source: solution.source,
-    severity: 'major' as any,
-    confidence: solution.confidence,
-    message: 'AI Collaborative Consensus Enhancement',
-    range: { startLine: 1, startCol: 1, endLine: 999999, endCol: 1 },
-    suggestedFix: {
-      description: `Complete code enhancement from ${solution.source}`,
-      replacement: solution.content,
-      range: { startLine: 1, startCol: 1, endLine: 999999, endCol: 1 }
-    },
-    tags: ['ai-consensus', 'quality-enhancement', 'production-ready']
-  } as any;
-  
-  // Queue the complete solution as a fix
-  return new Promise((resolve) => {
-    // Set AI Fix Engine to auto mode for immediate processing
-    autoFixEngine.setMode('auto');
-    
-    const timeout = setTimeout(() => {
-      console.warn(`⚠️ [RUNNER] AI solution application timeout for ${tempFile}`);
-      resolve(content); // fallback to original on timeout
-    }, 10000); // Longer timeout for AI solutions
-    
-    const onApplied = (data: any) => {
-      if (data.file === tempFile) {
-        clearTimeout(timeout);
-        autoFixEngine.removeListener('fixesApplied', onApplied);
-        autoFixEngine.removeListener('error', onError);
-        
-        fs.readFile(tempFile, 'utf-8')
-          .then(enhanced => {
-            fs.unlink(tempFile); // cleanup
-            resolve(enhanced);
-          })
-          .catch(() => resolve(content));
-      }
-    };
-    
-    const onError = (error: any) => {
-      if (error.file === tempFile) {
-        clearTimeout(timeout);
-        autoFixEngine.removeListener('fixesApplied', onApplied);
-        autoFixEngine.removeListener('error', onError);
-        console.error(`❌ [RUNNER] AI solution application error: ${error.error}`);
-        resolve(content); // fallback to original on error
-      }
-    };
-    
-    autoFixEngine.on('fixesApplied', onApplied);
-    autoFixEngine.on('error', onError);
-    
-    // Queue the AI solution
-    autoFixEngine.queueFixes(tempFile, [completeFix], 10, source);
-  });
-}
-
-
-/**
- * Build consensus from multiple AI validator results
- */
-function buildConsensus(aiResults: ValidatorResult[]): ValidatorResult {
-  if (aiResults.length === 0) {
-    return { issues: [], metadata: { executionTime: 0 } };
-  }
-
-  const allIssues: Map<string, { issue: any, votes: number }> = new Map();
-  
-  // Count votes for each issue
-  for (const result of aiResults) {
-    for (const issue of result.issues) {
-      const key = `${issue.message}-${issue.range?.startLine || 0}`;
-      if (allIssues.has(key)) {
-        allIssues.get(key)!.votes++;
-      } else {
-        allIssues.set(key, { issue, votes: 1 });
-      }
-    }
-  }
-
-  // Filter by consensus (majority)
-  const consensusThreshold = Math.ceil(aiResults.length / 2);
-  const consensusIssues = Array.from(allIssues.values())
-    .filter(item => item.votes >= consensusThreshold)
-    .map(item => ({
-      ...item.issue,
-      confidence: Math.min(item.issue.confidence * (item.votes / aiResults.length) * 1.2, 1.0),
-      metadata: {
-        ...item.issue.metadata,
-        consensus: true,
-        votes: item.votes,
-        totalValidators: aiResults.length
-      }
-    }));
-
-  return {
-    issues: consensusIssues,
-    metadata: {
-      validatorVersion: 'consensus-1.0.0',
-      executionTime: Math.max(...aiResults.map(r => r.metadata?.executionTime || 0))
-    } as any
-  };
 }

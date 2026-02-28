@@ -46678,3 +46678,979 @@
 {"issues":[{"confidence":0.95,"idx":0,"mergedCount":1,"message":"SQL Injection Risk: The buildSqlQuery function directly interpolates the table name and id into the SQL string, allowing an attacker to inject malicious SQL via the id parameter.","range":{"endCol":1,"endLine":18,"startCol":1,"startLine":18},"ruleId":"ai-reasoning","severity":"critical","source":"groq-llama","sources":["gemini-validator"]},{"confidence":0.95,"idx":1,"mergedCount":1,"message":"Type Error and Potential Crash: maybeNumber is typed as number but receives a string from payload; calling toUpperCase() on a number will throw a runtime TypeError, causing the function to crash.","range":{"endCol":1,"endLine":52,"startCol":1,"startLine":52},"ruleId":"ai-reasoning","severity":"critical","source":"groq-llama","sources":["gemini-validator"]}],"level":"info","message":"Merged issues (returned to UI)","service":"api","timestamp":"2026-02-27T09:34:19.524Z"}
 {"level":"info","message":"Cached result with key: val:906d73ec1dd1c70450a9fc0cf8e8291ea842eb557bf58ad893eeb0cf667562fb, TTL: 7200s","service":"api","timestamp":"2026-02-27T09:34:20.134Z"}
 {"level":"warn","message":"Skipping validation logging: database not connected","service":"api","timestamp":"2026-02-27T09:34:20.145Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-27T18:37:38.156Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-27T18:37:38.163Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-27T18:37:38.164Z"}
+{"level":"info","message":"✅ Database connected","service":"api","timestamp":"2026-02-27T18:37:42.580Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-02-27T18:37:43.917Z"}
+{"level":"info","message":"Queue system initialized","service":"api","timestamp":"2026-02-27T18:37:44.166Z"}
+{"level":"info","message":"Total loaded 7 validators","service":"api","timestamp":"2026-02-27T18:38:16.180Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-02-27T18:38:16.181Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-02-27T18:38:16.181Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-02-27T18:38:16.183Z"}
+{"level":"info","message":"🔍 Found validator: Gemini Validator (gemini-validator)","service":"api","timestamp":"2026-02-27T18:38:16.183Z"}
+{"level":"info","message":"🔍 Found validator: OpenAI GPT Validator (openai-gpt)","service":"api","timestamp":"2026-02-27T18:38:16.202Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-02-27T18:38:16.203Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T18:38:16.204Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-02-27T18:38:16.205Z"}
+{"level":"info","message":"✅ Validator manager initialized with 7 validators.","service":"api","timestamp":"2026-02-27T18:38:16.216Z"}
+{"level":"info","message":"🚀 Server running on http://localhost:3000","service":"api","timestamp":"2026-02-27T18:38:16.241Z"}
+{"level":"info","message":"📡 WebSocket server ready","service":"api","timestamp":"2026-02-27T18:38:16.241Z"}
+{"level":"info","message":"🔐 Environment: development","service":"api","timestamp":"2026-02-27T18:38:16.242Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-27T18:39:42.839Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-27T18:39:42.845Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-27T18:39:42.846Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-02-27T18:39:44.197Z"}
+{"level":"info","message":"Total loaded 7 validators","service":"api","timestamp":"2026-02-27T18:39:45.993Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-02-27T18:39:45.994Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-02-27T18:39:45.995Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-02-27T18:39:45.995Z"}
+{"level":"info","message":"🔍 Found validator: Gemini Validator (gemini-validator)","service":"api","timestamp":"2026-02-27T18:39:45.998Z"}
+{"level":"info","message":"🔍 Found validator: OpenAI GPT Validator (openai-gpt)","service":"api","timestamp":"2026-02-27T18:39:45.999Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-02-27T18:39:46.000Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T18:39:46.001Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-02-27T18:39:46.002Z"}
+{"level":"warn","message":"🚫 Skipping blacklisted validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T18:39:46.010Z"}
+{"level":"info","message":"✅ Validator manager initialized with 6 validators.","service":"api","timestamp":"2026-02-27T18:39:46.011Z"}
+{"autoFix":false,"file":"multi-file-1-files.ts","level":"info","message":"Starting validation","mode":"sync","service":"api","source":"manual","timestamp":"2026-02-27T18:39:46.014Z"}
+{"level":"info","message":"Redacted 2 sensitive items from content","service":"api","timestamp":"2026-02-27T18:39:46.018Z"}
+{"level":"info","message":"Running 5 validators for type: code, language: typescript","service":"api","timestamp":"2026-02-27T18:39:46.020Z"}
+{"level":"info","message":"Multi-file mode: running local validators per-file, AI validators on combined content","service":"api","timestamp":"2026-02-27T18:39:46.022Z"}
+{"level":"info","message":"Validator split: 2 local, 3 AI","service":"api","timestamp":"2026-02-27T18:39:46.023Z"}
+{"level":"info","message":"Running 2 local validators on validator-target-10-issues.ts","service":"api","timestamp":"2026-02-27T18:39:46.023Z"}
+{"chunkedMode":false,"layeredMode":false,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T18:39:46.025Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T18:39:46.026Z"}
+{"level":"info","message":"Using standard validation mode","service":"api","timestamp":"2026-02-27T18:39:46.027Z"}
+{"id":"eslint","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T18:39:46.028Z","validator":"ESLint"}
+{"id":"eslint","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:39:46.030Z","validator":"ESLint"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T18:40:13.557Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:40:13.558Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","issues":1,"level":"info","message":"Validator complete","ms":1121,"service":"api","timestamp":"2026-02-27T18:40:14.678Z","validator":"TreeSitterValidator"}
+{"id":"eslint","issues":7,"level":"info","message":"Validator complete","ms":31585,"service":"api","timestamp":"2026-02-27T18:40:17.613Z","validator":"ESLint"}
+{"level":"info","message":"Running 3 AI validators on combined content","service":"api","timestamp":"2026-02-27T18:40:17.615Z"}
+{"chunkedMode":false,"layeredMode":true,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T18:40:17.616Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T18:40:17.620Z"}
+{"level":"info","message":"Using 3-layer token-optimized validation mode","service":"api","timestamp":"2026-02-27T18:40:17.622Z"}
+{"level":"info","message":"Starting layered validation","sequential":false,"service":"api","timestamp":"2026-02-27T18:40:17.624Z","totalValidators":3,"userPlan":"pro"}
+{"layer1":0,"layer2":0,"layer3":3,"level":"info","message":"Validator distribution","service":"api","timestamp":"2026-02-27T18:40:17.628Z"}
+{"level":"info","message":"Layer 1: Running local validators","service":"api","timestamp":"2026-02-27T18:40:17.630Z"}
+{"level":"info","message":"Layer 1 complete in 0ms, found 0 issues","service":"api","timestamp":"2026-02-27T18:40:17.631Z"}
+{"level":"info","message":"Layer 2: Skipped - no pattern validator category configured","service":"api","timestamp":"2026-02-27T18:40:17.633Z"}
+{"level":"info","message":"Layer 3 AI consensus check","planAllows":true,"privacyAllows":true,"service":"api","shouldRunAI":true,"timestamp":"2026-02-27T18:40:17.635Z","validatorsAvailable":true}
+{"level":"info","message":"Layer 3: Running AI validators","models":["anthropic-claude","gemini-validator","openai-gpt"],"service":"api","timestamp":"2026-02-27T18:40:17.637Z"}
+{"edgeCount":100,"fileName":"multi-file-1-files.ts","issueBasedCount":0,"level":"info","lineCount":67,"message":"Slice Analysis","nodeCount":81,"semanticCount":5,"service":"api","timestamp":"2026-02-27T18:40:17.731Z","totalSlices":5}
+{"calls":1,"complexity":"medium","exported":true,"function":"getUserById","hasAsync":true,"isAsync":true,"level":"info","lineCount":13,"lines":"21-33","message":"Slice 1/5","service":"api","snippetPreview":"  if (id == null) {\n    throw new Error('id required');\n  }\n...","timestamp":"2026-02-27T18:40:17.733Z","type":"semantic"}
+{"calls":3,"complexity":"medium","exported":true,"function":"resetPassword","hasAsync":true,"isAsync":true,"level":"info","lineCount":28,"lines":"35-62","message":"Slice 2/5","service":"api","snippetPreview":"  const user = await getUserById(userId);\n\n  if (user.isAdmi...","timestamp":"2026-02-27T18:40:17.736Z","type":"semantic"}
+{"calls":0,"complexity":"low","exported":true,"function":"calculateDiscount","hasAsync":false,"isAsync":false,"level":"info","lineCount":3,"lines":"64-66","message":"Slice 3/5","service":"api","snippetPreview":"  return price - price * (percentage / 100);\n}...","timestamp":"2026-02-27T18:40:17.739Z","type":"semantic"}
+{"calls":1,"complexity":"low","exported":false,"function":"parseJson","hasAsync":false,"isAsync":false,"level":"info","lineCount":3,"lines":"13-15","message":"Slice 4/5","service":"api","snippetPreview":"  return JSON.parse(input);\n}...","timestamp":"2026-02-27T18:40:17.741Z","type":"semantic"}
+{"calls":1,"complexity":"low","exported":false,"function":"buildSqlQuery","hasAsync":false,"isAsync":false,"level":"info","lineCount":3,"lines":"17-19","message":"Slice 5/5","service":"api","snippetPreview":"  return `SELECT * FROM ${table} WHERE id='${id}'`;\n}...","timestamp":"2026-02-27T18:40:17.747Z","type":"semantic"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T18:40:17.750Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:40:17.752Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T18:40:17.754Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:40:17.755Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T18:40:17.757Z","validator":"openai-gpt"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:40:17.759Z","validator":"openai-gpt"}
+{"issues":10,"level":"info","message":"Validator complete","ms":4536,"service":"api","timestamp":"2026-02-27T18:40:22.293Z","tokensUsed":3218,"validator":"openai-gpt"}
+{"issues":0,"level":"info","message":"Validator complete","ms":7833,"service":"api","timestamp":"2026-02-27T18:40:25.583Z","validator":"anthropic-claude"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T18:40:27.449Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T18:40:40.515Z"}
+{"issues":5,"level":"info","message":"Validator complete","ms":33824,"service":"api","timestamp":"2026-02-27T18:40:51.578Z","tokensUsed":24353,"validator":"gemini-validator"}
+{"error":null,"executionTime":4536,"issues":10,"level":"info","message":"AI Validator Result: anthropic-claude","model":"llama-3.3-70b-versatile","service":"api","status":"succeeded","timestamp":"2026-02-27T18:40:51.580Z","tokensUsed":3218,"validatorId":"llama-3.3-70b-versatile"}
+{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-7-sonnet-20250219\"},\"request_id\":\"req_011CYZ4btrgzBNLR84H71Js3\"}","executionTime":7833,"isRealClaude":false,"issues":0,"level":"info","message":"AI Validator Result: gemini-validator","model":"claude-3-7-sonnet-20250219","service":"api","status":"failed","timestamp":"2026-02-27T18:40:51.582Z","tokensUsed":0,"validatorId":"claude-3-7-sonnet-20250219"}
+{"error":null,"executionTime":33824,"issues":5,"level":"info","message":"AI Validator Result: openai-gpt","model":"compound-beta","service":"api","status":"succeeded","timestamp":"2026-02-27T18:40:51.585Z","tokensUsed":24353,"validatorId":"compound-beta"}
+{"level":"info","message":"Layer 3 complete in 33943ms, found 15 issues","service":"api","timestamp":"2026-02-27T18:40:51.587Z","tokensUsed":27571}
+{"level":"info","message":"Layered validation complete: L1=0, L2=0, L3=15, TokensUsed=27571, Sequential=false","service":"api","timestamp":"2026-02-27T18:40:51.588Z"}
+{"level":"info","message":"Validator run summary","service":"api","timestamp":"2026-02-27T18:40:51.589Z","totalTokensUsed":27571,"validators":[{"id":"tree-sitter-validator","issues":1,"ms":1121,"name":"TreeSitterValidator"},{"id":"eslint","issues":7,"ms":31585,"name":"ESLint"},{"issues":10,"ms":4536,"name":"openai-gpt","tokensUsed":3218},{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-7-sonnet-20250219\"},\"request_id\":\"req_011CYZ4btrgzBNLR84H71Js3\"}","issues":0,"ms":7833,"name":"anthropic-claude"},{"issues":5,"ms":33824,"name":"gemini-validator","tokensUsed":24353}]}
+{"consensusPossible":true,"level":"info","message":"Merging results from 2 AI validators, consensus threshold: 2+ validators must agree","service":"api","timestamp":"2026-02-27T18:40:51.600Z"}
+{"level":"info","message":"Consensus filtering: 3 issues kept (13 rejected due to low consensus)","service":"api","timestamp":"2026-02-27T18:40:51.682Z"}
+{"level":"info","message":"Merged 3 issues for UI display","service":"api","timestamp":"2026-02-27T18:40:51.684Z"}
+{"level":"info","message":"AI Reasoner curated 18 issues to be fixed","service":"api","timestamp":"2026-02-27T18:40:51.688Z"}
+{"level":"info","maxIssues":100,"mergedIssues":3,"message":"Issue counts","rawIssues":23,"returnedIssues":3,"service":"api","timestamp":"2026-02-27T18:40:51.689Z"}
+{"issues":[{"confidence":1,"idx":0,"mergedCount":2,"message":"SQL Injection vulnerability: The `buildSqlQuery` function directly interpolates the `table` and `id` parameters into the SQL string (`return `SELECT * FROM ${table} WHERE id='${id}'`;`). If `id` (or `table`) originates from user input, an attacker can inject arbitrary SQL, leading to data breach or manipulation.","range":{"endCol":1,"endLine":18,"startCol":1,"startLine":18},"ruleId":"ai-reasoning","severity":"critical","source":"groq-llama","sources":["openai-gpt","gemini-validator"]},{"confidence":0.97,"idx":1,"mergedCount":1,"message":"Invalid method call on a number (runtime TypeError): `maybeNumber` is typed as `number` but the code calls `maybeNumber.toUpperCase()`. Numbers do not have a `toUpperCase` method, causing a runtime `TypeError` and breaking the function.","range":{"endCol":1,"endLine":52,"startCol":1,"startLine":52},"ruleId":"ai-reasoning","severity":"major","source":"groq-llama","sources":["gemini-validator"]},{"confidence":0.95,"idx":2,"mergedCount":1,"message":"Array index out‑of‑bounds access: `tokens` has three elements (indices 0‑2), yet the code accesses `tokens[10]` and calls `.trim()` on the result. This yields `undefined.trim()`, throwing a runtime error.","range":{"endCol":1,"endLine":55,"startCol":1,"startLine":55},"ruleId":"ai-reasoning","severity":"major","source":"groq-llama","sources":["gemini-validator"]}],"level":"info","message":"Merged issues (returned to UI)","service":"api","timestamp":"2026-02-27T18:40:51.691Z"}
+{"level":"info","message":"Cached result with key: val:906d73ec1dd1c70450a9fc0cf8e8291ea842eb557bf58ad893eeb0cf667562fb, TTL: 7200s","service":"api","timestamp":"2026-02-27T18:40:52.286Z"}
+{"level":"warn","message":"Skipping validation logging: database not connected","service":"api","timestamp":"2026-02-27T18:40:52.290Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T18:42:58.103Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T18:43:09.061Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-27T18:45:50.879Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-27T18:45:50.885Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-27T18:45:50.886Z"}
+{"level":"warn","message":"Redis error: Connection timeout","service":"api","stack":"Error: Connection timeout\n    at Socket.<anonymous> (C:\\Users\\USER\\Downloads\\Extention-master\\Extention-master\\node_modules\\.pnpm\\@redis+client@1.6.1\\node_modules\\@redis\\client\\dist\\lib\\client\\socket.js:177:124)\n    at Object.onceWrapper (node:events:622:28)\n    at Socket.emit (node:events:508:28)\n    at Socket._onTimeout (node:net:604:8)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)","timestamp":"2026-02-27T18:45:53.011Z"}
+{"level":"info","message":"Redis reconnecting...","service":"api","timestamp":"2026-02-27T18:45:53.025Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-02-27T18:45:53.351Z"}
+{"level":"info","message":"Total loaded 7 validators","service":"api","timestamp":"2026-02-27T18:45:55.151Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-02-27T18:45:55.152Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-02-27T18:45:55.153Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-02-27T18:45:55.154Z"}
+{"level":"info","message":"🔍 Found validator: Gemini Validator (gemini-validator)","service":"api","timestamp":"2026-02-27T18:45:55.155Z"}
+{"level":"info","message":"🔍 Found validator: OpenAI GPT Validator (openai-gpt)","service":"api","timestamp":"2026-02-27T18:45:55.156Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-02-27T18:45:55.157Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T18:45:55.158Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-02-27T18:45:55.159Z"}
+{"level":"warn","message":"🚫 Skipping blacklisted validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T18:45:55.167Z"}
+{"level":"info","message":"✅ Validator manager initialized with 6 validators.","service":"api","timestamp":"2026-02-27T18:45:55.168Z"}
+{"autoFix":false,"file":"multi-file-1-files.ts","level":"info","message":"Starting validation","mode":"sync","service":"api","source":"manual","timestamp":"2026-02-27T18:45:55.172Z"}
+{"level":"info","message":"Redacted 2 sensitive items from content","service":"api","timestamp":"2026-02-27T18:45:55.174Z"}
+{"level":"info","message":"Running 5 validators for type: code, language: typescript","service":"api","timestamp":"2026-02-27T18:45:55.176Z"}
+{"level":"info","message":"Multi-file mode: running local validators per-file, AI validators on combined content","service":"api","timestamp":"2026-02-27T18:45:55.176Z"}
+{"level":"info","message":"Validator split: 2 local, 3 AI","service":"api","timestamp":"2026-02-27T18:45:55.177Z"}
+{"level":"info","message":"Running 2 local validators on validator-target-10-issues.ts","service":"api","timestamp":"2026-02-27T18:45:55.178Z"}
+{"chunkedMode":false,"layeredMode":false,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T18:45:55.179Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T18:45:55.182Z"}
+{"level":"info","message":"Using standard validation mode","service":"api","timestamp":"2026-02-27T18:45:55.183Z"}
+{"id":"eslint","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T18:45:55.186Z","validator":"ESLint"}
+{"id":"eslint","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:45:55.188Z","validator":"ESLint"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T18:45:56.683Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:45:56.687Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","issues":1,"level":"info","message":"Validator complete","ms":103,"service":"api","timestamp":"2026-02-27T18:45:56.786Z","validator":"TreeSitterValidator"}
+{"id":"eslint","issues":7,"level":"info","message":"Validator complete","ms":1943,"service":"api","timestamp":"2026-02-27T18:45:57.129Z","validator":"ESLint"}
+{"level":"info","message":"Running 3 AI validators on combined content","service":"api","timestamp":"2026-02-27T18:45:57.131Z"}
+{"chunkedMode":false,"layeredMode":true,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T18:45:57.131Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T18:45:57.133Z"}
+{"level":"info","message":"Using 3-layer token-optimized validation mode","service":"api","timestamp":"2026-02-27T18:45:57.133Z"}
+{"level":"info","message":"Starting layered validation","sequential":false,"service":"api","timestamp":"2026-02-27T18:45:57.135Z","totalValidators":3,"userPlan":"pro"}
+{"layer1":0,"layer2":0,"layer3":3,"level":"info","message":"Validator distribution","service":"api","timestamp":"2026-02-27T18:45:57.136Z"}
+{"level":"info","message":"Layer 1: Running local validators","service":"api","timestamp":"2026-02-27T18:45:57.137Z"}
+{"level":"info","message":"Layer 1 complete in 0ms, found 0 issues","service":"api","timestamp":"2026-02-27T18:45:57.138Z"}
+{"level":"info","message":"Layer 2: Skipped - no pattern validator category configured","service":"api","timestamp":"2026-02-27T18:45:57.139Z"}
+{"level":"info","message":"Layer 3 AI consensus check","planAllows":true,"privacyAllows":true,"service":"api","shouldRunAI":true,"timestamp":"2026-02-27T18:45:57.140Z","validatorsAvailable":true}
+{"level":"info","message":"Layer 3: Running AI validators","models":["anthropic-claude","gemini-validator","openai-gpt"],"service":"api","timestamp":"2026-02-27T18:45:57.142Z"}
+{"edgeCount":100,"fileName":"multi-file-1-files.ts","issueBasedCount":0,"level":"info","lineCount":67,"message":"Slice Analysis","nodeCount":81,"semanticCount":5,"service":"api","timestamp":"2026-02-27T18:45:57.193Z","totalSlices":5}
+{"calls":1,"complexity":"medium","exported":true,"function":"getUserById","hasAsync":true,"isAsync":true,"level":"info","lineCount":13,"lines":"21-33","message":"Slice 1/5","service":"api","snippetPreview":"  if (id == null) {\n    throw new Error('id required');\n  }\n...","timestamp":"2026-02-27T18:45:57.195Z","type":"semantic"}
+{"calls":3,"complexity":"medium","exported":true,"function":"resetPassword","hasAsync":true,"isAsync":true,"level":"info","lineCount":28,"lines":"35-62","message":"Slice 2/5","service":"api","snippetPreview":"  const user = await getUserById(userId);\n\n  if (user.isAdmi...","timestamp":"2026-02-27T18:45:57.197Z","type":"semantic"}
+{"calls":0,"complexity":"low","exported":true,"function":"calculateDiscount","hasAsync":false,"isAsync":false,"level":"info","lineCount":3,"lines":"64-66","message":"Slice 3/5","service":"api","snippetPreview":"  return price - price * (percentage / 100);\n}...","timestamp":"2026-02-27T18:45:57.199Z","type":"semantic"}
+{"calls":1,"complexity":"low","exported":false,"function":"parseJson","hasAsync":false,"isAsync":false,"level":"info","lineCount":3,"lines":"13-15","message":"Slice 4/5","service":"api","snippetPreview":"  return JSON.parse(input);\n}...","timestamp":"2026-02-27T18:45:57.201Z","type":"semantic"}
+{"calls":1,"complexity":"low","exported":false,"function":"buildSqlQuery","hasAsync":false,"isAsync":false,"level":"info","lineCount":3,"lines":"17-19","message":"Slice 5/5","service":"api","snippetPreview":"  return `SELECT * FROM ${table} WHERE id='${id}'`;\n}...","timestamp":"2026-02-27T18:45:57.208Z","type":"semantic"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T18:45:57.210Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:45:57.212Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T18:45:57.214Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:45:57.215Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T18:45:57.217Z","validator":"openai-gpt"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:45:57.218Z","validator":"openai-gpt"}
+{"issues":8,"level":"info","message":"Validator complete","ms":2766,"service":"api","timestamp":"2026-02-27T18:45:59.983Z","tokensUsed":3012,"validator":"openai-gpt"}
+{"issues":5,"level":"info","message":"Validator complete","ms":11848,"service":"api","timestamp":"2026-02-27T18:46:09.062Z","tokensUsed":13824,"validator":"gemini-validator"}
+{"issues":0,"level":"info","message":"Validator complete","ms":17545,"service":"api","timestamp":"2026-02-27T18:46:14.755Z","validator":"anthropic-claude"}
+{"error":null,"executionTime":2766,"issues":8,"level":"info","message":"AI Validator Result: anthropic-claude","model":"llama-3.3-70b-versatile","service":"api","status":"succeeded","timestamp":"2026-02-27T18:46:14.757Z","tokensUsed":3012,"validatorId":"llama-3.3-70b-versatile"}
+{"error":null,"executionTime":11848,"issues":5,"level":"info","message":"AI Validator Result: gemini-validator","model":"compound-beta","service":"api","status":"succeeded","timestamp":"2026-02-27T18:46:14.759Z","tokensUsed":13824,"validatorId":"compound-beta"}
+{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-7-sonnet-20250219\"},\"request_id\":\"req_011CYZ53dn45cLD3UzfPwnX6\"}","executionTime":17545,"isRealClaude":false,"issues":0,"level":"info","message":"AI Validator Result: openai-gpt","model":"claude-3-7-sonnet-20250219","service":"api","status":"failed","timestamp":"2026-02-27T18:46:14.761Z","tokensUsed":0,"validatorId":"claude-3-7-sonnet-20250219"}
+{"level":"info","message":"Layer 3 complete in 17617ms, found 13 issues","service":"api","timestamp":"2026-02-27T18:46:14.763Z","tokensUsed":16836}
+{"level":"info","message":"Layered validation complete: L1=0, L2=0, L3=13, TokensUsed=16836, Sequential=false","service":"api","timestamp":"2026-02-27T18:46:14.765Z"}
+{"level":"info","message":"Validator run summary","service":"api","timestamp":"2026-02-27T18:46:14.767Z","totalTokensUsed":16836,"validators":[{"id":"tree-sitter-validator","issues":1,"ms":103,"name":"TreeSitterValidator"},{"id":"eslint","issues":7,"ms":1943,"name":"ESLint"},{"issues":8,"ms":2766,"name":"openai-gpt","tokensUsed":3012},{"issues":5,"ms":11848,"name":"gemini-validator","tokensUsed":13824},{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-7-sonnet-20250219\"},\"request_id\":\"req_011CYZ53dn45cLD3UzfPwnX6\"}","issues":0,"ms":17545,"name":"anthropic-claude"}]}
+{"consensusPossible":true,"level":"info","message":"Merging results from 2 AI validators, consensus threshold: 2+ validators must agree","service":"api","timestamp":"2026-02-27T18:46:14.774Z"}
+{"level":"info","message":"Consensus filtering: 5 issues kept (8 rejected due to low consensus)","service":"api","timestamp":"2026-02-27T18:46:14.777Z"}
+{"level":"info","message":"Merged 5 issues for UI display","service":"api","timestamp":"2026-02-27T18:46:14.778Z"}
+{"level":"info","message":"AI Reasoner curated 16 issues to be fixed","service":"api","timestamp":"2026-02-27T18:46:14.782Z"}
+{"level":"info","maxIssues":100,"mergedIssues":5,"message":"Issue counts","rawIssues":21,"returnedIssues":5,"service":"api","timestamp":"2026-02-27T18:46:14.784Z"}
+{"issues":[{"confidence":0.98,"idx":0,"mergedCount":1,"message":"Runtime TypeError: calling toUpperCase on a number: `maybeNumber` is typed as `number` but actually holds a string value from the parsed JSON. The subsequent call `maybeNumber.toUpperCase()` will throw a TypeError at runtime because numbers do not have a `toUpperCase` method.","range":{"endCol":1,"endLine":52,"startCol":1,"startLine":51},"ruleId":"ai-reasoning","severity":"critical","source":"groq-llama","sources":["gemini-validator"]},{"confidence":0.97,"idx":1,"mergedCount":1,"message":"Out-of-bounds array access leading to TypeError: `tokens` only contains three elements, yet the code accesses `tokens[10]` and calls `.trim()` on it: `console.log(tokens[10].trim());`. `tokens[10]` is `undefined`, so calling `.trim()` throws a TypeError.","range":{"endCol":1,"endLine":55,"startCol":1,"startLine":55},"ruleId":"ai-reasoning","severity":"critical","source":"groq-llama","sources":["gemini-validator"]},{"confidence":1,"idx":2,"mergedCount":2,"message":"SQL Injection Vulnerability in query construction: The function `buildSqlQuery` directly interpolates the `id` parameter into the SQL string without any sanitization or parameterization: `return `SELECT * FROM ${table} WHERE id='${id}'`;`. Since `id` originates from user input (`userId`), an attacker could inject malicious SQL by supplying a crafted id value.","range":{"endCol":1,"endLine":19,"startCol":1,"startLine":17},"ruleId":"ai-reasoning","severity":"major","source":"groq-llama","sources":["openai-gpt","gemini-validator"]},{"confidence":1,"idx":3,"mergedCount":3,"message":"Uncaught JSON.parse error on malformed password input: `parseJson` is used to build a JSON string with the raw `newPassword`: `parseJson('{\"password\": \"' + newPassword + '\"}')`. If `newPassword` contains a double‑quote or other characters that break JSON syntax, `JSON.parse` will throw, and the error is not caught, causing the function to fail unexpectedly.","range":{"endCol":1,"endLine":40,"startCol":1,"startLine":40},"ruleId":"ai-reasoning","severity":"major","source":"groq-llama","sources":["openai-gpt","gemini-validator"]},{"confidence":1,"idx":4,"mergedCount":2,"message":"Weak password accepted without rejection: The code only logs a warning when `newPassword.length < 8` but still proceeds to reset the password, allowing weak passwords to be set: `if (newPassword.length < 8) { console.log('weak password accepted'); }`.","range":{"endCol":1,"endLine":47,"startCol":1,"startLine":45},"ruleId":"ai-reasoning","severity":"major","source":"groq-llama","sources":["openai-gpt","gemini-validator"]}],"level":"info","message":"Merged issues (returned to UI)","service":"api","timestamp":"2026-02-27T18:46:14.785Z"}
+{"level":"info","message":"Cached result with key: val:906d73ec1dd1c70450a9fc0cf8e8291ea842eb557bf58ad893eeb0cf667562fb, TTL: 7200s","service":"api","timestamp":"2026-02-27T18:46:15.264Z"}
+{"level":"warn","message":"Skipping validation logging: database not connected","service":"api","timestamp":"2026-02-27T18:46:15.269Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-27T18:48:53.881Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-27T18:48:53.888Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-27T18:48:53.889Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-02-27T18:48:55.335Z"}
+{"level":"info","message":"Total loaded 7 validators","service":"api","timestamp":"2026-02-27T18:48:57.052Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-02-27T18:48:57.053Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-02-27T18:48:57.054Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-02-27T18:48:57.055Z"}
+{"level":"info","message":"🔍 Found validator: Gemini Validator (gemini-validator)","service":"api","timestamp":"2026-02-27T18:48:57.055Z"}
+{"level":"info","message":"🔍 Found validator: OpenAI GPT Validator (openai-gpt)","service":"api","timestamp":"2026-02-27T18:48:57.056Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-02-27T18:48:57.057Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T18:48:57.058Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-02-27T18:48:57.059Z"}
+{"level":"warn","message":"🚫 Skipping blacklisted validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T18:48:57.067Z"}
+{"level":"info","message":"✅ Validator manager initialized with 6 validators.","service":"api","timestamp":"2026-02-27T18:48:57.068Z"}
+{"autoFix":false,"file":"multi-file-1-files.ts","level":"info","message":"Starting validation","mode":"sync","service":"api","source":"manual","timestamp":"2026-02-27T18:48:57.071Z"}
+{"level":"info","message":"Redacted 2 sensitive items from content","service":"api","timestamp":"2026-02-27T18:48:57.073Z"}
+{"level":"info","message":"Running 5 validators for type: code, language: typescript","service":"api","timestamp":"2026-02-27T18:48:57.075Z"}
+{"level":"info","message":"Multi-file mode: running local validators per-file, AI validators on combined content","service":"api","timestamp":"2026-02-27T18:48:57.076Z"}
+{"level":"info","message":"Validator split: 2 local, 3 AI","service":"api","timestamp":"2026-02-27T18:48:57.077Z"}
+{"level":"info","message":"Running 2 local validators on validator-target-10-issues.ts","service":"api","timestamp":"2026-02-27T18:48:57.079Z"}
+{"chunkedMode":false,"layeredMode":false,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T18:48:57.080Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T18:48:57.084Z"}
+{"level":"info","message":"Using standard validation mode","service":"api","timestamp":"2026-02-27T18:48:57.085Z"}
+{"id":"eslint","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T18:48:57.086Z","validator":"ESLint"}
+{"id":"eslint","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:48:57.087Z","validator":"ESLint"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T18:48:58.542Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:48:58.543Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","issues":1,"level":"info","message":"Validator complete","ms":48,"service":"api","timestamp":"2026-02-27T18:48:58.590Z","validator":"TreeSitterValidator"}
+{"id":"eslint","issues":7,"level":"info","message":"Validator complete","ms":1944,"service":"api","timestamp":"2026-02-27T18:48:59.030Z","validator":"ESLint"}
+{"level":"info","message":"Running 3 AI validators on combined content","service":"api","timestamp":"2026-02-27T18:48:59.070Z"}
+{"chunkedMode":false,"layeredMode":true,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T18:48:59.070Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T18:48:59.072Z"}
+{"level":"info","message":"Using 3-layer token-optimized validation mode","service":"api","timestamp":"2026-02-27T18:48:59.073Z"}
+{"level":"info","message":"Starting layered validation","sequential":false,"service":"api","timestamp":"2026-02-27T18:48:59.075Z","totalValidators":3,"userPlan":"pro"}
+{"layer1":0,"layer2":0,"layer3":3,"level":"info","message":"Validator distribution","service":"api","timestamp":"2026-02-27T18:48:59.076Z"}
+{"level":"info","message":"Layer 1: Running local validators","service":"api","timestamp":"2026-02-27T18:48:59.078Z"}
+{"level":"info","message":"Layer 1 complete in 0ms, found 0 issues","service":"api","timestamp":"2026-02-27T18:48:59.079Z"}
+{"level":"info","message":"Layer 2: Skipped - no pattern validator category configured","service":"api","timestamp":"2026-02-27T18:48:59.080Z"}
+{"level":"info","message":"Layer 3 AI consensus check","planAllows":true,"privacyAllows":true,"service":"api","shouldRunAI":true,"timestamp":"2026-02-27T18:48:59.084Z","validatorsAvailable":true}
+{"level":"info","message":"Layer 3: Running AI validators","models":["anthropic-claude","gemini-validator","openai-gpt"],"service":"api","timestamp":"2026-02-27T18:48:59.086Z"}
+{"edgeCount":100,"fileName":"multi-file-1-files.ts","issueBasedCount":0,"level":"info","lineCount":67,"message":"Slice Analysis","nodeCount":81,"semanticCount":5,"service":"api","timestamp":"2026-02-27T18:48:59.175Z","totalSlices":5}
+{"calls":1,"complexity":"medium","exported":true,"function":"getUserById","hasAsync":true,"isAsync":true,"level":"info","lineCount":13,"lines":"21-33","message":"Slice 1/5","service":"api","snippetPreview":"  if (id == null) {\n    throw new Error('id required');\n  }\n...","timestamp":"2026-02-27T18:48:59.179Z","type":"semantic"}
+{"calls":3,"complexity":"medium","exported":true,"function":"resetPassword","hasAsync":true,"isAsync":true,"level":"info","lineCount":28,"lines":"35-62","message":"Slice 2/5","service":"api","snippetPreview":"  const user = await getUserById(userId);\n\n  if (user.isAdmi...","timestamp":"2026-02-27T18:48:59.182Z","type":"semantic"}
+{"calls":0,"complexity":"low","exported":true,"function":"calculateDiscount","hasAsync":false,"isAsync":false,"level":"info","lineCount":3,"lines":"64-66","message":"Slice 3/5","service":"api","snippetPreview":"  return price - price * (percentage / 100);\n}...","timestamp":"2026-02-27T18:48:59.184Z","type":"semantic"}
+{"calls":1,"complexity":"low","exported":false,"function":"parseJson","hasAsync":false,"isAsync":false,"level":"info","lineCount":3,"lines":"13-15","message":"Slice 4/5","service":"api","snippetPreview":"  return JSON.parse(input);\n}...","timestamp":"2026-02-27T18:48:59.189Z","type":"semantic"}
+{"calls":1,"complexity":"low","exported":false,"function":"buildSqlQuery","hasAsync":false,"isAsync":false,"level":"info","lineCount":3,"lines":"17-19","message":"Slice 5/5","service":"api","snippetPreview":"  return `SELECT * FROM ${table} WHERE id='${id}'`;\n}...","timestamp":"2026-02-27T18:48:59.191Z","type":"semantic"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T18:48:59.193Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:48:59.194Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T18:48:59.196Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:48:59.197Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T18:48:59.199Z","validator":"openai-gpt"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:48:59.200Z","validator":"openai-gpt"}
+{"issues":0,"level":"info","message":"Validator complete","ms":1822,"service":"api","timestamp":"2026-02-27T18:49:01.016Z","validator":"anthropic-claude"}
+{"issues":11,"level":"info","message":"Validator complete","ms":3211,"service":"api","timestamp":"2026-02-27T18:49:02.411Z","tokensUsed":3324,"validator":"openai-gpt"}
+{"issues":7,"level":"info","message":"Validator complete","ms":9132,"service":"api","timestamp":"2026-02-27T18:49:08.328Z","tokensUsed":10402,"validator":"gemini-validator"}
+{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-7-sonnet-20250219\"},\"request_id\":\"req_011CYZ5FtuUWm61KJvxfeXJJ\"}","executionTime":1822,"isRealClaude":false,"issues":0,"level":"info","message":"AI Validator Result: anthropic-claude","model":"claude-3-7-sonnet-20250219","service":"api","status":"failed","timestamp":"2026-02-27T18:49:08.329Z","tokensUsed":0,"validatorId":"claude-3-7-sonnet-20250219"}
+{"error":null,"executionTime":3211,"issues":11,"level":"info","message":"AI Validator Result: gemini-validator","model":"llama-3.3-70b-versatile","service":"api","status":"succeeded","timestamp":"2026-02-27T18:49:08.334Z","tokensUsed":3324,"validatorId":"llama-3.3-70b-versatile"}
+{"error":null,"executionTime":9132,"issues":7,"level":"info","message":"AI Validator Result: openai-gpt","model":"compound-beta","service":"api","status":"succeeded","timestamp":"2026-02-27T18:49:08.335Z","tokensUsed":10402,"validatorId":"compound-beta"}
+{"level":"info","message":"Layer 3 complete in 9249ms, found 18 issues","service":"api","timestamp":"2026-02-27T18:49:08.337Z","tokensUsed":13726}
+{"level":"info","message":"Layered validation complete: L1=0, L2=0, L3=18, TokensUsed=13726, Sequential=false","service":"api","timestamp":"2026-02-27T18:49:08.338Z"}
+{"level":"info","message":"Validator run summary","service":"api","timestamp":"2026-02-27T18:49:08.339Z","totalTokensUsed":13726,"validators":[{"id":"tree-sitter-validator","issues":1,"ms":48,"name":"TreeSitterValidator"},{"id":"eslint","issues":7,"ms":1944,"name":"ESLint"},{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-7-sonnet-20250219\"},\"request_id\":\"req_011CYZ5FtuUWm61KJvxfeXJJ\"}","issues":0,"ms":1822,"name":"anthropic-claude"},{"issues":11,"ms":3211,"name":"openai-gpt","tokensUsed":3324},{"issues":7,"ms":9132,"name":"gemini-validator","tokensUsed":10402}]}
+{"consensusPossible":true,"level":"info","message":"Merging results from 2 AI validators, consensus threshold: 2+ validators must agree","service":"api","timestamp":"2026-02-27T18:49:08.346Z"}
+{"level":"info","message":"Consensus filtering: 4 issues kept (12 rejected due to low consensus)","service":"api","timestamp":"2026-02-27T18:49:08.348Z"}
+{"level":"info","message":"Merged 4 issues for UI display","service":"api","timestamp":"2026-02-27T18:49:08.349Z"}
+{"level":"info","message":"AI Reasoner curated 19 issues to be fixed","service":"api","timestamp":"2026-02-27T18:49:08.355Z"}
+{"level":"info","maxIssues":100,"mergedIssues":4,"message":"Issue counts","rawIssues":26,"returnedIssues":4,"service":"api","timestamp":"2026-02-27T18:49:08.357Z"}
+{"issues":[{"confidence":1,"idx":0,"mergedCount":2,"message":"SQL Injection Vulnerability: The `buildSqlQuery` function directly interpolates the `table` and `id` parameters into the SQL string without any sanitization, allowing an attacker to inject malicious SQL via a crafted `id` value.","range":{"endCol":1,"endLine":18,"startCol":1,"startLine":18},"ruleId":"ai-reasoning","severity":"critical","source":"groq-llama","sources":["openai-gpt","gemini-validator"]},{"confidence":0.98,"idx":1,"mergedCount":1,"message":"Runtime Type Error – Calling toUpperCase on a Number: `maybeNumber` is typed as `number`, yet the code calls `maybeNumber.toUpperCase()`, which does not exist on numbers and will throw a TypeError at runtime.","range":{"endCol":1,"endLine":52,"startCol":1,"startLine":52},"ruleId":"ai-reasoning","severity":"critical","source":"groq-llama","sources":["gemini-validator"]},{"confidence":0.97,"idx":2,"mergedCount":1,"message":"Out‑of‑Bounds Array Access: `tokens` has three elements, but the code accesses `tokens[10]` and then calls `.trim()` on the result, which will cause a runtime error (`Cannot read property 'trim' of undefined`).","range":{"endCol":1,"endLine":55,"startCol":1,"startLine":55},"ruleId":"ai-reasoning","severity":"critical","source":"groq-llama","sources":["gemini-validator"]},{"confidence":1,"idx":3,"mergedCount":2,"message":"Unhandled JSON Parse Errors: `parseJson` simply returns `JSON.parse(input)` without a try/catch block. If the input string is malformed, the function will throw and potentially crash the caller.","range":{"endCol":1,"endLine":14,"startCol":1,"startLine":13},"ruleId":"ai-reasoning","severity":"major","source":"groq-llama","sources":["openai-gpt","gemini-validator"]}],"level":"info","message":"Merged issues (returned to UI)","service":"api","timestamp":"2026-02-27T18:49:08.358Z"}
+{"level":"info","message":"Cached result with key: val:906d73ec1dd1c70450a9fc0cf8e8291ea842eb557bf58ad893eeb0cf667562fb, TTL: 7200s","service":"api","timestamp":"2026-02-27T18:49:08.937Z"}
+{"level":"warn","message":"Skipping validation logging: database not connected","service":"api","timestamp":"2026-02-27T18:49:08.941Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T18:49:35.771Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T18:49:46.321Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-27T18:52:24.997Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-27T18:52:25.005Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-27T18:52:25.007Z"}
+{"level":"info","message":"✅ Database connected","service":"api","timestamp":"2026-02-27T18:52:38.907Z"}
+{"level":"warn","message":"Redis error: Connection timeout","service":"api","stack":"Error: Connection timeout\n    at Socket.<anonymous> (C:\\Users\\USER\\Downloads\\Extention-master\\Extention-master\\node_modules\\.pnpm\\@redis+client@1.6.1\\node_modules\\@redis\\client\\dist\\lib\\client\\socket.js:177:124)\n    at Object.onceWrapper (node:events:622:28)\n    at Socket.emit (node:events:508:28)\n    at Socket._onTimeout (node:net:604:8)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)","timestamp":"2026-02-27T18:52:40.922Z"}
+{"level":"info","message":"Redis reconnecting...","service":"api","timestamp":"2026-02-27T18:52:40.936Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-02-27T18:52:42.342Z"}
+{"level":"info","message":"Queue system initialized","service":"api","timestamp":"2026-02-27T18:52:42.586Z"}
+{"level":"info","message":"Total loaded 7 validators","service":"api","timestamp":"2026-02-27T18:52:43.993Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-02-27T18:52:43.995Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-02-27T18:52:43.996Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-02-27T18:52:43.997Z"}
+{"level":"info","message":"🔍 Found validator: Gemini Validator (gemini-validator)","service":"api","timestamp":"2026-02-27T18:52:43.998Z"}
+{"level":"info","message":"🔍 Found validator: OpenAI GPT Validator (openai-gpt)","service":"api","timestamp":"2026-02-27T18:52:43.999Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-02-27T18:52:44.000Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T18:52:44.000Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-02-27T18:52:44.001Z"}
+{"level":"info","message":"✅ Validator manager initialized with 7 validators.","service":"api","timestamp":"2026-02-27T18:52:44.011Z"}
+{"level":"info","message":"🚀 Server running on http://localhost:3000","service":"api","timestamp":"2026-02-27T18:52:44.022Z"}
+{"level":"info","message":"📡 WebSocket server ready","service":"api","timestamp":"2026-02-27T18:52:44.024Z"}
+{"level":"info","message":"🔐 Environment: development","service":"api","timestamp":"2026-02-27T18:52:44.025Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-27T18:52:50.948Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-27T18:52:50.956Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-27T18:52:50.958Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-02-27T18:52:51.359Z"}
+{"level":"info","message":"Total loaded 7 validators","service":"api","timestamp":"2026-02-27T18:52:53.098Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-02-27T18:52:53.099Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-02-27T18:52:53.100Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-02-27T18:52:53.101Z"}
+{"level":"info","message":"🔍 Found validator: Gemini Validator (gemini-validator)","service":"api","timestamp":"2026-02-27T18:52:53.102Z"}
+{"level":"info","message":"🔍 Found validator: OpenAI GPT Validator (openai-gpt)","service":"api","timestamp":"2026-02-27T18:52:53.104Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-02-27T18:52:53.105Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T18:52:53.106Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-02-27T18:52:53.107Z"}
+{"level":"warn","message":"🚫 Skipping blacklisted validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T18:52:53.116Z"}
+{"level":"info","message":"✅ Validator manager initialized with 6 validators.","service":"api","timestamp":"2026-02-27T18:52:53.117Z"}
+{"autoFix":false,"file":"multi-file-1-files.ts","level":"info","message":"Starting validation","mode":"sync","service":"api","source":"manual","timestamp":"2026-02-27T18:52:53.121Z"}
+{"level":"info","message":"Redacted 2 sensitive items from content","service":"api","timestamp":"2026-02-27T18:52:53.125Z"}
+{"level":"info","message":"Running 5 validators for type: code, language: typescript","service":"api","timestamp":"2026-02-27T18:52:53.127Z"}
+{"level":"info","message":"Multi-file mode: running local validators per-file, AI validators on combined content","service":"api","timestamp":"2026-02-27T18:52:53.128Z"}
+{"level":"info","message":"Validator split: 2 local, 3 AI","service":"api","timestamp":"2026-02-27T18:52:53.129Z"}
+{"level":"info","message":"Running 2 local validators on validator-target-10-issues.ts","service":"api","timestamp":"2026-02-27T18:52:53.130Z"}
+{"chunkedMode":false,"layeredMode":false,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T18:52:53.131Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T18:52:53.132Z"}
+{"level":"info","message":"Using standard validation mode","service":"api","timestamp":"2026-02-27T18:52:53.134Z"}
+{"id":"eslint","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T18:52:53.135Z","validator":"ESLint"}
+{"id":"eslint","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:52:53.136Z","validator":"ESLint"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T18:52:54.635Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:52:54.636Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","issues":1,"level":"info","message":"Validator complete","ms":47,"service":"api","timestamp":"2026-02-27T18:52:54.682Z","validator":"TreeSitterValidator"}
+{"id":"eslint","issues":7,"level":"info","message":"Validator complete","ms":1770,"service":"api","timestamp":"2026-02-27T18:52:54.905Z","validator":"ESLint"}
+{"level":"info","message":"Running 3 AI validators on combined content","service":"api","timestamp":"2026-02-27T18:52:54.906Z"}
+{"chunkedMode":false,"layeredMode":true,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T18:52:54.907Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T18:52:54.908Z"}
+{"level":"info","message":"Using 3-layer token-optimized validation mode","service":"api","timestamp":"2026-02-27T18:52:54.909Z"}
+{"level":"info","message":"Starting layered validation","sequential":false,"service":"api","timestamp":"2026-02-27T18:52:54.910Z","totalValidators":3,"userPlan":"pro"}
+{"layer1":0,"layer2":0,"layer3":3,"level":"info","message":"Validator distribution","service":"api","timestamp":"2026-02-27T18:52:54.912Z"}
+{"level":"info","message":"Layer 1: Running local validators","service":"api","timestamp":"2026-02-27T18:52:54.913Z"}
+{"level":"info","message":"Layer 1 complete in 0ms, found 0 issues","service":"api","timestamp":"2026-02-27T18:52:54.914Z"}
+{"level":"info","message":"Layer 2: Skipped - no pattern validator category configured","service":"api","timestamp":"2026-02-27T18:52:54.914Z"}
+{"level":"info","message":"Layer 3 AI consensus check","planAllows":true,"privacyAllows":true,"service":"api","shouldRunAI":true,"timestamp":"2026-02-27T18:52:54.915Z","validatorsAvailable":true}
+{"level":"info","message":"Layer 3: Running AI validators","models":["anthropic-claude","gemini-validator","openai-gpt"],"service":"api","timestamp":"2026-02-27T18:52:54.917Z"}
+{"edgeCount":100,"fileName":"multi-file-1-files.ts","issueBasedCount":0,"level":"info","lineCount":67,"message":"Slice Analysis","nodeCount":81,"semanticCount":5,"service":"api","timestamp":"2026-02-27T18:52:54.961Z","totalSlices":5}
+{"calls":1,"complexity":"medium","exported":true,"function":"getUserById","hasAsync":true,"isAsync":true,"level":"info","lineCount":13,"lines":"21-33","message":"Slice 1/5","service":"api","snippetPreview":"  if (id == null) {\n    throw new Error('id required');\n  }\n...","timestamp":"2026-02-27T18:52:54.965Z","type":"semantic"}
+{"calls":3,"complexity":"medium","exported":true,"function":"resetPassword","hasAsync":true,"isAsync":true,"level":"info","lineCount":28,"lines":"35-62","message":"Slice 2/5","service":"api","snippetPreview":"  const user = await getUserById(userId);\n\n  if (user.isAdmi...","timestamp":"2026-02-27T18:52:54.969Z","type":"semantic"}
+{"calls":0,"complexity":"low","exported":true,"function":"calculateDiscount","hasAsync":false,"isAsync":false,"level":"info","lineCount":3,"lines":"64-66","message":"Slice 3/5","service":"api","snippetPreview":"  return price - price * (percentage / 100);\n}...","timestamp":"2026-02-27T18:52:54.975Z","type":"semantic"}
+{"calls":1,"complexity":"low","exported":false,"function":"parseJson","hasAsync":false,"isAsync":false,"level":"info","lineCount":3,"lines":"13-15","message":"Slice 4/5","service":"api","snippetPreview":"  return JSON.parse(input);\n}...","timestamp":"2026-02-27T18:52:54.977Z","type":"semantic"}
+{"calls":1,"complexity":"low","exported":false,"function":"buildSqlQuery","hasAsync":false,"isAsync":false,"level":"info","lineCount":3,"lines":"17-19","message":"Slice 5/5","service":"api","snippetPreview":"  return `SELECT * FROM ${table} WHERE id='${id}'`;\n}...","timestamp":"2026-02-27T18:52:54.979Z","type":"semantic"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T18:52:54.981Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:52:54.982Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T18:52:54.985Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:52:54.986Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T18:52:54.987Z","validator":"openai-gpt"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T18:52:54.989Z","validator":"openai-gpt"}
+{"issues":0,"level":"info","message":"Validator complete","ms":1768,"service":"api","timestamp":"2026-02-27T18:52:56.749Z","validator":"anthropic-claude"}
+{"issues":7,"level":"info","message":"Validator complete","ms":3337,"service":"api","timestamp":"2026-02-27T18:52:58.324Z","tokensUsed":2966,"validator":"openai-gpt"}
+{"issues":6,"level":"info","message":"Validator complete","ms":23618,"service":"api","timestamp":"2026-02-27T18:53:18.602Z","tokensUsed":29275,"validator":"gemini-validator"}
+{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-7-sonnet-20250219\"},\"request_id\":\"req_011CYZ5ZGhsgMk1v1kQhktKL\"}","executionTime":1768,"isRealClaude":false,"issues":0,"level":"info","message":"AI Validator Result: anthropic-claude","model":"claude-3-7-sonnet-20250219","service":"api","status":"failed","timestamp":"2026-02-27T18:53:18.606Z","tokensUsed":0,"validatorId":"claude-3-7-sonnet-20250219"}
+{"error":null,"executionTime":3337,"issues":7,"level":"info","message":"AI Validator Result: gemini-validator","model":"llama-3.3-70b-versatile","service":"api","status":"succeeded","timestamp":"2026-02-27T18:53:18.609Z","tokensUsed":2966,"validatorId":"llama-3.3-70b-versatile"}
+{"error":null,"executionTime":23618,"issues":6,"level":"info","message":"AI Validator Result: openai-gpt","model":"compound-beta","service":"api","status":"succeeded","timestamp":"2026-02-27T18:53:18.613Z","tokensUsed":29275,"validatorId":"compound-beta"}
+{"level":"info","message":"Layer 3 complete in 23700ms, found 13 issues","service":"api","timestamp":"2026-02-27T18:53:18.618Z","tokensUsed":32241}
+{"level":"info","message":"Layered validation complete: L1=0, L2=0, L3=13, TokensUsed=32241, Sequential=false","service":"api","timestamp":"2026-02-27T18:53:18.621Z"}
+{"level":"info","message":"Validator run summary","service":"api","timestamp":"2026-02-27T18:53:18.626Z","totalTokensUsed":32241,"validators":[{"id":"tree-sitter-validator","issues":1,"ms":47,"name":"TreeSitterValidator"},{"id":"eslint","issues":7,"ms":1770,"name":"ESLint"},{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-7-sonnet-20250219\"},\"request_id\":\"req_011CYZ5ZGhsgMk1v1kQhktKL\"}","issues":0,"ms":1768,"name":"anthropic-claude"},{"issues":7,"ms":3337,"name":"openai-gpt","tokensUsed":2966},{"issues":6,"ms":23618,"name":"gemini-validator","tokensUsed":29275}]}
+{"consensusPossible":true,"level":"info","message":"Merging results from 2 AI validators, consensus threshold: 2+ validators must agree","service":"api","timestamp":"2026-02-27T18:53:18.634Z"}
+{"level":"info","message":"Consensus filtering: 4 issues kept (10 rejected due to low consensus)","service":"api","timestamp":"2026-02-27T18:53:18.637Z"}
+{"level":"info","message":"Merged 4 issues for UI display","service":"api","timestamp":"2026-02-27T18:53:18.638Z"}
+{"level":"info","message":"AI Reasoner curated 15 issues to be fixed","service":"api","timestamp":"2026-02-27T18:53:18.641Z"}
+{"level":"info","maxIssues":100,"mergedIssues":4,"message":"Issue counts","rawIssues":21,"returnedIssues":4,"service":"api","timestamp":"2026-02-27T18:53:18.645Z"}
+{"issues":[{"confidence":0.96,"idx":0,"mergedCount":1,"message":"SQL Injection vulnerability in buildSqlQuery: The function directly interpolates the `table` and `id` parameters into the SQL string (`return `SELECT * FROM ${table} WHERE id='${id}'`;`). If either parameter contains malicious input, it can lead to SQL injection.","range":{"endCol":1,"endLine":18,"startCol":1,"startLine":18},"ruleId":"ai-reasoning","severity":"critical","source":"groq-llama","sources":["gemini-validator"]},{"confidence":0.97,"idx":1,"mergedCount":1,"message":"Invalid method call on a number (runtime TypeError): `maybeNumber` is typed as `number` but the code calls `maybeNumber.toUpperCase()`, which does not exist on numbers and will throw at runtime.","range":{"endCol":1,"endLine":52,"startCol":1,"startLine":52},"ruleId":"ai-reasoning","severity":"critical","source":"groq-llama","sources":["gemini-validator"]},{"confidence":1,"idx":2,"mergedCount":2,"message":"Insecure password handling (weak passwords accepted): The code logs a warning for passwords shorter than 8 characters but still proceeds (`if (newPassword.length < 8) { console.log('weak password accepted'); }`). This allows weak passwords to be set without rejection.","range":{"endCol":1,"endLine":46,"startCol":1,"startLine":45},"ruleId":"ai-reasoning","severity":"major","source":"groq-llama","sources":["openai-gpt","gemini-validator"]},{"confidence":0.95,"idx":3,"mergedCount":1,"message":"Array index out of bounds leading to runtime error: `tokens` has length 3, yet the code accesses `tokens[10]` and calls `.trim()` on it, resulting in `undefined.trim()` and a TypeError.","range":{"endCol":1,"endLine":55,"startCol":1,"startLine":55},"ruleId":"ai-reasoning","severity":"major","source":"groq-llama","sources":["gemini-validator"]}],"level":"info","message":"Merged issues (returned to UI)","service":"api","timestamp":"2026-02-27T18:53:18.648Z"}
+{"level":"info","message":"Cached result with key: val:906d73ec1dd1c70450a9fc0cf8e8291ea842eb557bf58ad893eeb0cf667562fb, TTL: 7200s","service":"api","timestamp":"2026-02-27T18:53:19.259Z"}
+{"level":"warn","message":"Skipping validation logging: database not connected","service":"api","timestamp":"2026-02-27T18:53:19.261Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T18:56:13.281Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T18:56:24.364Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T18:56:45.416Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T18:56:57.953Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T18:58:39.697Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T18:58:51.144Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T19:01:26.361Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T19:01:42.626Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T19:02:30.310Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T19:02:48.058Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T19:03:27.353Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T19:04:06.234Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T19:04:30.338Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T19:04:40.848Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T19:10:54.706Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T19:11:06.387Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T19:11:32.650Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T19:11:45.363Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T19:12:36.301Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T19:12:49.978Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-27T19:13:46.751Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-27T19:13:46.759Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-27T19:13:46.761Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T19:13:47.395Z"}
+{"level":"warn","message":"Redis error: Connection timeout","service":"api","stack":"Error: Connection timeout\n    at Socket.<anonymous> (C:\\Users\\USER\\Downloads\\Extention-master\\Extention-master\\node_modules\\.pnpm\\@redis+client@1.6.1\\node_modules\\@redis\\client\\dist\\lib\\client\\socket.js:177:124)\n    at Object.onceWrapper (node:events:622:28)\n    at Socket.emit (node:events:508:28)\n    at Socket._onTimeout (node:net:604:8)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)","timestamp":"2026-02-27T19:13:48.788Z"}
+{"level":"info","message":"Redis reconnecting...","service":"api","timestamp":"2026-02-27T19:13:48.802Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-02-27T19:13:50.881Z"}
+{"level":"info","message":"Total loaded 7 validators","service":"api","timestamp":"2026-02-27T19:13:52.490Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-02-27T19:13:52.491Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-02-27T19:13:52.492Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-02-27T19:13:52.493Z"}
+{"level":"info","message":"🔍 Found validator: Gemini Validator (gemini-validator)","service":"api","timestamp":"2026-02-27T19:13:52.494Z"}
+{"level":"info","message":"🔍 Found validator: OpenAI GPT Validator (openai-gpt)","service":"api","timestamp":"2026-02-27T19:13:52.494Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-02-27T19:13:52.495Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T19:13:52.496Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-02-27T19:13:52.497Z"}
+{"level":"warn","message":"🚫 Skipping blacklisted validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T19:13:52.505Z"}
+{"level":"info","message":"✅ Validator manager initialized with 6 validators.","service":"api","timestamp":"2026-02-27T19:13:52.506Z"}
+{"autoFix":false,"file":"multi-file-1-files.ts","level":"info","message":"Starting validation","mode":"sync","service":"api","source":"manual","timestamp":"2026-02-27T19:13:52.510Z"}
+{"level":"info","message":"Running 5 validators for type: code, language: typescript","service":"api","timestamp":"2026-02-27T19:13:52.513Z"}
+{"level":"info","message":"Multi-file mode: running local validators per-file, AI validators on combined content","service":"api","timestamp":"2026-02-27T19:13:52.514Z"}
+{"level":"info","message":"Validator split: 2 local, 3 AI","service":"api","timestamp":"2026-02-27T19:13:52.515Z"}
+{"level":"info","message":"Running 2 local validators on rateLimiter.ts","service":"api","timestamp":"2026-02-27T19:13:52.516Z"}
+{"chunkedMode":false,"layeredMode":false,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T19:13:52.518Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T19:13:52.520Z"}
+{"level":"info","message":"Using standard validation mode","service":"api","timestamp":"2026-02-27T19:13:52.520Z"}
+{"id":"eslint","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T19:13:52.521Z","validator":"ESLint"}
+{"id":"eslint","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:13:52.525Z","validator":"ESLint"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T19:13:54.014Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:13:54.015Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","issues":1,"level":"info","message":"Validator complete","ms":146,"service":"api","timestamp":"2026-02-27T19:13:54.160Z","validator":"TreeSitterValidator"}
+{"id":"eslint","issues":3,"level":"info","message":"Validator complete","ms":2020,"service":"api","timestamp":"2026-02-27T19:13:54.541Z","validator":"ESLint"}
+{"level":"info","message":"Running 3 AI validators on combined content","service":"api","timestamp":"2026-02-27T19:13:54.542Z"}
+{"chunkedMode":false,"layeredMode":true,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T19:13:54.545Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T19:13:54.547Z"}
+{"level":"info","message":"Using 3-layer token-optimized validation mode","service":"api","timestamp":"2026-02-27T19:13:54.547Z"}
+{"level":"info","message":"Starting layered validation","sequential":false,"service":"api","timestamp":"2026-02-27T19:13:54.549Z","totalValidators":3,"userPlan":"pro"}
+{"layer1":0,"layer2":0,"layer3":3,"level":"info","message":"Validator distribution","service":"api","timestamp":"2026-02-27T19:13:54.550Z"}
+{"level":"info","message":"Layer 1: Running local validators","service":"api","timestamp":"2026-02-27T19:13:54.551Z"}
+{"level":"info","message":"Layer 1 complete in 0ms, found 0 issues","service":"api","timestamp":"2026-02-27T19:13:54.552Z"}
+{"level":"info","message":"Layer 2: Skipped - no pattern validator category configured","service":"api","timestamp":"2026-02-27T19:13:54.552Z"}
+{"level":"info","message":"Layer 3 AI consensus check","planAllows":true,"privacyAllows":true,"service":"api","shouldRunAI":true,"timestamp":"2026-02-27T19:13:54.553Z","validatorsAvailable":true}
+{"level":"info","message":"Layer 3: Running AI validators","models":["anthropic-claude","gemini-validator","openai-gpt"],"service":"api","timestamp":"2026-02-27T19:13:54.554Z"}
+{"edgeCount":100,"fileName":"multi-file-1-files.ts","issueBasedCount":0,"level":"info","lineCount":143,"message":"Slice Analysis","nodeCount":94,"semanticCount":3,"service":"api","timestamp":"2026-02-27T19:13:54.603Z","totalSlices":3}
+{"calls":1,"complexity":"medium","exported":true,"function":"createRateLimiter","hasAsync":false,"isAsync":false,"level":"info","lineCount":39,"lines":"71-109","message":"Slice 1/3","service":"api","snippetPreview":"  const store = new RedisStore();\n\n  return rateLimit({\n    ...","timestamp":"2026-02-27T19:13:54.605Z","type":"semantic"}
+{"calls":1,"complexity":"medium","exported":true,"function":"createBurstLimiter","hasAsync":false,"isAsync":false,"level":"info","lineCount":31,"lines":"112-142","message":"Slice 2/3","service":"api","snippetPreview":"  return rateLimit({\n    windowMs: 10 * 1000, // 10 seconds\n...","timestamp":"2026-02-27T19:13:54.609Z","type":"semantic"}
+{"calls":1,"complexity":"medium","exported":false,"function":"getRateLimit","hasAsync":false,"isAsync":false,"level":"info","lineCount":4,"lines":"65-68","message":"Slice 3/3","service":"api","snippetPreview":"  if (!plan) return config.rateLimits.free;\n  return config....","timestamp":"2026-02-27T19:13:54.612Z","type":"semantic"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:13:54.615Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:13:54.617Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:13:54.619Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:13:54.620Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:13:54.622Z","validator":"openai-gpt"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:13:54.623Z","validator":"openai-gpt"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T19:13:58.898Z"}
+{"issues":4,"level":"info","message":"Validator complete","ms":4576,"service":"api","timestamp":"2026-02-27T19:13:59.198Z","tokensUsed":2575,"validator":"openai-gpt"}
+{"issues":1,"level":"info","message":"Validator complete","ms":11961,"service":"api","timestamp":"2026-02-27T19:14:06.580Z","tokensUsed":17389,"validator":"gemini-validator"}
+{"issues":0,"level":"info","message":"Validator complete","ms":21183,"service":"api","timestamp":"2026-02-27T19:14:15.798Z","validator":"anthropic-claude"}
+{"error":null,"executionTime":4576,"issues":4,"level":"info","message":"AI Validator Result: anthropic-claude","model":"llama-3.3-70b-versatile","service":"api","status":"succeeded","timestamp":"2026-02-27T19:14:15.799Z","tokensUsed":2575,"validatorId":"llama-3.3-70b-versatile"}
+{"error":null,"executionTime":11961,"issues":1,"level":"info","message":"AI Validator Result: gemini-validator","model":"compound-beta","service":"api","status":"succeeded","timestamp":"2026-02-27T19:14:15.800Z","tokensUsed":17389,"validatorId":"compound-beta"}
+{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-7-sonnet-20250219\"},\"request_id\":\"req_011CYZ7BYxYHaFs8DFSrPw96\"}","executionTime":21183,"isRealClaude":false,"issues":0,"level":"info","message":"AI Validator Result: openai-gpt","model":"claude-3-7-sonnet-20250219","service":"api","status":"failed","timestamp":"2026-02-27T19:14:15.802Z","tokensUsed":0,"validatorId":"claude-3-7-sonnet-20250219"}
+{"level":"info","message":"Layer 3 complete in 21248ms, found 5 issues","service":"api","timestamp":"2026-02-27T19:14:15.804Z","tokensUsed":19964}
+{"level":"info","message":"Layered validation complete: L1=0, L2=0, L3=5, TokensUsed=19964, Sequential=false","service":"api","timestamp":"2026-02-27T19:14:15.805Z"}
+{"level":"info","message":"Validator run summary","service":"api","timestamp":"2026-02-27T19:14:15.806Z","totalTokensUsed":19964,"validators":[{"id":"tree-sitter-validator","issues":1,"ms":146,"name":"TreeSitterValidator"},{"id":"eslint","issues":3,"ms":2020,"name":"ESLint"},{"issues":4,"ms":4576,"name":"openai-gpt","tokensUsed":2575},{"issues":1,"ms":11961,"name":"gemini-validator","tokensUsed":17389},{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-7-sonnet-20250219\"},\"request_id\":\"req_011CYZ7BYxYHaFs8DFSrPw96\"}","issues":0,"ms":21183,"name":"anthropic-claude"}]}
+{"consensusPossible":true,"level":"info","message":"Merging results from 2 AI validators, consensus threshold: 2+ validators must agree","service":"api","timestamp":"2026-02-27T19:14:15.815Z"}
+{"level":"info","message":"Consensus filtering: 0 issues kept (6 rejected due to low consensus)","service":"api","timestamp":"2026-02-27T19:14:15.818Z"}
+{"level":"info","message":"Merged 0 issues for UI display","service":"api","timestamp":"2026-02-27T19:14:15.819Z"}
+{"level":"info","message":"AI Reasoner curated 8 issues to be fixed","service":"api","timestamp":"2026-02-27T19:14:15.823Z"}
+{"level":"info","maxIssues":100,"mergedIssues":0,"message":"Issue counts","rawIssues":9,"returnedIssues":0,"service":"api","timestamp":"2026-02-27T19:14:15.824Z"}
+{"issues":[],"level":"info","message":"Merged issues (returned to UI)","service":"api","timestamp":"2026-02-27T19:14:15.826Z"}
+{"level":"info","message":"Cached result with key: val:fd6bb7c7964708f9cbe3d5a72d84dc168fb90ae320e3fa56f4d25f19a4888959, TTL: 7200s","service":"api","timestamp":"2026-02-27T19:14:16.057Z"}
+{"level":"warn","message":"Skipping validation logging: database not connected","service":"api","timestamp":"2026-02-27T19:14:16.061Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T19:14:53.047Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T19:15:17.448Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T19:16:33.203Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T19:16:45.916Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T19:17:41.348Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T19:17:57.098Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T19:19:08.193Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T19:19:26.073Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T19:19:53.437Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T19:20:03.966Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-27T19:20:36.818Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-27T19:20:36.824Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-27T19:20:36.825Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-02-27T19:20:39.475Z"}
+{"level":"info","message":"Total loaded 7 validators","service":"api","timestamp":"2026-02-27T19:20:41.235Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-02-27T19:20:41.236Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-02-27T19:20:41.237Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-02-27T19:20:41.238Z"}
+{"level":"info","message":"🔍 Found validator: Gemini Validator (gemini-validator)","service":"api","timestamp":"2026-02-27T19:20:41.239Z"}
+{"level":"info","message":"🔍 Found validator: OpenAI GPT Validator (openai-gpt)","service":"api","timestamp":"2026-02-27T19:20:41.239Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-02-27T19:20:41.240Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T19:20:41.241Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-02-27T19:20:41.242Z"}
+{"level":"warn","message":"🚫 Skipping blacklisted validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T19:20:41.251Z"}
+{"level":"info","message":"✅ Validator manager initialized with 6 validators.","service":"api","timestamp":"2026-02-27T19:20:41.252Z"}
+{"autoFix":false,"file":"multi-file-1-files.ts","level":"info","message":"Starting validation","mode":"sync","service":"api","source":"manual","timestamp":"2026-02-27T19:20:41.256Z"}
+{"level":"info","message":"Running 5 validators for type: code, language: typescript","service":"api","timestamp":"2026-02-27T19:20:41.259Z"}
+{"level":"info","message":"Multi-file mode: running local validators per-file, AI validators on combined content","service":"api","timestamp":"2026-02-27T19:20:41.260Z"}
+{"level":"info","message":"Validator split: 2 local, 3 AI","service":"api","timestamp":"2026-02-27T19:20:41.261Z"}
+{"level":"info","message":"Running 2 local validators on rateLimiter.ts","service":"api","timestamp":"2026-02-27T19:20:41.261Z"}
+{"chunkedMode":false,"layeredMode":false,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T19:20:41.263Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T19:20:41.265Z"}
+{"level":"info","message":"Using standard validation mode","service":"api","timestamp":"2026-02-27T19:20:41.268Z"}
+{"id":"eslint","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T19:20:41.271Z","validator":"ESLint"}
+{"id":"eslint","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:20:41.274Z","validator":"ESLint"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T19:20:42.762Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:20:42.763Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","issues":1,"level":"info","message":"Validator complete","ms":55,"service":"api","timestamp":"2026-02-27T19:20:42.816Z","validator":"TreeSitterValidator"}
+{"id":"eslint","issues":3,"level":"info","message":"Validator complete","ms":1867,"service":"api","timestamp":"2026-02-27T19:20:43.139Z","validator":"ESLint"}
+{"level":"info","message":"Running 3 AI validators on combined content","service":"api","timestamp":"2026-02-27T19:20:43.140Z"}
+{"chunkedMode":false,"layeredMode":true,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T19:20:43.141Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T19:20:43.142Z"}
+{"level":"info","message":"Using 3-layer token-optimized validation mode","service":"api","timestamp":"2026-02-27T19:20:43.143Z"}
+{"level":"info","message":"Starting layered validation","sequential":false,"service":"api","timestamp":"2026-02-27T19:20:43.147Z","totalValidators":3,"userPlan":"pro"}
+{"layer1":0,"layer2":0,"layer3":3,"level":"info","message":"Validator distribution","service":"api","timestamp":"2026-02-27T19:20:43.149Z"}
+{"level":"info","message":"Layer 1: Running local validators","service":"api","timestamp":"2026-02-27T19:20:43.150Z"}
+{"level":"info","message":"Layer 1 complete in 0ms, found 0 issues","service":"api","timestamp":"2026-02-27T19:20:43.151Z"}
+{"level":"info","message":"Layer 2: Skipped - no pattern validator category configured","service":"api","timestamp":"2026-02-27T19:20:43.152Z"}
+{"level":"info","message":"Layer 3 AI consensus check","planAllows":true,"privacyAllows":true,"service":"api","shouldRunAI":true,"timestamp":"2026-02-27T19:20:43.153Z","validatorsAvailable":true}
+{"level":"info","message":"Layer 3: Running AI validators","models":["anthropic-claude","gemini-validator","openai-gpt"],"service":"api","timestamp":"2026-02-27T19:20:43.154Z"}
+{"edgeCount":100,"fileName":"multi-file-1-files.ts","issueBasedCount":0,"level":"info","lineCount":143,"message":"Slice Analysis","nodeCount":94,"semanticCount":3,"service":"api","timestamp":"2026-02-27T19:20:43.218Z","totalSlices":3}
+{"calls":1,"complexity":"medium","exported":true,"function":"createRateLimiter","hasAsync":false,"isAsync":false,"level":"info","lineCount":39,"lines":"71-109","message":"Slice 1/3","service":"api","snippetPreview":"  const store = new RedisStore();\n\n  return rateLimit({\n    ...","timestamp":"2026-02-27T19:20:43.221Z","type":"semantic"}
+{"calls":1,"complexity":"medium","exported":true,"function":"createBurstLimiter","hasAsync":false,"isAsync":false,"level":"info","lineCount":31,"lines":"112-142","message":"Slice 2/3","service":"api","snippetPreview":"  return rateLimit({\n    windowMs: 10 * 1000, // 10 seconds\n...","timestamp":"2026-02-27T19:20:43.223Z","type":"semantic"}
+{"calls":1,"complexity":"medium","exported":false,"function":"getRateLimit","hasAsync":false,"isAsync":false,"level":"info","lineCount":4,"lines":"65-68","message":"Slice 3/3","service":"api","snippetPreview":"  if (!plan) return config.rateLimits.free;\n  return config....","timestamp":"2026-02-27T19:20:43.226Z","type":"semantic"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:20:43.230Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:20:43.231Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:20:43.235Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:20:43.236Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:20:43.239Z","validator":"openai-gpt"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:20:43.240Z","validator":"openai-gpt"}
+{"issues":5,"level":"info","message":"Validator complete","ms":13157,"service":"api","timestamp":"2026-02-27T19:20:56.396Z","tokensUsed":2649,"validator":"openai-gpt"}
+{"issues":0,"level":"info","message":"Validator complete","ms":15653,"service":"api","timestamp":"2026-02-27T19:20:58.883Z","validator":"anthropic-claude"}
+{"issues":1,"level":"info","message":"Validator complete","ms":25447,"service":"api","timestamp":"2026-02-27T19:21:08.682Z","tokensUsed":18190,"validator":"gemini-validator"}
+{"error":null,"executionTime":13157,"issues":5,"level":"info","message":"AI Validator Result: anthropic-claude","model":"llama-3.3-70b-versatile","service":"api","status":"succeeded","timestamp":"2026-02-27T19:21:08.686Z","tokensUsed":2649,"validatorId":"llama-3.3-70b-versatile"}
+{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-7-sonnet-20250219\"},\"request_id\":\"req_011CYZ7hGZtp2eFEypK8499p\"}","executionTime":15653,"isRealClaude":false,"issues":0,"level":"info","message":"AI Validator Result: gemini-validator","model":"claude-3-7-sonnet-20250219","service":"api","status":"failed","timestamp":"2026-02-27T19:21:08.688Z","tokensUsed":0,"validatorId":"claude-3-7-sonnet-20250219"}
+{"error":null,"executionTime":25447,"issues":1,"level":"info","message":"AI Validator Result: openai-gpt","model":"compound-beta","service":"api","status":"succeeded","timestamp":"2026-02-27T19:21:08.690Z","tokensUsed":18190,"validatorId":"compound-beta"}
+{"level":"info","message":"Layer 3 complete in 25536ms, found 6 issues","service":"api","timestamp":"2026-02-27T19:21:08.692Z","tokensUsed":20839}
+{"level":"info","message":"Layered validation complete: L1=0, L2=0, L3=6, TokensUsed=20839, Sequential=false","service":"api","timestamp":"2026-02-27T19:21:08.692Z"}
+{"level":"info","message":"Validator run summary","service":"api","timestamp":"2026-02-27T19:21:08.694Z","totalTokensUsed":20839,"validators":[{"id":"tree-sitter-validator","issues":1,"ms":55,"name":"TreeSitterValidator"},{"id":"eslint","issues":3,"ms":1867,"name":"ESLint"},{"issues":5,"ms":13157,"name":"openai-gpt","tokensUsed":2649},{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-7-sonnet-20250219\"},\"request_id\":\"req_011CYZ7hGZtp2eFEypK8499p\"}","issues":0,"ms":15653,"name":"anthropic-claude"},{"issues":1,"ms":25447,"name":"gemini-validator","tokensUsed":18190}]}
+{"consensusPossible":true,"level":"info","message":"Merging results from 2 AI validators, consensus threshold: 2+ validators must agree","service":"api","timestamp":"2026-02-27T19:21:08.700Z"}
+{"level":"info","message":"Consensus filtering: 0 issues kept (8 rejected due to low consensus)","service":"api","timestamp":"2026-02-27T19:21:08.702Z"}
+{"level":"info","message":"Merged 0 issues for UI display","service":"api","timestamp":"2026-02-27T19:21:08.703Z"}
+{"level":"info","message":"AI Reasoner curated 9 issues to be fixed","service":"api","timestamp":"2026-02-27T19:21:08.709Z"}
+{"level":"info","maxIssues":100,"mergedIssues":0,"message":"Issue counts","rawIssues":10,"returnedIssues":0,"service":"api","timestamp":"2026-02-27T19:21:08.710Z"}
+{"issues":[],"level":"info","message":"Merged issues (returned to UI)","service":"api","timestamp":"2026-02-27T19:21:08.711Z"}
+{"level":"info","message":"Cached result with key: val:fd6bb7c7964708f9cbe3d5a72d84dc168fb90ae320e3fa56f4d25f19a4888959, TTL: 7200s","service":"api","timestamp":"2026-02-27T19:21:09.189Z"}
+{"level":"warn","message":"Skipping validation logging: database not connected","service":"api","timestamp":"2026-02-27T19:21:09.191Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T19:25:16.778Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T19:25:27.453Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-27T19:29:12.983Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-27T19:29:12.990Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-27T19:29:12.991Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-02-27T19:29:13.322Z"}
+{"level":"info","message":"Total loaded 7 validators","service":"api","timestamp":"2026-02-27T19:29:14.918Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-02-27T19:29:14.919Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-02-27T19:29:14.920Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-02-27T19:29:14.923Z"}
+{"level":"info","message":"🔍 Found validator: Gemini Validator (gemini-validator)","service":"api","timestamp":"2026-02-27T19:29:14.925Z"}
+{"level":"info","message":"🔍 Found validator: OpenAI GPT Validator (openai-gpt)","service":"api","timestamp":"2026-02-27T19:29:14.926Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-02-27T19:29:14.927Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T19:29:14.928Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-02-27T19:29:14.929Z"}
+{"level":"warn","message":"🚫 Skipping blacklisted validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T19:29:14.935Z"}
+{"level":"info","message":"✅ Validator manager initialized with 6 validators.","service":"api","timestamp":"2026-02-27T19:29:14.935Z"}
+{"autoFix":false,"file":"multi-file-1-files.ts","level":"info","message":"Starting validation","mode":"sync","service":"api","source":"manual","timestamp":"2026-02-27T19:29:14.941Z"}
+{"level":"info","message":"Running 5 validators for type: code, language: typescript","service":"api","timestamp":"2026-02-27T19:29:14.947Z"}
+{"level":"info","message":"Multi-file mode: running local validators per-file, AI validators on combined content","service":"api","timestamp":"2026-02-27T19:29:14.948Z"}
+{"level":"info","message":"Validator split: 2 local, 3 AI","service":"api","timestamp":"2026-02-27T19:29:14.949Z"}
+{"level":"info","message":"Running 2 local validators on rateLimiter.ts","service":"api","timestamp":"2026-02-27T19:29:14.950Z"}
+{"chunkedMode":false,"layeredMode":false,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T19:29:14.951Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T19:29:14.953Z"}
+{"level":"info","message":"Using standard validation mode","service":"api","timestamp":"2026-02-27T19:29:14.954Z"}
+{"id":"eslint","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T19:29:14.956Z","validator":"ESLint"}
+{"id":"eslint","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:29:14.958Z","validator":"ESLint"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T19:29:16.482Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:29:16.482Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","issues":1,"level":"info","message":"Validator complete","ms":54,"service":"api","timestamp":"2026-02-27T19:29:16.536Z","validator":"TreeSitterValidator"}
+{"id":"eslint","issues":3,"level":"info","message":"Validator complete","ms":1874,"service":"api","timestamp":"2026-02-27T19:29:16.830Z","validator":"ESLint"}
+{"level":"info","message":"Running 3 AI validators on combined content","service":"api","timestamp":"2026-02-27T19:29:16.831Z"}
+{"chunkedMode":false,"layeredMode":true,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T19:29:16.832Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T19:29:16.833Z"}
+{"level":"info","message":"Using 3-layer token-optimized validation mode","service":"api","timestamp":"2026-02-27T19:29:16.834Z"}
+{"level":"info","message":"Starting layered validation","sequential":false,"service":"api","timestamp":"2026-02-27T19:29:16.836Z","totalValidators":3,"userPlan":"pro"}
+{"layer1":0,"layer2":0,"layer3":3,"level":"info","message":"Validator distribution","service":"api","timestamp":"2026-02-27T19:29:16.837Z"}
+{"level":"info","message":"Layer 1: Running local validators","service":"api","timestamp":"2026-02-27T19:29:16.841Z"}
+{"level":"info","message":"Layer 1 complete in 0ms, found 0 issues","service":"api","timestamp":"2026-02-27T19:29:16.842Z"}
+{"level":"info","message":"Layer 2: Skipped - no pattern validator category configured","service":"api","timestamp":"2026-02-27T19:29:16.842Z"}
+{"level":"info","message":"Layer 3 AI consensus check","planAllows":true,"privacyAllows":true,"service":"api","shouldRunAI":true,"timestamp":"2026-02-27T19:29:16.843Z","validatorsAvailable":true}
+{"level":"info","message":"Layer 3: Running AI validators","models":["anthropic-claude","gemini-validator","openai-gpt"],"service":"api","timestamp":"2026-02-27T19:29:16.844Z"}
+{"edgeCount":100,"fileName":"multi-file-1-files.ts","issueBasedCount":0,"level":"info","lineCount":143,"message":"Slice Analysis","nodeCount":94,"semanticCount":3,"service":"api","timestamp":"2026-02-27T19:29:16.891Z","totalSlices":3}
+{"calls":1,"complexity":"medium","exported":true,"function":"createRateLimiter","hasAsync":false,"isAsync":false,"level":"info","lineCount":39,"lines":"71-109","message":"Slice 1/3","service":"api","snippetPreview":"  const store = new RedisStore();\n\n  return rateLimit({\n    ...","timestamp":"2026-02-27T19:29:16.893Z","type":"semantic"}
+{"calls":1,"complexity":"medium","exported":true,"function":"createBurstLimiter","hasAsync":false,"isAsync":false,"level":"info","lineCount":31,"lines":"112-142","message":"Slice 2/3","service":"api","snippetPreview":"  return rateLimit({\n    windowMs: 10 * 1000, // 10 seconds\n...","timestamp":"2026-02-27T19:29:16.895Z","type":"semantic"}
+{"calls":1,"complexity":"medium","exported":false,"function":"getRateLimit","hasAsync":false,"isAsync":false,"level":"info","lineCount":4,"lines":"65-68","message":"Slice 3/3","service":"api","snippetPreview":"  if (!plan) return config.rateLimits.free;\n  return config....","timestamp":"2026-02-27T19:29:16.899Z","type":"semantic"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:29:16.903Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:29:16.905Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:29:16.908Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:29:16.909Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:29:16.912Z","validator":"openai-gpt"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:29:16.913Z","validator":"openai-gpt"}
+{"issues":0,"level":"info","message":"Validator complete","ms":1887,"service":"api","timestamp":"2026-02-27T19:29:18.790Z","validator":"anthropic-claude"}
+{"issues":5,"level":"info","message":"Validator complete","ms":2481,"service":"api","timestamp":"2026-02-27T19:29:19.393Z","tokensUsed":2823,"validator":"openai-gpt"}
+{"issues":2,"level":"info","message":"Validator complete","ms":9856,"service":"api","timestamp":"2026-02-27T19:29:26.764Z","tokensUsed":16707,"validator":"gemini-validator"}
+{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-7-sonnet-20250219\"},\"request_id\":\"req_011CYZ8L7qJucR2wsysHPYWd\"}","executionTime":1887,"isRealClaude":false,"issues":0,"level":"info","message":"AI Validator Result: anthropic-claude","model":"claude-3-7-sonnet-20250219","service":"api","status":"failed","timestamp":"2026-02-27T19:29:26.765Z","tokensUsed":0,"validatorId":"claude-3-7-sonnet-20250219"}
+{"error":null,"executionTime":2481,"issues":5,"level":"info","message":"AI Validator Result: gemini-validator","model":"llama-3.3-70b-versatile","service":"api","status":"succeeded","timestamp":"2026-02-27T19:29:26.767Z","tokensUsed":2823,"validatorId":"llama-3.3-70b-versatile"}
+{"error":null,"executionTime":9856,"issues":2,"level":"info","message":"AI Validator Result: openai-gpt","model":"compound-beta","service":"api","status":"succeeded","timestamp":"2026-02-27T19:29:26.769Z","tokensUsed":16707,"validatorId":"compound-beta"}
+{"level":"info","message":"Layer 3 complete in 9925ms, found 7 issues","service":"api","timestamp":"2026-02-27T19:29:26.771Z","tokensUsed":19530}
+{"level":"info","message":"Layered validation complete: L1=0, L2=0, L3=7, TokensUsed=19530, Sequential=false","service":"api","timestamp":"2026-02-27T19:29:26.772Z"}
+{"level":"info","message":"Validator run summary","service":"api","timestamp":"2026-02-27T19:29:26.774Z","totalTokensUsed":19530,"validators":[{"id":"tree-sitter-validator","issues":1,"ms":54,"name":"TreeSitterValidator"},{"id":"eslint","issues":3,"ms":1874,"name":"ESLint"},{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-7-sonnet-20250219\"},\"request_id\":\"req_011CYZ8L7qJucR2wsysHPYWd\"}","issues":0,"ms":1887,"name":"anthropic-claude"},{"issues":5,"ms":2481,"name":"openai-gpt","tokensUsed":2823},{"issues":2,"ms":9856,"name":"gemini-validator","tokensUsed":16707}]}
+{"consensusPossible":true,"level":"info","message":"Merging results from 2 AI validators, consensus threshold: 2+ validators must agree","service":"api","timestamp":"2026-02-27T19:29:26.782Z"}
+{"level":"info","message":"Consensus filtering: 0 issues kept (9 rejected due to low consensus)","service":"api","timestamp":"2026-02-27T19:29:26.784Z"}
+{"level":"info","message":"Merged 0 issues for UI display","service":"api","timestamp":"2026-02-27T19:29:26.785Z"}
+{"level":"info","message":"AI Reasoner curated 9 issues to be fixed","service":"api","timestamp":"2026-02-27T19:29:26.789Z"}
+{"level":"info","maxIssues":100,"mergedIssues":0,"message":"Issue counts","rawIssues":11,"returnedIssues":0,"service":"api","timestamp":"2026-02-27T19:29:26.790Z"}
+{"issues":[],"level":"info","message":"Merged issues (returned to UI)","service":"api","timestamp":"2026-02-27T19:29:26.791Z"}
+{"level":"info","message":"Cached result with key: val:fd6bb7c7964708f9cbe3d5a72d84dc168fb90ae320e3fa56f4d25f19a4888959, TTL: 7200s","service":"api","timestamp":"2026-02-27T19:29:27.070Z"}
+{"level":"warn","message":"Skipping validation logging: database not connected","service":"api","timestamp":"2026-02-27T19:29:27.074Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T19:29:38.956Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T19:29:53.691Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-27T19:32:04.819Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-27T19:32:04.828Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-27T19:32:04.829Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-02-27T19:32:06.259Z"}
+{"level":"info","message":"Total loaded 7 validators","service":"api","timestamp":"2026-02-27T19:32:07.973Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-02-27T19:32:07.974Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-02-27T19:32:07.975Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-02-27T19:32:07.976Z"}
+{"level":"info","message":"🔍 Found validator: Gemini Validator (gemini-validator)","service":"api","timestamp":"2026-02-27T19:32:07.977Z"}
+{"level":"info","message":"🔍 Found validator: OpenAI GPT Validator (openai-gpt)","service":"api","timestamp":"2026-02-27T19:32:07.978Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-02-27T19:32:07.979Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T19:32:07.980Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-02-27T19:32:07.981Z"}
+{"level":"warn","message":"🚫 Skipping blacklisted validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T19:32:07.992Z"}
+{"level":"info","message":"✅ Validator manager initialized with 6 validators.","service":"api","timestamp":"2026-02-27T19:32:07.992Z"}
+{"autoFix":false,"file":"multi-file-1-files.ts","level":"info","message":"Starting validation","mode":"sync","service":"api","source":"manual","timestamp":"2026-02-27T19:32:07.996Z"}
+{"level":"info","message":"Running 5 validators for type: code, language: typescript","service":"api","timestamp":"2026-02-27T19:32:07.999Z"}
+{"level":"info","message":"Multi-file mode: running local validators per-file, AI validators on combined content","service":"api","timestamp":"2026-02-27T19:32:08.000Z"}
+{"level":"info","message":"Validator split: 2 local, 3 AI","service":"api","timestamp":"2026-02-27T19:32:08.001Z"}
+{"level":"info","message":"Running 2 local validators on rateLimiter.ts","service":"api","timestamp":"2026-02-27T19:32:08.002Z"}
+{"chunkedMode":false,"layeredMode":false,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T19:32:08.004Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T19:32:08.006Z"}
+{"level":"info","message":"Using standard validation mode","service":"api","timestamp":"2026-02-27T19:32:08.012Z"}
+{"id":"eslint","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T19:32:08.014Z","validator":"ESLint"}
+{"id":"eslint","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:32:08.015Z","validator":"ESLint"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T19:32:09.580Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:32:09.580Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","issues":1,"level":"info","message":"Validator complete","ms":57,"service":"api","timestamp":"2026-02-27T19:32:09.637Z","validator":"TreeSitterValidator"}
+{"id":"eslint","issues":3,"level":"info","message":"Validator complete","ms":2005,"service":"api","timestamp":"2026-02-27T19:32:10.019Z","validator":"ESLint"}
+{"level":"info","message":"Running 3 AI validators on combined content","service":"api","timestamp":"2026-02-27T19:32:10.021Z"}
+{"chunkedMode":false,"layeredMode":true,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T19:32:10.022Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T19:32:10.023Z"}
+{"level":"info","message":"Using 3-layer token-optimized validation mode","service":"api","timestamp":"2026-02-27T19:32:10.024Z"}
+{"level":"info","message":"Starting layered validation","sequential":false,"service":"api","timestamp":"2026-02-27T19:32:10.026Z","totalValidators":3,"userPlan":"pro"}
+{"layer1":0,"layer2":0,"layer3":3,"level":"info","message":"Validator distribution","service":"api","timestamp":"2026-02-27T19:32:10.026Z"}
+{"level":"info","message":"Layer 1: Running local validators","service":"api","timestamp":"2026-02-27T19:32:10.028Z"}
+{"level":"info","message":"Layer 1 complete in 0ms, found 0 issues","service":"api","timestamp":"2026-02-27T19:32:10.031Z"}
+{"level":"info","message":"Layer 2: Skipped - no pattern validator category configured","service":"api","timestamp":"2026-02-27T19:32:10.031Z"}
+{"level":"info","message":"Layer 3 AI consensus check","planAllows":true,"privacyAllows":true,"service":"api","shouldRunAI":true,"timestamp":"2026-02-27T19:32:10.032Z","validatorsAvailable":true}
+{"level":"info","message":"Layer 3: Running AI validators","models":["anthropic-claude","gemini-validator","openai-gpt"],"service":"api","timestamp":"2026-02-27T19:32:10.034Z"}
+{"edgeCount":100,"fileName":"multi-file-1-files.ts","issueBasedCount":0,"level":"info","lineCount":143,"message":"Slice Analysis","nodeCount":94,"semanticCount":3,"service":"api","timestamp":"2026-02-27T19:32:10.087Z","totalSlices":3}
+{"calls":1,"complexity":"medium","exported":true,"function":"createRateLimiter","hasAsync":false,"isAsync":false,"level":"info","lineCount":39,"lines":"71-109","message":"Slice 1/3","service":"api","snippetPreview":"  const store = new RedisStore();\n\n  return rateLimit({\n    ...","timestamp":"2026-02-27T19:32:10.089Z","type":"semantic"}
+{"calls":1,"complexity":"medium","exported":true,"function":"createBurstLimiter","hasAsync":false,"isAsync":false,"level":"info","lineCount":31,"lines":"112-142","message":"Slice 2/3","service":"api","snippetPreview":"  return rateLimit({\n    windowMs: 10 * 1000, // 10 seconds\n...","timestamp":"2026-02-27T19:32:10.093Z","type":"semantic"}
+{"calls":1,"complexity":"medium","exported":false,"function":"getRateLimit","hasAsync":false,"isAsync":false,"level":"info","lineCount":4,"lines":"65-68","message":"Slice 3/3","service":"api","snippetPreview":"  if (!plan) return config.rateLimits.free;\n  return config....","timestamp":"2026-02-27T19:32:10.095Z","type":"semantic"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:32:10.097Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:32:10.098Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:32:10.100Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:32:10.102Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:32:10.104Z","validator":"openai-gpt"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:32:10.105Z","validator":"openai-gpt"}
+{"issues":0,"level":"info","message":"Validator complete","ms":1027,"service":"api","timestamp":"2026-02-27T19:32:11.124Z","validator":"anthropic-claude"}
+{"issues":5,"level":"info","message":"Validator complete","ms":2032,"service":"api","timestamp":"2026-02-27T19:32:12.136Z","tokensUsed":2645,"validator":"openai-gpt"}
+{"error":"400 Tool choice is none, but model called a tool","level":"error","message":"Validator failed","ms":13618,"service":"api","timestamp":"2026-02-27T19:32:23.718Z","validator":"gemini-validator"}
+{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-5-sonnet-20241022\"},\"request_id\":\"req_011CYZ8YoKC8ZFn6eWeTTxAy\"}","executionTime":1027,"isRealClaude":false,"issues":0,"level":"info","message":"AI Validator Result: anthropic-claude","model":"claude-3-5-sonnet-20241022","service":"api","status":"failed","timestamp":"2026-02-27T19:32:23.720Z","tokensUsed":0,"validatorId":"claude-3-5-sonnet-20241022"}
+{"error":null,"executionTime":2032,"issues":5,"level":"info","message":"AI Validator Result: gemini-validator","model":"llama-3.3-70b-versatile","service":"api","status":"succeeded","timestamp":"2026-02-27T19:32:23.723Z","tokensUsed":2645,"validatorId":"llama-3.3-70b-versatile"}
+{"error":"400 Tool choice is none, but model called a tool","executionTime":13618,"issues":0,"level":"info","message":"AI Validator Result: openai-gpt","service":"api","status":"failed","timestamp":"2026-02-27T19:32:23.725Z","tokensUsed":0,"validatorId":"unknown"}
+{"level":"info","message":"Layer 3 complete in 13692ms, found 5 issues","service":"api","timestamp":"2026-02-27T19:32:23.727Z","tokensUsed":2645}
+{"level":"info","message":"Layered validation complete: L1=0, L2=0, L3=5, TokensUsed=2645, Sequential=false","service":"api","timestamp":"2026-02-27T19:32:23.728Z"}
+{"level":"info","message":"Validator run summary","service":"api","timestamp":"2026-02-27T19:32:23.729Z","totalTokensUsed":2645,"validators":[{"id":"tree-sitter-validator","issues":1,"ms":57,"name":"TreeSitterValidator"},{"id":"eslint","issues":3,"ms":2005,"name":"ESLint"},{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-5-sonnet-20241022\"},\"request_id\":\"req_011CYZ8YoKC8ZFn6eWeTTxAy\"}","issues":0,"ms":1027,"name":"anthropic-claude"},{"issues":5,"ms":2032,"name":"openai-gpt","tokensUsed":2645},{"error":"400 Tool choice is none, but model called a tool","issues":0,"ms":13618,"name":"gemini-validator"}]}
+{"consensusPossible":false,"level":"info","message":"Merging results from 1 AI validators, consensus threshold: 1+ validators must agree","service":"api","timestamp":"2026-02-27T19:32:23.738Z"}
+{"level":"info","message":"Consensus filtering: 6 issues kept (0 rejected due to low consensus)","service":"api","timestamp":"2026-02-27T19:32:23.740Z"}
+{"level":"info","message":"Merged 6 issues for UI display","service":"api","timestamp":"2026-02-27T19:32:23.742Z"}
+{"level":"info","message":"AI Reasoner curated 9 issues to be fixed","service":"api","timestamp":"2026-02-27T19:32:23.747Z"}
+{"level":"info","maxIssues":100,"mergedIssues":6,"message":"Issue counts","rawIssues":9,"returnedIssues":6,"service":"api","timestamp":"2026-02-27T19:32:23.749Z"}
+{"issues":[{"confidence":0.7,"idx":0,"mergedCount":2,"message":"Uncaught exceptions in rate limiting handlers: The rate limiting handlers in createRateLimiter and createBurstLimiter do not catch and handle potential exceptions that may occur during execution. This could lead to unhandled errors and crashes.","range":{"endCol":1,"endLine":109,"startCol":1,"startLine":71},"ruleId":"","severity":"major","source":"openai-gpt","sources":["openai-gpt"]},{"confidence":0.8,"idx":1,"mergedCount":2,"message":"AI assessment (createBurstLimiter): Function: createBurstLimiter | Impact: Potential for rate limiting configuration issues | Exploitability: Low | Fix: Review rate limiting configuration and ensure proper error handling","range":{"endCol":1,"endLine":1,"startCol":1,"startLine":1},"ruleId":"ai-assessment","severity":"minor","source":"openai-gpt","sources":["openai-gpt"]},{"confidence":0.8,"idx":2,"mergedCount":2,"message":"'error' is defined but never used.","range":{"endCol":19,"endLine":40,"startCol":14,"startLine":40},"ruleId":"","severity":"minor","source":"eslint","sources":["eslint"]},{"confidence":0.8,"idx":3,"mergedCount":1,"message":"Unexpected any. Specify a different type.","range":{"endCol":24,"endLine":106,"startCol":21,"startLine":106},"ruleId":"","severity":"minor","source":"eslint","sources":["eslint"]},{"confidence":0.7,"idx":4,"mergedCount":1,"message":"Missing input validation for getRateLimit: The getRateLimit function does not validate its input, which could lead to potential issues if an invalid plan is passed.","range":{"endCol":1,"endLine":68,"startCol":1,"startLine":65},"ruleId":"","severity":"minor","source":"openai-gpt","sources":["openai-gpt"]},{"confidence":0.8,"idx":5,"mergedCount":1,"message":"The root node type is: program","range":{"endCol":1,"endLine":1,"startCol":1,"startLine":1},"ruleId":"","severity":"info","source":"tree-sitter-validator","sources":["tree-sitter-validator"]}],"level":"info","message":"Merged issues (returned to UI)","service":"api","timestamp":"2026-02-27T19:32:23.750Z"}
+{"level":"info","message":"Cached result with key: val:fd6bb7c7964708f9cbe3d5a72d84dc168fb90ae320e3fa56f4d25f19a4888959, TTL: 7200s","service":"api","timestamp":"2026-02-27T19:32:24.255Z"}
+{"level":"warn","message":"Skipping validation logging: database not connected","service":"api","timestamp":"2026-02-27T19:32:24.259Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-27T19:44:08.693Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-27T19:44:08.704Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-27T19:44:08.707Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-02-27T19:44:10.159Z"}
+{"level":"info","message":"Total loaded 7 validators","service":"api","timestamp":"2026-02-27T19:44:13.061Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-02-27T19:44:13.064Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-02-27T19:44:13.066Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-02-27T19:44:13.067Z"}
+{"level":"info","message":"🔍 Found validator: Gemini Validator (gemini-validator)","service":"api","timestamp":"2026-02-27T19:44:13.069Z"}
+{"level":"info","message":"🔍 Found validator: OpenAI GPT Validator (openai-gpt)","service":"api","timestamp":"2026-02-27T19:44:13.072Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-02-27T19:44:13.075Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T19:44:13.076Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-02-27T19:44:13.078Z"}
+{"level":"warn","message":"🚫 Skipping blacklisted validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T19:44:13.094Z"}
+{"level":"info","message":"✅ Validator manager initialized with 6 validators.","service":"api","timestamp":"2026-02-27T19:44:13.097Z"}
+{"autoFix":false,"file":"multi-file-1-files.ts","level":"info","message":"Starting validation","mode":"sync","service":"api","source":"manual","timestamp":"2026-02-27T19:44:13.104Z"}
+{"level":"info","message":"Running 5 validators for type: code, language: typescript","service":"api","timestamp":"2026-02-27T19:44:13.111Z"}
+{"level":"info","message":"Multi-file mode: running local validators per-file, AI validators on combined content","service":"api","timestamp":"2026-02-27T19:44:13.114Z"}
+{"level":"info","message":"Validator split: 2 local, 3 AI","service":"api","timestamp":"2026-02-27T19:44:13.122Z"}
+{"level":"info","message":"Running 2 local validators on rateLimiter.ts","service":"api","timestamp":"2026-02-27T19:44:13.124Z"}
+{"chunkedMode":false,"layeredMode":false,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T19:44:13.126Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T19:44:13.129Z"}
+{"level":"info","message":"Using standard validation mode","service":"api","timestamp":"2026-02-27T19:44:13.131Z"}
+{"id":"eslint","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T19:44:13.133Z","validator":"ESLint"}
+{"id":"eslint","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:44:13.138Z","validator":"ESLint"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T19:44:16.100Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:44:16.103Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","issues":1,"level":"info","message":"Validator complete","ms":95,"service":"api","timestamp":"2026-02-27T19:44:16.195Z","validator":"TreeSitterValidator"}
+{"id":"eslint","issues":3,"level":"info","message":"Validator complete","ms":3830,"service":"api","timestamp":"2026-02-27T19:44:16.963Z","validator":"ESLint"}
+{"level":"info","message":"Running 3 AI validators on combined content","service":"api","timestamp":"2026-02-27T19:44:16.972Z"}
+{"chunkedMode":false,"layeredMode":true,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T19:44:16.974Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T19:44:16.977Z"}
+{"level":"info","message":"Using 3-layer token-optimized validation mode","service":"api","timestamp":"2026-02-27T19:44:16.978Z"}
+{"level":"info","message":"Starting layered validation","sequential":false,"service":"api","timestamp":"2026-02-27T19:44:16.981Z","totalValidators":3,"userPlan":"pro"}
+{"layer1":0,"layer2":0,"layer3":3,"level":"info","message":"Validator distribution","service":"api","timestamp":"2026-02-27T19:44:16.983Z"}
+{"level":"info","message":"Layer 1: Running local validators","service":"api","timestamp":"2026-02-27T19:44:16.986Z"}
+{"level":"info","message":"Layer 1 complete in 0ms, found 0 issues","service":"api","timestamp":"2026-02-27T19:44:16.987Z"}
+{"level":"info","message":"Layer 2: Skipped - no pattern validator category configured","service":"api","timestamp":"2026-02-27T19:44:16.990Z"}
+{"level":"info","message":"Layer 3 AI consensus check","planAllows":true,"privacyAllows":true,"service":"api","shouldRunAI":true,"timestamp":"2026-02-27T19:44:16.992Z","validatorsAvailable":true}
+{"level":"info","message":"Layer 3: Running AI validators","models":["anthropic-claude","gemini-validator","openai-gpt"],"service":"api","timestamp":"2026-02-27T19:44:16.994Z"}
+{"edgeCount":100,"fileName":"multi-file-1-files.ts","issueBasedCount":0,"level":"info","lineCount":143,"message":"Slice Analysis","nodeCount":94,"semanticCount":3,"service":"api","timestamp":"2026-02-27T19:44:17.103Z","totalSlices":3}
+{"calls":1,"complexity":"medium","exported":true,"function":"createRateLimiter","hasAsync":false,"isAsync":false,"level":"info","lineCount":39,"lines":"71-109","message":"Slice 1/3","service":"api","snippetPreview":"  const store = new RedisStore();\n\n  return rateLimit({\n    ...","timestamp":"2026-02-27T19:44:17.108Z","type":"semantic"}
+{"calls":1,"complexity":"medium","exported":true,"function":"createBurstLimiter","hasAsync":false,"isAsync":false,"level":"info","lineCount":31,"lines":"112-142","message":"Slice 2/3","service":"api","snippetPreview":"  return rateLimit({\n    windowMs: 10 * 1000, // 10 seconds\n...","timestamp":"2026-02-27T19:44:17.115Z","type":"semantic"}
+{"calls":1,"complexity":"medium","exported":false,"function":"getRateLimit","hasAsync":false,"isAsync":false,"level":"info","lineCount":4,"lines":"65-68","message":"Slice 3/3","service":"api","snippetPreview":"  if (!plan) return config.rateLimits.free;\n  return config....","timestamp":"2026-02-27T19:44:17.121Z","type":"semantic"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:44:17.125Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:44:17.127Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:44:17.134Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:44:17.140Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:44:17.145Z","validator":"openai-gpt"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:44:17.147Z","validator":"openai-gpt"}
+{"issues":0,"level":"info","message":"Validator complete","ms":766,"service":"api","timestamp":"2026-02-27T19:44:17.891Z","validator":"anthropic-claude"}
+{"issues":5,"level":"info","message":"Validator complete","ms":4249,"service":"api","timestamp":"2026-02-27T19:44:21.394Z","tokensUsed":2742,"validator":"openai-gpt"}
+{"error":"413 Request Entity Too Large","level":"error","message":"Validator failed","ms":14994,"service":"api","timestamp":"2026-02-27T19:44:32.129Z","validator":"gemini-validator"}
+{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-5-sonnet-20241022\"},\"request_id\":\"req_011CYZ9UPhP8ow7LQyBpSHpx\"}","executionTime":766,"isRealClaude":false,"issues":0,"level":"info","message":"AI Validator Result: anthropic-claude","model":"claude-3-5-sonnet-20241022","service":"api","status":"failed","timestamp":"2026-02-27T19:44:32.132Z","tokensUsed":0,"validatorId":"claude-3-5-sonnet-20241022"}
+{"error":null,"executionTime":4249,"issues":5,"level":"info","message":"AI Validator Result: gemini-validator","model":"llama-3.3-70b-versatile","service":"api","status":"succeeded","timestamp":"2026-02-27T19:44:32.137Z","tokensUsed":2742,"validatorId":"llama-3.3-70b-versatile"}
+{"error":"413 Request Entity Too Large","executionTime":14994,"issues":0,"level":"info","message":"AI Validator Result: openai-gpt","service":"api","status":"failed","timestamp":"2026-02-27T19:44:32.141Z","tokensUsed":0,"validatorId":"unknown"}
+{"level":"info","message":"Layer 3 complete in 15148ms, found 5 issues","service":"api","timestamp":"2026-02-27T19:44:32.145Z","tokensUsed":2742}
+{"level":"info","message":"Layered validation complete: L1=0, L2=0, L3=5, TokensUsed=2742, Sequential=false","service":"api","timestamp":"2026-02-27T19:44:32.147Z"}
+{"level":"info","message":"Validator run summary","service":"api","timestamp":"2026-02-27T19:44:32.149Z","totalTokensUsed":2742,"validators":[{"id":"tree-sitter-validator","issues":1,"ms":95,"name":"TreeSitterValidator"},{"id":"eslint","issues":3,"ms":3830,"name":"ESLint"},{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-5-sonnet-20241022\"},\"request_id\":\"req_011CYZ9UPhP8ow7LQyBpSHpx\"}","issues":0,"ms":766,"name":"anthropic-claude"},{"issues":5,"ms":4249,"name":"openai-gpt","tokensUsed":2742},{"error":"413 Request Entity Too Large","issues":0,"ms":14994,"name":"gemini-validator"}]}
+{"consensusPossible":false,"level":"info","message":"Merging results from 1 AI validators, consensus threshold: 1+ validators must agree","service":"api","timestamp":"2026-02-27T19:44:32.165Z"}
+{"level":"info","message":"Consensus filtering: 7 issues kept (0 rejected due to low consensus)","service":"api","timestamp":"2026-02-27T19:44:32.169Z"}
+{"level":"info","message":"Merged 7 issues for UI display","service":"api","timestamp":"2026-02-27T19:44:32.170Z"}
+{"level":"info","message":"AI Reasoner curated 9 issues to be fixed","service":"api","timestamp":"2026-02-27T19:44:32.177Z"}
+{"level":"info","maxIssues":100,"mergedIssues":7,"message":"Issue counts","rawIssues":9,"returnedIssues":7,"service":"api","timestamp":"2026-02-27T19:44:32.179Z"}
+{"issues":[{"confidence":0.7,"idx":0,"mergedCount":1,"message":"Unvalidated User Input: The getRateLimit function uses the user's plan to determine the rate limit. However, the plan is not validated, which could allow an attacker to manipulate the rate limit by providing a malicious plan.","range":{"endCol":1,"endLine":68,"startCol":1,"startLine":65},"ruleId":"","severity":"critical","source":"openai-gpt","sources":["openai-gpt"]},{"confidence":0.7,"idx":1,"mergedCount":1,"message":"Missing RedisStore Error Handling: The createRateLimiter function uses a RedisStore without handling potential errors that may occur during its creation or usage. This could lead to unexpected behavior or crashes if the RedisStore fails.","range":{"endCol":1,"endLine":109,"startCol":1,"startLine":71},"ruleId":"","severity":"major","source":"openai-gpt","sources":["openai-gpt"]},{"confidence":0.7,"idx":2,"mergedCount":1,"message":"Potential for Rate Limit Bypass: The createBurstLimiter function uses a burst limit that is calculated based on the user's plan. However, if the plan is not properly validated, an attacker could potentially bypass the rate limit by manipulating the plan.","range":{"endCol":1,"endLine":142,"startCol":1,"startLine":112},"ruleId":"","severity":"major","source":"openai-gpt","sources":["openai-gpt"]},{"confidence":0.8,"idx":3,"mergedCount":2,"message":"AI assessment (createBurstLimiter): Function: createBurstLimiter | Impact: Potential for incorrect rate limiting due to missing error handling | Exploitability: Low | Fix: Add try-catch blocks to handle potential errors in the rateLimit function","range":{"endCol":1,"endLine":1,"startCol":1,"startLine":1},"ruleId":"ai-assessment","severity":"minor","source":"openai-gpt","sources":["openai-gpt"]},{"confidence":0.8,"idx":4,"mergedCount":2,"message":"'error' is defined but never used.","range":{"endCol":19,"endLine":40,"startCol":14,"startLine":40},"ruleId":"","severity":"minor","source":"eslint","sources":["eslint"]},{"confidence":0.8,"idx":5,"mergedCount":1,"message":"Unexpected any. Specify a different type.","range":{"endCol":24,"endLine":106,"startCol":21,"startLine":106},"ruleId":"","severity":"minor","source":"eslint","sources":["eslint"]},{"confidence":0.8,"idx":6,"mergedCount":1,"message":"The root node type is: program","range":{"endCol":1,"endLine":1,"startCol":1,"startLine":1},"ruleId":"","severity":"info","source":"tree-sitter-validator","sources":["tree-sitter-validator"]}],"level":"info","message":"Merged issues (returned to UI)","service":"api","timestamp":"2026-02-27T19:44:32.182Z"}
+{"level":"info","message":"Cached result with key: val:fd6bb7c7964708f9cbe3d5a72d84dc168fb90ae320e3fa56f4d25f19a4888959, TTL: 7200s","service":"api","timestamp":"2026-02-27T19:44:32.568Z"}
+{"level":"warn","message":"Skipping validation logging: database not connected","service":"api","timestamp":"2026-02-27T19:44:32.590Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-27T19:46:44.496Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-27T19:46:44.507Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-27T19:46:44.509Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-02-27T19:46:45.083Z"}
+{"level":"info","message":"Total loaded 7 validators","service":"api","timestamp":"2026-02-27T19:46:47.863Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-02-27T19:46:47.867Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-02-27T19:46:47.874Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-02-27T19:46:47.876Z"}
+{"level":"info","message":"🔍 Found validator: Gemini Validator (gemini-validator)","service":"api","timestamp":"2026-02-27T19:46:47.880Z"}
+{"level":"info","message":"🔍 Found validator: OpenAI GPT Validator (openai-gpt)","service":"api","timestamp":"2026-02-27T19:46:47.883Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-02-27T19:46:47.886Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T19:46:47.889Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-02-27T19:46:47.894Z"}
+{"level":"warn","message":"🚫 Skipping blacklisted validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T19:46:47.911Z"}
+{"level":"info","message":"✅ Validator manager initialized with 6 validators.","service":"api","timestamp":"2026-02-27T19:46:47.913Z"}
+{"autoFix":false,"file":"multi-file-1-files.ts","level":"info","message":"Starting validation","mode":"sync","service":"api","source":"manual","timestamp":"2026-02-27T19:46:47.919Z"}
+{"level":"info","message":"Running 5 validators for type: code, language: typescript","service":"api","timestamp":"2026-02-27T19:46:47.925Z"}
+{"level":"info","message":"Multi-file mode: running local validators per-file, AI validators on combined content","service":"api","timestamp":"2026-02-27T19:46:47.928Z"}
+{"level":"info","message":"Validator split: 2 local, 3 AI","service":"api","timestamp":"2026-02-27T19:46:47.930Z"}
+{"level":"info","message":"Running 2 local validators on rateLimiter.ts","service":"api","timestamp":"2026-02-27T19:46:47.934Z"}
+{"chunkedMode":false,"layeredMode":false,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T19:46:47.936Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T19:46:47.938Z"}
+{"level":"info","message":"Using standard validation mode","service":"api","timestamp":"2026-02-27T19:46:47.940Z"}
+{"id":"eslint","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T19:46:47.943Z","validator":"ESLint"}
+{"id":"eslint","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:46:47.945Z","validator":"ESLint"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T19:46:50.783Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:46:50.789Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","issues":1,"level":"info","message":"Validator complete","ms":101,"service":"api","timestamp":"2026-02-27T19:46:50.884Z","validator":"TreeSitterValidator"}
+{"id":"eslint","issues":3,"level":"info","message":"Validator complete","ms":3457,"service":"api","timestamp":"2026-02-27T19:46:51.401Z","validator":"ESLint"}
+{"level":"info","message":"Running 3 AI validators on combined content","service":"api","timestamp":"2026-02-27T19:46:51.403Z"}
+{"chunkedMode":false,"layeredMode":true,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T19:46:51.404Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T19:46:51.407Z"}
+{"level":"info","message":"Using 3-layer token-optimized validation mode","service":"api","timestamp":"2026-02-27T19:46:51.408Z"}
+{"level":"info","message":"Starting layered validation","sequential":false,"service":"api","timestamp":"2026-02-27T19:46:51.416Z","totalValidators":3,"userPlan":"pro"}
+{"layer1":0,"layer2":0,"layer3":3,"level":"info","message":"Validator distribution","service":"api","timestamp":"2026-02-27T19:46:51.420Z"}
+{"level":"info","message":"Layer 1: Running local validators","service":"api","timestamp":"2026-02-27T19:46:51.422Z"}
+{"level":"info","message":"Layer 1 complete in 1ms, found 0 issues","service":"api","timestamp":"2026-02-27T19:46:51.424Z"}
+{"level":"info","message":"Layer 2: Skipped - no pattern validator category configured","service":"api","timestamp":"2026-02-27T19:46:51.425Z"}
+{"level":"info","message":"Layer 3 AI consensus check","planAllows":true,"privacyAllows":true,"service":"api","shouldRunAI":true,"timestamp":"2026-02-27T19:46:51.426Z","validatorsAvailable":true}
+{"level":"info","message":"Layer 3: Running AI validators","models":["anthropic-claude","gemini-validator","openai-gpt"],"service":"api","timestamp":"2026-02-27T19:46:51.429Z"}
+{"edgeCount":100,"fileName":"multi-file-1-files.ts","issueBasedCount":0,"level":"info","lineCount":143,"message":"Slice Analysis","nodeCount":94,"semanticCount":3,"service":"api","timestamp":"2026-02-27T19:46:51.522Z","totalSlices":3}
+{"calls":1,"complexity":"medium","exported":true,"function":"createRateLimiter","hasAsync":false,"isAsync":false,"level":"info","lineCount":39,"lines":"71-109","message":"Slice 1/3","service":"api","snippetPreview":"  const store = new RedisStore();\n\n  return rateLimit({\n    ...","timestamp":"2026-02-27T19:46:51.526Z","type":"semantic"}
+{"calls":1,"complexity":"medium","exported":true,"function":"createBurstLimiter","hasAsync":false,"isAsync":false,"level":"info","lineCount":31,"lines":"112-142","message":"Slice 2/3","service":"api","snippetPreview":"  return rateLimit({\n    windowMs: 10 * 1000, // 10 seconds\n...","timestamp":"2026-02-27T19:46:51.530Z","type":"semantic"}
+{"calls":1,"complexity":"medium","exported":false,"function":"getRateLimit","hasAsync":false,"isAsync":false,"level":"info","lineCount":4,"lines":"65-68","message":"Slice 3/3","service":"api","snippetPreview":"  if (!plan) return config.rateLimits.free;\n  return config....","timestamp":"2026-02-27T19:46:51.534Z","type":"semantic"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:46:51.542Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:46:51.544Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:46:51.549Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:46:51.551Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:46:51.555Z","validator":"openai-gpt"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:46:51.563Z","validator":"openai-gpt"}
+{"issues":0,"level":"info","message":"Validator complete","ms":662,"service":"api","timestamp":"2026-02-27T19:46:52.204Z","validator":"anthropic-claude"}
+{"issues":5,"level":"info","message":"Validator complete","ms":2242,"service":"api","timestamp":"2026-02-27T19:46:53.797Z","tokensUsed":2666,"validator":"openai-gpt"}
+{"issues":4,"level":"info","message":"Validator complete","ms":12836,"service":"api","timestamp":"2026-02-27T19:47:04.385Z","tokensUsed":14425,"validator":"gemini-validator"}
+{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-sonnet-20240229\"},\"request_id\":\"req_011CYZ9fmcJyExJCFuPcR1SG\"}","executionTime":662,"isRealClaude":false,"issues":0,"level":"info","message":"AI Validator Result: anthropic-claude","model":"claude-3-sonnet-20240229","service":"api","status":"failed","timestamp":"2026-02-27T19:47:04.389Z","tokensUsed":0,"validatorId":"claude-3-sonnet-20240229"}
+{"error":null,"executionTime":2242,"issues":5,"level":"info","message":"AI Validator Result: gemini-validator","model":"llama-3.3-70b-versatile","service":"api","status":"succeeded","timestamp":"2026-02-27T19:47:04.397Z","tokensUsed":2666,"validatorId":"llama-3.3-70b-versatile"}
+{"error":null,"executionTime":12836,"issues":4,"level":"info","message":"AI Validator Result: openai-gpt","model":"compound-beta","service":"api","status":"succeeded","timestamp":"2026-02-27T19:47:04.401Z","tokensUsed":14425,"validatorId":"compound-beta"}
+{"level":"info","message":"Layer 3 complete in 12971ms, found 9 issues","service":"api","timestamp":"2026-02-27T19:47:04.405Z","tokensUsed":17091}
+{"level":"info","message":"Layered validation complete: L1=0, L2=0, L3=9, TokensUsed=17091, Sequential=false","service":"api","timestamp":"2026-02-27T19:47:04.406Z"}
+{"level":"info","message":"Validator run summary","service":"api","timestamp":"2026-02-27T19:47:04.408Z","totalTokensUsed":17091,"validators":[{"id":"tree-sitter-validator","issues":1,"ms":101,"name":"TreeSitterValidator"},{"id":"eslint","issues":3,"ms":3457,"name":"ESLint"},{"error":"404 {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-3-sonnet-20240229\"},\"request_id\":\"req_011CYZ9fmcJyExJCFuPcR1SG\"}","issues":0,"ms":662,"name":"anthropic-claude"},{"issues":5,"ms":2242,"name":"openai-gpt","tokensUsed":2666},{"issues":4,"ms":12836,"name":"gemini-validator","tokensUsed":14425}]}
+{"consensusPossible":true,"level":"info","message":"Merging results from 2 AI validators, consensus threshold: 2+ validators must agree","service":"api","timestamp":"2026-02-27T19:47:04.432Z"}
+{"level":"info","message":"Consensus filtering: 1 issues kept (10 rejected due to low consensus)","service":"api","timestamp":"2026-02-27T19:47:04.440Z"}
+{"level":"info","message":"Merged 1 issues for UI display","service":"api","timestamp":"2026-02-27T19:47:04.443Z"}
+{"level":"info","message":"AI Reasoner curated 9 issues to be fixed","service":"api","timestamp":"2026-02-27T19:47:04.452Z"}
+{"level":"info","maxIssues":100,"mergedIssues":1,"message":"Issue counts","rawIssues":13,"returnedIssues":1,"service":"api","timestamp":"2026-02-27T19:47:04.457Z"}
+{"issues":[{"confidence":0.96,"idx":0,"mergedCount":1,"message":"Fallback in-memory counting always returns 1 hit, effectively disabling rate limiting when Redis is unavailable: In `RedisStore.increment`, when `getRedisClient()` returns falsy the code returns `{ totalHits: 1, resetTime: new Date(Date.now() + 60000) }`. This does not accumulate hits across requests, so every request is treated as the first one, allowing unlimited requests when Redis is down.","range":{"endCol":1,"endLine":27,"startCol":1,"startLine":22},"ruleId":"ai-reasoning","severity":"critical","source":"groq-llama","sources":["gemini-validator"]}],"level":"info","message":"Merged issues (returned to UI)","service":"api","timestamp":"2026-02-27T19:47:04.460Z"}
+{"level":"info","message":"Cached result with key: val:fd6bb7c7964708f9cbe3d5a72d84dc168fb90ae320e3fa56f4d25f19a4888959, TTL: 7200s","service":"api","timestamp":"2026-02-27T19:47:04.713Z"}
+{"level":"warn","message":"Skipping validation logging: database not connected","service":"api","timestamp":"2026-02-27T19:47:04.717Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-27T19:49:28.025Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-27T19:49:28.031Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-27T19:49:28.033Z"}
+{"level":"warn","message":"Redis error: Connection timeout","service":"api","stack":"Error: Connection timeout\n    at Socket.<anonymous> (C:\\Users\\USER\\Downloads\\Extention-master\\Extention-master\\node_modules\\.pnpm\\@redis+client@1.6.1\\node_modules\\@redis\\client\\dist\\lib\\client\\socket.js:177:124)\n    at Object.onceWrapper (node:events:622:28)\n    at Socket.emit (node:events:508:28)\n    at Socket._onTimeout (node:net:604:8)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)","timestamp":"2026-02-27T19:49:30.963Z"}
+{"level":"info","message":"Redis reconnecting...","service":"api","timestamp":"2026-02-27T19:49:30.970Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-02-27T19:49:31.326Z"}
+{"level":"info","message":"Total loaded 7 validators","service":"api","timestamp":"2026-02-27T19:49:34.217Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-02-27T19:49:34.220Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-02-27T19:49:34.223Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-02-27T19:49:34.225Z"}
+{"level":"info","message":"🔍 Found validator: Gemini Validator (gemini-validator)","service":"api","timestamp":"2026-02-27T19:49:34.231Z"}
+{"level":"info","message":"🔍 Found validator: OpenAI GPT Validator (openai-gpt)","service":"api","timestamp":"2026-02-27T19:49:34.232Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-02-27T19:49:34.233Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T19:49:34.234Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-02-27T19:49:34.237Z"}
+{"level":"warn","message":"🚫 Skipping blacklisted validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-27T19:49:34.253Z"}
+{"level":"info","message":"✅ Validator manager initialized with 6 validators.","service":"api","timestamp":"2026-02-27T19:49:34.254Z"}
+{"autoFix":false,"file":"multi-file-1-files.ts","level":"info","message":"Starting validation","mode":"sync","service":"api","source":"manual","timestamp":"2026-02-27T19:49:34.261Z"}
+{"level":"info","message":"Running 5 validators for type: code, language: typescript","service":"api","timestamp":"2026-02-27T19:49:34.273Z"}
+{"level":"info","message":"Multi-file mode: running local validators per-file, AI validators on combined content","service":"api","timestamp":"2026-02-27T19:49:34.275Z"}
+{"level":"info","message":"Validator split: 2 local, 3 AI","service":"api","timestamp":"2026-02-27T19:49:34.276Z"}
+{"level":"info","message":"Running 2 local validators on rateLimiter.ts","service":"api","timestamp":"2026-02-27T19:49:34.278Z"}
+{"chunkedMode":false,"layeredMode":false,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T19:49:34.282Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T19:49:34.286Z"}
+{"level":"info","message":"Using standard validation mode","service":"api","timestamp":"2026-02-27T19:49:34.287Z"}
+{"id":"eslint","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T19:49:34.294Z","validator":"ESLint"}
+{"id":"eslint","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:49:34.296Z","validator":"ESLint"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-02-27T19:49:37.086Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:49:37.088Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","issues":1,"level":"info","message":"Validator complete","ms":75,"service":"api","timestamp":"2026-02-27T19:49:37.161Z","validator":"TreeSitterValidator"}
+{"id":"eslint","issues":3,"level":"info","message":"Validator complete","ms":3525,"service":"api","timestamp":"2026-02-27T19:49:37.820Z","validator":"ESLint"}
+{"level":"info","message":"Running 3 AI validators on combined content","service":"api","timestamp":"2026-02-27T19:49:37.826Z"}
+{"chunkedMode":false,"layeredMode":true,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-02-27T19:49:37.827Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-02-27T19:49:37.835Z"}
+{"level":"info","message":"Using 3-layer token-optimized validation mode","service":"api","timestamp":"2026-02-27T19:49:37.836Z"}
+{"level":"info","message":"Starting layered validation","sequential":false,"service":"api","timestamp":"2026-02-27T19:49:37.838Z","totalValidators":3,"userPlan":"pro"}
+{"layer1":0,"layer2":0,"layer3":3,"level":"info","message":"Validator distribution","service":"api","timestamp":"2026-02-27T19:49:37.841Z"}
+{"level":"info","message":"Layer 1: Running local validators","service":"api","timestamp":"2026-02-27T19:49:37.842Z"}
+{"level":"info","message":"Layer 1 complete in 0ms, found 0 issues","service":"api","timestamp":"2026-02-27T19:49:37.844Z"}
+{"level":"info","message":"Layer 2: Skipped - no pattern validator category configured","service":"api","timestamp":"2026-02-27T19:49:37.845Z"}
+{"level":"info","message":"Layer 3 AI consensus check","planAllows":true,"privacyAllows":true,"service":"api","shouldRunAI":true,"timestamp":"2026-02-27T19:49:37.847Z","validatorsAvailable":true}
+{"level":"info","message":"Layer 3: Running AI validators","models":["anthropic-claude","gemini-validator","openai-gpt"],"service":"api","timestamp":"2026-02-27T19:49:37.849Z"}
+{"edgeCount":100,"fileName":"multi-file-1-files.ts","issueBasedCount":0,"level":"info","lineCount":143,"message":"Slice Analysis","nodeCount":94,"semanticCount":3,"service":"api","timestamp":"2026-02-27T19:49:37.968Z","totalSlices":3}
+{"calls":1,"complexity":"medium","exported":true,"function":"createRateLimiter","hasAsync":false,"isAsync":false,"level":"info","lineCount":39,"lines":"71-109","message":"Slice 1/3","service":"api","snippetPreview":"  const store = new RedisStore();\n\n  return rateLimit({\n    ...","timestamp":"2026-02-27T19:49:37.972Z","type":"semantic"}
+{"calls":1,"complexity":"medium","exported":true,"function":"createBurstLimiter","hasAsync":false,"isAsync":false,"level":"info","lineCount":31,"lines":"112-142","message":"Slice 2/3","service":"api","snippetPreview":"  return rateLimit({\n    windowMs: 10 * 1000, // 10 seconds\n...","timestamp":"2026-02-27T19:49:37.995Z","type":"semantic"}
+{"calls":1,"complexity":"medium","exported":false,"function":"getRateLimit","hasAsync":false,"isAsync":false,"level":"info","lineCount":4,"lines":"65-68","message":"Slice 3/3","service":"api","snippetPreview":"  if (!plan) return config.rateLimits.free;\n  return config....","timestamp":"2026-02-27T19:49:38.010Z","type":"semantic"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:49:38.013Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:49:38.041Z","validator":"anthropic-claude"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:49:38.050Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:49:38.053Z","validator":"gemini-validator"}
+{"level":"info","message":"Validator start","requiresNetwork":true,"service":"api","timestamp":"2026-02-27T19:49:38.058Z","validator":"openai-gpt"}
+{"level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-02-27T19:49:38.064Z","validator":"openai-gpt"}
+{"issues":5,"level":"info","message":"Validator complete","ms":2216,"service":"api","timestamp":"2026-02-27T19:49:40.274Z","tokensUsed":2680,"validator":"openai-gpt"}
+{"issues":3,"level":"info","message":"Validator complete","ms":14787,"service":"api","timestamp":"2026-02-27T19:49:52.837Z","tokensUsed":21036,"validator":"gemini-validator"}
+{"issues":0,"level":"info","message":"Validator complete","ms":25450,"service":"api","timestamp":"2026-02-27T19:50:03.464Z","validator":"anthropic-claude"}
+{"error":null,"executionTime":2216,"issues":5,"level":"info","message":"AI Validator Result: anthropic-claude","model":"llama-3.3-70b-versatile","service":"api","status":"succeeded","timestamp":"2026-02-27T19:50:03.497Z","tokensUsed":2680,"validatorId":"llama-3.3-70b-versatile"}
+{"error":null,"executionTime":14787,"issues":3,"level":"info","message":"AI Validator Result: gemini-validator","model":"compound-beta","service":"api","status":"succeeded","timestamp":"2026-02-27T19:50:03.581Z","tokensUsed":21036,"validatorId":"compound-beta"}
+{"error":"this.parseFullFileResponse is not a function","executionTime":25450,"isRealClaude":false,"issues":0,"level":"info","message":"AI Validator Result: openai-gpt","model":"claude-sonnet-4-20250514","service":"api","status":"failed","timestamp":"2026-02-27T19:50:03.621Z","tokensUsed":0,"validatorId":"claude-sonnet-4-20250514"}
+{"level":"info","message":"Layer 3 complete in 25808ms, found 8 issues","service":"api","timestamp":"2026-02-27T19:50:03.664Z","tokensUsed":23716}
+{"level":"info","message":"Layered validation complete: L1=0, L2=0, L3=8, TokensUsed=23716, Sequential=false","service":"api","timestamp":"2026-02-27T19:50:03.672Z"}
+{"level":"info","message":"Validator run summary","service":"api","timestamp":"2026-02-27T19:50:03.706Z","totalTokensUsed":23716,"validators":[{"id":"tree-sitter-validator","issues":1,"ms":75,"name":"TreeSitterValidator"},{"id":"eslint","issues":3,"ms":3525,"name":"ESLint"},{"issues":5,"ms":2216,"name":"openai-gpt","tokensUsed":2680},{"issues":3,"ms":14787,"name":"gemini-validator","tokensUsed":21036},{"error":"this.parseFullFileResponse is not a function","issues":0,"ms":25450,"name":"anthropic-claude"}]}
+{"consensusPossible":true,"level":"info","message":"Merging results from 2 AI validators, consensus threshold: 2+ validators must agree","service":"api","timestamp":"2026-02-27T19:50:03.760Z"}
+{"level":"info","message":"Consensus filtering: 1 issues kept (7 rejected due to low consensus)","service":"api","timestamp":"2026-02-27T19:50:03.770Z"}
+{"level":"info","message":"Merged 1 issues for UI display","service":"api","timestamp":"2026-02-27T19:50:03.773Z"}
+{"level":"info","message":"AI Reasoner curated 9 issues to be fixed","service":"api","timestamp":"2026-02-27T19:50:03.781Z"}
+{"level":"info","maxIssues":100,"mergedIssues":1,"message":"Issue counts","rawIssues":12,"returnedIssues":1,"service":"api","timestamp":"2026-02-27T19:50:03.793Z"}
+{"issues":[{"confidence":0.96,"idx":0,"mergedCount":1,"message":"Custom RedisStore does not implement express-rate-limit Store interface: express-rate-limit expects a store object with callback‑based methods (e.g. `increment(key, cb)`) that invoke a Node‑style callback with the result. The `RedisStore` class provides async methods returning Promises (`increment`, `decrement`, `resetKey`) and is passed to the middleware as `store: store as any` (line 107). This mismatch will cause runtime errors when the rate‑limit middleware tries to call the store methods, breaking request handling.","range":{"endCol":1,"endLine":61,"startCol":1,"startLine":17},"ruleId":"ai-reasoning","severity":"critical","source":"groq-llama","sources":["gemini-validator"]}],"level":"info","message":"Merged issues (returned to UI)","service":"api","timestamp":"2026-02-27T19:50:03.796Z"}
+{"level":"info","message":"Cached result with key: val:fd6bb7c7964708f9cbe3d5a72d84dc168fb90ae320e3fa56f4d25f19a4888959, TTL: 7200s","service":"api","timestamp":"2026-02-27T19:50:04.073Z"}
+{"level":"warn","message":"Skipping validation logging: database not connected","service":"api","timestamp":"2026-02-27T19:50:04.078Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T19:53:10.827Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T19:53:24.959Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T19:58:38.497Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T19:58:49.450Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T20:00:16.738Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T20:00:27.316Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T20:02:18.205Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T20:02:35.011Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T20:03:29.505Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T20:03:40.052Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T20:06:29.336Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T20:06:39.806Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T20:12:13.145Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T20:12:39.224Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-27T20:14:21.761Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-27T20:14:34.491Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-28T17:32:35.768Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-28T17:32:35.777Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-28T17:32:35.779Z"}
+{"level":"info","message":"✅ Database connected","service":"api","timestamp":"2026-02-28T17:33:05.733Z"}
+{"level":"warn","message":"Redis error: Connection timeout","service":"api","stack":"Error: Connection timeout\n    at Socket.<anonymous> (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\@redis+client@1.6.1\\node_modules\\@redis\\client\\dist\\lib\\client\\socket.js:177:124)\n    at Object.onceWrapper (node:events:622:28)\n    at Socket.emit (node:events:508:28)\n    at Socket._onTimeout (node:net:604:8)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)","timestamp":"2026-02-28T17:33:07.856Z"}
+{"level":"info","message":"Redis reconnecting...","service":"api","timestamp":"2026-02-28T17:33:07.861Z"}
+{"level":"warn","message":"Redis error: Connection timeout","service":"api","stack":"Error: Connection timeout\n    at Socket.<anonymous> (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\@redis+client@1.6.1\\node_modules\\@redis\\client\\dist\\lib\\client\\socket.js:177:124)\n    at Object.onceWrapper (node:events:622:28)\n    at Socket.emit (node:events:508:28)\n    at Socket._onTimeout (node:net:604:8)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)","timestamp":"2026-02-28T17:33:09.870Z"}
+{"level":"info","message":"Redis reconnecting...","service":"api","timestamp":"2026-02-28T17:33:10.176Z"}
+{"level":"warn","message":"⚠️ Redis connection failed, continuing without Redis:","service":"api","timestamp":"2026-02-28T17:33:10.753Z"}
+{"level":"info","message":"Queue system initialized","service":"api","timestamp":"2026-02-28T17:33:10.759Z"}
+{"level":"warn","message":"Redis error: Connection timeout","service":"api","stack":"Error: Connection timeout\n    at Socket.<anonymous> (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\@redis+client@1.6.1\\node_modules\\@redis\\client\\dist\\lib\\client\\socket.js:177:124)\n    at Object.onceWrapper (node:events:622:28)\n    at Socket.emit (node:events:508:28)\n    at Socket._onTimeout (node:net:604:8)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)","timestamp":"2026-02-28T17:33:13.629Z"}
+{"level":"info","message":"Redis reconnecting...","service":"api","timestamp":"2026-02-28T17:33:24.082Z"}
+{"level":"warn","message":"Redis error: Connection timeout","service":"api","stack":"Error: Connection timeout\n    at Socket.<anonymous> (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\@redis+client@1.6.1\\node_modules\\@redis\\client\\dist\\lib\\client\\socket.js:177:124)\n    at Object.onceWrapper (node:events:622:28)\n    at Socket.emit (node:events:508:28)\n    at Socket._onTimeout (node:net:604:8)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)","timestamp":"2026-02-28T17:33:28.069Z"}
+{"level":"warn","message":"Redis unavailable - continuing without cache Connection timeout","service":"api","stack":"Error: Connection timeout\n    at Socket.<anonymous> (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\@redis+client@1.6.1\\node_modules\\@redis\\client\\dist\\lib\\client\\socket.js:177:124)\n    at Object.onceWrapper (node:events:622:28)\n    at Socket.emit (node:events:508:28)\n    at Socket._onTimeout (node:net:604:8)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)","timestamp":"2026-02-28T17:33:28.070Z"}
+{"level":"info","message":"Total loaded 7 validators","service":"api","timestamp":"2026-02-28T17:33:33.973Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-02-28T17:33:33.974Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-02-28T17:33:33.974Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-02-28T17:33:33.975Z"}
+{"level":"info","message":"🔍 Found validator: Gemini Validator (gemini-validator)","service":"api","timestamp":"2026-02-28T17:33:33.976Z"}
+{"level":"info","message":"🔍 Found validator: OpenAI GPT Validator (openai-gpt)","service":"api","timestamp":"2026-02-28T17:33:33.977Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-02-28T17:33:33.977Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-28T17:33:33.979Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-02-28T17:33:33.980Z"}
+{"level":"info","message":"✅ Validator manager initialized with 7 validators.","service":"api","timestamp":"2026-02-28T17:33:33.988Z"}
+{"level":"info","message":"🚀 Server running on http://localhost:3000","service":"api","timestamp":"2026-02-28T17:33:34.024Z"}
+{"level":"info","message":"📡 WebSocket server ready","service":"api","timestamp":"2026-02-28T17:33:34.025Z"}
+{"level":"info","message":"🔐 Environment: development","service":"api","timestamp":"2026-02-28T17:33:34.026Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-28T17:33:59.165Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-28T17:33:59.173Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-28T17:33:59.175Z"}
+{"address":"ac-r05xvmn-shard-00-02.oiik8cf.mongodb.net:27017","errorLabelSet":{},"level":"error","message":"Failed to connect to MongoDB: Timed out while checking out a connection from connection pool","service":"api","stack":"MongoWaitQueueTimeoutError: Timed out while checking out a connection from connection pool\n    at ConnectionPool.checkOut (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\cmap\\connection_pool.js:157:38)\n    at async Server.command (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\sdam\\server.js:156:24)\n    at async Topology._connect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\sdam\\topology.js:203:17)\n    at async Topology.connect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\sdam\\topology.js:152:13)\n    at async topologyConnect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\mongo_client.js:258:17)\n    at async MongoClient._connect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\mongo_client.js:271:13)\n    at async MongoClient.connect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\mongo_client.js:196:13)\n    at async NativeConnection.createClient (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongoose@8.18.2_socks@2.8.7\\node_modules\\mongoose\\lib\\drivers\\node-mongodb-native\\connection.js:351:3)\n    at async NativeConnection.openUri (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongoose@8.18.2_socks@2.8.7\\node_modules\\mongoose\\lib\\connection.js:1094:5)\n    at async connectDatabase (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\apps\\api\\dist\\config\\database.js:13:9)","timestamp":"2026-02-28T17:34:07.280Z"}
+{"address":"ac-r05xvmn-shard-00-02.oiik8cf.mongodb.net:27017","errorLabelSet":{},"level":"warn","message":"⚠️ MongoDB connection failed, continuing without database: Timed out while checking out a connection from connection pool","service":"api","stack":"MongoWaitQueueTimeoutError: Timed out while checking out a connection from connection pool\n    at ConnectionPool.checkOut (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\cmap\\connection_pool.js:157:38)\n    at async Server.command (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\sdam\\server.js:156:24)\n    at async Topology._connect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\sdam\\topology.js:203:17)\n    at async Topology.connect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\sdam\\topology.js:152:13)\n    at async topologyConnect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\mongo_client.js:258:17)\n    at async MongoClient._connect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\mongo_client.js:271:13)\n    at async MongoClient.connect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\mongo_client.js:196:13)\n    at async NativeConnection.createClient (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongoose@8.18.2_socks@2.8.7\\node_modules\\mongoose\\lib\\drivers\\node-mongodb-native\\connection.js:351:3)\n    at async NativeConnection.openUri (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongoose@8.18.2_socks@2.8.7\\node_modules\\mongoose\\lib\\connection.js:1094:5)\n    at async connectDatabase (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\apps\\api\\dist\\config\\database.js:13:9)","timestamp":"2026-02-28T17:34:07.304Z"}
+{"level":"warn","message":"Redis error: Connection timeout","service":"api","stack":"Error: Connection timeout\n    at Socket.<anonymous> (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\@redis+client@1.6.1\\node_modules\\@redis\\client\\dist\\lib\\client\\socket.js:177:124)\n    at Object.onceWrapper (node:events:622:28)\n    at Socket.emit (node:events:508:28)\n    at Socket._onTimeout (node:net:604:8)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)","timestamp":"2026-02-28T17:34:09.367Z"}
+{"level":"info","message":"Redis reconnecting...","service":"api","timestamp":"2026-02-28T17:34:09.376Z"}
+{"level":"warn","message":"Redis error: Connection timeout","service":"api","stack":"Error: Connection timeout\n    at Socket.<anonymous> (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\@redis+client@1.6.1\\node_modules\\@redis\\client\\dist\\lib\\client\\socket.js:177:124)\n    at Object.onceWrapper (node:events:622:28)\n    at Socket.emit (node:events:508:28)\n    at Socket._onTimeout (node:net:604:8)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)","timestamp":"2026-02-28T17:34:11.388Z"}
+{"level":"info","message":"Redis reconnecting...","service":"api","timestamp":"2026-02-28T17:34:11.700Z"}
+{"level":"warn","message":"⚠️ Redis connection failed, continuing without Redis:","service":"api","timestamp":"2026-02-28T17:34:12.367Z"}
+{"level":"info","message":"Queue system initialized","service":"api","timestamp":"2026-02-28T17:34:12.372Z"}
+{"level":"info","message":"Total loaded 7 validators","service":"api","timestamp":"2026-02-28T17:34:13.559Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-02-28T17:34:13.560Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-02-28T17:34:13.561Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-02-28T17:34:13.562Z"}
+{"level":"info","message":"🔍 Found validator: Gemini Validator (gemini-validator)","service":"api","timestamp":"2026-02-28T17:34:13.562Z"}
+{"level":"info","message":"🔍 Found validator: OpenAI GPT Validator (openai-gpt)","service":"api","timestamp":"2026-02-28T17:34:13.563Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-02-28T17:34:13.564Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-28T17:34:13.565Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-02-28T17:34:13.567Z"}
+{"level":"info","message":"✅ Validator manager initialized with 7 validators.","service":"api","timestamp":"2026-02-28T17:34:13.584Z"}
+{"level":"info","message":"🚀 Server running on http://localhost:3000","service":"api","timestamp":"2026-02-28T17:34:13.594Z"}
+{"level":"info","message":"📡 WebSocket server ready","service":"api","timestamp":"2026-02-28T17:34:13.595Z"}
+{"level":"info","message":"🔐 Environment: development","service":"api","timestamp":"2026-02-28T17:34:13.596Z"}
+{"level":"warn","message":"Redis error: Connection timeout","service":"api","stack":"Error: Connection timeout\n    at Socket.<anonymous> (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\@redis+client@1.6.1\\node_modules\\@redis\\client\\dist\\lib\\client\\socket.js:177:124)\n    at Object.onceWrapper (node:events:622:28)\n    at Socket.emit (node:events:508:28)\n    at Socket._onTimeout (node:net:604:8)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)","timestamp":"2026-02-28T17:34:14.947Z"}
+{"level":"info","message":"Redis reconnecting...","service":"api","timestamp":"2026-02-28T17:34:15.550Z"}
+{"level":"warn","message":"Redis error: Connection timeout","service":"api","stack":"Error: Connection timeout\n    at Socket.<anonymous> (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\@redis+client@1.6.1\\node_modules\\@redis\\client\\dist\\lib\\client\\socket.js:177:124)\n    at Object.onceWrapper (node:events:622:28)\n    at Socket.emit (node:events:508:28)\n    at Socket._onTimeout (node:net:604:8)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)","timestamp":"2026-02-28T17:34:17.567Z"}
+{"level":"warn","message":"Redis unavailable - continuing without cache Connection timeout","service":"api","stack":"Error: Connection timeout\n    at Socket.<anonymous> (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\@redis+client@1.6.1\\node_modules\\@redis\\client\\dist\\lib\\client\\socket.js:177:124)\n    at Object.onceWrapper (node:events:622:28)\n    at Socket.emit (node:events:508:28)\n    at Socket._onTimeout (node:net:604:8)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)","timestamp":"2026-02-28T17:34:17.574Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-28T18:51:22.090Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-28T18:51:22.126Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-28T18:51:22.128Z"}
+{"address":"ac-r05xvmn-shard-00-02.oiik8cf.mongodb.net:27017","errorLabelSet":{},"level":"error","message":"Failed to connect to MongoDB: Timed out while checking out a connection from connection pool","service":"api","stack":"MongoWaitQueueTimeoutError: Timed out while checking out a connection from connection pool\n    at ConnectionPool.checkOut (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\cmap\\connection_pool.js:157:38)\n    at async Server.command (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\sdam\\server.js:156:24)\n    at async Topology._connect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\sdam\\topology.js:203:17)\n    at async Topology.connect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\sdam\\topology.js:152:13)\n    at async topologyConnect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\mongo_client.js:258:17)\n    at async MongoClient._connect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\mongo_client.js:271:13)\n    at async MongoClient.connect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\mongo_client.js:196:13)\n    at async NativeConnection.createClient (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongoose@8.18.2_socks@2.8.7\\node_modules\\mongoose\\lib\\drivers\\node-mongodb-native\\connection.js:351:3)\n    at async NativeConnection.openUri (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongoose@8.18.2_socks@2.8.7\\node_modules\\mongoose\\lib\\connection.js:1094:5)\n    at async connectDatabase (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\apps\\api\\dist\\config\\database.js:13:9)","timestamp":"2026-02-28T18:51:38.249Z"}
+{"address":"ac-r05xvmn-shard-00-02.oiik8cf.mongodb.net:27017","errorLabelSet":{},"level":"warn","message":"⚠️ MongoDB connection failed, continuing without database: Timed out while checking out a connection from connection pool","service":"api","stack":"MongoWaitQueueTimeoutError: Timed out while checking out a connection from connection pool\n    at ConnectionPool.checkOut (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\cmap\\connection_pool.js:157:38)\n    at async Server.command (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\sdam\\server.js:156:24)\n    at async Topology._connect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\sdam\\topology.js:203:17)\n    at async Topology.connect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\sdam\\topology.js:152:13)\n    at async topologyConnect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\mongo_client.js:258:17)\n    at async MongoClient._connect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\mongo_client.js:271:13)\n    at async MongoClient.connect (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongodb@6.18.0_socks@2.8.7\\node_modules\\mongodb\\lib\\mongo_client.js:196:13)\n    at async NativeConnection.createClient (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongoose@8.18.2_socks@2.8.7\\node_modules\\mongoose\\lib\\drivers\\node-mongodb-native\\connection.js:351:3)\n    at async NativeConnection.openUri (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\mongoose@8.18.2_socks@2.8.7\\node_modules\\mongoose\\lib\\connection.js:1094:5)\n    at async connectDatabase (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\apps\\api\\dist\\config\\database.js:13:9)","timestamp":"2026-02-28T18:51:38.253Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-02-28T18:51:38.574Z"}
+{"level":"info","message":"Queue system initialized","service":"api","timestamp":"2026-02-28T18:51:38.812Z"}
+{"level":"info","message":"Total loaded 5 validators","service":"api","timestamp":"2026-02-28T18:51:42.435Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-28T18:52:28.013Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-28T18:52:28.022Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-28T18:52:28.023Z"}
+{"level":"info","message":"✅ Database connected","service":"api","timestamp":"2026-02-28T18:52:31.111Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-02-28T18:52:31.439Z"}
+{"level":"info","message":"Queue system initialized","service":"api","timestamp":"2026-02-28T18:52:31.674Z"}
+{"level":"info","message":"Total loaded 5 validators","service":"api","timestamp":"2026-02-28T18:52:33.427Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-02-28T18:52:58.478Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator with AI Fix Engine","service":"api","timestamp":"2026-02-28T18:52:58.484Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-02-28T18:52:58.485Z"}
+{"level":"info","message":"✅ Database connected","service":"api","timestamp":"2026-02-28T18:53:19.466Z"}
+{"level":"warn","message":"Redis error: Connection timeout","service":"api","stack":"Error: Connection timeout\n    at Socket.<anonymous> (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\@redis+client@1.6.1\\node_modules\\@redis\\client\\dist\\lib\\client\\socket.js:177:124)\n    at Object.onceWrapper (node:events:622:28)\n    at Socket.emit (node:events:508:28)\n    at Socket._onTimeout (node:net:604:8)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)","timestamp":"2026-02-28T18:53:21.576Z"}
+{"level":"info","message":"Redis reconnecting...","service":"api","timestamp":"2026-02-28T18:53:21.590Z"}
+{"level":"warn","message":"Redis error: Connection timeout","service":"api","stack":"Error: Connection timeout\n    at Socket.<anonymous> (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\@redis+client@1.6.1\\node_modules\\@redis\\client\\dist\\lib\\client\\socket.js:177:124)\n    at Object.onceWrapper (node:events:622:28)\n    at Socket.emit (node:events:508:28)\n    at Socket._onTimeout (node:net:604:8)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)","timestamp":"2026-02-28T18:53:23.599Z"}
+{"level":"info","message":"Redis reconnecting...","service":"api","timestamp":"2026-02-28T18:53:23.905Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-02-28T18:53:24.135Z"}
+{"level":"info","message":"Queue system initialized","service":"api","timestamp":"2026-02-28T18:53:24.374Z"}
+{"level":"info","message":"Total loaded 5 validators","service":"api","timestamp":"2026-02-28T18:53:25.915Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-02-28T18:53:25.916Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-02-28T18:53:25.917Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-02-28T18:53:25.918Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-02-28T18:53:25.918Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-02-28T18:53:25.919Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-02-28T18:53:25.920Z"}
+{"level":"info","message":"✅ Validator manager initialized with 5 validators.","service":"api","timestamp":"2026-02-28T18:53:25.929Z"}
+{"level":"info","message":"🚀 Server running on http://localhost:3000","service":"api","timestamp":"2026-02-28T18:53:25.942Z"}
+{"level":"info","message":"📡 WebSocket server ready","service":"api","timestamp":"2026-02-28T18:53:25.943Z"}
+{"level":"info","message":"🔐 Environment: development","service":"api","timestamp":"2026-02-28T18:53:25.943Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-28T19:00:21.988Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-28T19:00:39.726Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-28T19:01:00.751Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-28T19:01:14.385Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-28T19:06:17.358Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-28T19:06:32.446Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-28T19:08:15.264Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-28T19:08:26.726Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-28T19:09:41.229Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-28T19:09:51.687Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-28T19:10:15.633Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-28T19:10:27.099Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-28T19:11:25.550Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-28T19:11:36.014Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-28T19:11:59.025Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-28T19:13:35.878Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-28T19:14:50.885Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-28T19:15:39.551Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-28T19:16:29.020Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-28T19:16:47.662Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-28T19:18:44.682Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-28T19:18:56.140Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-28T19:20:36.389Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-28T19:20:51.207Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-28T19:27:34.125Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-28T19:28:06.817Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-28T19:29:20.772Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-28T19:29:32.416Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-28T19:30:32.323Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-28T19:30:44.541Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-02-28T19:33:42.809Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-02-28T19:33:53.449Z"}

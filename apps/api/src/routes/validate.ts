@@ -19,10 +19,10 @@ import {
   UserPlan
 } from '@ai-validator/shared/types';
 import { hashContent, generateCacheKey } from '@ai-validator/shared/utils';
-import { ProgressiveValidator } from '../services';
+// MVP: ProgressiveValidator removed - no chunked validation with ModelRotator
 import { logger } from '../config/logger';
 
-const router = Router();
+const router: ReturnType<typeof Router> = Router();
 
 const execFileAsync = promisify(execFile);
 
@@ -203,9 +203,6 @@ router.post('/stream', validateRequest(streamingSchema), async (req: any, res, n
       contentLength: content.length
     });
 
-    // Initialize progressive validator
-    const progressiveValidator = new ProgressiveValidator();
-
     // Send initial status
     const sendEvent = (event: string, data: any) => {
       res.write(`event: ${event}\n`);
@@ -218,64 +215,24 @@ router.post('/stream', validateRequest(streamingSchema), async (req: any, res, n
       timestamp: Date.now()
     });
 
-    // Set up progress callback
-    const onProgress = (progress: any) => {
-      sendEvent('progress', {
-        status: 'processing',
-        progress: {
-          totalChunks: progress.totalChunks,
-          completedChunks: progress.completedChunks,
-          pendingChunks: progress.pendingChunks,
-          processingChunks: progress.processingChunks,
-          percentComplete: progress.percentComplete,
-          estimatedTimeRemaining: progress.estimatedTimeRemaining
-        },
-        timestamp: Date.now()
-      });
-    };
+    // MVP: Use standard orchestration instead of ProgressiveValidator
+    const result = await orchestrateValidation({
+      content,
+      fileName,
+      language,
+      preferences,
+      mode: 'sync',
+      validatorType: ValidatorType.CODE,
+      userId: req.user?.id || 'anonymous',
+      userPlan: req.user?.plan || UserPlan.FREE
+    });
 
-    // Set up chunk completion callback
-    const onChunkComplete = (chunk: any, issues: any[]) => {
-      sendEvent('chunk-complete', {
-        status: 'chunk-complete',
-        chunk: {
-          index: chunk.index,
-          total: chunk.totalChunks,
-          id: chunk.chunkId,
-          modelUsed: chunk.modelUsed,
-          slicesProcessed: chunk.slices.length
-        },
-        newIssues: issues.map(issue => ({
-          id: issue.id,
-          message: issue.message,
-          severity: issue.severity,
-          line: issue.range?.startLine,
-          source: issue.source
-        })),
-        timestamp: Date.now()
-      });
-    };
-
-    // Run progressive validation
-    const result = await progressiveValidator.validateProgressive(
-      { content, fileName, language },
-      {
-        privacyMode: 'third-party-allowed'
-      },
-      {
-        onProgress,
-        onChunkComplete,
-        noTimeLimit: true,
-        retryFailed: true
-      }
-    );
-
-    // Send completion event
+    // Send completion event with all issues
     sendEvent('complete', {
       status: 'complete',
       totalIssues: result.issues.length,
-      metadata: result.metadata,
-      issues: result.issues.map(issue => ({
+      metadata: (result as any).metadata,
+      issues: result.issues.map((issue: any) => ({
         id: issue.id,
         message: issue.message,
         severity: issue.severity,

@@ -29,26 +29,11 @@ export const config: Config = {
     retryAttempts: parseInt(process.env.RETRY_ATTEMPTS || '3')
   },
   ai: {
-    openai: process.env.OPENAI_API_KEY ? {
-      apiKey: process.env.OPENAI_API_KEY,
-      model: process.env.OPENAI_MODEL || 'gpt-4-turbo-preview',
-      maxTokens: parseInt(process.env.OPENAI_MAX_TOKENS || '2000'),
-      temperature: parseFloat(process.env.OPENAI_TEMPERATURE || '0.3')
-    } : undefined,
     anthropic: process.env.ANTHROPIC_API_KEY ? {
       apiKey: process.env.ANTHROPIC_API_KEY,
       model: process.env.ANTHROPIC_MODEL || 'claude-3-opus-20240229'
     } : undefined,
-    gemini: process.env.GEMINI_API_KEY ? {
-      apiKey: process.env.GEMINI_API_KEY,
-      model: process.env.GEMINI_MODEL || 'gemini-pro'
-    } : undefined,
-    groq: process.env.GROQ_API_KEY ? {
-      apiKey: process.env.GROQ_API_KEY,
-      model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
-      maxTokens: parseInt(process.env.GROQ_MAX_TOKENS || '4000'),
-      temperature: parseFloat(process.env.GROQ_TEMPERATURE || '0.3')
-    } : undefined
+    
   },
   rateLimits: {
     free: {
@@ -76,9 +61,9 @@ export const config: Config = {
     }
   },
   features: {
-    aiValidation: process.env.FEATURE_AI_VALIDATION === 'true',
-    batchValidation: process.env.FEATURE_BATCH_VALIDATION === 'true',
-    realtimeUpdates: process.env.FEATURE_REALTIME_UPDATES === 'true',
-    selfHosting: process.env.FEATURE_SELF_HOSTING === 'true'
+    aiValidation: true,
+    batchValidation: true,
+    realtimeUpdates: true,
+    selfHosting: true
   }
 };

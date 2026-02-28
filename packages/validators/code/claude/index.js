@@ -119,10 +119,9 @@ class AnthropicClaudeValidator extends Validator {
       this.client = new Anthropic({ apiKey });
     }
 
-    const envModel = process.env.ANTHROPIC_MODEL;
-    const envMaxTokens = process.env.ANTHROPIC_MAX_TOKENS;
-    this.model = config.model || envModel || 'claude-3-sonnet-20240229';
-    this.maxTokens = config.maxTokens ?? (envMaxTokens !== undefined ? Number(envMaxTokens) : 4096);
+    // Read model fresh from environment each time to allow hot config changes
+    this.getModel = () => process.env.ANTHROPIC_MODEL || 'claude-3-5-sonnet-20241022';
+    this.maxTokens = config.maxTokens ?? (process.env.ANTHROPIC_MAX_TOKENS !== undefined ? Number(process.env.ANTHROPIC_MAX_TOKENS) : 4096);
   }
 
   async validate(input, context) {
@@ -134,7 +133,7 @@ class AnthropicClaudeValidator extends Validator {
           error: 'Anthropic API key not configured. Set ANTHROPIC_API_KEY',
           isAiValidator: true,
           tokensUsed: 0,
-          model: this.model,
+          model: this.getModel(),
           validatorId: 'anthropic-claude'
         }
       };
@@ -150,7 +149,7 @@ class AnthropicClaudeValidator extends Validator {
           reason: 'Privacy mode: local-only',
           isAiValidator: true,
           tokensUsed: 0,
-          model: this.model,
+          model: this.getModel(),
           validatorId: 'anthropic-claude'
         }
       };
@@ -184,7 +183,7 @@ class AnthropicClaudeValidator extends Validator {
       return {
         status: 'succeeded',
         metadata: {
-          model: this.model,
+          model: this.getModel(),
           skipped: true,
           reason: 'File too large for full-file validation - use chunked mode in runner',
           isRealClaude: false,
@@ -201,7 +200,7 @@ class AnthropicClaudeValidator extends Validator {
         metadata: {
           error: error.message,
           executionTime: Date.now() - startTime,
-          model: this.model,
+          model: this.getModel(),
           isRealClaude: false
         }
       };
@@ -295,17 +294,17 @@ class AnthropicClaudeValidator extends Validator {
         endLine: Number.isFinite(endLine) && endLine > 0 ? endLine : startLine,
         endCol: Number.isFinite(endCol) && endCol >= 0 ? endCol : startCol
       },
-      source: `anthropic:${this.model}`,
+      source: `anthropic:${this.getModel()}`,
       confidence: falsePositive ? 0.6 : 0.9,
       ruleId: 'ai-assessment',
-      tags: ['ai-assessment', 'graph-slice', `model:${this.model}`, 'real-claude'],
+      tags: ['ai-assessment', 'graph-slice', `model:${this.getModel()}`, 'real-claude'],
       metadata: {
         sliceId,
         issueId,
         issueType: slice.function ?? slice.issueType,
         authoritativeRange: slice.authoritativeRange ?? { startLine, endLine, startCol, endCol },
         assessment,
-        model: this.model
+        model: this.getModel()
       }
     };
   }
@@ -492,7 +491,7 @@ OUTPUT FORMAT - Return ONLY valid JSON:
 If no issues in a category, return empty array for that category.`;
 
     const message = await this.client.messages.create({
-      model: this.model,
+      model: this.getModel(),
       max_tokens: this.maxTokens,
       system: AI_REASONING_SYSTEM_PROMPT,
       messages: [
@@ -534,14 +533,14 @@ If no issues in a category, return empty array for that category.`;
       issues,
       status: 'succeeded',
       metadata: {
-        validatorName: `anthropic:${this.model}`,
+        validatorName: `anthropic:${this.getModel()}`,
         validatorVersion: this.manifest.version,
         executionTime,
         tokensUsed,
         inputTokens,
         outputTokens,
         costEstimate: this.calculateCost(tokensUsed),
-        model: this.model,
+        model: this.getModel(),
         confidence: 0.9,
         mode: 'multi-reasoner',
         securityCount: analysis.securityIssues?.length || 0,
@@ -616,7 +615,7 @@ OUTPUT FORMAT - Return ONLY valid JSON:
 If no issues found: {"issues": []}`;
 
     const message = await this.client.messages.create({
-      model: this.model,
+      model: this.getModel(),
       max_tokens: this.maxTokens,
       system: AI_REASONING_SYSTEM_PROMPT,
       messages: [
@@ -651,14 +650,14 @@ If no issues found: {"issues": []}`;
       issues,
       status: 'succeeded',
       metadata: {
-        validatorName: `anthropic:${this.model}`,
+        validatorName: `anthropic:${this.getModel()}`,
         validatorVersion: this.manifest.version,
         executionTime,
         tokensUsed,
         inputTokens,
         outputTokens,
         costEstimate: this.calculateCost(tokensUsed),
-        model: this.model,
+        model: this.getModel(),
         confidence: 0.92,
         mode: 'multi-file',
         fileCount: fileList.length,

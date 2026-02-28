@@ -1,9 +1,0 @@
-{
-  "name": "openai-validator",
-  "version": "1.0.0",
-  "main": "index.js",
-  "dependencies": {
-    "@ai-validator/validator-sdk": "workspace:*",
-    "openai": "^4.104.0"
-  }
-}

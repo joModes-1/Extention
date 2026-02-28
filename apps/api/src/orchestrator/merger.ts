@@ -192,52 +192,30 @@ export function mergeResults(results: ValidatorResult[]): Issue[] {
     );
     
     // Apply consensus threshold
-    if (consensusCount >= consensusThreshold) {
+    const consensusMet = consensusCount >= consensusThreshold;
+    if (consensusMet) {
       // Consensus met - boost confidence
       const consensusBoost = Math.min(0.2 * (consensusCount - 1), 0.4);
       bestIssue.confidence = Math.min(1, (bestIssue.confidence || 0.8) + consensusBoost);
-      bestIssue.metadata = {
-        ...bestIssue.metadata,
-        mergedCount: issuesForConsensus.length,
-        sources: Array.from(uniqueValidators),
-        consensus: true,
-        consensusCount,
-        totalValidators: totalAiValidators
-      };
-      mergedIssues.push(bestIssue);
-      consensusKept++;
-    } else {
-      // No consensus - reject unless confidence is very high OR consensus is not possible.
-      if (!consensusPossible) {
-        bestIssue.metadata = {
-          ...bestIssue.metadata,
-          sources: Array.from(uniqueValidators),
-          consensus: false,
-          consensusCount,
-          totalValidators: totalAiValidators,
-          warning: 'Only one AI validator succeeded; consensus not possible'
-        };
-        mergedIssues.push(bestIssue);
-        consensusKept++;
-      } else if ((bestIssue.confidence || 0) >= 0.95) {
-        // Single validator with very high confidence might be valid
-        bestIssue.metadata = {
-          ...bestIssue.metadata,
-          sources: Array.from(uniqueValidators),
-          consensus: false,
-          consensusCount,
-          totalValidators: totalAiValidators,
-          warning: 'Low consensus - verify manually'
-        };
-        mergedIssues.push(bestIssue);
-        consensusKept++;
-      } else {
-        consensusRejected++;
-      }
     }
+
+    bestIssue.metadata = {
+      ...bestIssue.metadata,
+      mergedCount: issuesForConsensus.length,
+      sources: Array.from(uniqueValidators),
+      consensus: consensusMet,
+      consensusCount,
+      totalValidators: totalAiValidators,
+      ...(consensusPossible
+        ? (!consensusMet ? { warning: 'Low consensus - verify manually' } : {})
+        : { warning: 'Only one AI validator succeeded; consensus not possible' })
+    };
+
+    mergedIssues.push(bestIssue);
+    consensusKept++;
   }
 
-  logger.info(`Consensus filtering: ${consensusKept} issues kept (${consensusRejected} rejected due to low consensus)`);
+  logger.info(`Consensus labeling: ${consensusKept} issues kept (${consensusRejected} rejected due to low consensus)`);
   
   return mergedIssues;
 }

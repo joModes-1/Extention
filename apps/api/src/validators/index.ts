@@ -46,18 +46,41 @@ export async function getValidatorInstances(): Promise<Validator[]> {
   if (!loaderRef) return instances;
 
   const plugins = registry.getAll();
-  const disabledRaw = process.env.DISABLED_VALIDATORS;
-  const blacklist: string[] = String(disabledRaw ?? '')
-    .split(',')
-    .map(s => s.trim())
-    .filter(Boolean);
+  // MVP default: deterministic-first + a single primary AI reviewer (Claude).
+  // Keep other validators loadable, but do not instantiate them by default.
+  const allowedIds = new Set<string>([
+    // Deterministic / local validators
+    'eslint',
+    'typescript-validator',
+    'tree-sitter-validator',
+    'dependency-cruiser-validator',
+    // Primary AI validator (Claude)
+    'anthropic-claude'
+  ]);
+  const allowedNames = new Set<string>([
+    'eslint',
+    'typescriptvalidator',
+    'typescript validator',
+    'treesittervalidator',
+    'tree sitter validator',
+    'dependency-cruiser-validator',
+    'dependency cruiser validator',
+    'anthropic-claude',
+    'claude',
+    'anthropic'
+  ]);
   for (const plugin of plugins as any[]) {
-    if (blacklist.includes(plugin.id)) {
-      logger.warn(`🚫 Skipping blacklisted validator: ${plugin.name} (${plugin.id})`);
-      continue;
-    }
-    if (blacklist.includes(plugin.name)) {
-      logger.warn(`🚫 Skipping blacklisted validator: ${plugin.name} (${plugin.id})`);
+    const pluginId = String(plugin.id ?? '').toLowerCase();
+    const pluginName = String(plugin.name ?? '').toLowerCase();
+
+    const isAllowed =
+      allowedIds.has(pluginId) ||
+      allowedNames.has(pluginName) ||
+      // Allow any non-network validators by default (deterministic foundation)
+      plugin?.manifest?.capabilities?.requiresNetwork !== true;
+
+    if (!isAllowed) {
+      logger.info(`Skipping non-MVP validator: ${plugin.name} (${plugin.id})`);
       continue;
     }
     try {

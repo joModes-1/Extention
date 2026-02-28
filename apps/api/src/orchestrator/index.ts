@@ -28,6 +28,7 @@ import { FileWatcherService } from '../services/fileWatcher';
 import { NormalizationService, AIReasoningService, CuratedAction } from '../reasoner';
 import { EventEmitter } from 'events';
 import * as path from 'path';
+import * as fs from 'fs/promises';
 
 export interface OrchestrationOptions {
   content: string;
@@ -47,6 +48,141 @@ export interface OrchestrationOptions {
   chunkedMode?: boolean;
   multiFileMode?: boolean;
   fileList?: Array<{ path: string; name: string; content?: string }>;
+}
+
+const VILLA_FULL_FILE_MAX_CHARS = 8_000;
+const VILLA_MAX_CHUNK_CHARS = 6_000;
+const VILLA_TRUTH_PACK_MAX_CHARS = 4_000;
+
+function clampText(s: string, maxChars: number): string {
+  if (s.length <= maxChars) return s;
+  return s.slice(0, Math.max(0, maxChars - 20)) + '\n/* …truncated… */\n';
+}
+
+function extractChunk(content: string, selectionRanges?: Array<{ start: number; end: number }>): { chunk: string; range?: { start: number; end: number } } {
+  if (!selectionRanges || selectionRanges.length === 0) {
+    return { chunk: clampText(content, VILLA_MAX_CHUNK_CHARS) };
+  }
+  const first = selectionRanges[0];
+  const start = Math.max(0, Math.min(content.length, first.start));
+  const end = Math.max(start, Math.min(content.length, first.end));
+  const slice = content.slice(start, end);
+  return { chunk: clampText(slice, VILLA_MAX_CHUNK_CHARS), range: { start, end } };
+}
+
+function parseImports(code: string): string[] {
+  const imports = new Set<string>();
+  const re = /(?:import\s+(?:[^'";]+\s+from\s+)?|import\s*\()\s*['"]([^'"]+)['"]/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(code)) !== null) {
+    const spec = String(m[1] ?? '').trim();
+    if (spec) imports.add(spec);
+  }
+  const reqRe = /require\(\s*['"]([^'"]+)['"]\s*\)/g;
+  while ((m = reqRe.exec(code)) !== null) {
+    const spec = String(m[1] ?? '').trim();
+    if (spec) imports.add(spec);
+  }
+  return Array.from(imports);
+}
+
+function guessExportNames(code: string): string[] {
+  const names = new Set<string>();
+  const exportFn = /export\s+(?:async\s+)?function\s+([A-Za-z0-9_]+)/g;
+  const exportClass = /export\s+class\s+([A-Za-z0-9_]+)/g;
+  const exportConst = /export\s+(?:const|let|var)\s+([A-Za-z0-9_]+)/g;
+  const exportNamed = /export\s*\{([^}]+)\}/g;
+  let m: RegExpExecArray | null;
+  for (const re of [exportFn, exportClass, exportConst]) {
+    while ((m = re.exec(code)) !== null) {
+      const n = String(m[1] ?? '').trim();
+      if (n) names.add(n);
+    }
+  }
+  while ((m = exportNamed.exec(code)) !== null) {
+    const inner = String(m[1] ?? '');
+    for (const part of inner.split(',')) {
+      const cleaned = part.trim().split(/\s+as\s+/i)[0]?.trim();
+      if (cleaned) names.add(cleaned);
+    }
+  }
+  return Array.from(names).slice(0, 40);
+}
+
+async function resolveLocalImport(workspaceRoot: string, fromFile: string | undefined, spec: string): Promise<string | null> {
+  if (!spec.startsWith('.') && !spec.startsWith('/')) return null;
+  const baseDir = fromFile && path.isAbsolute(fromFile) ? path.dirname(fromFile) : workspaceRoot;
+  const candidates = spec.startsWith('/')
+    ? [path.resolve(workspaceRoot, `.${spec}`)]
+    : [path.resolve(baseDir, spec)];
+
+  const exts = ['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json'];
+  for (const c of candidates) {
+    for (const ext of exts) {
+      const p = c.endsWith(ext) ? c : `${c}${ext}`;
+      try {
+        const stat = await fs.stat(p);
+        if (stat.isFile()) return p;
+      } catch {
+        // ignore
+      }
+    }
+    // index.*
+    for (const ext of ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']) {
+      const p = path.join(c, `index${ext}`);
+      try {
+        const stat = await fs.stat(p);
+        if (stat.isFile()) return p;
+      } catch {
+        // ignore
+      }
+    }
+  }
+  return null;
+}
+
+async function buildTruthPack(workspaceRoot: string, fileName: string | undefined, content: string): Promise<string> {
+  const imports = parseImports(content);
+  const items: any[] = [];
+  for (const spec of imports.slice(0, 30)) {
+    const resolved = await resolveLocalImport(workspaceRoot, fileName, spec);
+    let exports: string[] | undefined;
+    if (resolved) {
+      try {
+        const importedCode = await fs.readFile(resolved, 'utf-8');
+        exports = guessExportNames(importedCode);
+      } catch {
+        exports = undefined;
+      }
+    }
+    items.push({ spec, resolved: resolved ? path.relative(workspaceRoot, resolved) : null, exports });
+  }
+
+  const truth = {
+    workspaceRoot: path.basename(workspaceRoot),
+    file: fileName ? (path.isAbsolute(fileName) ? path.relative(workspaceRoot, fileName) : fileName) : undefined,
+    imports: items
+  };
+  return clampText(`VILLA_TRUTH_PACK_JSON:\n${JSON.stringify(truth, null, 2)}\n`, VILLA_TRUTH_PACK_MAX_CHARS);
+}
+
+async function buildVillaAiInput(workspaceRoot: string, options: OrchestrationOptions, redactedContent: string): Promise<{ content: string; mode: 'full' | 'chunk' }>{
+  const isSmall = redactedContent.length <= VILLA_FULL_FILE_MAX_CHARS;
+  if (isSmall) {
+    const truthPack = await buildTruthPack(workspaceRoot, options.fileName, redactedContent);
+    return {
+      mode: 'full',
+      content: `${truthPack}\nVILLA_TARGET_MODE: full-file\n\n${redactedContent}`
+    };
+  }
+
+  const truthPack = await buildTruthPack(workspaceRoot, options.fileName, redactedContent);
+  const { chunk, range } = extractChunk(redactedContent, options.selectionRanges);
+  const rangeLine = range ? `VILLA_TARGET_RANGE_CHARS: ${range.start}-${range.end}\n` : '';
+  return {
+    mode: 'chunk',
+    content: `${truthPack}\nVILLA_TARGET_MODE: chunk\n${rangeLine}\nVILLA_TARGET_CHUNK:\n${chunk}`
+  };
 }
 
 // MVP: Auto-fix orchestrator removed - no direct file editing
@@ -405,6 +541,13 @@ export async function orchestrateValidation(
       
     } else {
       // STANDARD SINGLE-FILE MODE
+      const workspaceRoot = path.resolve(process.cwd(), '..', '..');
+      const localValidators = instancesToRun.filter(v => !v.manifest.capabilities?.requiresNetwork);
+      const aiValidators = instancesToRun.filter(v => v.manifest.capabilities?.requiresNetwork);
+
+      // Villa AI v1 (Option A): small file => full; big file => chunk + truth pack
+      const villaAi = await buildVillaAiInput(workspaceRoot, options, redactedContent);
+
       const runnerInput: any = {
         content: redactedContent,
         fileName: options.fileName,
@@ -418,7 +561,7 @@ export async function orchestrateValidation(
         userId: options.userId,
         privacyMode: options.preferences?.privacyMode || 'third-party-allowed',
         preferences: options.preferences,
-        workspaceRoot: path.resolve(process.cwd(), '..', '..'),
+        workspaceRoot,
         multiFileMode: options.multiFileMode,
         fileList: options.fileList
       };
@@ -430,20 +573,29 @@ export async function orchestrateValidation(
         fileName: options.fileName 
       });
 
-      validatorResults = await runValidators(instancesToRun as any, runnerInput, runnerContext, {
+      const localResults = await runValidators(localValidators as any, runnerInput, runnerContext, {
         priorityMode: true,
         layeredMode: false,
-        chunkedMode: options.chunkedMode,
-        onProgress: (progress: any) => {
-          logger.info('Progress update', { 
-            percentComplete: progress.percentComplete,
-            completedChunks: progress.completedChunks,
-            totalChunks: progress.totalChunks
-          });
-        },
-        sequential: options.sequential,
+        chunkedMode: false,
+        sequential: false,
         userPlan: options.userPlan
       });
+
+      // For AI validators, swap in Villa-optimized input content
+      const aiInput: any = {
+        ...runnerInput,
+        content: villaAi.content
+      };
+
+      const aiResults = await runValidators(aiValidators as any, aiInput, runnerContext, {
+        priorityMode: true,
+        layeredMode: false,
+        chunkedMode: false,
+        sequential: false,
+        userPlan: options.userPlan
+      });
+
+      validatorResults = [...localResults, ...aiResults];
     }
 
     logger.info('Validator run summary', {
@@ -469,12 +621,7 @@ export async function orchestrateValidation(
     // 8. Normalization and AI Reasoning Layer
     const { normalizedIssues, graph } = await enhancedOrchestrator.normalizationService.normalizeAndBuildGraph(validatorResults);
     const curatedActions = await enhancedOrchestrator.aiReasoningService.reason(normalizedIssues, graph);
-
-    // Filter raw issues based on AI reasoner's decisions
-    const issuesToFix = rawIssues.filter(issue => 
-      issue?.id && curatedActions.some(action => action.action === 'fix' && action.issueId === issue.id)
-    );
-    logger.info(`AI Reasoner curated ${issuesToFix.length} issues to be fixed`);
+    logger.info(`AI Reasoner curated ${curatedActions.length} actions`);
 
     // 9. Calculate confidence
     const confidence = calculateConfidence(mergedIssues);

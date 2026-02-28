@@ -105,7 +105,6 @@ class AnthropicClaudeValidator extends Validator {
         supportsIncremental: true,
         supportsFixes: true,
         requiresNetwork: true,
-        requiresModel: 'llama-3.3-70b-versatile',
         supportedLanguages: ['javascript', 'typescript', 'python', 'java', 'go', 'rust', 'c++', 'jsx', 'tsx'],
         supportsRewrite: true
       },
@@ -160,14 +159,6 @@ class AnthropicClaudeValidator extends Validator {
     let tokensUsed = 0;
 
     try {
-      // Check if this is multi-file mode
-      const isMultiFile = context.multiFileMode || input.multiFileMode || (context.fileList || input.fileList)?.length > 0;
-      
-      if (isMultiFile && input.content) {
-        // MULTI-FILE MODE: Analyze multiple files together for cross-file issues
-        return await this.validateMultiFile(input, context, startTime);
-      }
-      
       // Check if we should use full file mode (small files) or slices (large files)
       const contentLength = input.content?.length || 0;
       const useFullFileMode = contentLength < 8000; // ~8000 chars ≈ 2000 tokens
@@ -177,23 +168,13 @@ class AnthropicClaudeValidator extends Validator {
         return await this.validateFullFile(input, context, startTime);
       }
       
-      // SLICE MODE DISABLED: Graph slices cause hallucinations and high token costs
-      // For large files, use chunked validation through runner instead
-      // This validator now only handles full-file mode for accurate analysis
+      // Villa AI v1: For large files, orchestrator sends chunk + truth pack.
+      // Treat it as full-file input here.
       return {
-        status: 'succeeded',
-        metadata: {
-          model: this.getModel(),
-          skipped: true,
-          reason: 'File too large for full-file validation - use chunked mode in runner',
-          isRealClaude: false,
-          isAiValidator: true,
-          tokensUsed: 0,
-          validatorId: 'anthropic-claude'
-        }
+        ...(await this.validateFullFile(input, context, startTime))
       };
     } catch (error) {
-      console.error('Groq-backed Claude validation error:', error);
+      console.error('Anthropic Claude validation error:', error);
       return {
         issues: [],
         status: 'failed',
@@ -205,108 +186,6 @@ class AnthropicClaudeValidator extends Validator {
         }
       };
     }
-  }
-
-  // DEPRECATED: Graph slice prompts removed - they cause hallucinations
-  // This method kept for backwards compatibility but returns empty
-  buildSliceReasoningPrompt(input, programGraphSummary, programGraphSlices, mode) {
-    return { 
-      prompt: '', 
-      slicesUsed: { slices: [], sliceById: new Map() } 
-    };
-  }
-
-  getMaxPromptChars(mode) {
-    // Claude has 200K context window, but we keep it reasonable
-    const tokenLimit = 20000; // Use 20K tokens for efficiency
-    const charLimit = tokenLimit * 4; // Convert tokens to characters
-    
-    // Apply safety factor (80% of limit to be safe)
-    const safeLimit = Math.floor(charLimit * 0.8);
-    
-    if (mode?.mode === 'recovery') {
-      return Math.floor(safeLimit * 0.5); // 50% for recovery mode
-    }
-    
-    return safeLimit;
-  }
-
-  // DEPRECATED: Truncation logic no longer needed with full-file validation
-  truncateSlicesForPrompt(slicesArr, maxPromptChars, mode, buildPrompt) {
-    return { slices: [], sliceById: new Map() };
-  }
-
-  mapSliceAssessmentToSdkIssue(item, sliceById) {
-    if (!item || typeof item !== 'object') return null;
-    const sliceId = item.sliceId;
-    const issueId = item.issueId;
-    if (typeof sliceId !== 'string' || typeof issueId !== 'string') return null;
-    const slice = sliceById.get(sliceId);
-    if (!slice) return null;
-
-    // Skip semantic/line-range slices - only process real issue-based slices
-    const isSemanticSlice = slice.issueType === 'line-range-analysis' || 
-                            slice.issueType === 'function-analysis' ||
-                            slice.issueType === 'semantic-analysis' ||
-                            slice.sliceId?.startsWith('line-range:') ||
-                            slice.sliceId?.startsWith('semantic:');
-    
-    if (isSemanticSlice) {
-      // For semantic slices, only return issues if AI found NEW issues (not assessments)
-      // Semantic slice assessments are just analysis, not issues
-      return null;
-    }
-
-    const assessment = item.assessment ?? {};
-    const falsePositive = Boolean(assessment.falsePositive);
-    const severity = falsePositive ? 'info' : this.mapSeverity(assessment.severity);
-
-    // Handle both semantic format (startLine/endLine) and old format (authoritativeRange)
-    const startLine = Number(slice.startLine ?? slice.authoritativeRange?.startLine ?? 1);
-    const endLine = Number(slice.endLine ?? slice.authoritativeRange?.endLine ?? startLine);
-    const startCol = Number(slice.startCol ?? slice.authoritativeRange?.startCol ?? 1);
-    const endCol = Number(slice.endCol ?? slice.authoritativeRange?.endCol ?? startCol);
-
-    const title = `AI assessment (${slice.function ?? slice.issueType ?? 'issue'})`;
-    // For semantic slices, use function name as message fallback since they don't have issue.message
-    const rawSliceMessage = slice?.issue?.message != null 
-      ? String(slice.issue.message).trim() 
-      : (slice.function ? `Function: ${slice.function}` : '');
-    const safeSliceMessage = rawSliceMessage && rawSliceMessage.toLowerCase() !== 'undefined' && rawSliceMessage.toLowerCase() !== 'null'
-      ? rawSliceMessage
-      : '';
-    const parts = [
-      safeSliceMessage,
-      assessment.impact ? `Impact: ${String(assessment.impact)}` : '',
-      assessment.exploitability ? `Exploitability: ${String(assessment.exploitability)}` : '',
-      assessment.fixStrategy ? `Fix: ${String(assessment.fixStrategy)}` : '',
-      falsePositive ? 'Marked false-positive by AI reasoning layer' : ''
-    ].filter(Boolean);
-    const message = parts.length > 0 ? `${title}: ${parts.join(' | ')}` : title;
-
-    return {
-      type: 'code',
-      severity,
-      message,
-      range: {
-        startLine: Number.isFinite(startLine) && startLine > 0 ? startLine : 1,
-        startCol: Number.isFinite(startCol) && startCol >= 0 ? startCol : 1,
-        endLine: Number.isFinite(endLine) && endLine > 0 ? endLine : startLine,
-        endCol: Number.isFinite(endCol) && endCol >= 0 ? endCol : startCol
-      },
-      source: `anthropic:${this.getModel()}`,
-      confidence: falsePositive ? 0.6 : 0.9,
-      ruleId: 'ai-assessment',
-      tags: ['ai-assessment', 'graph-slice', `model:${this.getModel()}`, 'real-claude'],
-      metadata: {
-        sliceId,
-        issueId,
-        issueType: slice.function ?? slice.issueType,
-        authoritativeRange: slice.authoritativeRange ?? { startLine, endLine, startCol, endCol },
-        assessment,
-        model: this.getModel()
-      }
-    };
   }
 
   mapAiIssueToSdkIssue(issue, location) {
@@ -566,107 +445,6 @@ If no issues in a category, return empty array for that category.`;
     }
   }
 
-  // NEW: Multi-file validation for cross-file analysis
-  async validateMultiFile(input, context, startTime) {
-    const language = input.language || 'javascript';
-    const fileList = context.fileList || input.fileList || [];
-
-    const contextHeader = this.buildAiContextHeader(input, context);
-    
-    const prompt = `${contextHeader}
-You are analyzing MULTIPLE related ${language} files together.
-
-CRITICAL RULES - YOU MUST FOLLOW:
-1. Look for CROSS-FILE issues: integration problems, mismatched interfaces, broken flows
-2. Look for ARCHITECTURAL issues: wrong patterns, vaporware code, dead code
-3. Check if implementations actually work together (not just individually)
-4. Flag "TODO/placeholder" code that pretends to be real implementation
-5. For each issue, explain WHY the flow is broken between files
-
-FILES TO ANALYZE:
-\`\`\`${language}
-${input.content}
-\`\`\`
-
-TASK - Find these issues:
-- Cross-file integration bugs (File A expects X, File B provides Y)
-- Broken data flows between components
-- Placeholder/vaporware implementations (looks real but does nothing)
-- Wrong architectural patterns (using X when should use Y)
-- Interface mismatches between files
-- Dead code that looks like it does something but doesn't
-
-OUTPUT FORMAT - Return ONLY valid JSON:
-{
-  "issues": [
-    {
-      "title": "Brief issue title",
-      "severity": "critical|major|minor",
-      "startLine": 1,
-      "endLine": 1,
-      "fileName": "file.ts",
-      "problemCode": "Exact code showing the problem",
-      "explanation": "Step-by-step: what's broken, which files are involved, why it's wrong",
-      "confidence": 0.95
-    }
-  ]
-}
-
-If no issues found: {"issues": []}`;
-
-    const message = await this.client.messages.create({
-      model: this.getModel(),
-      max_tokens: this.maxTokens,
-      system: AI_REASONING_SYSTEM_PROMPT,
-      messages: [
-        { role: 'user', content: prompt }
-      ]
-    });
-
-    const inputTokens = message.usage?.input_tokens || 0;
-    const outputTokens = message.usage?.output_tokens || 0;
-    const content = message.content?.[0]?.text || '';
-    const tokensUsed = (inputTokens + outputTokens) || this.estimateTokensFromText(prompt) + this.estimateTokensFromText(content);
-    const analysis = this.parseFullFileResponse(content);
-    
-    // Convert to SDK format with file metadata
-    const issues = (analysis.issues || [])
-      .map(issue => {
-        const sdkIssue = this.mapAiIssueToSdkIssue(issue, { startLine: issue.startLine || 1, text: '' });
-        if (sdkIssue) {
-          sdkIssue.metadata = {
-            ...sdkIssue.metadata,
-            fileName: issue.fileName,
-            multiFileMode: true
-          };
-        }
-        return sdkIssue;
-      })
-      .filter(Boolean);
-
-    const executionTime = Date.now() - startTime;
-    
-    return {
-      issues,
-      status: 'succeeded',
-      metadata: {
-        validatorName: `anthropic:${this.getModel()}`,
-        validatorVersion: this.manifest.version,
-        executionTime,
-        tokensUsed,
-        inputTokens,
-        outputTokens,
-        costEstimate: this.calculateCost(tokensUsed),
-        model: this.getModel(),
-        confidence: 0.92,
-        mode: 'multi-file',
-        fileCount: fileList.length,
-        isRealClaude: true,
-        isAiValidator: true,
-        validatorId: 'anthropic-claude'
-      }
-    };
-  }
 }
 
 module.exports = AnthropicClaudeValidator;

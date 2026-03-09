@@ -23,9 +23,6 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 case 'validateFile':
                     vscode.commands.executeCommand('aiValidator.validateFile');
                     break;
-                case 'toggleAutoFix':
-                    vscode.commands.executeCommand('aiValidator.toggleAutoFix');
-                    break;
             }
         });
     }
@@ -76,7 +73,6 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 <div class="header">🤖 AI Validator</div>
                 <button class="button" onclick="validateSelection()">Validate Selection</button>
                 <button class="button" onclick="validateFile()">Validate File</button>
-                <button class="button" onclick="toggleAutoFix()">Toggle Auto-Fix</button>
                 <div class="status">
                     <strong>Status:</strong> Ready<br>
                     <strong>Mode:</strong> Manual
@@ -90,10 +86,6 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
                     function validateFile() {
                         vscode.postMessage({ command: 'validateFile' });
-                    }
-
-                    function toggleAutoFix() {
-                        vscode.postMessage({ command: 'toggleAutoFix' });
                     }
                 </script>
             </body>

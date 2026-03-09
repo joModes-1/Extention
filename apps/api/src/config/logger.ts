@@ -1,7 +1,10 @@
 import winston from 'winston';
 import { config } from './index';
 
-const logLevel = config.env === 'production' ? 'info' : 'debug';
+const envLogLevelRaw = process.env.LOG_LEVEL;
+const quietLogs = process.env.QUIET_LOGS === '1' || process.env.QUIET_LOGS === 'true';
+const defaultLevel = config.env === 'production' ? 'info' : 'debug';
+const logLevel = envLogLevelRaw && envLogLevelRaw.trim() !== '' ? envLogLevelRaw : defaultLevel;
 
 export const logger = winston.createLogger({
   level: logLevel,
@@ -14,6 +17,7 @@ export const logger = winston.createLogger({
   transports: [
     // Console transport
     new winston.transports.Console({
+      level: quietLogs ? 'warn' : logLevel,
       format: winston.format.combine(
         winston.format.colorize(),
         winston.format.printf(({ timestamp, level, message, ...meta }) => {
@@ -29,7 +33,8 @@ export const logger = winston.createLogger({
     }),
     // File transport for combined logs
     new winston.transports.File({
-      filename: 'logs/combined.log'
+      filename: 'logs/combined.log',
+      level: quietLogs ? 'info' : logLevel
     })
   ]
 });

@@ -21,17 +21,43 @@ export async function authenticate(
   next: NextFunction
 ): Promise<void> {
   try {
-    // TEMPORARY: Always authenticate as test user (no real auth required)
+    const authHeader = req.headers.authorization;
+    const token = authHeader?.startsWith('Bearer ') 
+      ? authHeader.substring(7) 
+      : req.cookies?.accessToken;
+
+    if (!token) {
+      throw new AppError('Authentication required', 401, 'AUTH_REQUIRED');
+    }
+
+    // Verify token
+    interface TokenPayload {
+      sub: string;
+      email: string;
+      plan: UserPlan;
+      orgId?: string;
+    }
+    
+    const decoded = jwt.verify(token, config.auth.jwtSecret) as TokenPayload;
+    
+    // Get user from database to ensure they exist
+    const user = await User.findById(decoded.sub);
+    if (!user) {
+      throw new AppError('User not found', 401, 'USER_NOT_FOUND');
+    }
+
     req.user = {
-      id: 'test-user-id',
-      email: 'test@example.com',
-      plan: 'pro' as UserPlan,
-      orgId: 'test-org'
+      id: user.id,
+      email: user.email,
+      plan: user.plan,
+      orgId: user.orgId
     };
-    req.apiKey = 'test-api-key';
     
     next();
   } catch (error: any) {
+    if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
+      return next(new AppError('Invalid or expired token', 401, 'INVALID_TOKEN'));
+    }
     next(error);
   }
 }

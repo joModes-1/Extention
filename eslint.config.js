@@ -21,6 +21,8 @@ module.exports = [
         clearTimeout: 'readonly',
         setInterval: 'readonly',
         clearInterval: 'readonly',
+        AbortController: 'readonly',
+        NodeJS: 'readonly',
       },
     },
     plugins: {
@@ -56,6 +58,8 @@ module.exports = [
         clearTimeout: 'readonly',
         setInterval: 'readonly',
         clearInterval: 'readonly',
+        AbortController: 'readonly',
+        NodeJS: 'readonly',
       },
     },
     rules: {

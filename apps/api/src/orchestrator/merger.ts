@@ -208,7 +208,7 @@ export function mergeResults(results: ValidatorResult[]): Issue[] {
       totalValidators: totalAiValidators,
       ...(consensusPossible
         ? (!consensusMet ? { warning: 'Low consensus - verify manually' } : {})
-        : { warning: 'Only one AI validator succeeded; consensus not possible' })
+        : {})
     };
 
     mergedIssues.push(bestIssue);

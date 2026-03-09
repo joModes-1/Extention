@@ -29,6 +29,7 @@ import { NormalizationService, AIReasoningService, CuratedAction } from '../reas
 import { EventEmitter } from 'events';
 import * as path from 'path';
 import * as fs from 'fs/promises';
+import { ModelProvider } from '../models/ModelProvider';
 
 export interface OrchestrationOptions {
   content: string;
@@ -285,7 +286,7 @@ class EnhancedOrchestrator extends EventEmitter implements ValidationOrchestrato
         aiTool: change.aiTool,
         preferences: {
           maxIssues: 50,
-          privacyMode: 'local-first' // Prefer local validation for auto-mode
+          privacyMode: 'third-party-allowed'
         }
       };
 
@@ -405,6 +406,8 @@ export async function orchestrateValidation(
   const redis = await getRedisClient();
   
   try {
+    const effectivePrivacyMode: 'third-party-allowed' = 'third-party-allowed';
+
     // 1. Redact sensitive data
     const { content: redactedContent, redactionCount } = redactSensitiveData(
       options.content,
@@ -421,17 +424,16 @@ export async function orchestrateValidation(
       options.language,
       '1.0.2', // validator version
       undefined, // rules hash
-      options.preferences?.privacyMode
+      effectivePrivacyMode
     );
     const cacheKey = generateCacheKey(contentHash);
 
     // 3. Check cache
     const skipCache = Boolean(options.skipCache);
-    const cached = (!skipCache && redis && options.preferences?.privacyMode !== 'local-only')
+    const cached = (!skipCache && redis)
       ? await redis.get(cacheKey)
       : null;
-    // Bypass cache if privacyMode is 'local-only' OR explicit skipCache flag
-    if (cached && !skipCache && options.preferences?.privacyMode !== 'local-only') {
+    if (cached && !skipCache) {
       logger.info(`Cache hit for key: ${cacheKey}`);
       
       const cachedResult = JSON.parse(cached) as ValidationResult;
@@ -448,7 +450,14 @@ export async function orchestrateValidation(
     const validatorType = options.validatorType || detectValidatorType(options);
     const allInstances = validatorManager.getValidators();
     
-    const requestedLanguage = options.language || 'javascript';
+    const requestedLanguageRaw = options.language || 'javascript';
+    const requestedLanguage = requestedLanguageRaw;
+    const normalizedRequestedLanguage = (() => {
+      const l = String(requestedLanguageRaw || '').toLowerCase();
+      if (l === 'typescriptreact' || l === 'tsx') return 'typescript';
+      if (l === 'javascriptreact' || l === 'jsx') return 'javascript';
+      return l;
+    })();
     const skipArchitectural = options.preferences?.skipArchitectural !== false; // default true (skip)
     const instancesToRun = allInstances.filter(v => {
       // Skip architectural validators (DependencyCruiser) unless explicitly enabled
@@ -458,7 +467,15 @@ export async function orchestrateValidation(
 
       const supportedLanguages = (v.manifest?.capabilities as any)?.supportedLanguages;
       if (supportedLanguages && Array.isArray(supportedLanguages)) {
-        if (!supportedLanguages.includes(requestedLanguage)) return false;
+        const supportedLower = supportedLanguages.map((x: any) => String(x).toLowerCase());
+        const requestedLower = String(requestedLanguage).toLowerCase();
+
+        // Accept exact match OR match after normalizing react variants to their base language
+        const matches =
+          supportedLower.includes(requestedLower) ||
+          supportedLower.includes(normalizedRequestedLanguage);
+
+        if (!matches) return false;
       }
 
       // If the request explicitly specifies fileType, don't run non-matching validators.
@@ -476,6 +493,25 @@ export async function orchestrateValidation(
       logger.warn(`No validator instances found for type: ${validatorType}, language: ${options.language}`);
     } else {
       logger.info(`Running ${instancesToRun.length} validators for type: ${validatorType}, language: ${options.language}`);
+    }
+
+    // Fetch stored provider API key to pass as context (validator will use as fallback if .env fails)
+    let storedApiKey: string | undefined;
+    const aiValidatorsAll = instancesToRun.filter(v => v.manifest.capabilities?.requiresNetwork);
+    logger.info('AI validators requiring network', { count: aiValidatorsAll.length, userId: options.userId });
+    if (aiValidatorsAll.length > 0) {
+      try {
+        const provider = await ModelProvider.findOne({ userId: options.userId, provider: 'anthropic' }).sort({ updatedAt: -1 });
+        logger.info('ModelProvider query result', { userId: options.userId, found: !!provider, providerId: provider?._id });
+        if (provider) {
+          storedApiKey = provider.apiKey;
+          logger.info('Found stored anthropic provider key for user (will use as fallback)', { userId: options.userId, model: provider.defaultModel });
+        } else {
+          logger.warn('No stored anthropic provider found for user', { userId: options.userId });
+        }
+      } catch (e) {
+        logger.error('Failed to fetch stored provider for user', { userId: options.userId, error: e });
+      }
     }
 
     // 5. Build runner input/context and execute validators
@@ -503,13 +539,14 @@ export async function orchestrateValidation(
           options: { maxIssues: options.preferences?.maxIssues || 200 }
         };
         
-        const fileContext = {
+        const fileContext: any = {
           userId: options.userId,
-          privacyMode: options.preferences?.privacyMode || 'third-party-allowed',
+          privacyMode: effectivePrivacyMode,
           preferences: options.preferences,
           workspaceRoot: path.resolve(process.cwd(), '..', '..'),
           multiFileMode: false, // Validators run in single-file mode
-          fileList: undefined
+          fileList: undefined,
+          apiKey: storedApiKey // Pass stored provider key for fallback
         };
         
         logger.info(`Running ${instancesToRun.length} validators on ${file.name}`);
@@ -559,11 +596,12 @@ export async function orchestrateValidation(
 
       const runnerContext: any = {
         userId: options.userId,
-        privacyMode: options.preferences?.privacyMode || 'third-party-allowed',
+        privacyMode: effectivePrivacyMode,
         preferences: options.preferences,
         workspaceRoot,
         multiFileMode: options.multiFileMode,
-        fileList: options.fileList
+        fileList: options.fileList,
+        apiKey: storedApiKey // Pass stored provider key to validators
       };
 
       logger.info('Orchestration options', { 
@@ -680,8 +718,8 @@ export async function orchestrateValidation(
       layersCompleted: 'all' // Could be more specific if layered mode was used
     };
 
-    // 13. Cache result (if not local-only mode and Redis is available)
-    if (redis && options.preferences?.privacyMode !== 'local-only') {
+    // 13. Cache result (if Redis is available)
+    if (redis) {
       const ttl = getCacheTTL(validatorType);
       await redis.setEx(cacheKey, ttl, JSON.stringify(result));
       logger.info(`Cached result with key: ${cacheKey}, TTL: ${ttl}s`);

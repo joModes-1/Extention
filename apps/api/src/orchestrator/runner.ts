@@ -33,9 +33,10 @@ export async function runValidators(
     userPlan = UserPlan.FREE
   } = options;
 
+  // Parse timeout from environment with simple validation
   const envTimeoutRaw = process.env.VALIDATOR_TIMEOUT_MS;
-  const envTimeoutMs = envTimeoutRaw != null && envTimeoutRaw !== '' ? Number(envTimeoutRaw) : undefined;
-  const effectiveTimeout = envTimeoutMs != null && !Number.isNaN(envTimeoutMs) ? envTimeoutMs : timeout;
+  const envTimeoutMs = envTimeoutRaw ? Number(envTimeoutRaw) : NaN;
+  const effectiveTimeout = !Number.isNaN(envTimeoutMs) && envTimeoutMs > 0 ? envTimeoutMs : timeout;
   const timeoutsEnabled = effectiveTimeout > 0;
   logger.info('Runner timeout config', { timeoutMs: effectiveTimeout, timeoutsEnabled, layeredMode, chunkedMode });
 
@@ -55,13 +56,14 @@ export async function runValidators(
   }
 
   // Sort validators by priority if needed (create copy to avoid mutating original)
+  let sortedValidators = validators;
   if (priorityMode) {
-    validators = [...validators].sort((a, b) => b.priority - a.priority);
+    sortedValidators = [...validators].sort((a, b) => b.priority - a.priority);
   }
 
   // Split into local and remote validators
-  const localValidators = validators.filter(v => !v.manifest.capabilities?.requiresNetwork);
-  const remoteValidators = validators.filter(v => v.manifest.capabilities?.requiresNetwork);
+  const localValidators = sortedValidators.filter(v => !v.manifest.capabilities?.requiresNetwork);
+  const remoteValidators = sortedValidators.filter(v => v.manifest.capabilities?.requiresNetwork);
 
   // Run local validators first (fast, no network)
   const localResults = await runBatch(localValidators, input, context, {
@@ -74,11 +76,6 @@ export async function runValidators(
   const hasCriticalIssues = localResults.some(r => 
     r.issues.some((i: any) => i.severity === 'critical')
   );
-
-  if (hasCriticalIssues && context.privacyMode === 'local-only') {
-    logger.info('Skipping remote validators due to critical issues and privacy mode');
-    return results;
-  }
 
   // Run remote validators
   const remoteResults = await runBatch(remoteValidators, input, context, {
@@ -98,43 +95,57 @@ async function runBatch(
 ): Promise<ValidatorResult[]> {
   const results: ValidatorResult[] = [];
   const queue = [...validators];
-  const running = new Set<Promise<void>>();
+  let activeCount = 0;
+  let resolveNext: (() => void) | null = null;
 
-  while (queue.length > 0 || running.size > 0) {
-    // Start new validators up to concurrency limit
-    while (running.size < options.maxConcurrency && queue.length > 0) {
-      const validator = queue.shift()!;
-      
-      const promise = runSingleValidator(validator, input, context, options.timeout)
-        .then(result => {
-          results.push(result);
-        })
-        .catch(error => {
-          logger.error(`Validator ${validator.manifest.name} failed:`, error);
-          // Add empty result for failed validator
-          const failedResult: ValidatorResult = {
-            issues: [],
-            metadata: {
-              validatorVersion: validator.manifest.version,
-              executionTime: 0,
-              error: error.message
-            }
-          };
-          (failedResult.metadata as any).validatorId = (validator.manifest as any)?.id;
-          (failedResult.metadata as any).validatorName = validator.manifest.name;
-          results.push(failedResult);
-        });
-      
-      // Store wrapper with completion tracking
-      const wrappedPromise = promise.then(() => {}).finally(() => {
-        running.delete(wrappedPromise);
+  async function runValidator(validator: Validator): Promise<void> {
+    activeCount++;
+    try {
+      const result = await runSingleValidator(validator, input, context, options.timeout);
+      results.push(result);
+    } catch (error) {
+      logger.error(`Validator ${validator.manifest.name} failed:`, error);
+      const failedResult: ValidatorResult = {
+        issues: [],
+        metadata: {
+          validatorVersion: validator.manifest.version,
+          executionTime: 0,
+          error: error instanceof Error ? error.message : 'Unknown error'
+        }
+      };
+      (failedResult.metadata as any).validatorId = (validator.manifest as any)?.id;
+      (failedResult.metadata as any).validatorName = validator.manifest.name;
+      results.push(failedResult);
+    } finally {
+      activeCount--;
+      // Wake up waiting loop if anyone is waiting
+      if (resolveNext) {
+        resolveNext();
+        resolveNext = null;
+      }
+    }
+  }
+
+  // Start initial batch up to concurrency limit
+  while (activeCount < options.maxConcurrency && queue.length > 0) {
+    const validator = queue.shift()!;
+    // Fire and forget - completion handled via activeCount
+    void runValidator(validator);
+  }
+
+  // Wait for validators to complete and start new ones
+  while (queue.length > 0 || activeCount > 0) {
+    if (queue.length === 0 || activeCount >= options.maxConcurrency) {
+      // Wait for at least one to complete
+      await new Promise<void>(resolve => {
+        resolveNext = resolve;
       });
-      running.add(wrappedPromise);
     }
 
-    // Wait for at least one to complete
-    if (running.size > 0) {
-      await Promise.race(running);
+    // Start new validators up to concurrency limit
+    while (activeCount < options.maxConcurrency && queue.length > 0) {
+      const validator = queue.shift()!;
+      void runValidator(validator);
     }
   }
 
@@ -277,9 +288,8 @@ async function runLayeredValidation(
       maxConcurrency: 5,
       timeout: (() => {
         const envTimeoutRaw = process.env.VALIDATOR_TIMEOUT_MS;
-        const envTimeoutMs = envTimeoutRaw != null && envTimeoutRaw !== '' ? Number(envTimeoutRaw) : undefined;
-        const effectiveTimeout = envTimeoutMs != null && !Number.isNaN(envTimeoutMs) ? envTimeoutMs : 0;
-        return effectiveTimeout;
+        const envTimeoutMs = envTimeoutRaw ? Number(envTimeoutRaw) : NaN;
+        return !Number.isNaN(envTimeoutMs) && envTimeoutMs > 0 ? envTimeoutMs : 0;
       })()
     }
   );
@@ -295,6 +305,7 @@ async function runLayeredValidation(
     r.issues.some((i: any) => i.severity === 'critical')
   );
   
+  // Log critical issues for awareness but continue with all layers
   if (hasCriticalIssues) {
     logger.warn('Critical issues found in Layer 1, continuing to other layers');
   }
@@ -308,13 +319,11 @@ async function runLayeredValidation(
   // 1. User plan allows it
   // 2. AI validators are available
   // 3. Privacy mode doesn't explicitly block it
-  const privacyAllowsAI = !context.privacyMode || context.privacyMode !== 'local-only';
   const shouldRunAI = 
     (options.userPlan !== 'free') &&
-    (aiValidators.length > 0) &&
-    privacyAllowsAI;
+    (aiValidators.length > 0);
 
-  logger.info('Layer 3 AI consensus check', { shouldRunAI, planAllows: options.userPlan !== 'free', validatorsAvailable: aiValidators.length > 0, privacyAllows: privacyAllowsAI });
+  logger.info('Layer 3 AI consensus check', { shouldRunAI, planAllows: options.userPlan !== 'free', validatorsAvailable: aiValidators.length > 0 });
 
   if (shouldRunAI) {
     logger.info('Layer 3: Running AI validators', { models: aiValidators.map(v => v.manifest.name) });
@@ -347,7 +356,6 @@ async function runLayeredValidation(
     // Log each slice detail
     programGraphSlices.forEach((slice, index) => {
       const isSemantic = (slice as any).semantics !== undefined;
-      const isIssueBased = (slice as any).graph !== undefined;
       
       if (isSemantic) {
         // Semantic slice logging
@@ -363,30 +371,15 @@ async function runLayeredValidation(
           hasAsync: (slice as any).semantics?.hasAsync,
           snippetPreview: (slice as any).codeSnippet?.substring(0, 60) + '...'
         });
-      } else if (isIssueBased) {
-        // Issue-based slice logging (legacy format)
-        const graph = (slice as any).graph || {};
-        const issue = (slice as any).issue || {};
-        const enclosingFn = (slice as any).context?.enclosingFunction;
-        
-        logger.info(`Slice ${index + 1}/${programGraphSlices.length}`, {
-          type: 'issue-based',
-          sliceId: (slice as any).sliceId,
-          issueType: (slice as any).issueType,
-          nodes: (graph.nodes || []).length,
-          edges: (graph.edges || []).length,
-          lineRange: `${(slice as any).authoritativeRange?.startLine || '?'} - ${(slice as any).authoritativeRange?.endLine || '?'}`,
-          enclosingFunction: enclosingFn?.name || enclosingFn?.id || 'N/A',
-          issueMessage: issue.message ? issue.message.substring(0, 60) + (issue.message.length > 60 ? '...' : '') : 'N/A'
-        });
       }
     });
     // Enhanced context for AI collaboration
     const aiContext = {
       ...context,
       collaborativeMode: true,
-      instruction: `Analyze this code processed by syntax and pattern validators. 
-                   Find ALL remaining errors, quality issues, and suggest complete enhanced solution.`,
+      instruction: `Analyze this code processed by syntax and pattern validators.
+                   Report genuine errors or quality issues if found. If no issues remain, return an empty issues array.
+                   Only flag real problems - do not invent issues when the code is correct.`,
       previousLayers: {
         layer1Issues: stats.layer1Issues,
         layer2Issues: stats.layer2Issues,

@@ -128,7 +128,7 @@ export class IncrementalValidator {
     
     // Adjust line numbers to match original document
     const adjustedResults = results.map(result => {
-      const adjustedIssues = result.issues.map(issue => {
+      const adjustedIssues = result.issues.map((issue: ValidationIssue) => {
         // Find the corresponding line in the original document
         const lineIndex = Math.min(issue.line - 1, lines.length - 1);
         const originalLine = lines[lineIndex]?.lineNumber || issue.line;
@@ -172,7 +172,7 @@ export class IncrementalValidator {
     
     // Filter out old results from affected ranges
     const filteredCached = cached.results.map(result => {
-      const filteredIssues = result.issues.filter(issue => {
+      const filteredIssues = result.issues.filter((issue: ValidationIssue) => {
         // Check if issue is in any affected range
         for (const range of affectedRanges) {
           if (issue.line >= range.startLine && issue.line <= range.endLine) {
@@ -195,16 +195,18 @@ export class IncrementalValidator {
     // Add new results first
     for (const result of newResults) {
       merged.push(result);
-      processedValidators.add(result.validatorId);
+      const validatorId = String((result as any).validatorId ?? (result as any).metadata?.validatorId ?? (result as any).metadata?.validatorName ?? 'unknown-validator');
+      processedValidators.add(validatorId);
     }
     
     // Add cached results for validators not in new results
     for (const result of filteredCached) {
-      if (!processedValidators.has(result.validatorId)) {
+      const validatorId = String((result as any).validatorId ?? (result as any).metadata?.validatorId ?? (result as any).metadata?.validatorName ?? 'unknown-validator');
+      if (!processedValidators.has(validatorId)) {
         merged.push(result);
       } else {
         // Merge issues from same validator
-        const existingResult = merged.find(r => r.validatorId === result.validatorId);
+        const existingResult = merged.find(r => String((r as any).validatorId ?? (r as any).metadata?.validatorId ?? (r as any).metadata?.validatorName ?? 'unknown-validator') === validatorId);
         if (existingResult) {
           existingResult.issues.push(...result.issues);
         }

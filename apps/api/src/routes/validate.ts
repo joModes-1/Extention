@@ -257,8 +257,8 @@ router.post('/stream', validateRequest(streamingSchema), async (req: any, res, n
   }
 });
 
-// Sync validation
-router.post('/sync', validateRequest(ValidationRequestSchema), async (req: any, res, next) => {
+// Sync validation - requires authentication to access AI validators
+router.post('/sync', authenticate, validateRequest(ValidationRequestSchema), async (req: any, res, next) => {
   try {
     const validationRequest: ValidationRequest = req.body;
 
@@ -287,17 +287,16 @@ router.post('/sync', validateRequest(ValidationRequestSchema), async (req: any, 
       throw new AppError('Content too large for sync validation, use async endpoint', 413, 'CONTENT_TOO_LARGE');
     }
 
-    // Execute validation
-    const userPlan = (validationRequest as { userPlan?: UserPlan }).userPlan;
+    // Execute validation with authenticated user
+    const userPlan = req.user?.plan || UserPlan.PRO;
     const chunkedMode = (validationRequest as { options?: { chunkedMode?: boolean } }).options?.chunkedMode ?? false;
-    logger.info('Sync validation request', { chunkedMode, hasOptions: !!(validationRequest as { options?: unknown }).options });
+    logger.info('Sync validation request', { chunkedMode, hasOptions: !!(validationRequest as { options?: unknown }).options, userId: req.user?.id });
     
     const result = await orchestrateValidation({
       ...validationRequest,
-      userId: 'anonymous',
-      // Default to PRO plan for richer validation (AI + remote validators),
-      // but allow an explicit userPlan from the request to override.
-      userPlan: userPlan ?? UserPlan.PRO,
+      userId: req.user?.id || 'anonymous',
+      // Use user's plan from JWT token
+      userPlan: userPlan,
       mode: 'sync',
       chunkedMode
     });

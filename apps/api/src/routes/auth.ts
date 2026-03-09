@@ -11,6 +11,21 @@ import { LoginRequestSchema, RefreshTokenSchema } from '@ai-validator/shared/typ
 
 const router: ReturnType<typeof Router> = Router();
 
+const updateProfileSchema = z.object({
+  name: z.string().min(1).max(80)
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(8),
+  newPassword: z.string().min(8)
+});
+
+const updateNotificationPrefsSchema = z.object({
+  email: z.boolean().optional(),
+  inApp: z.boolean().optional(),
+  webhook: z.string().url().or(z.literal('')).optional()
+});
+
 // Register
 const registerSchema = z.object({
   email: z.string().email(),
@@ -64,7 +79,8 @@ router.post('/register', validateRequest(registerSchema), async (req, res, next)
         user: {
           id: user.id,
           email: user.email,
-          plan: user.plan
+          plan: user.plan,
+          name: (user as any).name
         }
       }
     });
@@ -112,7 +128,8 @@ router.post('/login', validateRequest(LoginRequestSchema), async (req, res, next
         user: {
           id: user.id,
           email: user.email,
-          plan: user.plan
+          plan: user.plan,
+          name: (user as any).name
         }
       }
     });
@@ -176,6 +193,114 @@ router.get('/me', authenticate, async (req: AuthRequest, res, next) => {
     next(error);
   }
 });
+
+// Update profile
+router.patch('/profile', authenticate, validateRequest(updateProfileSchema), async (req: AuthRequest, res, next) => {
+  try {
+    const user = await User.findById(req.user!.id);
+    if (!user) {
+      throw new AppError('User not found', 404, 'USER_NOT_FOUND');
+    }
+
+    (user as any).name = req.body.name;
+    await user.save();
+
+    res.json({
+      success: true,
+      data: { user }
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Change password
+router.post(
+  '/change-password',
+  authenticate,
+  validateRequest(changePasswordSchema),
+  async (req: AuthRequest, res, next) => {
+    try {
+      const { currentPassword, newPassword } = req.body;
+
+      const user = await User.findById(req.user!.id);
+      if (!user) {
+        throw new AppError('User not found', 404, 'USER_NOT_FOUND');
+      }
+
+      const isValid = await (user as any).comparePassword(currentPassword);
+      if (!isValid) {
+        throw new AppError('Invalid current password', 400, 'INVALID_PASSWORD');
+      }
+
+      (user as any).password = newPassword;
+      await user.save();
+
+      res.json({
+        success: true
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// Get preferences
+router.get('/preferences', authenticate, async (req: AuthRequest, res, next) => {
+  try {
+    const user = await User.findById(req.user!.id);
+    if (!user) {
+      throw new AppError('User not found', 404, 'USER_NOT_FOUND');
+    }
+
+    res.json({
+      success: true,
+      data: {
+        preferences: (user as any).preferences ?? {}
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Update notification preferences
+router.patch(
+  '/preferences/notifications',
+  authenticate,
+  validateRequest(updateNotificationPrefsSchema),
+  async (req: AuthRequest, res, next) => {
+    try {
+      const user = await User.findById(req.user!.id);
+      if (!user) {
+        throw new AppError('User not found', 404, 'USER_NOT_FOUND');
+      }
+
+      const prefs = (user as any).preferences ?? {};
+      const current = prefs.notifications ?? {};
+      const nextPrefs = {
+        ...current,
+        ...req.body
+      };
+
+      (user as any).preferences = {
+        ...prefs,
+        notifications: nextPrefs
+      };
+
+      await user.save();
+
+      res.json({
+        success: true,
+        data: {
+          notifications: nextPrefs
+        }
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 // Generate new API key
 router.post('/api-key', authenticate, async (req: AuthRequest, res, next) => {

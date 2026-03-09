@@ -6,6 +6,7 @@ export class ValidationPanel {
     private extensionUri: vscode.Uri;
     private lastResult?: ValidationResult;
     private webviewReady: boolean = false;
+    private pendingSendTimer?: NodeJS.Timeout;
 
     constructor(extensionUri: vscode.Uri) {
         this.extensionUri = extensionUri;
@@ -33,9 +34,18 @@ export class ValidationPanel {
         this.panel.webview.html = this.getWebviewContent();
         this.webviewReady = false;
 
+        if (this.pendingSendTimer) {
+            clearTimeout(this.pendingSendTimer);
+            this.pendingSendTimer = undefined;
+        }
+
         this.panel.onDidDispose(() => {
             this.panel = undefined;
             this.webviewReady = false;
+            if (this.pendingSendTimer) {
+                clearTimeout(this.pendingSendTimer);
+                this.pendingSendTimer = undefined;
+            }
         });
 
         // Handle messages from the webview
@@ -44,18 +54,13 @@ export class ValidationPanel {
                 switch (message.command) {
                     case 'ready':
                         this.webviewReady = true;
-                        if (this.lastResult) {
-                            this.panel?.webview.postMessage({
-                                command: 'updateResults',
-                                data: this.lastResult
-                            });
-                        }
+                        this.flush();
                         break;
-                    case 'applyFix':
-                        vscode.commands.executeCommand('aiValidator.acceptFix', message.issueId);
+                    case 'copyIssueToClipboard':
+                        this.copyIssueToClipboard(message.issue);
                         break;
-                    case 'rejectFix':
-                        vscode.commands.executeCommand('aiValidator.rejectFix', message.issueId);
+                    case 'copyAllIssuesToClipboard':
+                        this.copyAllIssuesToClipboard(message.issues, message.fileName);
                         break;
                     case 'gotoIssue':
                         this.gotoIssue(message);
@@ -65,17 +70,195 @@ export class ValidationPanel {
         );
     }
 
+    private formatIssuePrompt(issue: any): string {
+        const line = Number(issue?.range?.startLine ?? issue?.line ?? 1);
+        const column = Number(issue?.range?.startCol ?? issue?.column ?? 1);
+        const fileName = String(issue?.fileName ?? issue?.file ?? issue?.path ?? this.lastResult?.metadata?.fileName ?? '').trim();
+        const severity = String(issue?.severity ?? 'info');
+        const source = String(issue?.source ?? issue?.validator ?? 'validator');
+        const message = String(issue?.message ?? '').trim();
+        const suggestedFix = String(issue?.suggestedFix?.description ?? issue?.suggestedFix ?? '').trim();
+
+        let prompt = '';
+        prompt += 'Fix the following issue in my code.\n\n';
+        if (fileName) {
+            prompt += `File: ${fileName}\n`;
+        }
+        prompt += `Location: Line ${line}, Column ${column}\n`;
+        prompt += `Severity: ${severity}\n`;
+        prompt += `Source: ${source}\n\n`;
+        prompt += 'Issue:\n';
+        prompt += message ? message + '\n\n' : 'Unknown issue\n\n';
+        if (suggestedFix) {
+            prompt += 'Suggested fix (if applicable):\n';
+            prompt += suggestedFix + '\n\n';
+        }
+        prompt += 'Please explain the root cause and propose a concrete code change.';
+        return prompt;
+    }
+
+    private formatAllIssuesPrompt(issues: any[], fileNameHint?: string): string {
+        const list = Array.isArray(issues) ? issues : [];
+        const fileName = String(fileNameHint ?? this.lastResult?.metadata?.fileName ?? '').trim();
+
+        let prompt = '';
+        prompt += 'Fix the following issues in my code.\n\n';
+        if (fileName) {
+            prompt += `File: ${fileName}\n\n`;
+        }
+
+        if (list.length === 0) {
+            prompt += 'No issues were provided.';
+            return prompt;
+        }
+
+        for (let i = 0; i < list.length; i += 1) {
+            const issue = list[i];
+            const line = Number(issue?.range?.startLine ?? issue?.line ?? 1);
+            const column = Number(issue?.range?.startCol ?? issue?.column ?? 1);
+            const severity = String(issue?.severity ?? 'info');
+            const source = String(issue?.source ?? issue?.validator ?? 'validator');
+            const message = String(issue?.message ?? '').trim() || 'Unknown issue';
+            prompt += `${i + 1}. [${severity}] (${source}) Line ${line}, Col ${column}: ${message}\n`;
+        }
+
+        prompt += '\nPlease propose a prioritized set of fixes. Provide concrete code changes for the highest impact issues first.';
+        return prompt;
+    }
+
+    private async copyIssueToClipboard(issue: any) {
+        try {
+            const prompt = this.formatIssuePrompt(issue);
+            await vscode.env.clipboard.writeText(prompt);
+            this.panel?.webview.postMessage({
+                command: 'copiedIssue',
+                issueId: String(issue?.id ?? '')
+            });
+        } catch (err) {
+            console.error('[AI Validator] Failed to copy issue prompt to clipboard:', err);
+            this.panel?.webview.postMessage({
+                command: 'copyError',
+                message: 'Failed to copy to clipboard'
+            });
+        }
+    }
+
+    private async copyAllIssuesToClipboard(issues: any[], fileName?: string) {
+        try {
+            const prompt = this.formatAllIssuesPrompt(issues, fileName);
+            await vscode.env.clipboard.writeText(prompt);
+            this.panel?.webview.postMessage({
+                command: 'copiedAll'
+            });
+        } catch (err) {
+            console.error('[AI Validator] Failed to copy all prompts to clipboard:', err);
+            this.panel?.webview.postMessage({
+                command: 'copyError',
+                message: 'Failed to copy to clipboard'
+            });
+        }
+    }
+
     update(result: ValidationResult) {
-        this.lastResult = result;
+        const normalized = this.normalizeResult(result);
+        this.lastResult = normalized;
         if (!this.panel) {
             this.createPanel();
         }
 
-        // Always try to send - if webview not ready, it will be sent when ready
-        this.panel!.webview.postMessage({
-            command: 'updateResults',
-            data: result
-        });
+        // Make sure the panel is visible so the webview boots and sends 'ready'
+        this.panel?.reveal();
+
+        this.flush();
+    }
+
+    private flush() {
+        if (!this.panel || !this.lastResult) return;
+
+        if (this.pendingSendTimer) {
+            clearTimeout(this.pendingSendTimer);
+            this.pendingSendTimer = undefined;
+        }
+
+        if (this.webviewReady) {
+            this.panel.webview.postMessage({
+                command: 'setResult',
+                data: this.lastResult
+            });
+            return;
+        }
+
+        // If the webview isn't ready yet, try once more shortly after.
+        this.pendingSendTimer = setTimeout(() => {
+            if (this.panel && this.webviewReady && this.lastResult) {
+                this.panel.webview.postMessage({
+                    command: 'setResult',
+                    data: this.lastResult
+                });
+            }
+        }, 250);
+    }
+
+    private normalizeResult(result: any): ValidationResult {
+        if (!result) {
+            return { issues: [], metadata: { validatorVersion: '', executionTime: 0, validatorsUsed: [] } } as any;
+        }
+
+        const normalizeSeverity = (severityRaw: any) => {
+            const s = String(severityRaw ?? 'info').toLowerCase();
+            if (s === 'critical' || s === 'major' || s === 'minor' || s === 'info') return s;
+            if (s === 'error') return 'major';
+            if (s === 'warning') return 'minor';
+            if (s.includes('error')) return 'major';
+            if (s.includes('warn')) return 'minor';
+            if (s.includes('info')) return 'info';
+            return 'info';
+        };
+
+        const normalizeIssues = (issuesRaw: any[]) => {
+            if (!Array.isArray(issuesRaw)) return [];
+            return issuesRaw.map((issue: any, idx: number) => {
+                const range = issue?.range ?? {};
+                const startLine = Number(range.startLine ?? issue.line ?? 1);
+                const startCol = Number(range.startCol ?? issue.column ?? 1);
+                const endLine = Number(range.endLine ?? issue.endLine ?? startLine);
+                const endCol = Number(range.endCol ?? issue.endColumn ?? startCol);
+
+                return {
+                    ...issue,
+                    id: String(issue?.id ?? `${idx}:${startLine}:${startCol}:${String(issue?.source ?? issue?.validator ?? 'issue')}`),
+                    message: String(issue?.message ?? '').trim() || 'Unknown issue',
+                    severity: normalizeSeverity(issue?.severity),
+                    line: startLine,
+                    column: startCol,
+                    endLine,
+                    endColumn: endCol,
+                    validator: String(issue?.validator ?? issue?.source ?? 'validator'),
+                    source: String(issue?.source ?? issue?.validator ?? 'validator'),
+                    range: issue?.range ?? { startLine, startCol, endLine, endCol },
+                };
+            });
+        };
+
+        const normalizedIssues = normalizeIssues(result.issues);
+        const normalizedRawIssues = normalizeIssues(result.rawIssues);
+
+        const meta = result.metadata ?? {};
+        const metadata = {
+            validatorVersion: String(meta.validatorVersion ?? ''),
+            executionTime: Number(meta.executionTime ?? 0),
+            validatorsUsed: Array.isArray(meta.validatorsUsed) ? meta.validatorsUsed : [],
+            language: meta.language,
+            fileName: meta.fileName ?? result.fileName,
+            contentLength: meta.contentLength,
+        };
+
+        return {
+            ...result,
+            issues: normalizedIssues,
+            rawIssues: normalizedRawIssues,
+            metadata,
+        } as ValidationResult;
     }
 
     forceUpdate() {
@@ -152,6 +335,18 @@ export class ValidationPanel {
                 .issues-list {
                     margin-top: 20px;
                 }
+                .toolbar {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 12px;
+                    margin: 12px 0 8px;
+                }
+                .toolbar-status {
+                    font-size: 12px;
+                    opacity: 0.85;
+                    min-height: 16px;
+                }
                 .issue {
                     background: var(--vscode-editor-background);
                     border: 1px solid var(--vscode-panel-border);
@@ -188,6 +383,14 @@ export class ValidationPanel {
                     margin-top: 10px;
                     display: flex;
                     gap: 10px;
+                }
+                .issue-toast {
+                    margin-top: 8px;
+                    font-size: 12px;
+                    opacity: 0.9;
+                }
+                .issue-toast.hidden {
+                    display: none;
                 }
                 button {
                     background: var(--vscode-button-background);
@@ -236,6 +439,13 @@ export class ValidationPanel {
                     <div class="stat-label">Info</div>
                 </div>
             </div>
+
+            <div class="toolbar">
+                <div>
+                    <button id="copy-all">Copy all to AI</button>
+                </div>
+                <div class="toolbar-status" id="toolbar-status"></div>
+            </div>
             
             <div id="issues-list" class="issues-list"></div>
 
@@ -245,10 +455,22 @@ export class ValidationPanel {
 
                 window.addEventListener('message', event => {
                     const message = event.data;
-                    switch (message.command) {
-                        case 'updateResults':
-                            updateResults(message.data);
-                            break;
+                    if (!message) return;
+                    if (message.command === 'setResult') {
+                        updateResults(message.data);
+                        return;
+                    }
+                    if (message.command === 'copiedIssue') {
+                        showIssueToast(message.issueId, 'Copied. Paste into your AI chat.');
+                        return;
+                    }
+                    if (message.command === 'copiedAll') {
+                        setToolbarStatus('Copied all issues. Paste into your AI chat.');
+                        return;
+                    }
+                    if (message.command === 'copyError') {
+                        setToolbarStatus(String(message.message || 'Copy failed'));
+                        return;
                     }
                 });
 
@@ -260,123 +482,62 @@ export class ValidationPanel {
 
                 function updateResults(results) {
                     currentResults = results;
-                    
-                    // DEBUG: Log what we received
-                    console.log('[AI Validator Panel] Received results:', results);
-                    console.log('[AI Validator Panel] results.issues:', results?.issues);
-                    console.log('[AI Validator Panel] results.issues type:', typeof results?.issues);
-                    console.log('[AI Validator Panel] Array.isArray(results.issues):', Array.isArray(results?.issues));
-                    
-                    const issues = (results && results.issues && Array.isArray(results.issues)) ? results.issues : [];
 
-                    const rawIssues = (results && results.rawIssues && Array.isArray(results.rawIssues)) ? results.rawIssues : [];
+                    const issues = Array.isArray(results?.issues) ? results.issues : [];
+                    const rawIssues = Array.isArray(results?.rawIssues) ? results.rawIssues : [];
                     const allIssues = issues.length > 0 ? issues : rawIssues;
 
-                    const normalizeSeverity = (severityRaw) => {
-                        const s = String(severityRaw || 'info').toLowerCase();
-                        if (s === 'critical' || s === 'major' || s === 'minor' || s === 'info') return s;
-                        if (s === 'error') return 'major';
-                        if (s === 'warning') return 'minor';
-                        // Fallbacks for common AI/Linter outputs
-                        if (s.includes('error')) return 'major';
-                        if (s.includes('warn')) return 'minor';
-                        if (s.includes('info')) return 'info';
-                        return 'info';
-                    };
-
-                    const getIssueRangeKey = (issue) => {
-                        const r = issue && issue.range ? issue.range : {};
-                        const sl = Number(r.startLine || issue.line || 1);
-                        const sc = Number(r.startCol || issue.column || 1);
-                        const el = Number(r.endLine || sl);
-                        const ec = Number(r.endCol || sc);
-                        return String(sl) + ':' + String(sc) + '-' + String(el) + ':' + String(ec);
-                    };
-
-                    const getBaseMessage = (issue) => {
-                        const msg = String((issue && issue.message) || '').trim();
-                        if (!msg) return '';
-                        const prefixMatch = msg.match(/^AI assessment\s*\([^)]*\):\s*/i);
-                        const withoutPrefix = prefixMatch ? msg.replace(prefixMatch[0], '') : msg;
-                        const beforeImpact = withoutPrefix.split('|')[0];
-                        return String(beforeImpact).trim();
-                    };
-
-                    const deduped = new Map();
-                    allIssues.forEach((issue) => {
-                        if (!issue) return;
-                        const normalized = {
-                            ...issue,
-                            severity: normalizeSeverity(issue.severity),
-                            message: String(issue.message || '').trim() || 'Unknown issue'
-                        };
-
-                        // Use unique ID if available, otherwise build key
-                        const rangeKey = getIssueRangeKey(normalized);
-                        const baseMessage = getBaseMessage(normalized) || normalized.message;
-                        const ruleId = String(normalized.ruleId || '');
-                        const source = String(normalized.source || '');
-                        const key = normalized.id || (String(baseMessage) + '|' + String(rangeKey) + '|' + String(ruleId) + '|' + source);
-
-                        const existing = deduped.get(key);
-                        if (!existing) {
-                            deduped.set(key, normalized);
-                            return;
-                        }
-
-                        // Keep highest confidence
-                        const existingConf = Number(existing.confidence || 0);
-                        const nextConf = Number(normalized.confidence || 0);
-                        if (nextConf > existingConf) {
-                            deduped.set(key, normalized);
-                        }
-                    });
-
-                    const issuesToRender = Array.from(deduped.values());
-
-                    const isReadOnly = !!(results && (results.readOnly === true || results.metadata?.readOnly === true));
-
                     const counts = { critical: 0, major: 0, minor: 0, info: 0 };
-                    issuesToRender.forEach(issue => {
-                        const severity = normalizeSeverity(issue && issue.severity);
-                        if (severity === 'critical') counts.critical++;
-                        else if (severity === 'major') counts.major++;
-                        else if (severity === 'minor') counts.minor++;
-                        else counts.info++;
-                    });
-                    
-                    // Update stats safely
-                    console.log('[AI Validator Panel] Final counts before DOM update:', JSON.stringify(counts));
-                    console.log('[AI Validator Panel] issuesToRender length:', issuesToRender.length);
-                    
+                    for (const issue of allIssues) {
+                        const s = String(issue?.severity ?? 'info').toLowerCase();
+                        if (s === 'critical') counts.critical += 1;
+                        else if (s === 'major') counts.major += 1;
+                        else if (s === 'minor') counts.minor += 1;
+                        else counts.info += 1;
+                    }
+
+                    const h2 = document.querySelector('h2');
+                    if (h2) h2.textContent = 'AI Validator Results (' + allIssues.length + ')';
+
                     const critEl = document.getElementById('critical-count');
                     const majEl = document.getElementById('major-count');
                     const minEl = document.getElementById('minor-count');
                     const infEl = document.getElementById('info-count');
-                    
-                    console.log('[AI Validator Panel] DOM Elements found:', !!critEl, !!majEl, !!minEl, !!infEl);
-                    
-                    if (critEl) critEl.textContent = counts.critical || 0;
-                    if (majEl) majEl.textContent = counts.major || 0;
-                    if (minEl) minEl.textContent = counts.minor || 0;
-                    if (infEl) infEl.textContent = counts.info || 0;
-                    
-                    // Update issues list
+
+                    if (critEl) critEl.textContent = String(counts.critical);
+                    if (majEl) majEl.textContent = String(counts.major);
+                    if (minEl) minEl.textContent = String(counts.minor);
+                    if (infEl) infEl.textContent = String(counts.info);
+
                     const issuesList = document.getElementById('issues-list');
-                    
-                    // Add empty state message when no issues
-                    if (issuesToRender.length === 0) {
-                        issuesList.innerHTML = '<div style="text-align: center; padding: 40px; opacity: 0.6;">No issues found yet. Validating files...</div>';
-                    } else {
-                        issuesList.innerHTML = '';
-                        issuesToRender.forEach(issue => {
-                            const issueEl = createIssueElement(issue, isReadOnly);
-                            issuesList.appendChild(issueEl);
-                        });
+                    if (!issuesList) return;
+
+                    issuesList.innerHTML = '';
+                    if (allIssues.length === 0) {
+                        issuesList.textContent = 'No issues.';
+                        return;
+                    }
+
+                    for (const issue of allIssues) {
+                        issuesList.appendChild(createIssueElement(issue));
+                    }
+
+                    const copyAllBtn = document.getElementById('copy-all');
+                    if (copyAllBtn) {
+                        copyAllBtn.onclick = (ev) => {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            setToolbarStatus('Copying...');
+                            vscode.postMessage({
+                                command: 'copyAllIssuesToClipboard',
+                                issues: allIssues,
+                                fileName: currentResults?.fileName || currentResults?.metadata?.fileName || ''
+                            });
+                        };
                     }
                 }
 
-                function createIssueElement(issue, isReadOnly) {
+                function createIssueElement(issue) {
                     const div = document.createElement('div');
                     div.className = 'issue';
                     div.onclick = () => gotoIssue(issue);
@@ -393,33 +554,70 @@ export class ValidationPanel {
                     const column = issue.range?.startCol || issue.column || 1;
                     const fileName = issue.fileName || issue.file || issue.path || '';
                     const source = issue.source || issue.validator || 'AI Validator';
-                    const confidence = issue.confidence || 0.5;
 
-                    const actionsHtml = (!isReadOnly && issue.suggestedFix)
-                        ? '<div class="issue-actions">'
-                            + '<button onclick="applyFix(\'' + String(issue.id) + '\'); event.stopPropagation();">Apply Fix</button>'
-                            + '<button onclick="rejectFix(\'' + String(issue.id) + '\'); event.stopPropagation();">Dismiss</button>'
-                          + '</div>'
-                        : '';
+                    const safeSeverity = String(issue.severity || 'info');
                     
                     // Build HTML using string concatenation to avoid nested template literal issues
                     let html = '<div class="issue-header">';
-                    html += '<span class="issue-severity ' + (issue.severity || 'info') + '" style="background-color: ' + severityColor + '20; color: ' + severityColor + '">';
-                    html += (issue.severity || 'info');
+                    html += '<span class="issue-severity ' + safeSeverity + '" style="background-color: ' + severityColor + '20; color: ' + severityColor + '">';
+                    html += safeSeverity;
                     html += '</span>';
                     html += '<span class="issue-source">' + source + '</span>';
                     html += '</div>';
                     html += '<div class="issue-message">' + issue.message + '</div>';
                     html += '<div class="issue-location">' + (fileName ? (fileName + ' — ') : '') + 'Line ' + line + ', Column ' + column + '</div>';
-                    html += '<div class="confidence-bar">';
-                    html += '<div class="confidence-fill" style="width: ' + (confidence * 100) + '%"></div>';
+
+                    const issueId = String(issue.id || '');
+                    html += '<div class="issue-actions">';
+                    html += '<button data-action="copy" data-issue-id="' + escapeAttr(issueId) + '">Copy to AI</button>';
                     html += '</div>';
-                    html += '<div style="font-size: 11px; opacity: 0.7;">Confidence: ' + Math.round(confidence * 100) + '%</div>';
-                    html += actionsHtml;
+                    html += '<div class="issue-toast hidden" id="toast-' + escapeAttr(issueId) + '"></div>';
                     
                     div.innerHTML = html;
+
+                    const copyBtn = div.querySelector('button[data-action="copy"]');
+                    if (copyBtn) {
+                        copyBtn.addEventListener('click', (ev) => {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            const id = String(copyBtn.getAttribute('data-issue-id') || '');
+                            showIssueToast(id, 'Copying...');
+                            vscode.postMessage({ command: 'copyIssueToClipboard', issue: issue });
+                        });
+                    }
                     
                     return div;
+                }
+
+                function escapeAttr(s) {
+                    return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                }
+
+                function showIssueToast(issueId, text) {
+                    if (!issueId) {
+                        setToolbarStatus(text);
+                        return;
+                    }
+                    const el = document.getElementById('toast-' + issueId);
+                    if (!el) {
+                        setToolbarStatus(text);
+                        return;
+                    }
+                    el.textContent = String(text || '');
+                    el.classList.remove('hidden');
+                    setTimeout(() => {
+                        el.classList.add('hidden');
+                    }, 2500);
+                }
+
+                function setToolbarStatus(text) {
+                    const el = document.getElementById('toolbar-status');
+                    if (!el) return;
+                    el.textContent = String(text || '');
+                    if (!text) return;
+                    setTimeout(() => {
+                        if (el.textContent === text) el.textContent = '';
+                    }, 3000);
                 }
 
                 function gotoIssue(issue) {
@@ -431,20 +629,6 @@ export class ValidationPanel {
                         fileName: issue.fileName || issue.file || issue.path || currentResults?.fileName || currentResults?.metadata?.fileName || '',
                         line: line,
                         column: column
-                    });
-                }
-
-                function applyFix(issueId) {
-                    vscode.postMessage({
-                        command: 'applyFix',
-                        issueId: issueId
-                    });
-                }
-
-                function rejectFix(issueId) {
-                    vscode.postMessage({
-                        command: 'rejectFix',
-                        issueId: issueId
                     });
                 }
             </script>

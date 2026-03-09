@@ -77,8 +77,13 @@ export class InlineDiffProvider {
    * Show inline diff for specific line changes (Windsurf-style)
    */
   async showLineDiffs(document: vscode.TextDocument, changes: LineChange[]) {
-    const editor = vscode.window.visibleTextEditors.find(e => e.document.uri.toString() === document.uri.toString());
+    const editor = vscode.window.visibleTextEditors.find((e: vscode.TextEditor) => e.document.uri.toString() === document.uri.toString());
     if (!editor) return;
+
+    if (document.lineCount <= 0) {
+      this.clearDiffs(document.uri);
+      return;
+    }
 
     const key = document.uri.toString();
 
@@ -200,7 +205,7 @@ export class InlineDiffProvider {
     const applied = await vscode.workspace.applyEdit(edits);
     if (applied) {
       // Optionally save the document
-      const editor = vscode.window.visibleTextEditors.find(e => e.document.uri.toString() === uri.toString());
+      const editor = vscode.window.visibleTextEditors.find((e: vscode.TextEditor) => e.document.uri.toString() === uri.toString());
       if (editor) await editor.document.save();
 
       // Clear decorations and pending diffs
@@ -262,7 +267,7 @@ export class InlineDiffProvider {
    * Clear all decorations and pending diffs for the given uri
    */
   clearDiffs(uri: vscode.Uri) {
-    const editor = vscode.window.visibleTextEditors.find(e => e.document.uri.toString() === uri.toString());
+    const editor = vscode.window.visibleTextEditors.find((e: vscode.TextEditor) => e.document.uri.toString() === uri.toString());
     if (editor) {
       editor.setDecorations(this.decorationTypes.addedPreview, []);
       editor.setDecorations(this.decorationTypes.removedLine, []);
@@ -321,7 +326,7 @@ export class InlineDiffProvider {
    */
   async showAppliedDiff(document: vscode.TextDocument, changes: LineChange[], originalContent: string) {
     try {
-      const editor = vscode.window.visibleTextEditors.find(e => e.document.uri.toString() === document.uri.toString());
+      const editor = vscode.window.visibleTextEditors.find((e: vscode.TextEditor) => e.document.uri.toString() === document.uri.toString());
       if (!editor) {
         console.warn('[InlineDiffProvider] No active editor or document mismatch');
         return;
@@ -354,8 +359,13 @@ export class InlineDiffProvider {
       if (!pendingDiff || !pendingDiff.originalContent) return false;
 
       const document = await vscode.workspace.openTextDocument(uri);
-      const editor = vscode.window.visibleTextEditors.find(e => e.document.uri.toString() === uri.toString());
+      const editor = vscode.window.visibleTextEditors.find((e: vscode.TextEditor) => e.document.uri.toString() === uri.toString());
       if (!editor) return false;
+
+      if (document.lineCount <= 0) {
+        this.clearDiffs(uri);
+        return true;
+      }
 
       const fullRange = new vscode.Range(0, 0, document.lineCount - 1, document.lineAt(document.lineCount - 1).text.length);
 
@@ -373,5 +383,14 @@ export class InlineDiffProvider {
       console.error('[InlineDiffProvider] Error reverting changes:', error);
       return false;
     }
+  }
+
+  dispose() {
+    this.pendingDiffs.clear();
+    this.decorationTypes.added.dispose();
+    this.decorationTypes.removedLine.dispose();
+    this.decorationTypes.removedVirtual.dispose();
+    this.decorationTypes.addedPreview.dispose();
+    this.decorationTypes.changedIndicator.dispose();
   }
 }

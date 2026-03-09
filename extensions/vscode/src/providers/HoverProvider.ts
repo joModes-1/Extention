@@ -18,13 +18,13 @@ export class HoverProvider implements vscode.HoverProvider {
             return null;
         }
 
-        const markdown = this.createHoverContent(diagnostic);
+        const markdown = this.createHoverContent(diagnostic, document);
         return new vscode.Hover(markdown, diagnostic.range);
     }
 
-    private createHoverContent(diagnostic: ExtendedDiagnostic): vscode.MarkdownString {
+    private createHoverContent(diagnostic: ExtendedDiagnostic, document?: vscode.TextDocument): vscode.MarkdownString {
         const markdown = new vscode.MarkdownString();
-        markdown.isTrusted = true;
+        markdown.isTrusted = false;
 
         // Header with severity and source
         const severityIcon = this.getSeverityIcon(diagnostic.issueData.severity);
@@ -56,17 +56,13 @@ export class HoverProvider implements vscode.HoverProvider {
             markdown.appendMarkdown(`${diagnostic.issueData.suggestedFix.description}\n\n`);
             
             // Show fix diff
-            const original = vscode.window.activeTextEditor?.document.getText(diagnostic.range) || '';
+            const original = (document ? document.getText(diagnostic.range) : '') || '';
             const replacement = diagnostic.issueData.suggestedFix.replacement;
             
             markdown.appendMarkdown('```diff\n');
             markdown.appendMarkdown(`- ${original}\n`);
             markdown.appendMarkdown(`+ ${replacement}\n`);
             markdown.appendMarkdown('```\n\n');
-            
-            // Actions
-            markdown.appendMarkdown(`[Apply Fix](command:aiValidator.acceptFix?${encodeURIComponent(JSON.stringify({ issueId: diagnostic.id }))}) | `);
-            markdown.appendMarkdown(`[Dismiss](command:aiValidator.rejectFix?${encodeURIComponent(JSON.stringify({ issueId: diagnostic.id }))})\n\n`);
         }
 
         // Documentation link

@@ -5,6 +5,7 @@ import feedbackRoutes from './feedback';
 import usageRoutes from './usage';
 import healthRoutes from './health';
 import adminRoutes from './admin';
+import modelProvidersRoutes from './modelProviders';
 import { config } from '../config';
 
 export function setupRoutes(app: Express): void {
@@ -24,6 +25,9 @@ export function setupRoutes(app: Express): void {
 
   // Health routes
   app.use(`${apiPrefix}/health`, healthRoutes);
+
+  // Model provider routes
+  app.use(`${apiPrefix}/model-providers`, modelProvidersRoutes);
 
   // Admin routes
   app.use(`${apiPrefix}/admin`, adminRoutes);
@@ -58,6 +62,12 @@ export function setupRoutes(app: Express): void {
         },
         health: {
           check: `GET ${apiPrefix}/health`
+        },
+        modelProviders: {
+          list: `GET ${apiPrefix}/model-providers`,
+          create: `POST ${apiPrefix}/model-providers`,
+          update: `PATCH ${apiPrefix}/model-providers/:id`,
+          remove: `DELETE ${apiPrefix}/model-providers/:id`
         },
         admin: {
           stats: `GET ${apiPrefix}/admin/stats`,

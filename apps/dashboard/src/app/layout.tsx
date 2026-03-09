@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { Providers } from './providers';
-import { Navigation } from '@/components/Navigation';
+import { Navigation } from '../components/Navigation';
 
 // Font loading with fallback - handling potential Google Fonts fetch errors
 let inter: { className: string } = { className: '' };

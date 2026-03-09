@@ -6,6 +6,7 @@ export interface ValidationResult {
   issues: Issue[]; // Merged issues for UI display
   rawIssues?: Issue[]; // Raw unmerged issues for AI Fix Engine
   metadata: ValidationMetadata;
+  validatorId?: string;
   summary?: {
     total: number;
     errors: number;
@@ -24,9 +25,21 @@ export interface Issue {
   endColumn?: number;
   validator: string;
   ruleId?: string;
+  rule?: string;
+  suggestion?: string;
   confidence?: number;
   tags?: string[];
   suggestedFix?: SuggestedFix;
+  fix?: {
+    range: {
+      startLine: number;
+      startColumn: number;
+      endLine: number;
+      endColumn: number;
+    };
+    newText: string;
+    description?: string;
+  };
   source?: string;
   range?: any;
   docsUrl?: string;

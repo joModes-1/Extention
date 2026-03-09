@@ -134,6 +134,7 @@ class ESLintValidator extends Validator {
           
           const eslintConfig = {
             cwd: workspaceRoot,
+            overrideConfigFile: path.resolve(workspaceRoot, 'eslint.config.js'),
             overrideConfig: {
               languageOptions: {
                 ecmaVersion: 'latest',
@@ -211,11 +212,15 @@ class ESLintValidator extends Validator {
           ESLintValidator._eslintByRoot.set(workspaceRoot, eslint);
         }
         const apiStart = Date.now();
+
+        const effectiveFilePath = path.isAbsolute(filePath)
+          ? filePath
+          : path.resolve(workspaceRoot, filePath);
         
         // Run 1: Try with original code to catch fatal errors
         let allMessages = [];
         try {
-          const results = await eslint.lintText(content, { filePath });
+          const results = await eslint.lintText(content, { filePath: effectiveFilePath });
           const first = Array.isArray(results) ? results[0] : undefined;
           if (first && Array.isArray(first.messages)) {
             allMessages = first.messages;
@@ -232,6 +237,7 @@ class ESLintValidator extends Validator {
             // Create lenient ESLint instance without strict mode issues
             const lenientEslint = new ESLint({
               cwd: workspaceRoot,
+              overrideConfigFile: path.resolve(workspaceRoot, 'eslint.config.js'),
               overrideConfig: {
                 languageOptions: {
                   ecmaVersion: 5,
@@ -291,7 +297,7 @@ class ESLintValidator extends Validator {
                 }
               }
             });
-            const lenientResults = await lenientEslint.lintText(lenientContent, { filePath });
+            const lenientResults = await lenientEslint.lintText(lenientContent, { filePath: effectiveFilePath });
             const lenientFirst = Array.isArray(lenientResults) ? lenientResults[0] : undefined;
             if (lenientFirst && Array.isArray(lenientFirst.messages)) {
               // Filter out non-fatal errors from lenient pass (don't duplicate fatal errors)
@@ -331,7 +337,7 @@ class ESLintValidator extends Validator {
             });
 
             const recoveredContent = lines.join('\n');
-            const recoveryResults = await eslint.lintText(recoveredContent, { filePath });
+            const recoveryResults = await eslint.lintText(recoveredContent, { filePath: effectiveFilePath });
             const recoveryFirst = Array.isArray(recoveryResults) ? recoveryResults[0] : undefined;
             if (recoveryFirst && Array.isArray(recoveryFirst.messages)) {
               const recoveryNonFatal = recoveryFirst.messages.filter(m => !isFatalParseError(m));

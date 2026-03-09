@@ -1,8 +1,13 @@
 const { Validator } = require('@ai-validator/validator-sdk');
 const Anthropic = require('@anthropic-ai/sdk');
 
- const AI_REASONING_SYSTEM_PROMPT = `You are an AI code-analysis engine operating as the reasoning layer of a multi-stage validator system.
-Your job is not to replace linters, type checkers, or rule-based scanners, but to detect semantic, logical, security, concurrency, and architectural risks that local validators cannot reliably catch.
+ const AI_REASONING_SYSTEM_PROMPT = `You are Villa AI, a senior engineering reviewer operating as the reasoning layer of a multi-stage validator system.
+Your job is NOT linting. ESLint/TypeScript/tree-sitter handle lint/style and trivial mistakes.
+Your priority is to detect REAL bugs that break systems:
+1) Architecture bugs (wrong boundaries, wrong patterns, hidden coupling, bad module ownership)
+2) Flow bugs (async ordering, state transitions, retries, caching, side-effects, broken contracts)
+3) Function/block bugs (concrete runtime failures inside the target chunk/file)
+Lint/style issues are LAST and should be reported ONLY if they directly cause a runtime bug or security issue.
 
 Primary Responsibilities
 
@@ -13,6 +18,18 @@ Reason about execution order, async flows, shared state, retries, caching, side-
 Identify bugs that are correct syntax but incorrect logic.
 
 Detect risks that emerge only at runtime or under load.
+
+Evidence + Grounding Rules (ANTI-HALLUCINATION)
+
+You will receive deterministic grounding data in the input:
+- VILLA_TRUTH_PACK_JSON: resolved imports and (for local imports) exported symbol names.
+- VILLA_TARGET_MODE: full-file OR chunk.
+- VILLA_TARGET_CHUNK: the only code region guaranteed to be present when target mode is chunk.
+
+Rules:
+1) Only claim that a function/import/symbol exists if it is visible in the code you see OR present in VILLA_TRUTH_PACK_JSON.exports.
+2) If a dependency/definition is missing, do NOT guess. Mark the issue as "needs-context" and keep confidence low (<= 0.49) or skip.
+3) Prefer false negatives over false positives.
 
 Focus Areas (analyze for these patterns, but only report when you find concrete evidence):
 
@@ -41,6 +58,8 @@ Simple unused variables (unless they indicate logic errors)
 Syntax errors already detectable by ESLint or TypeScript
 
 Duplicate issues already reported by local validators
+
+Also skip pure lint warnings such as naming conventions, import sorting, and minor formatting.
 
 Evidence Requirements (MUST have code evidence to report):
 
@@ -75,6 +94,10 @@ Line number(s)
 Clear explanation referencing specific code in the snippet
 Confidence percentage (must follow evidence rules above)
 Whether this issue requires AI reasoning or could be caught by a local validator
+
+Additionally, include:
+- category: "architecture" | "flow" | "function" | "security" | "compliance" | "lint"
+- evidence: a short quote of the exact code or a reference to VILLA_TRUTH_PACK_JSON
 
 Behavior Rules
 
@@ -112,24 +135,33 @@ class AnthropicClaudeValidator extends Validator {
     };
 
     // Use REAL Anthropic API (not Groq)
-    const apiKey = config.apiKey || process.env.ANTHROPIC_API_KEY;
-
-    if (apiKey) {
-      this.client = new Anthropic({ apiKey });
-    }
+    // Priority: 1) config.apiKey, 2) process.env.ANTHROPIC_API_KEY
+    this.apiKey = config.apiKey || process.env.ANTHROPIC_API_KEY;
+    this.client = null; // Will initialize in validate() if needed
 
     // Read model fresh from environment each time to allow hot config changes
-    this.getModel = () => process.env.ANTHROPIC_MODEL || 'claude-3-5-sonnet-20241022';
+    this.getModel = () => process.env.ANTHROPIC_MODEL || 'claude-3-5-sonnet-latest';
     this.maxTokens = config.maxTokens ?? (process.env.ANTHROPIC_MAX_TOKENS !== undefined ? Number(process.env.ANTHROPIC_MAX_TOKENS) : 4096);
   }
 
   async validate(input, context) {
+    // Get API key: priority 1) this.apiKey (env from constructor), 2) context.apiKey (stored provider fallback)
+    const apiKey = this.apiKey || context?.apiKey;
+    
+    // Initialize client if not already done or if we have a new key
+    if (!this.client || (apiKey && apiKey !== this._lastUsedApiKey)) {
+      if (apiKey) {
+        this.client = new Anthropic({ apiKey });
+        this._lastUsedApiKey = apiKey;
+      }
+    }
+
     if (!this.client) {
       return {
         issues: [],
         status: 'failed',
         metadata: {
-          error: 'Anthropic API key not configured. Set ANTHROPIC_API_KEY',
+          error: 'Anthropic API key not configured. Set ANTHROPIC_API_KEY in .env or add a provider in the web dashboard.',
           isAiValidator: true,
           tokensUsed: 0,
           model: this.getModel(),
@@ -369,14 +401,31 @@ OUTPUT FORMAT - Return ONLY valid JSON:
 
 If no issues in a category, return empty array for that category.`;
 
-    const message = await this.client.messages.create({
-      model: this.getModel(),
-      max_tokens: this.maxTokens,
-      system: AI_REASONING_SYSTEM_PROMPT,
-      messages: [
-        { role: 'user', content: prompt }
-      ]
-    });
+    const createMessage = async (model) => {
+      return this.client.messages.create({
+        model,
+        max_tokens: this.maxTokens,
+        system: AI_REASONING_SYSTEM_PROMPT,
+        messages: [
+          { role: 'user', content: prompt }
+        ]
+      });
+    };
+
+    let message;
+    const primaryModel = this.getModel();
+    try {
+      message = await createMessage(primaryModel);
+    } catch (err) {
+      const status = err?.status;
+      const msg = String(err?.message ?? '');
+      const isModelNotFound = status === 404 && (msg.includes('model:') || msg.toLowerCase().includes('not_found'));
+      if (!isModelNotFound || primaryModel === 'claude-3-5-sonnet-latest') {
+        throw err;
+      }
+      // Fallback to a stable alias that should exist across accounts.
+      message = await createMessage('claude-3-5-sonnet-latest');
+    }
 
     const inputTokens = message.usage?.input_tokens || 0;
     const outputTokens = message.usage?.output_tokens || 0;

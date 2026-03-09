@@ -1,5 +1,18 @@
 // Re-export shared types for backward compatibility
-export * from './shared';
+export * from './types/shared';
+
+// Back-compat aliases for older modules
+export type ValidationIssue = import('./types/shared').Issue;
+export type CodeFix = {
+  range: {
+    startLine: number;
+    startColumn: number;
+    endLine: number;
+    endColumn: number;
+  };
+  newText: string;
+  description?: string;
+};
 
 // Legacy types (deprecated - use shared types instead)
 export interface LegacyValidationResult {

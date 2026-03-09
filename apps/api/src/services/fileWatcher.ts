@@ -1,7 +1,16 @@
-import * as chokidar from 'chokidar';
+import type { FSWatcher } from 'chokidar';
 import * as path from 'path';
 import { EventEmitter } from 'events';
 import { logger } from '../config/logger';
+
+// chokidar is ESM-only, lazy load it
+let chokidar: typeof import('chokidar') | null = null;
+async function loadChokidar() {
+  if (!chokidar) {
+    chokidar = await import('chokidar');
+  }
+  return chokidar;
+}
 
 export interface FileChangeEvent {
   type: 'add' | 'change' | 'unlink';
@@ -23,7 +32,7 @@ export interface WatcherConfig {
  * Monitors file system changes for auto-validation
  */
 export class FileWatcherService extends EventEmitter {
-  private watcher: chokidar.FSWatcher | null = null;
+  private watcher: FSWatcher | null = null;
   private isWatching: boolean = false;
   private watchedPaths: Set<string> = new Set();
   private changeQueue: FileChangeEvent[] = [];
@@ -78,8 +87,11 @@ export class FileWatcherService extends EventEmitter {
         ignored: this.config.ignored
       });
 
+      // Load chokidar dynamically (ESM-only)
+      const chokidarModule = await loadChokidar();
+
       // Create watcher
-      this.watcher = chokidar.watch(this.config.paths, {
+      this.watcher = chokidarModule.watch(this.config.paths, {
         ignored: this.config.ignored,
         persistent: this.config.persistent,
         ignoreInitial: this.config.ignoreInitial,

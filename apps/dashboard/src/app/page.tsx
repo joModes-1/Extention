@@ -1,125 +1,208 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { 
-  ChartBarIcon, 
-  ShieldCheckIcon, 
-  ClockIcon,
-  UserGroupIcon,
+import Link from 'next/link';
+import { useMemo, useState } from 'react';
+import {
+  ArrowRightIcon,
+  ChartBarIcon,
+  CodeBracketIcon,
   CpuChipIcon,
-  ExclamationTriangleIcon
+  ShieldCheckIcon
 } from '@heroicons/react/24/outline';
-import { StatsCard } from '@/components/StatsCard';
-import { UsageChart } from '@/components/UsageChart';
-import { RecentValidations } from '@/components/RecentValidations';
-import { SystemHealth } from '@/components/SystemHealth';
-import { apiClient } from '@/lib/api';
+import clsx from 'clsx';
 
-export default function DashboardPage() {
-  const [stats, setStats] = useState({
-    totalValidations: 0,
-    todayValidations: 0,
-    activeUsers: 0,
-    cacheHitRate: 0,
-    avgLatency: 0,
-    errorRate: 0
-  });
+function ActivityGrid() {
+  const weeks = 38;
+  const days = 7;
 
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchDashboardData();
-    const interval = setInterval(fetchDashboardData, 30000); // Refresh every 30 seconds
-    return () => clearInterval(interval);
+  const data = useMemo(() => {
+    // deterministic pseudo-random based on index (keeps UI stable)
+    const cells: number[] = [];
+    for (let i = 0; i < weeks * days; i += 1) {
+      const v = (i * 9301 + 49297) % 233280;
+      const n = v / 233280;
+      const level = n < 0.62 ? 0 : n < 0.8 ? 1 : n < 0.92 ? 2 : n < 0.98 ? 3 : 4;
+      cells.push(level);
+    }
+    return cells;
   }, []);
 
-  async function fetchDashboardData() {
-    try {
-      const [statsRes, healthRes] = await Promise.all([
-        apiClient.get('/admin/stats'),
-        apiClient.get('/health')
-      ]);
-      
-      setStats(statsRes.data.data);
-      setLoading(false);
-    } catch (error) {
-      console.error('Failed to fetch dashboard data:', error);
-      setLoading(false);
-    }
-  }
+  const colors = [
+    'bg-secondary',
+    'bg-foreground/10',
+    'bg-foreground/20',
+    'bg-foreground/35',
+    'bg-foreground/55'
+  ];
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-            AI Validator Dashboard
-          </h1>
-          <p className="mt-2 text-gray-600 dark:text-gray-400">
-            Monitor validation service performance and usage
-          </p>
+    <div className="overflow-x-auto">
+      <div className="min-w-[820px]">
+        <div className="grid grid-flow-col gap-1">
+          {Array.from({ length: weeks }).map((_, weekIdx) => (
+            <div key={weekIdx} className="grid grid-rows-7 gap-1">
+              {Array.from({ length: days }).map((__, dayIdx) => {
+                const idx = weekIdx * days + dayIdx;
+                const level = data[idx] ?? 0;
+                return (
+                  <div
+                    key={dayIdx}
+                    className={clsx('h-3 w-3 rounded-sm border border-border', colors[level])}
+                  />
+                );
+              })}
+            </div>
+          ))}
         </div>
-
-        {/* Stats Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
-          <StatsCard
-            title="Total Validations"
-            value={stats.totalValidations.toLocaleString()}
-            icon={<ChartBarIcon className="w-6 h-6" />}
-            trend={{ value: 12, isPositive: true }}
-            loading={loading}
-          />
-          <StatsCard
-            title="Today's Validations"
-            value={stats.todayValidations.toLocaleString()}
-            icon={<ShieldCheckIcon className="w-6 h-6" />}
-            trend={{ value: 5, isPositive: true }}
-            loading={loading}
-          />
-          <StatsCard
-            title="Active Users"
-            value={stats.activeUsers.toLocaleString()}
-            icon={<UserGroupIcon className="w-6 h-6" />}
-            loading={loading}
-          />
-          <StatsCard
-            title="Cache Hit Rate"
-            value={`${(stats.cacheHitRate * 100).toFixed(1)}%`}
-            icon={<CpuChipIcon className="w-6 h-6" />}
-            trend={{ value: 2, isPositive: true }}
-            loading={loading}
-          />
-          <StatsCard
-            title="Avg Latency"
-            value={`${stats.avgLatency}ms`}
-            icon={<ClockIcon className="w-6 h-6" />}
-            trend={{ value: -8, isPositive: true }}
-            loading={loading}
-          />
-          <StatsCard
-            title="Error Rate"
-            value={`${(stats.errorRate * 100).toFixed(2)}%`}
-            icon={<ExclamationTriangleIcon className="w-6 h-6" />}
-            trend={{ value: -0.5, isPositive: true }}
-            loading={loading}
-            variant={stats.errorRate > 0.01 ? 'warning' : 'default'}
-          />
-        </div>
-
-        {/* Main Content Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-2">
-            <UsageChart />
+        <div className="mt-3 flex items-center justify-end gap-2 text-xs text-muted-foreground">
+          <span>Less</span>
+          <div className="flex items-center gap-1">
+            {colors.map((c) => (
+              <div key={c} className={clsx('h-3 w-3 rounded-sm border border-border', c)} />
+            ))}
           </div>
-          <div>
-            <SystemHealth />
-          </div>
+          <span>More</span>
         </div>
+      </div>
+    </div>
+  );
+}
 
-        {/* Recent Validations */}
-        <div className="mt-8">
-          <RecentValidations />
-        </div>
+export default function HomePage() {
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <main className="pb-16 pt-10">
+          <section className="rounded-2xl border border-border bg-secondary/40 p-8">
+            <div className="grid gap-10 lg:grid-cols-2 lg:items-center">
+              <div>
+                <h1 className="text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
+                  Validate code with confidence.
+                </h1>
+                <p className="mt-4 max-w-xl text-base text-muted-foreground">
+                  AI Validator helps you detect risky changes, measure reliability, and keep your team’s
+                  automation safe. Start small, scale later.
+                </p>
+
+                <div className="mt-6 flex flex-wrap items-center gap-3">
+                  <Link
+                    href="/login"
+                    className="inline-flex items-center gap-2 rounded-xl bg-foreground px-4 py-2 text-sm font-medium text-background"
+                  >
+                    Get started
+                    <ArrowRightIcon className="h-4 w-4" />
+                  </Link>
+                  <Link
+                    href="#features"
+                    className="inline-flex items-center gap-2 rounded-xl border border-border bg-background px-4 py-2 text-sm font-medium text-foreground"
+                  >
+                    Learn more
+                  </Link>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-background p-6">
+                <div className="text-sm font-medium text-foreground">Account activity</div>
+                <div className="mt-1 text-xs text-muted-foreground">Analytics update every few hours</div>
+                <div className="mt-6 rounded-xl border border-border bg-background p-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-sm font-medium text-foreground">Lines validated</div>
+                      <div className="mt-1 text-xs text-muted-foreground">Last 12 months</div>
+                    </div>
+                    <div className="rounded-full bg-secondary px-3 py-1 text-xs text-foreground">
+                      1 day streak
+                    </div>
+                  </div>
+                  <div className="mt-4">
+                    <ActivityGrid />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section id="features" className="mt-12">
+            <div className="flex items-end justify-between gap-6">
+              <div>
+                <h2 className="text-2xl font-semibold text-foreground">Features</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  The essentials you need. Nothing enterprise-only.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              <div className="rounded-2xl border border-border bg-background p-6">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-secondary">
+                  <CodeBracketIcon className="h-5 w-5 text-foreground" />
+                </div>
+                <div className="mt-4 text-sm font-semibold text-foreground">Code validation</div>
+                <div className="mt-1 text-sm text-muted-foreground">
+                  Validate changes with consistent rules and clear results.
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-background p-6">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-secondary">
+                  <ChartBarIcon className="h-5 w-5 text-foreground" />
+                </div>
+                <div className="mt-4 text-sm font-semibold text-foreground">Usage insights</div>
+                <div className="mt-1 text-sm text-muted-foreground">
+                  See what’s happening over time with simple charts.
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-background p-6">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-secondary">
+                  <CpuChipIcon className="h-5 w-5 text-foreground" />
+                </div>
+                <div className="mt-4 text-sm font-semibold text-foreground">Health checks</div>
+                <div className="mt-1 text-sm text-muted-foreground">
+                  Keep your services healthy with a lightweight status view.
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="mt-12 grid gap-4 lg:grid-cols-3">
+            <div className="rounded-2xl border border-border bg-background p-6 lg:col-span-2">
+              <div className="text-sm font-semibold text-foreground">How it works</div>
+              <div className="mt-2 text-sm text-muted-foreground">
+                Connect your API, sign in, and start validating. The dashboard stays private; this page stays public.
+              </div>
+              <div className="mt-6 grid gap-3 sm:grid-cols-3">
+                {[
+                  { title: 'Sign in', desc: 'Create an account and get access.' },
+                  { title: 'Validate', desc: 'Run validations and review results.' },
+                  { title: 'Monitor', desc: 'Track usage and service health.' }
+                ].map((s) => (
+                  <div key={s.title} className="rounded-xl border border-border bg-secondary/30 p-4">
+                    <div className="text-sm font-medium text-foreground">{s.title}</div>
+                    <div className="mt-1 text-xs text-muted-foreground">{s.desc}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-border bg-background p-6">
+              <div className="text-sm font-semibold text-foreground">Quick links</div>
+              <div className="mt-4 grid gap-2 text-sm">
+                <Link className="rounded-lg px-3 py-2 hover:bg-secondary" href="/login">
+                  Sign in
+                </Link>
+                <Link className="rounded-lg px-3 py-2 hover:bg-secondary" href="/validate">
+                  Validate code
+                </Link>
+                <Link className="rounded-lg px-3 py-2 hover:bg-secondary" href="/dashboard">
+                  Go to dashboard
+                </Link>
+              </div>
+            </div>
+          </section>
+        </main>
       </div>
     </div>
   );

@@ -17,9 +17,6 @@ class ValidatorManager {
   }
 
   public async initialize(): Promise<void> {
-    if (!process.env.GROQ_API_KEY) {
-      logger.warn('GROQ_API_KEY is not set. AI validators will not be available.');
-    }
     if (this.isInitialized) {
       logger.info('Validator manager already initialized.');
       return;

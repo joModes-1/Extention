@@ -3,11 +3,17 @@ import bcrypt from 'bcryptjs';
 import { User as IUser, UserRole, UserPlan } from '@ai-validator/shared/types';
 
 interface UserDocument extends Document, Omit<IUser, 'id'> {
+  name?: string;
   password: string;
   comparePassword(candidatePassword: string): Promise<boolean>;
 }
 
 const userSchema = new Schema<UserDocument>({
+  name: {
+    type: String,
+    trim: true,
+    maxlength: 80
+  },
   email: {
     type: String,
     required: true,
@@ -79,11 +85,12 @@ const userSchema = new Schema<UserDocument>({
 
 // Hash password before saving
 userSchema.pre('save', async function(next) {
-  if (!this.isModified('password')) return next();
+  const doc = this as unknown as UserDocument;
+  if (!doc.isModified('password')) return next();
   
   try {
     const salt = await bcrypt.genSalt(10);
-    this.password = await bcrypt.hash(this.password, salt);
+    doc.password = await bcrypt.hash(doc.password, salt);
     next();
   } catch (error: any) {
     next(error);

@@ -9,7 +9,6 @@ export class StatusBarManager {
             vscode.StatusBarAlignment.Right,
             100
         );
-        this.statusBarItem.command = 'aiValidator.openPanel';
         this.statusBarItem.show();
     }
 
@@ -21,6 +20,23 @@ export class StatusBarManager {
             this.statusBarItem.text = `$(shield) ${text}`;
             this.statusBarItem.tooltip = `AI Validator: ${text}`;
         }
+    }
+
+    showLoginPrompt(apiUrl: string) {
+        this.stopLoadingAnimation();
+        this.statusBarItem.text = `$(sign-in) Login to AI Validator`;
+        this.statusBarItem.tooltip = 'Click to check auth or login';
+        // When clicked, try to refresh auth first (in case user logged in via web)
+        this.statusBarItem.command = 'aiValidator.refreshAuth';
+        this.statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+    }
+
+    showAuthenticated(userEmail: string) {
+        this.stopLoadingAnimation();
+        this.statusBarItem.text = `$(shield) ${userEmail}`;
+        this.statusBarItem.tooltip = 'AI Validator - Click to open panel';
+        this.statusBarItem.command = 'aiValidator.openPanel';
+        this.statusBarItem.backgroundColor = undefined;
     }
 
     private startLoadingAnimation(text: string) {

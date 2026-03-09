@@ -12,9 +12,11 @@
     "Other"
   ],
   "activationEvents": [
-    "onStartupFinished",
-    "onLanguage:javascript",
+    "onCommand:aiValidator.validateSelection",
+    "onCommand:aiValidator.validateFile",
+    "onUri:ai-validator.ai-validator-vscode",
     "onLanguage:typescript",
+    "onLanguage:javascript",
     "onLanguage:javascriptreact",
     "onLanguage:typescriptreact",
     "onLanguage:python",
@@ -27,6 +29,16 @@
   "contributes": {
     "commands": [
       {
+        "command": "aiValidator.login",
+        "title": "AI Validator: Login",
+        "icon": "$(sign-in)"
+      },
+      {
+        "command": "aiValidator.logout",
+        "title": "AI Validator: Logout",
+        "icon": "$(sign-out)"
+      },
+      {
         "command": "aiValidator.validateSelection",
         "title": "AI Validator: Validate Selection"
       },
@@ -35,36 +47,8 @@
         "title": "AI Validator: Validate File"
       },
       {
-        "command": "aiValidator.enableAutoFix",
-        "title": "AI Validator: Enable Auto-Fix Mode"
-      },
-      {
-        "command": "aiValidator.disableAutoFix",
-        "title": "AI Validator: Disable Auto-Fix Mode"
-      },
-      {
-        "command": "aiValidator.toggleAutoFix",
-        "title": "AI Validator: Toggle Auto-Fix Mode"
-      },
-      {
-        "command": "aiValidator.forceEnableAIFix",
-        "title": "🤖 AI Validator: Force Enable AI Fix Engine"
-      },
-      {
-        "command": "aiValidator.fixCurrentFile",
-        "title": "🔧 AI Validator: Fix Current File with AI"
-      },
-      {
-        "command": "aiValidator.fixEntireProject",
-        "title": "🚀 AI Validator: Validate Entire Project"
-      },
-      {
-        "command": "aiValidator.acceptFix",
-        "title": "✅ AI Validator: Accept Fix at Cursor"
-      },
-      {
-        "command": "aiValidator.rejectFix",
-        "title": "❌ AI Validator: Reject Fix at Cursor"
+        "command": "aiValidator.debugPanel",
+        "title": "AI Validator: Debug Panel (Synthetic Results)"
       },
       {
         "command": "aiValidator.openPanel",
@@ -80,24 +64,6 @@
       }
     ],
     "keybindings": [
-      {
-        "command": "aiValidator.acceptFix",
-        "key": "alt+a",
-        "mac": "alt+a",
-        "when": "editorFocus"
-      },
-      {
-        "command": "aiValidator.rejectFix",
-        "key": "alt+r",
-        "mac": "alt+r",
-        "when": "editorFocus"
-      },
-      {
-        "command": "aiValidator.fixCurrentFile",
-        "key": "alt+f",
-        "mac": "alt+f",
-        "when": "editorFocus"
-      },
       {
         "command": "aiValidator.validateFile",
         "key": "ctrl+shift+v",
@@ -161,11 +127,6 @@
           "type": "number",
           "default": -1,
           "description": "Maximum number of issues to display (-1 for unlimited)"
-        },
-        "aiValidator.autoFixEnabled": {
-          "type": "boolean",
-          "default": true,
-          "description": "🤖 Enable AI Fix Engine - Smart AI automatically fixes code issues without line/column errors"
         }
       }
     }

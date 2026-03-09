@@ -7,7 +7,23 @@ let loaderRef: PluginLoader | null = null;
 
 export async function loadValidators(): Promise<void> {
   try {
-    const codeDir = path.join(__dirname, '../../../../packages/validators/code');
+    const monorepoRoot = process.cwd().endsWith(path.join('apps', 'api'))
+      ? path.resolve(process.cwd(), '../..')
+      : process.cwd();
+
+    const codeDir = path.join(monorepoRoot, 'packages/validators/code');
+    logger.info(`[Validators] Loading validators from: ${codeDir}`);
+    
+    const fs = await import('fs');
+    const exists = fs.existsSync(codeDir);
+    logger.info(`[Validators] Directory exists: ${exists}`);
+    
+    if (exists) {
+      const entries = fs.readdirSync(codeDir, { withFileTypes: true });
+      const dirs = entries.filter(e => e.isDirectory()).map(e => e.name);
+      logger.info(`[Validators] Found directories: ${dirs.join(', ')}`);
+    }
+    
     const loader = new PluginLoader({
       pluginDirectory: codeDir,
       allowedTypes: ['static', 'ai', 'hybrid', 'custom'],
@@ -19,7 +35,7 @@ export async function loadValidators(): Promise<void> {
 
     const validators = await loader.loadAll();
 
-    logger.info(`Total loaded ${validators.length} validators`);
+    logger.info(`[Validators] Total loaded ${validators.length} validators`);
 
     // Log each loaded validator
     for (const validator of validators) {

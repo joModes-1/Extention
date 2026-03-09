@@ -1,8 +1,9 @@
-import axios, { AxiosInstance } from 'axios';
+import axios, { AxiosInstance, AxiosError } from 'axios';
 import { io, Socket } from 'socket.io-client';
 import * as vscode from 'vscode';
 import { ValidationRequest, ValidationResult, AsyncValidationResponse, ValidationOptions } from '../types/shared';
 import { ConfigurationManager } from '../config/ConfigurationManager';
+import { AuthManager } from '../auth/AuthManager';
 
 export class ValidationClient {
     private axios: AxiosInstance;
@@ -10,9 +11,13 @@ export class ValidationClient {
     private config: ConfigurationManager;
     private apiUrl: string;
     private apiKey: string;
+    private accessToken?: string;
     private jobCallbacks: Map<string, (result: ValidationResult) => void> = new Map();
     private rateLimitedUntilMs: number = 0;
     private lastRateLimitNoticeMs: number = 0;
+    private authManager?: AuthManager;
+    private isRefreshing: boolean = false;
+    private refreshSubscribers: ((token: string) => void)[] = [];
 
     constructor(config: ConfigurationManager) {
         this.config = config;
@@ -22,27 +27,99 @@ export class ValidationClient {
 
         this.axios = axios.create({
             baseURL: `${this.apiUrl}/api/v1`,
-            headers: {
-                'X-API-Key': this.apiKey
-            },
-            timeout: 0,  // 60 second timeout for AI processing
-            validateStatus: (status) => status < 500  // Don't throw on 4xx errors
+            timeout: 0,
+            validateStatus: (status) => status < 500
         });
 
-        // Defer interceptor registration to avoid blocking
-        setImmediate(() => {
-            this.axios.interceptors.response.use(
-                response => response,
-                error => {
-                    if (error?.response?.status === 401) {
-                        vscode.window.showErrorMessage('Authentication failed. Please check your API key.');
-                    } else if (error?.response?.status === 429) {
-                        vscode.window.showWarningMessage('Rate limit exceeded. Please try again later.');
-                    }
-                    return Promise.reject(error);
+        // Add request interceptor to set auth headers (with proactive token refresh)
+        this.axios.interceptors.request.use(async (config) => {
+            console.log('[ValidationClient] Request interceptor - checking auth...');
+            // Try to get a valid token (proactively refresh if needed)
+            if (this.authManager) {
+                console.log('[ValidationClient] AuthManager exists, calling ensureValidToken...');
+                const validToken = await this.authManager.ensureValidToken();
+                if (validToken) {
+                    this.accessToken = validToken;
+                    console.log('[ValidationClient] Got valid token');
+                } else {
+                    console.log('[ValidationClient] No valid token returned');
                 }
-            );
+            } else {
+                console.log('[ValidationClient] No authManager set!');
+            }
+            
+            if (this.accessToken) {
+                config.headers['Authorization'] = `Bearer ${this.accessToken}`;
+                console.log('[ValidationClient] Using Bearer token');
+            } else {
+                config.headers['X-API-Key'] = this.apiKey;
+                console.log('[ValidationClient] Using API key fallback');
+            }
+            return config;
         });
+
+        // Response interceptor for automatic token refresh on 401
+        this.axios.interceptors.response.use(
+            response => response,
+            async (error: AxiosError) => {
+                const originalRequest = error.config as any;
+                
+                if (error?.response?.status === 401 && this.authManager && !originalRequest?._retry) {
+                    if (this.isRefreshing) {
+                        // Wait for refresh to complete
+                        return new Promise((resolve) => {
+                            this.refreshSubscribers.push((token: string) => {
+                                if (originalRequest) {
+                                    originalRequest.headers['Authorization'] = `Bearer ${token}`;
+                                    resolve(this.axios(originalRequest));
+                                }
+                            });
+                        });
+                    }
+                    
+                    originalRequest._retry = true;
+                    this.isRefreshing = true;
+                    
+                    try {
+                        const newToken = await this.authManager.refreshAccessToken();
+                        if (newToken) {
+                            this.accessToken = newToken;
+                            originalRequest.headers['Authorization'] = `Bearer ${newToken}`;
+                            // Notify subscribers
+                            this.refreshSubscribers.forEach(callback => callback(newToken));
+                            this.refreshSubscribers = [];
+                            return this.axios(originalRequest);
+                        } else {
+                            // Refresh failed, logout
+                            await this.authManager.logout();
+                            vscode.window.showErrorMessage('Session expired. Please login again.');
+                        }
+                    } catch (refreshError) {
+                        console.error('Token refresh failed:', refreshError);
+                    } finally {
+                        this.isRefreshing = false;
+                    }
+                } else if (error?.response?.status === 401) {
+                    vscode.window.showErrorMessage('Authentication failed. Please check your API key.');
+                } else if (error?.response?.status === 429) {
+                    vscode.window.showWarningMessage('Rate limit exceeded. Please try again later.');
+                }
+                
+                return Promise.reject(error);
+            }
+        );
+    }
+
+    setAuthManager(authManager: AuthManager) {
+        this.authManager = authManager;
+        // Set initial token from authManager
+        authManager.getAccessToken().then(token => {
+            if (token) this.accessToken = token;
+        });
+    }
+
+    setAccessToken(token: string | undefined) {
+        this.accessToken = token;
     }
 
     private throwIfRateLimited(): void {
@@ -86,7 +163,6 @@ export class ValidationClient {
 
     async validateSync(request: ValidationRequest): Promise<ValidationResult> {
         this.throwIfRateLimited();
-        const privacyMode = this.config.get('privacyMode');
         const maxIssues = this.config.get('maxIssues');
 
         // Detect large files (>15 functions) and enable chunked mode
@@ -101,7 +177,6 @@ export class ValidationClient {
             ...request,
             preferences: {
                 ...request.preferences,
-                privacyMode,
                 // Pass undefined if maxIssues is -1 (unlimited)
                 maxIssues: maxIssues === -1 ? undefined : maxIssues
             },
@@ -171,7 +246,6 @@ export class ValidationClient {
 
     async validateAsync(request: ValidationRequest): Promise<string> {
         this.throwIfRateLimited();
-        const privacyMode = this.config.get('privacyMode');
         const maxIssues = this.config.get('maxIssues');
 
         // Detect large files (>15 functions) and enable chunked mode
@@ -186,7 +260,6 @@ export class ValidationClient {
             ...request,
             preferences: {
                 ...request.preferences,
-                privacyMode,
                 // Pass undefined if maxIssues is -1 (unlimited)
                 maxIssues: maxIssues === -1 ? undefined : maxIssues
             },
@@ -218,58 +291,6 @@ export class ValidationClient {
 
     async sendFeedback(feedback: any): Promise<void> {
         await this.axios.post('/feedback', feedback);
-    }
-
-    async enableAutoFix(watchPaths: string[]): Promise<any> {
-        const resp = await this.axios.post('/auto-fix/enable', { watchPaths });
-        return resp.data;
-    }
-
-    async disableAutoFix(): Promise<any> {
-        const resp = await this.axios.post('/auto-fix/disable');
-        return resp.data;
-    }
-
-    async getAutoFixStatus(): Promise<any> {
-        const resp = await this.axios.get('/auto-fix/status');
-        return resp.data;
-    }
-
-    async clearAutoFixQueue(): Promise<any> {
-        const resp = await this.axios.post('/auto-fix/clear-queue');
-        return resp.data;
-    }
-
-    async getAutoFixHistory(file?: string): Promise<any> {
-        const resp = await this.axios.get('/auto-fix/history', {
-            params: file ? { file } : undefined
-        });
-        return resp.data;
-    }
-
-    async applyFixes(filePath: string, issues: any[], content?: string): Promise<any> {
-        console.log('[ValidationClient] Applying fixes to:', filePath);
-        console.log('[ValidationClient] Number of issues:', issues.length);
-        console.log('[ValidationClient] Content provided:', content ? 'YES' : 'NO (will read from disk)');
-        
-        const resp = await this.axios.post('/apply-fix', {
-            filePath,
-            issues,
-            content, // Send the actual content from editor
-            mode: 'sequential',
-            source: 'vscode-extension'
-        });
-        
-        console.log('[ValidationClient] Apply fixes response:', resp.data);
-        
-        // Log detailed error info if fixes failed
-        if (!resp.data.success) {
-            console.error('[ValidationClient] Fix application failed!');
-            console.error('[ValidationClient] Error message:', resp.data.data?.message || resp.data.error);
-            console.error('[ValidationClient] Full response:', JSON.stringify(resp.data, null, 2));
-        }
-        
-        return resp.data;
     }
 
     connectWebSocket(): void {

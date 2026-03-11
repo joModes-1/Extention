@@ -1,6 +1,5 @@
 [build]
   command = "pnpm --filter ai-validator-dashboard build"
-  publish = "apps/dashboard/.next"
 
 [[plugins]]
   package = "@netlify/plugin-nextjs"

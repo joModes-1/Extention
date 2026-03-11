@@ -2,6 +2,7 @@
   "name": "ai-validator",
   "version": "1.0.0",
   "private": true,
+  "packageManager": "pnpm@9.15.0",
   "workspaces": [
     "apps/*",
     "!apps/dashboard",

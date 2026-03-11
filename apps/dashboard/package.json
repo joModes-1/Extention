@@ -19,6 +19,7 @@
     "recharts": "2.12.7"
   },
   "devDependencies": {
+    "@netlify/plugin-nextjs": "^5.15.9",
     "@types/react": "19.2.14",
     "autoprefixer": "10.4.19",
     "eslint": "8.57.0",

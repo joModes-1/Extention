@@ -7,6 +7,7 @@ WORKDIR /app
 
 # Copy package files
 COPY package*.json ./
+RUN mkdir -p ./apps/api ./packages/shared ./packages/validator-sdk
 COPY apps/api/package*.json ./apps/api/
 COPY packages/shared/package*.json ./packages/shared/
 COPY packages/validator-sdk/package*.json ./packages/validator-sdk/

@@ -218,6 +218,9 @@ importers:
       '@netlify/plugin-nextjs':
         specifier: ^5.15.9
         version: 5.15.9
+      '@types/node':
+        specifier: ^20.10.0
+        version: 20.19.17
       '@types/react':
         specifier: 19.2.14
         version: 19.2.14

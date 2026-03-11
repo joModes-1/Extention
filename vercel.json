@@ -1,4 +1,4 @@
 {
-  "installCommand": "npm install",
-  "buildCommand": "turbo run build"
+  "installCommand": "pnpm install",
+  "buildCommand": "pnpm exec turbo run build --filter=ai-validator-dashboard"
 }

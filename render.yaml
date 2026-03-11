@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: extention-api
+    runtime: node
+    repo: https://github.com/joModes-1/Extention
+    branch: Dashboard
+    rootDir: apps/api
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000

@@ -73,7 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       redis:
-        image: redis:${{ env.REDIS_VERSION }}
+        image: redis:7
         ports:
           - 6379:6379
         options: >-
@@ -83,7 +83,7 @@ jobs:
           --health-retries 5
       
       mongodb:
-        image: mongo:${{ env.MONGODB_VERSION }}
+        image: mongo:6.0
         ports:
           - 27017:27017
         env:
@@ -151,12 +151,12 @@ jobs:
     runs-on: ubuntu-latest
     services:
       redis:
-        image: redis:${{ env.REDIS_VERSION }}
+        image: redis:7
         ports:
           - 6379:6379
       
       mongodb:
-        image: mongo:${{ env.MONGODB_VERSION }}
+        image: mongo:6.0
         ports:
           - 27017:27017
         env:
@@ -198,7 +198,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       redis:
-        image: redis:${{ env.REDIS_VERSION }}
+        image: redis:7
         ports:
           - 6379:6379
 
@@ -250,12 +250,12 @@ jobs:
     if: github.event_name == 'pull_request'
     services:
       redis:
-        image: redis:${{ env.REDIS_VERSION }}
+        image: redis:7
         ports:
           - 6379:6379
       
       mongodb:
-        image: mongo:${{ env.MONGODB_VERSION }}
+        image: mongo:6.0
         ports:
           - 27017:27017
 

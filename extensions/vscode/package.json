@@ -95,8 +95,13 @@
       "properties": {
         "aiValidator.apiUrl": {
           "type": "string",
-          "default": "http://localhost:3000",
-          "description": "API server URL"
+          "default": "https://extention-2-6j5l.onrender.com",
+          "description": "API server URL (auto-falls back to localhost:3000 if unreachable)"
+        },
+        "aiValidator.dashboardUrl": {
+          "type": "string",
+          "default": "https://extention-dashboard-git-dashboard-jomodes765-7058s-projects.vercel.app",
+          "description": "Dashboard/frontend URL for browser login"
         },
         "aiValidator.apiKey": {
           "type": "string",

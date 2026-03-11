@@ -606,7 +606,12 @@ async function refreshAuthStatus() {
         vscode.window.showInformationMessage(`Authenticated as ${user?.email || 'user'}`);
     } else {
         // Not authenticated - open browser with IDE redirect
-        const dashboardUrl = apiUrl.replace(':3000', ':3002');
+        // Check config for explicit dashboard URL, else derive from apiUrl
+        const explicitDashboardUrl = configManager?.get('dashboardUrl') as string;
+        const isProduction = apiUrl.includes('render.com') || apiUrl.includes('vercel.app');
+        const dashboardUrl = explicitDashboardUrl || (isProduction 
+            ? 'https://extention-dashboard-git-dashboard-jomodes765-7058s-projects.vercel.app'
+            : apiUrl.replace(':3000', ':3002'));
         
         // Use VS Code's uriScheme which gives correct protocol for VS Code/Cursor/Windsurf
         const protocol = vscode.env.uriScheme; // 'vscode', 'cursor', or 'windsurf'

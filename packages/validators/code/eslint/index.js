@@ -2,6 +2,7 @@ const { Validator } = require('@ai-validator/validator-sdk');
 const { spawn } = require('child_process');
 const path = require('path');
 const { ESLint } = require('eslint');
+const fs = require('fs');
 
 // Helper to detect fatal parse errors in ESLint messages, including cases
 // where ESLint doesn't set `fatal` but uses a "Parsing error: ..." message
@@ -23,6 +24,26 @@ class ESLintValidator extends Validator {
     this.cwd = options.workspaceRoot;
   }
 
+  findNearestPackageRoot(startDir, monorepoRoot) {
+    let dir = startDir;
+    const root = monorepoRoot || path.parse(startDir).root;
+    const visited = new Set();
+
+    while (dir && !visited.has(dir)) {
+      visited.add(dir);
+      const candidate = path.join(dir, 'package.json');
+      if (fs.existsSync(candidate)) return dir;
+
+      if (dir === root) break;
+      if (monorepoRoot && path.resolve(dir) === path.resolve(monorepoRoot)) break;
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+
+    return null;
+  }
+
   async validate(input, context) {
     if (context && context.multiFileMode) {
       return {
@@ -37,12 +58,14 @@ class ESLintValidator extends Validator {
     const issues = [];
     const workspaceRoot = context?.workspaceRoot || this.cwd || process.cwd();
     const filePath = input.fileName || 'temp.js';
+    const absoluteFilePath = path.isAbsolute(filePath) ? filePath : path.resolve(workspaceRoot, filePath);
+    const packageRoot = this.findNearestPackageRoot(path.dirname(absoluteFilePath), workspaceRoot) || workspaceRoot;
     const envTimeoutRaw = process.env.ESLINT_TIMEOUT_MS;
     const envTimeoutMs = envTimeoutRaw != null && envTimeoutRaw !== '' ? Number(envTimeoutRaw) : undefined;
     const effectiveTimeoutMs = envTimeoutMs != null && !Number.isNaN(envTimeoutMs) ? envTimeoutMs : 0;
     
     try {
-      const messages = await this.runESLint(input.content, filePath, workspaceRoot, effectiveTimeoutMs);
+      const messages = await this.runESLint(input.content, filePath, packageRoot, effectiveTimeoutMs);
       if (messages && messages.length > 0) {
         messages.forEach(msg => {
           issues.push({
@@ -132,9 +155,11 @@ class ESLintValidator extends Validator {
             });
           }
           
+          const overrideConfigFile = path.resolve(workspaceRoot, 'eslint.config.js');
+          const hasOverrideConfigFile = fs.existsSync(overrideConfigFile);
           const eslintConfig = {
             cwd: workspaceRoot,
-            overrideConfigFile: path.resolve(workspaceRoot, 'eslint.config.js'),
+            ...(hasOverrideConfigFile ? { overrideConfigFile } : {}),
             overrideConfig: {
               languageOptions: {
                 ecmaVersion: 'latest',
@@ -235,9 +260,11 @@ class ESLintValidator extends Validator {
         if (lenientContent !== content) {
           try {
             // Create lenient ESLint instance without strict mode issues
+            const lenientOverrideConfigFile = path.resolve(workspaceRoot, 'eslint.config.js');
+            const lenientHasOverride = fs.existsSync(lenientOverrideConfigFile);
             const lenientEslint = new ESLint({
               cwd: workspaceRoot,
-              overrideConfigFile: path.resolve(workspaceRoot, 'eslint.config.js'),
+              ...(lenientHasOverride ? { overrideConfigFile: lenientOverrideConfigFile } : {}),
               overrideConfig: {
                 languageOptions: {
                   ecmaVersion: 5,

@@ -1,9 +1,17 @@
 {
-  "name": "ai-validator-vscode",
-  "displayName": "AI Validator",
+  "name": "villa-code",
+  "displayName": "Villa Code",
   "description": "Privacy-focused AI validation for code, text, and design",
   "version": "1.0.0",
   "publisher": "ai-validator",
+  "icon": "icon.png",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "icon.png",
+    "images"
+  ],
   "engines": {
     "vscode": "^1.75.0"
   },
@@ -12,11 +20,9 @@
     "Other"
   ],
   "activationEvents": [
-    "onCommand:aiValidator.validateSelection",
-    "onCommand:aiValidator.validateFile",
-    "onUri:ai-validator.ai-validator-vscode",
-    "onLanguage:typescript",
+    "onStartupFinished",
     "onLanguage:javascript",
+    "onLanguage:typescript",
     "onLanguage:javascriptreact",
     "onLanguage:typescriptreact",
     "onLanguage:python",
@@ -45,6 +51,10 @@
       {
         "command": "aiValidator.validateFile",
         "title": "AI Validator: Validate File"
+      },
+      {
+        "command": "aiValidator.validateProject",
+        "title": "AI Validator: Validate Project"
       },
       {
         "command": "aiValidator.debugPanel",
@@ -95,8 +105,8 @@
       "properties": {
         "aiValidator.apiUrl": {
           "type": "string",
-          "default": "http://localhost:3000",
-          "description": "API server URL"
+          "default": "https://your-api-domain.com",
+          "description": "API server URL (default: your production API)"
         },
         "aiValidator.apiKey": {
           "type": "string",

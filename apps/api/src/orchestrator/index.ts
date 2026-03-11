@@ -14,7 +14,6 @@ import {
   sortIssues,
   filterIssuesByPriority
 } from '@ai-validator/shared/utils';
-import { PluginRegistry } from '@ai-validator/validator-sdk';
 import { getValidatorRegistry } from '../validators';
 import { validatorManager } from '../validators/manager';
 import { getRedisClient } from '../config/redis';
@@ -25,11 +24,18 @@ import { ValidationResult as ValidationResultModel } from '../models/ValidationR
 import { mergeResults } from './merger';
 import { runValidators } from './runner';
 import { FileWatcherService } from '../services/fileWatcher';
-import { NormalizationService, AIReasoningService, CuratedAction } from '../reasoner';
+import { NormalizationService, AIReasoningService } from '../reasoner';
 import { EventEmitter } from 'events';
 import * as path from 'path';
 import * as fs from 'fs/promises';
 import { ModelProvider } from '../models/ModelProvider';
+
+function isSubPath(root: string, candidate: string): boolean {
+  const rootPath = path.resolve(root);
+  const candPath = path.resolve(candidate);
+  const rel = path.relative(rootPath, candPath);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
 
 export interface OrchestrationOptions {
   content: string;
@@ -40,7 +46,11 @@ export interface OrchestrationOptions {
   userId: string;
   userPlan: UserPlan;
   mode: 'sync' | 'async';
-  preferences?: any;
+  preferences?: {
+    maxIssues?: number;
+    skipArchitectural?: boolean;
+    privacyMode?: unknown;
+  };
   skipCache?: boolean;
   selectionRanges?: Array<{ start: number; end: number }>;
   source?: 'manual' | 'auto' | 'ai-generated' | 'human';
@@ -73,15 +83,15 @@ function extractChunk(content: string, selectionRanges?: Array<{ start: number; 
 
 function parseImports(code: string): string[] {
   const imports = new Set<string>();
-  const re = /(?:import\s+(?:[^'";]+\s+from\s+)?|import\s*\()\s*['"]([^'"]+)['"]/g;
+  const importRe = /import\s+(?:[^'";]+\s+from\s+)?['"]([^'"]+)['"]/g;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(code)) !== null) {
-    const spec = String(m[1] ?? '').trim();
+  while ((m = importRe.exec(code)) !== null) {
+    const spec = typeof m[1] === 'string' ? m[1].trim() : '';
     if (spec) imports.add(spec);
   }
   const reqRe = /require\(\s*['"]([^'"]+)['"]\s*\)/g;
   while ((m = reqRe.exec(code)) !== null) {
-    const spec = String(m[1] ?? '').trim();
+    const spec = typeof m[1] === 'string' ? m[1].trim() : '';
     if (spec) imports.add(spec);
   }
   return Array.from(imports);
@@ -112,15 +122,26 @@ function guessExportNames(code: string): string[] {
 
 async function resolveLocalImport(workspaceRoot: string, fromFile: string | undefined, spec: string): Promise<string | null> {
   if (!spec.startsWith('.') && !spec.startsWith('/')) return null;
-  const baseDir = fromFile && path.isAbsolute(fromFile) ? path.dirname(fromFile) : workspaceRoot;
+  const normalizedWorkspaceRoot = path.resolve(workspaceRoot);
+  const safeFromFile = (() => {
+    if (!fromFile || typeof fromFile !== 'string') return undefined;
+    if (!path.isAbsolute(fromFile)) return undefined;
+    const resolvedFromFile = path.resolve(fromFile);
+    if (!isSubPath(normalizedWorkspaceRoot, resolvedFromFile)) return undefined;
+    return resolvedFromFile;
+  })();
+
+  const baseDir = safeFromFile ? path.dirname(safeFromFile) : normalizedWorkspaceRoot;
   const candidates = spec.startsWith('/')
-    ? [path.resolve(workspaceRoot, `.${spec}`)]
+    ? [path.resolve(normalizedWorkspaceRoot, `.${spec}`)]
     : [path.resolve(baseDir, spec)];
 
   const exts = ['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json'];
   for (const c of candidates) {
+    if (!isSubPath(normalizedWorkspaceRoot, c)) continue;
     for (const ext of exts) {
       const p = c.endsWith(ext) ? c : `${c}${ext}`;
+      if (!isSubPath(normalizedWorkspaceRoot, p)) continue;
       try {
         const stat = await fs.stat(p);
         if (stat.isFile()) return p;
@@ -131,6 +152,7 @@ async function resolveLocalImport(workspaceRoot: string, fromFile: string | unde
     // index.*
     for (const ext of ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']) {
       const p = path.join(c, `index${ext}`);
+      if (!isSubPath(normalizedWorkspaceRoot, p)) continue;
       try {
         const stat = await fs.stat(p);
         if (stat.isFile()) return p;
@@ -144,7 +166,7 @@ async function resolveLocalImport(workspaceRoot: string, fromFile: string | unde
 
 async function buildTruthPack(workspaceRoot: string, fileName: string | undefined, content: string): Promise<string> {
   const imports = parseImports(content);
-  const items: any[] = [];
+  const items: Array<{ spec: string; resolved: string | null; exports?: string[] }> = [];
   for (const spec of imports.slice(0, 30)) {
     const resolved = await resolveLocalImport(workspaceRoot, fileName, spec);
     let exports: string[] | undefined;
@@ -159,9 +181,14 @@ async function buildTruthPack(workspaceRoot: string, fileName: string | undefine
     items.push({ spec, resolved: resolved ? path.relative(workspaceRoot, resolved) : null, exports });
   }
 
+  let file: string | undefined;
+  if (fileName) {
+    file = path.isAbsolute(fileName) ? path.relative(workspaceRoot, fileName) : fileName;
+  }
+
   const truth = {
     workspaceRoot: path.basename(workspaceRoot),
-    file: fileName ? (path.isAbsolute(fileName) ? path.relative(workspaceRoot, fileName) : fileName) : undefined,
+    file,
     imports: items
   };
   return clampText(`VILLA_TRUTH_PACK_JSON:\n${JSON.stringify(truth, null, 2)}\n`, VILLA_TRUTH_PACK_MAX_CHARS);
@@ -194,7 +221,7 @@ export interface ValidationOrchestrator extends EventEmitter {
   isAutoMode: boolean;
 }
 
-const registry = getValidatorRegistry();
+getValidatorRegistry();
 
 // Global validation orchestrator instance (MVP: removed auto-fix capabilities)
 class EnhancedOrchestrator extends EventEmitter implements ValidationOrchestrator {
@@ -458,6 +485,8 @@ export async function orchestrateValidation(
       if (l === 'javascriptreact' || l === 'jsx') return 'javascript';
       return l;
     })();
+
+    const isJsTsFamily = normalizedRequestedLanguage === 'javascript' || normalizedRequestedLanguage === 'typescript';
     const skipArchitectural = options.preferences?.skipArchitectural !== false; // default true (skip)
     const instancesToRun = allInstances.filter(v => {
       // Skip architectural validators (DependencyCruiser) unless explicitly enabled
@@ -579,8 +608,11 @@ export async function orchestrateValidation(
     } else {
       // STANDARD SINGLE-FILE MODE
       const workspaceRoot = path.resolve(process.cwd(), '..', '..');
-      const localValidators = instancesToRun.filter(v => !v.manifest.capabilities?.requiresNetwork);
+      const localValidatorsAll = instancesToRun.filter(v => !v.manifest.capabilities?.requiresNetwork);
       const aiValidators = instancesToRun.filter(v => v.manifest.capabilities?.requiresNetwork);
+
+      // For non JS/TS languages, skip local validators entirely and rely on AI only.
+      const localValidators = isJsTsFamily ? localValidatorsAll : [];
 
       // Villa AI v1 (Option A): small file => full; big file => chunk + truth pack
       const villaAi = await buildVillaAiInput(workspaceRoot, options, redactedContent);
@@ -601,7 +633,9 @@ export async function orchestrateValidation(
         workspaceRoot,
         multiFileMode: options.multiFileMode,
         fileList: options.fileList,
-        apiKey: storedApiKey // Pass stored provider key to validators
+        apiKey: storedApiKey, // Pass stored provider key to validators
+        virtualFile: (options as any).virtualFile === true,
+        fileExists: (options as any).virtualFile === true ? false : undefined
       };
 
       logger.info('Orchestration options', { 
@@ -779,9 +813,9 @@ function generateSummary(issues: Issue[], confidence: number): ValidationSummary
     countsBySeverity[issue.severity]++;
     sources.add(issue.source);
     
-    if (issue.tags?.includes('security')) securityCount++;
-    if (issue.tags?.includes('accessibility')) accessibilityCount++;
-    if (issue.tags?.includes('performance')) performanceCount++;
+    if (issue.tags?.includes('security')) securityCount += 1;
+    if (issue.tags?.includes('accessibility')) accessibilityCount += 1;
+    if (issue.tags?.includes('performance')) performanceCount += 1;
   }
 
   return {
@@ -806,19 +840,19 @@ function getCacheTTL(validatorType: ValidatorType): number {
   }
 }
 
-function calculateCostEstimate(results: any[]): number {
+function calculateCostEstimate(results: Array<{ metadata?: { tokensUsed?: unknown } }>): number {
   // Backwards-compatible field for billing/analytics.
   // UI/logging should prefer tokensUsed.
   let cost = 0;
   for (const result of results) {
     if (result.metadata?.tokensUsed) {
-      cost += (result.metadata.tokensUsed / 1000) * 0.01;
+      cost += (Number(result.metadata.tokensUsed) / 1000) * 0.01;
     }
   }
   return cost;
 }
 
-function calculateTokensUsed(results: any[]): number {
+function calculateTokensUsed(results: Array<{ metadata?: { tokensUsed?: unknown } }>): number {
   let tokens = 0;
   for (const result of results) {
     tokens += Number(result.metadata?.tokensUsed) || 0;

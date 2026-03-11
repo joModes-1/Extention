@@ -26,40 +26,33 @@ export class AIReasoningService {
    * @param graph - The project knowledge graph.
    * @returns A promise that resolves to a list of curated actions.
    */
-  async reason(normalizedIssues: any[], graph: any): Promise<CuratedAction[]> {
-    console.log('🤖 [AI Reasoner] Starting semantic reasoning...');
-    console.log(`   🧠 Analyzing ${normalizedIssues.length} issues with project graph context`);
-
-    if (normalizedIssues.length === 0) {
-      console.log('   ✅ No issues to reason about.');
-      return [];
-    }
-
-    // In a real implementation, this is where you would make a call to a powerful AI model.
-    // You would send the normalized issues and graph context in a carefully designed prompt.
-    // For this example, we will simulate the AI's response.
-
-    const simulatedAIResponse: CuratedAction[] = this.simulateAIJudgement(normalizedIssues, graph);
-
-    console.log(`   ✅ Reasoning complete. Produced ${simulatedAIResponse.length} curated actions.`);
-
-    return simulatedAIResponse;
+  async reason(normalizedIssues: unknown[], graph: unknown): Promise<CuratedAction[]> {
+    return this.curateActions(normalizedIssues, graph);
   }
 
-  private simulateAIJudgement(normalizedIssues: any[], graph: any): CuratedAction[] {
+  private curateActions(normalizedIssues: unknown[], graph: unknown): CuratedAction[] {
     const curatedActions: CuratedAction[] = [];
-    const issuesById = new Map(normalizedIssues.map(issue => [issue.id, issue]));
 
     for (const issue of normalizedIssues) {
+      if (!issue || typeof issue !== 'object') continue;
+      const issueObj = issue as {
+        id?: unknown;
+        engine?: unknown;
+        symbol?: unknown;
+      };
+      const id = typeof issueObj.id === 'string' ? issueObj.id : '';
+      const engine = typeof issueObj.engine === 'string' ? issueObj.engine : '';
+      const symbol = typeof issueObj.symbol === 'string' ? issueObj.symbol : null;
+
       // Rule 1: Conflict Resolution (ESLint vs. TypeScript)
       // If ESLint says a variable is unused, but the graph (from TypeScript) knows it's used as a type, suppress it.
-      if (issue.engine === 'eslint' && issue.id.includes('no-unused-vars')) {
-        const symbolInfo = graph?.symbols?.[issue.symbol];
+      if (engine === 'eslint' && id.includes('no-unused-vars') && symbol) {
+        const symbolInfo = (graph as { symbols?: Record<string, { isTypeUsage?: boolean }> } | null | undefined)?.symbols?.[symbol];
         if (symbolInfo && symbolInfo.isTypeUsage) {
           curatedActions.push({
             action: 'suppress',
-            issueId: issue.id,
-            reason: `Suppressed ESLint rule '${issue.id}' because the TypeScript validator confirmed '${issue.symbol}' is used as a type.`,
+            issueId: id,
+            reason: `Suppressed ESLint rule '${id}' because the TypeScript validator confirmed '${symbol}' is used as a type.`
           });
           continue; // Skip to the next issue
         }
@@ -67,12 +60,12 @@ export class AIReasoningService {
 
       // Rule 2: Prioritization (Architecture)
       // Treat all architectural issues from dependency-cruiser as critical fixes.
-      if (issue.engine === 'dependency-cruiser-validator') {
+      if (engine === 'dependency-cruiser-validator') {
         curatedActions.push({
           action: 'fix',
-          issueId: issue.id,
+          issueId: id,
           reason: 'Architectural violations are high-priority and should be fixed.',
-          category: 'architecture',
+          category: 'architecture'
         });
         continue;
       }
@@ -80,14 +73,14 @@ export class AIReasoningService {
       // Default Rule: Approve fix for other issues
       curatedActions.push({
         action: 'fix',
-        issueId: issue.id,
-        reason: 'This issue was identified by a static analysis tool and is recommended for a fix.',
+        issueId: id,
+        reason: 'This issue was identified by a static analysis tool and is recommended for a fix.'
       });
     }
 
     // Rule 3: Generate New Insights
     // If the graph shows a direct DB call from an API route, generate a new, high-level warning.
-    if (graph.hasDirectDbAccessFromApi) {
+    if ((graph as { hasDirectDbAccessFromApi?: boolean } | null | undefined)?.hasDirectDbAccessFromApi) {
       curatedActions.push({
         action: 'warn',
         issueId: null, // This is a new issue, not from a static tool
@@ -95,7 +88,7 @@ export class AIReasoningService {
         message: 'Architectural Suggestion: Consider adding a service layer to decouple API routes from the database.',
         reason: 'The project graph shows a direct database call from an API endpoint, which can lead to maintenance issues.',
         severity: 'minor',
-        category: 'architecture',
+        category: 'architecture'
       });
     }
 

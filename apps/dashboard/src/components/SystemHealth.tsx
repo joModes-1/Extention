@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { apiClient } from '@/lib/api';
 import clsx from 'clsx';
 import { CheckCircleIcon, ExclamationCircleIcon, XCircleIcon } from '@heroicons/react/24/solid';
@@ -15,54 +15,77 @@ interface ServiceHealth {
 export function SystemHealth() {
   const [services, setServices] = useState<ServiceHealth[]>([]);
   const [loading, setLoading] = useState(true);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
-    checkSystemHealth();
-    const interval = setInterval(checkSystemHealth, 30000);
-    return () => clearInterval(interval);
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    async function checkHealth() {
+      if (!mountedRef.current) return;
+      await checkSystemHealth();
+    }
+    
+    checkHealth();
+    const interval = setInterval(checkHealth, 30000);
+    
+    return () => {
+      clearInterval(interval);
+    };
   }, []);
 
   async function checkSystemHealth() {
+    const startTime = Date.now();
     try {
       const response = await apiClient.get('/health');
+      const apiLatency = Date.now() - startTime;
       const health = response.data;
       
       const servicesList: ServiceHealth[] = [
         {
           name: 'API Server',
           status: health.status,
-          latency: Math.round(Math.random() * 50),
+          latency: apiLatency,
         },
         {
           name: 'Database',
           status: health.services?.database ? 'healthy' : 'unhealthy',
-          latency: Math.round(Math.random() * 20),
+          latency: health.services?.database?.latency || 0
         },
         {
           name: 'Redis Cache',
           status: health.services?.cache ? 'healthy' : 'unhealthy',
-          latency: Math.round(Math.random() * 5),
+          latency: health.services?.cache?.latency || 0
         },
         {
           name: 'Queue System',
           status: health.services?.queue ? 'healthy' : 'degraded',
-          details: 'Processing 12 jobs',
+          details: 'Processing 12 jobs'
         },
         {
           name: 'OpenAI API',
           status: health.services?.ai?.openai ? 'healthy' : 'degraded',
-          latency: Math.round(Math.random() * 200),
-        },
+          latency: health.services?.ai?.openai?.latency || 0
+        }
       ];
       
-      setServices(servicesList);
+      if (mountedRef.current) {
+        setServices(servicesList);
+      }
     } catch (error) {
       console.error('Failed to check system health:', error);
-      setServices([
-        { name: 'API Server', status: 'unhealthy', details: 'Connection failed' }
-      ]);
+      if (mountedRef.current) {
+        setServices([
+          { name: 'API Server', status: 'unhealthy', details: 'Connection failed' }
+        ]);
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current) {
+        setLoading(false);
+      }
     }
   }
 

@@ -56,6 +56,30 @@ async function safeReadTextFile(filePath: string, maxBytes: number): Promise<str
   return fs.readFile(filePath, 'utf-8');
 }
 
+function getIgnoreReason(relPath: string): string | null {
+  const p = relPath.replace(/\\/g, '/');
+  if (p.includes('/node_modules/')) return 'node_modules';
+  if (p.includes('/dist/')) return 'dist';
+  if (p.includes('/build/')) return 'build';
+  if (p.includes('/out/')) return 'out';
+  if (p.includes('/coverage/')) return 'coverage';
+  if (p.includes('/.next/')) return '.next';
+  if (p.includes('/.turbo/')) return '.turbo';
+  if (p.includes('/.git/')) return '.git';
+  if (p.endsWith('.map')) return '.map';
+  if (p.endsWith('.log')) return '.log';
+  if (p.endsWith('.lock')) return '.lock';
+  if (p.endsWith('package-lock.json')) return 'package-lock.json';
+  if (p.endsWith('pnpm-lock.yaml')) return 'pnpm-lock.yaml';
+  if (p.endsWith('yarn.lock')) return 'yarn.lock';
+  if (p.endsWith('.min.js')) return '.min.js';
+  return null;
+}
+
+function shouldValidatePath(relPath: string): boolean {
+  return getIgnoreReason(relPath) === null;
+}
+
 async function getGitChangedFiles(workspaceRoot: string): Promise<string[]> {
   let stdout = '';
   try {
@@ -277,10 +301,15 @@ router.post('/sync', authenticate, validateRequest(ValidationRequestSchema), asy
 
         if (isSubPath(workspaceRoot, absFile)) {
           validationRequest.content = await safeReadTextFile(absFile, 250_000);
+          (validationRequest as any).fileName = absFile;
+          (validationRequest as any).virtualFile = false;
+        } else {
+          (validationRequest as any).virtualFile = true;
         }
       }
     } catch {
       // If anything goes wrong, just fall back to the provided content.
+      (validationRequest as any).virtualFile = true;
     }
 
     if (validationRequest.content.length > 50000) {
@@ -316,18 +345,41 @@ const scopedSyncSchema = z.object({
     files: z.array(z.string()).optional(),
     includeRelated: z.boolean().optional(),
     maxDepth: z.number().int().min(0).max(10).optional(),
-    maxFiles: z.number().int().min(1).max(100).optional()
+    maxFiles: z.number().int().min(1).max(2000).optional()
   }),
-  preferences: ValidationRequestSchema.shape.preferences.optional()
+  preferences: ValidationRequestSchema.shape.preferences.optional(),
+  workspaceRoot: z.string().optional()
+});
+
+const scopedDryRunSchema = z.object({
+  scope: scopedSyncSchema.shape.scope,
+  workspaceRoot: z.string().optional()
 });
 
 router.post('/scoped-sync', validateRequest(scopedSyncSchema), async (req: any, res, next) => {
   try {
-    const workspaceRoot = path.resolve(process.cwd(), '..', '..');
-    const { scope, preferences } = req.body as { scope: { mode: 'git-changed' | 'files'; files?: string[]; includeRelated?: boolean; maxDepth?: number; maxFiles?: number }; preferences?: unknown };
+    const defaultWorkspaceRoot = path.resolve(process.cwd(), '..', '..');
+    const { scope, preferences, workspaceRoot: requestedWorkspaceRoot } = req.body as {
+      scope: { mode: 'git-changed' | 'files'; files?: string[]; includeRelated?: boolean; maxDepth?: number; maxFiles?: number };
+      preferences?: unknown;
+      workspaceRoot?: string;
+    };
+
+    let workspaceRoot = defaultWorkspaceRoot;
+    if (typeof requestedWorkspaceRoot === 'string' && requestedWorkspaceRoot.length > 0) {
+      const resolved = path.resolve(requestedWorkspaceRoot);
+      try {
+        const stat = await fs.stat(resolved);
+        if (stat.isDirectory() && path.isAbsolute(resolved)) {
+          workspaceRoot = resolved;
+        }
+      } catch {
+        // ignore invalid override
+      }
+    }
 
     const maxDepth = scope.maxDepth ?? 2;
-    const maxFiles = scope.maxFiles ?? 25;
+    const maxFiles = scope.maxFiles ?? 500;
     const includeRelated = !!scope.includeRelated;
 
     let relativeFiles: string[] = [];
@@ -349,6 +401,7 @@ router.post('/scoped-sync', validateRequest(scopedSyncSchema), async (req: any, 
       .map((f: string) => f.replace(/\\/g, '/'))
       .filter((f: string) => !f.includes('..'))
       .filter((f: string) => f.length > 0)
+      .filter((f: string) => shouldValidatePath(f))
       .slice(0, maxFiles);
 
      if (scope.mode === 'git-changed' && cleanedRelativeFiles.length === 0) {
@@ -415,23 +468,55 @@ router.post('/scoped-sync', validateRequest(scopedSyncSchema), async (req: any, 
        throw new AppError('No readable files selected for validation', 400, 'NO_FILES');
      }
 
+    const orchestrationPreferences = (() => {
+      if (!preferences || typeof preferences !== 'object') return undefined;
+      const p = preferences as { maxIssues?: unknown; skipArchitectural?: unknown; privacyMode?: unknown };
+      return {
+        maxIssues: typeof p.maxIssues === 'number' ? p.maxIssues : undefined,
+        skipArchitectural: typeof p.skipArchitectural === 'boolean' ? p.skipArchitectural : undefined,
+        privacyMode: p.privacyMode
+      };
+    })();
+
     const results = await Promise.all(
       readableFiles.map(async (absFile: string) => {
         const relFile = path.relative(workspaceRoot, absFile).replace(/\\/g, '/');
-        const content = await safeReadTextFile(absFile, 250_000);
-        const language = detectLanguageFromFileName(relFile);
+        try {
+          const content = await safeReadTextFile(absFile, 250_000);
+          const language = detectLanguageFromFileName(relFile);
 
-        const result = await orchestrateValidation({
-          content,
-          fileName: relFile,
-          language,
-          userId: 'anonymous',
-          userPlan: UserPlan.PRO,
-          mode: 'sync',
-          preferences
-        });
+          const result = await orchestrateValidation({
+            content,
+            fileName: absFile,
+            language,
+            userId: 'anonymous',
+            userPlan: UserPlan.PRO,
+            mode: 'sync',
+            preferences: orchestrationPreferences
+          });
 
-        return { fileName: relFile, result };
+          return { fileName: relFile, result };
+        } catch (e: any) {
+          const message = e?.message ? String(e.message) : 'Failed to validate file';
+          return {
+            fileName: relFile,
+            result: {
+              issues: [
+                {
+                  id: 'scoped-sync-skip',
+                  message,
+                  severity: 'info',
+                  source: 'tooling-context',
+                  range: { startLine: 1, startCol: 1, endLine: 1, endCol: 1 },
+                  confidence: 0.2,
+                  tags: ['tooling-context']
+                }
+              ],
+              summary: undefined,
+              stats: undefined
+            }
+          };
+        }
       })
     );
 
@@ -453,6 +538,116 @@ router.post('/scoped-sync', validateRequest(scopedSyncSchema), async (req: any, 
             fileCount: results.length
           }
         }
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/scoped-dry-run', validateRequest(scopedDryRunSchema), async (req: any, res, next) => {
+  try {
+    const defaultWorkspaceRoot = path.resolve(process.cwd(), '..', '..');
+    const { scope, workspaceRoot: requestedWorkspaceRoot } = req.body as {
+      scope: { mode: 'git-changed' | 'files'; files?: string[]; includeRelated?: boolean; maxDepth?: number; maxFiles?: number };
+      workspaceRoot?: string;
+    };
+
+    let workspaceRoot = defaultWorkspaceRoot;
+    if (typeof requestedWorkspaceRoot === 'string' && requestedWorkspaceRoot.length > 0) {
+      const resolved = path.resolve(requestedWorkspaceRoot);
+      try {
+        const stat = await fs.stat(resolved);
+        if (stat.isDirectory() && path.isAbsolute(resolved)) {
+          workspaceRoot = resolved;
+        }
+      } catch {
+        // ignore invalid override
+      }
+    }
+
+    const maxDepth = scope.maxDepth ?? 2;
+    const maxFiles = scope.maxFiles ?? 500;
+    const includeRelated = !!scope.includeRelated;
+
+    let relativeFiles: string[] = [];
+    if (scope.mode === 'git-changed') {
+      relativeFiles = await getGitChangedFiles(workspaceRoot);
+    } else if (scope.mode === 'files') {
+      relativeFiles = Array.isArray(scope.files) ? scope.files : [];
+    }
+
+    const limitedRelativeFiles = relativeFiles.slice(0, maxFiles);
+
+    const fileReports = await Promise.all(
+      limitedRelativeFiles.map(async (raw: string) => {
+        const normalized = String(raw).replace(/\\/g, '/');
+        const hasParentTraversal = normalized.includes('..');
+        const ignoreReason = hasParentTraversal ? 'path_traversal' : getIgnoreReason(normalized);
+        const ignored = ignoreReason !== null;
+
+        const absPath = path.resolve(workspaceRoot, normalized);
+        const inWorkspace = isSubPath(workspaceRoot, absPath);
+
+        let exists = false;
+        let isFile = false;
+        let size = 0;
+        if (!ignored && inWorkspace) {
+          try {
+            const stat = await fs.stat(absPath);
+            exists = true;
+            isFile = stat.isFile();
+            size = stat.size;
+          } catch {
+            exists = false;
+          }
+        }
+
+        const maxReadBytes = 250_000;
+        const wouldRead = !ignored && inWorkspace && exists && isFile && size <= maxReadBytes;
+        const wouldSkipLarge = !ignored && inWorkspace && exists && isFile && size > maxReadBytes;
+
+        return {
+          input: raw,
+          normalized,
+          ignored,
+          ignoreReason,
+          absPath,
+          inWorkspace,
+          exists,
+          isFile,
+          size,
+          maxReadBytes,
+          wouldRead,
+          wouldSkipLarge
+        };
+      })
+    );
+
+    const candidates = fileReports.filter(r => !r.ignored && r.inWorkspace);
+
+    res.json({
+      success: true,
+      data: {
+        server: {
+          pid: process.pid,
+          cwd: process.cwd(),
+          runtimeFile: __filename,
+          node: process.version,
+          workspaceRoot
+        },
+        meta: {
+          scope: {
+            mode: scope.mode,
+            includeRelated,
+            maxDepth,
+            maxFiles,
+            fileCountInput: relativeFiles.length,
+            fileCountReported: limitedRelativeFiles.length,
+            fileCountCandidates: candidates.length
+          }
+        },
+        files: fileReports
       }
     });
   } catch (error) {

@@ -1,10 +1,46 @@
 const { Validator } = require('@ai-validator/validator-sdk');
 const { Project, ts } = require('ts-morph');
+const path = require('path');
+const fs = require('fs');
 
 class TypeScriptValidator extends Validator {
   constructor() {
     super();
     this.manifest = require('./manifest.json');
+  }
+
+  findNearestTsconfig(startDir, monorepoRoot) {
+    let dir = startDir;
+    const root = monorepoRoot || path.parse(startDir).root;
+    const visited = new Set();
+
+    while (dir && !visited.has(dir)) {
+      visited.add(dir);
+
+      // Prefer apps/<name>/tsconfig.json when present
+      const normalized = dir.split(path.sep).join('/');
+      const appsIdx = normalized.lastIndexOf('/apps/');
+      if (appsIdx !== -1) {
+        const afterApps = normalized.slice(appsIdx + '/apps/'.length);
+        const appName = afterApps.split('/')[0];
+        if (appName) {
+          const preferred = path.join(normalized.slice(0, appsIdx), 'apps', appName, 'tsconfig.json');
+          const preferredFs = preferred.split('/').join(path.sep);
+          if (fs.existsSync(preferredFs)) return preferredFs;
+        }
+      }
+
+      const candidate = path.join(dir, 'tsconfig.json');
+      if (fs.existsSync(candidate)) return candidate;
+
+      if (dir === root) break;
+      if (monorepoRoot && path.resolve(dir) === path.resolve(monorepoRoot)) break;
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+
+    return null;
   }
 
   async validate(input, context) {
@@ -33,19 +69,72 @@ class TypeScriptValidator extends Validator {
       };
     }
     const issues = [];
+    const workspaceRoot = context?.workspaceRoot ? path.resolve(context.workspaceRoot) : null;
+    const fileNameForParse = providedFileName || 'temp.ts';
+
+    const isVirtualFile = context?.virtualFile === true || (providedFileName && !path.isAbsolute(providedFileName));
+    if (isVirtualFile) {
+      return {
+        issues: [
+          {
+            id: 'typescript-validator-virtual-file',
+            message: 'Virtual or non-absolute file path; TypeScript semantic analysis skipped',
+            severity: 'info',
+            range: { startLine: 1, startCol: 1, endLine: 1, endCol: 1 },
+            source: this.manifest.id,
+            type: 'tooling-context',
+            tags: ['tooling-context'],
+            confidence: 0.2
+          }
+        ],
+        status: 'succeeded',
+        metadata: {
+          skipped: true,
+          reason: 'Virtual or non-absolute file path'
+        }
+      };
+    }
+
+    // Determine starting directory for tsconfig search
+    const startDir = (() => {
+      if (providedFileName && path.isAbsolute(providedFileName)) return path.dirname(providedFileName);
+      if (workspaceRoot) return workspaceRoot;
+      return process.cwd();
+    })();
+
+    const tsconfigPath = this.findNearestTsconfig(startDir, workspaceRoot);
+    if (!tsconfigPath) {
+      return {
+        issues: [
+          {
+            id: 'typescript-validator-no-tsconfig',
+            message: 'No tsconfig found; TypeScript analysis skipped',
+            severity: 'info',
+            range: { startLine: 1, startCol: 1, endLine: 1, endCol: 1 },
+            source: this.manifest.id,
+            type: 'tooling-context',
+            tags: ['tooling-context'],
+            confidence: 0.2
+          }
+        ],
+        status: 'succeeded',
+        metadata: {
+          skipped: true,
+          reason: 'No tsconfig found'
+        }
+      };
+    }
+
     const project = new Project({
-      useInMemoryFileSystem: true,
-      compilerOptions: {
-        // Add any relevant compiler options here
-        // For example, strict mode is good for finding errors
-        strict: true,
-        target: ts.ScriptTarget.ESNext,
-        module: ts.ModuleKind.ESNext,
-      },
+      tsConfigFilePath: tsconfigPath,
+      skipAddingFilesFromTsConfig: true
     });
 
-    const fileNameForParse = providedFileName || 'temp.ts';
-    const sourceFile = project.createSourceFile(fileNameForParse, input.content);
+    // Create or overwrite the source file in the project with correct extension
+    const virtualFilePath = path.isAbsolute(fileNameForParse)
+      ? fileNameForParse
+      : path.join(path.dirname(tsconfigPath), fileNameForParse);
+    const sourceFile = project.createSourceFile(virtualFilePath, content, { overwrite: true });
 
     try {
       // Get all semantic, syntactic, and declaration diagnostics

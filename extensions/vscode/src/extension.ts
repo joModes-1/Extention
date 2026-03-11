@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
 import * as crypto from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
 import { DiagnosticsManager } from './diagnostics/DiagnosticsManager';
 import { StatusBarManager } from './ui/StatusBarManager';
 import { ValidationPanel } from './panel/ValidationPanel';
@@ -43,6 +45,171 @@ async function runSingleFlight(task: () => Promise<void>): Promise<void> {
         if (nextTask) {
             void runSingleFlight(nextTask);
         }
+    }
+}
+
+async function validateProject() {
+    if (!validationClient || !statusBar) {
+        vscode.window.showErrorMessage('Extension not fully initialized yet');
+        return;
+    }
+
+    const vc = validationClient;
+    const sb = statusBar;
+
+    sb.update('Validating project...', true);
+
+    try {
+        const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
+        if (!workspaceFolder) {
+            vscode.window.showErrorMessage('No workspace folder open');
+            sb.update('Error', false);
+            return;
+        }
+
+        const include = '**/*.{ts,tsx,js,jsx,mjs,cjs,py,rb,go,java,kt,kts,scala,rs,swift,cs,cpp,c,cc,cxx,h,hpp,hh,hxx,php,sh,bash,zsh,ps1,lua,pl,pm,r,sql,graphql,gql,proto,yaml,yml,toml,ini,md,json,xml,html,css,scss,less}';
+        const exclude = '{**/node_modules/**,**/.git/**,**/.next/**,**/.turbo/**,**/dist/**,**/build/**,**/out/**,**/coverage/**,**/logs/**,**/*.map,**/*.log,**/*.min.js,**/*.lock,**/package-lock.json,**/pnpm-lock.yaml,**/yarn.lock}';
+        const uris = await vscode.workspace.findFiles(include, exclude);
+
+        const relPaths = uris
+            .filter(u => u.scheme === 'file')
+            .map(u => vscode.workspace.asRelativePath(u, false).replace(/\\/g, '/'))
+            .filter(p => p && !p.includes('..'));
+
+        if (relPaths.length === 0) {
+            vscode.window.showInformationMessage('No source files found to validate');
+            sb.update('Ready', false);
+            return;
+        }
+
+        const preferences = {
+            maxIssues: configManager?.get('maxIssues') as number || 100,
+            privacyMode: configManager?.get('privacyMode') as string || 'local-first',
+            skipArchitectural: true
+        };
+
+        const chunkSize = 200;
+        const aggregatedFiles: any[] = [];
+        let canceled = false;
+
+        await vscode.window.withProgress(
+            {
+                location: vscode.ProgressLocation.Notification,
+                cancellable: true,
+                title: 'AI Validator: Validating project'
+            },
+            async (progress, token) => {
+                const total = relPaths.length;
+                let validatedSoFar = 0;
+
+                progress.report({ message: `0/${total} files`, increment: 0 });
+
+                token.onCancellationRequested(() => {
+                    canceled = true;
+                    sb.update('Canceling... (finishing current chunk)', true);
+                });
+
+                for (let i = 0; i < relPaths.length; i += chunkSize) {
+                    if (canceled) break;
+                    const chunk = relPaths.slice(i, i + chunkSize);
+                    const nextCount = Math.min(i + chunk.length, total);
+                    sb.update(`Validating project... (${nextCount}/${total})`, true);
+                    progress.report({
+                        message: `${validatedSoFar}/${total} files`,
+                        increment: 0
+                    });
+
+                    const result = await vc.validateScopedSync({
+                        scope: {
+                            mode: 'files',
+                            files: chunk,
+                            includeRelated: false,
+                            maxFiles: chunk.length
+                        },
+                        workspaceRoot: workspaceFolder.uri.fsPath,
+                        preferences
+                    });
+
+                    const payload = result as any;
+                    const data = payload?.data ?? payload;
+                    const files = Array.isArray(data?.files) ? data.files : [];
+                    aggregatedFiles.push(...files);
+
+                    validatedSoFar = nextCount;
+                    const pct = (chunk.length / total) * 100;
+                    progress.report({ message: `${validatedSoFar}/${total} files`, increment: pct });
+                }
+            }
+        );
+
+        const allIssuesRaw = aggregatedFiles.flatMap((f: any) => (f?.issues || []).map((i: any) => {
+            const rawName = String(f?.fileName ?? f?.path ?? '').trim();
+            const absName = rawName && path.isAbsolute(rawName)
+                ? rawName
+                : path.join(workspaceFolder.uri.fsPath, rawName);
+            const rel = rawName
+                ? path.relative(workspaceFolder.uri.fsPath, absName)
+                : '';
+            const display = rel
+                ? rel.split(path.sep).join('/')
+                : rawName;
+
+            return {
+                ...i,
+                fileName: display,
+                metadata: { ...(i?.metadata || {}), fileName: display }
+            };
+        }));
+
+        const allIssues = allIssuesRaw.filter((issue: any) => {
+            const severity = String(issue?.severity ?? '').toLowerCase();
+            const source = String(issue?.source ?? issue?.validator ?? '').toLowerCase();
+            const message = String(issue?.message ?? '').toLowerCase();
+            if (severity === 'info' && source.includes('tree-sitter')) return false;
+            if (severity === 'info' && message.includes('root node type')) return false;
+            if (source.includes('eslint') && message.includes('could not find config file')) return false;
+            if (source.includes('eslint') && message.includes('no eslint configuration')) return false;
+            return true;
+        });
+
+        if (!panel) {
+            panel = new ValidationPanel(extensionUriForPanel ?? vscode.Uri.file(process.cwd()));
+        }
+
+        const workspaceRoot = workspaceFolder.uri.fsPath;
+        if (workspaceRoot && (allIssues as any)?.length) {
+            (allIssues as any).forEach((issue: any) => {
+                const fileAbs = issue.fileName && path.isAbsolute(issue.fileName) ? issue.fileName : (issue.fileName ? path.join(workspaceRoot, issue.fileName) : '');
+                const rel = fileAbs ? path.relative(workspaceRoot, fileAbs) : '';
+                const display = rel ? rel.split(path.sep).join('/') : issue.fileName;
+                issue.fileName = display;
+            });
+        }
+
+        panel.update({
+            issues: allIssues,
+            summary: undefined,
+            stats: undefined,
+            metadata: {
+                scoped: true,
+                project: true,
+                fileCount: aggregatedFiles.length
+            }
+        } as any);
+        panel.show();
+
+        if (canceled) {
+            sb.update(`Project: canceled (${aggregatedFiles.length} files)`, false);
+            vscode.window.showWarningMessage(`Project validation canceled: ${aggregatedFiles.length} files, ${allIssues.length} issues so far.`);
+        } else {
+            sb.update(`Project: ${allIssues.length} issues`, false);
+            vscode.window.showInformationMessage(`Project validation complete: ${aggregatedFiles.length} files, ${allIssues.length} issues.`);
+        }
+    } catch (error) {
+        console.error('[AI Validator] Project validation error:', error);
+        sb.update('Error', false);
+        const message = (error as any)?.message ? String((error as any).message) : 'Unknown error';
+        vscode.window.showErrorMessage(`Project validation failed: ${message}`);
     }
 }
 
@@ -98,15 +265,17 @@ async function doInitialize(context: vscode.ExtensionContext): Promise<void> {
             if (!panel) {
                 panel = new ValidationPanel(context.extensionUri);
             }
-            if (configManager && configManager.get('autoValidate')) {
-                context.subscriptions.push(
-                    vscode.workspace.onDidSaveTextDocument(async (document: vscode.TextDocument) => {
-                        await ensureInitialized(context);
-                        await validateFile(document);
-                    })
-                );
-            }
         }, 2000);
+
+        context.subscriptions.push(
+            vscode.workspace.onDidSaveTextDocument(async (document: vscode.TextDocument) => {
+                const autoValidate = Boolean(configManager?.get('autoValidate'));
+                if (!autoValidate) return;
+                if (document.uri.scheme !== 'file') return;
+                await ensureInitialized(context);
+                await validateFile(document);
+            })
+        );
         
         // Connect to WebSocket in background (non-blocking) only if authenticated
         if (isAuthenticated) {
@@ -192,6 +361,10 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand('aiValidator.validateFile', async () => {
             await ensureInitialized(context);
             return validateFile();
+        }),
+        vscode.commands.registerCommand('aiValidator.validateProject', async () => {
+            await ensureInitialized(context);
+            return validateProject();
         }),
         vscode.commands.registerCommand('aiValidator.openPanel', async () => {
             await ensureInitialized(context);
@@ -336,11 +509,45 @@ async function validateSelection() {
             // Store the validation result for Apply Fix and Dismiss buttons
             lastValidationResult = result;
             
-            diagnosticsManager.setDiagnostics(document.uri, result.issues || []);
-            
-            if (panel) {
-                panel.update(result);
+            const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath;
+            if (workspaceRoot && (result as any)?.issues && Array.isArray((result as any).issues)) {
+                const fileAbs = fileName && path.isAbsolute(fileName) ? fileName : (fileName ? path.join(workspaceRoot, fileName) : '');
+                const rel = fileAbs ? path.relative(workspaceRoot, fileAbs) : '';
+                const display = rel ? rel.split(path.sep).join('/') : fileName;
+
+                const filterNoise = (issue: any) => {
+                    const severity = String(issue?.severity ?? '').toLowerCase();
+                    const source = String(issue?.source ?? issue?.validator ?? '').toLowerCase();
+                    const message = String(issue?.message ?? '').toLowerCase();
+                    if (severity === 'info' && source.includes('tree-sitter')) return false;
+                    if (severity === 'info' && message.includes('root node type')) return false;
+                    return true;
+                };
+
+                (result as any).metadata = { ...((result as any).metadata || {}), fileName: display };
+                (result as any).issues = (result as any).issues
+                    .filter(filterNoise)
+                    .map((issue: any) => ({
+                        ...issue,
+                        fileName: String(issue?.fileName ?? display)
+                    }));
+                if (Array.isArray((result as any).rawIssues)) {
+                    (result as any).rawIssues = (result as any).rawIssues
+                        .filter(filterNoise)
+                        .map((issue: any) => ({
+                            ...issue,
+                            fileName: String(issue?.fileName ?? display)
+                        }));
+                }
             }
+
+            diagnosticsManager.setDiagnostics(document.uri, (result as any).issues || []);
+
+            if (!panel) {
+                panel = new ValidationPanel(extensionUriForPanel ?? vscode.Uri.file(process.cwd()));
+            }
+            panel.update(result as any);
+            panel.show();
             
             const issueCount = result.issues?.length || 0;
             if (issueCount === 0) {

@@ -18,6 +18,8 @@ export class ValidationClient {
     private authManager?: AuthManager;
     private isRefreshing: boolean = false;
     private refreshSubscribers: ((token: string) => void)[] = [];
+    private socketConnecting: boolean = false;
+    private lastSocketErrorNoticeMs: number = 0;
 
     constructor(config: ConfigurationManager) {
         this.config = config;
@@ -165,12 +167,11 @@ export class ValidationClient {
         this.throwIfRateLimited();
         const maxIssues = this.config.get('maxIssues');
 
-        // Detect large files (>15 functions) and enable chunked mode
-        const functionCount = this.countFunctions(request.content, request.language);
-        const shouldUseChunkedMode = functionCount > 15;
+        const lineCount = String(request.content || '').split(/\r\n|\r|\n/).length;
+        const shouldUseChunkedMode = lineCount > 1050;
 
         if (shouldUseChunkedMode) {
-            console.log(`[ValidationClient] Large file detected (${functionCount} functions), enabling chunked progressive validation`);
+            console.log(`[ValidationClient] Large file detected (${lineCount} lines), enabling chunked progressive validation`);
         }
 
         const resp = await this.axios.post('/validate/sync', {
@@ -248,12 +249,11 @@ export class ValidationClient {
         this.throwIfRateLimited();
         const maxIssues = this.config.get('maxIssues');
 
-        // Detect large files (>15 functions) and enable chunked mode
-        const functionCount = this.countFunctions(request.content, request.language);
-        const shouldUseChunkedMode = functionCount > 15;
+        const lineCount = String(request.content || '').split(/\r\n|\r|\n/).length;
+        const shouldUseChunkedMode = lineCount > 1050;
 
         if (shouldUseChunkedMode) {
-            console.log(`[ValidationClient] Large file detected (${functionCount} functions), enabling chunked progressive validation (async)`);
+            console.log(`[ValidationClient] Large file detected (${lineCount} lines), enabling chunked progressive validation (async)`);
         }
 
         const resp = await this.axios.post<AsyncValidationResponse>('/validate/async', {
@@ -284,6 +284,43 @@ export class ValidationClient {
         return (resp.data as any)?.data?.jobId ?? (resp.data as any)?.jobId;
     }
 
+    async validateScopedSync(request: {
+        scope: {
+            mode: 'git-changed' | 'files';
+            files?: string[];
+            includeRelated?: boolean;
+            maxDepth?: number;
+            maxFiles?: number;
+        };
+        workspaceRoot?: string;
+        preferences?: ValidationRequest['preferences'];
+    }): Promise<any> {
+        this.throwIfRateLimited();
+        const maxIssues = this.config.get('maxIssues');
+
+        const resp = await this.axios.post('/validate/scoped-sync', {
+            ...request,
+            preferences: {
+                ...request.preferences,
+                maxIssues: maxIssues === -1 ? undefined : maxIssues
+            }
+        });
+
+        if ((resp as any).status === 429) {
+            return this.handle429AndThrow(resp);
+        }
+
+        const payload = (resp as any)?.data;
+        if (payload && payload.success === false) {
+            const msg = payload?.error?.message || payload?.data?.message || 'Scoped validation failed';
+            const err: any = new Error(msg);
+            err.status = (resp as any).status;
+            throw err;
+        }
+
+        return payload?.data ?? payload;
+    }
+
     async getJobStatus(jobId: string): Promise<ValidationResult | null> {
         const resp = await this.axios.get(`/jobs/${jobId}/status`);
         return resp.data?.data ?? resp.data ?? null;
@@ -294,6 +331,10 @@ export class ValidationClient {
     }
 
     connectWebSocket(): void {
+        if (this.socket || this.socketConnecting) {
+            return;
+        }
+        this.socketConnecting = true;
         // Non-blocking WebSocket connection
         setImmediate(() => {
             try {
@@ -303,20 +344,27 @@ export class ValidationClient {
                     reconnection: true,
                     reconnectionAttempts: 3,
                     reconnectionDelay: 1000,
-                    timeout: 0,  // 15 second timeout for complex validation
+                    timeout: 15000,
                     autoConnect: true
                 });
 
                 this.socket.on('connect', () => {
                     console.log('[AI Validator] WebSocket connected');
+                    this.socketConnecting = false;
                 });
 
                 this.socket.on('disconnect', () => {
                     console.log('[AI Validator] WebSocket disconnected');
+                    this.socketConnecting = false;
                 });
 
                 this.socket.on('connect_error', (err) => {
-                    console.warn('[AI Validator] WebSocket error', err?.message);
+                    this.socketConnecting = false;
+                    const now = Date.now();
+                    if (now - this.lastSocketErrorNoticeMs > 30_000) {
+                        this.lastSocketErrorNoticeMs = now;
+                        console.warn('[AI Validator] WebSocket error', err?.message);
+                    }
                 });
 
                 this.socket.on('validation.result', (payload: { jobId: string; result: ValidationResult }) => {
@@ -327,6 +375,7 @@ export class ValidationClient {
                     }
                 });
             } catch (e) {
+                this.socketConnecting = false;
                 console.warn('[AI Validator] Failed to connect WebSocket', (e as Error).message);
             }
         });

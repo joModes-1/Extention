@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { ValidationResults } from '@/components/ValidationResults';
 import { 
-  DocumentTextIcon, 
   PlayIcon, 
   CheckCircleIcon,
   ExclamationTriangleIcon
@@ -58,26 +57,30 @@ export default function ValidatePage() {
   const [isApplyingFixes, setIsApplyingFixes] = useState(false);
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
   const [applyFixResult, setApplyFixResult] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [showConfirmDialog, setShowConfirmDialog] = useState(false);
+  const [pendingIssues, setPendingIssues] = useState<Issue[]>([]);
 
   const handleValidate = async () => {
     if (!code.trim()) {
-      alert('Please enter some code to validate');
+      setError('Please enter some code to validate');
       return;
     }
 
     setIsValidating(true);
     setValidationResult(null);
     setApplyFixResult(null);
+    setError(null);
 
     try {
-      const response = await fetch('http://localhost:3000/api/v1/validate/sync', {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}/api/v1/validate/sync`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-API-Key': 'dashboard-key'
+          'X-API-Key': process.env.NEXT_PUBLIC_API_KEY || 'dashboard-key'
         },
         body: JSON.stringify({
-          content: code,
+          content: code.slice(0, 100000), // Limit input size
           fileName: filePath || 'untitled.js',
           language: language,
           sequential: true,
@@ -89,51 +92,101 @@ export default function ValidatePage() {
         })
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => {
+        throw new Error('Invalid JSON response from server');
+      });
       
       if (data.success) {
         setValidationResult(data.data);
       } else {
-        alert(`Validation failed: ${data.error}`);
+        setError(`Validation failed: ${data.error}`);
       }
     } catch (error) {
       console.error('Validation error:', error);
-      alert('Failed to validate code. Make sure the API server is running.');
+      setError('Failed to validate code. Make sure the API server is running.');
     } finally {
       setIsValidating(false);
     }
   };
 
+  // Validate file path and show confirmation
+  const validateFilePath = (path: string): boolean => {
+    if (!path || path.trim() === '') {
+      setError('Please specify a file path');
+      return false;
+    }
+    
+    // Basic path validation
+    const dangerousPatterns = [
+      /\.\./,  // Parent directory traversal
+      /^\//,   // Absolute paths
+      /\\/,   // Windows paths
+      /\s/,    // Spaces in filename
+    ];
+    
+    const hasDangerousPattern = dangerousPatterns.some(pattern => pattern.test(path));
+    if (hasDangerousPattern) {
+      setError('Invalid file path. Please use a relative path without spaces or special characters.');
+      return false;
+    }
+    
+    // Check file extension
+    const allowedExtensions = ['.js', '.jsx', '.ts', '.tsx', '.py', '.java', '.cpp', '.c'];
+    const hasValidExtension = allowedExtensions.some(ext => path.endsWith(ext));
+    if (!hasValidExtension) {
+      setError('Invalid file type. Only JS, TS, Python, Java, and C++ files are allowed.');
+      return false;
+    }
+    
+    return true;
+  };
+
   const handleApplyFixes = async (issues: Issue[]) => {
-    if (!filePath) {
-      alert('Please specify a file path to apply fixes');
+    if (!validateFilePath(filePath)) {
       return;
     }
 
+    // Show confirmation dialog
+    setPendingIssues(issues);
+    setShowConfirmDialog(true);
+  };
+
+  const confirmApplyFixes = async () => {
+    setShowConfirmDialog(false);
     setIsApplyingFixes(true);
     setApplyFixResult(null);
+    setError(null);
 
     try {
-      const response = await fetch('http://localhost:3000/api/v1/apply-fix', {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}/api/v1/apply-fix`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-API-Key': 'dashboard-key'
+          'X-API-Key': process.env.NEXT_PUBLIC_API_KEY || 'dashboard-key'
         },
         body: JSON.stringify({
           filePath: filePath,
-          issues: issues,
+          issues: pendingIssues,
           mode: 'sequential',
           source: 'dashboard'
         })
       });
 
-      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      }
+      
+      const data = await response.json().catch(() => {
+        throw new Error('Invalid JSON response from server');
+      });
       
       if (data.success) {
         setApplyFixResult(`✅ Successfully applied ${data.data.fixesApplied} fixes to ${filePath}`);
+        // Debounced validation call
         setTimeout(() => {
-          handleValidate();
+          if (!isValidating) {
+            handleValidate();
+          }
         }, 1000);
       } else {
         setApplyFixResult(`❌ Failed to apply fixes: ${data.error}`);
@@ -143,6 +196,7 @@ export default function ValidatePage() {
       setApplyFixResult('❌ Failed to apply fixes. Make sure the API server is running.');
     } finally {
       setIsApplyingFixes(false);
+      setPendingIssues([]);
     }
   };
 
@@ -171,7 +225,7 @@ export default function ValidatePage() {
               <input
                 type="text"
                 value={filePath}
-                onChange={(e) => setFilePath(e.target.value)}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setFilePath(e.target.value)}
                 placeholder="e.g., /path/to/your/file.js"
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
               />
@@ -183,7 +237,7 @@ export default function ValidatePage() {
               </label>
               <select
                 value={language}
-                onChange={(e) => setLanguage(e.target.value)}
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setLanguage(e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
               >
                 <option value="javascript">JavaScript</option>
@@ -200,7 +254,7 @@ export default function ValidatePage() {
               </label>
               <textarea
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
+                onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setCode(e.target.value)}
                 placeholder="Enter your code here..."
                 rows={15}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white font-mono text-sm"
@@ -224,6 +278,17 @@ export default function ValidatePage() {
                 </>
               )}
             </button>
+
+            {error && (
+              <div className="alert alert-error mb-4">
+                <div className="alert-icon">
+                  <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                  </svg>
+                  <span className="alert-message">{error}</span>
+                </div>
+              </div>
+            )}
 
             {applyFixResult && (
               <div className={`alert ${applyFixResult.startsWith('✅') ? 'alert-success' : 'alert-error'}`}>
@@ -298,6 +363,36 @@ export default function ValidatePage() {
           </div>
         </div>
       </div>
+
+      {/* Confirmation Dialog */}
+      {showConfirmDialog && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6 max-w-md w-full mx-4">
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+              Confirm Apply Fixes
+            </h3>
+            <p className="text-gray-600 dark:text-gray-400 mb-6">
+              Are you sure you want to apply {pendingIssues.length} fix(es) to <span className="font-mono text-sm">{filePath}</span>? 
+              This will modify the file directly.
+            </p>
+            <div className="flex space-x-4">
+              <button
+                onClick={() => setShowConfirmDialog(false)}
+                className="flex-1 px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-white rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmApplyFixes}
+                disabled={isApplyingFixes}
+                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                {isApplyingFixes ? 'Applying...' : 'Apply Fixes'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

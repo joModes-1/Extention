@@ -30,11 +30,12 @@ export class AuthManager {
     constructor(context: vscode.ExtensionContext, apiUrl: string) {
         this.context = context;
         this.apiUrl = apiUrl;
-        // Check token expiration periodically
-        this.startRefreshTimer();
     }
 
     private startRefreshTimer(): void {
+        if (this.refreshTimer) {
+            clearInterval(this.refreshTimer);
+        }
         // Check every 5 minutes if token needs refresh
         this.refreshTimer = setInterval(async () => {
             await this.ensureValidToken();
@@ -71,6 +72,7 @@ export class AuthManager {
                 const { accessToken, refreshToken, user } = response.data.data;
                 await this.saveTokens({ accessToken, refreshToken });
                 this.currentUser = user;
+                this.startRefreshTimer();
                 vscode.window.showInformationMessage(`Welcome ${user.name || user.email}!`);
                 return true;
             }
@@ -84,6 +86,10 @@ export class AuthManager {
     async logout(): Promise<void> {
         await this.clearTokens();
         this.currentUser = null;
+        if (this.refreshTimer) {
+            clearInterval(this.refreshTimer);
+            this.refreshTimer = undefined;
+        }
         vscode.window.showInformationMessage('Logged out successfully');
     }
 
@@ -108,13 +114,20 @@ export class AuthManager {
     async isAuthenticated(): Promise<boolean> {
         const token = await this.getAccessToken();
         if (!token) return false;
-        
-        // Check if token is expired
+
+        // If the access token is expired/malformed but we still have a refresh token,
+        // attempt to refresh so the user doesn't need to log in again after idle/offline.
         const payload = this.decodeToken(token);
-        if (!payload) return false;
-        
+        if (!payload) {
+            const refreshed = await this.refreshAccessToken();
+            return !!refreshed;
+        }
+
         const now = Math.floor(Date.now() / 1000);
-        return payload.exp > now;
+        if (payload.exp > now) return true;
+
+        const refreshed = await this.refreshAccessToken();
+        return !!refreshed;
     }
 
     private decodeToken(token: string): TokenPayload | null {
@@ -131,24 +144,19 @@ export class AuthManager {
 
     async ensureValidToken(): Promise<string | null> {
         const token = await this.getAccessToken();
-        console.log(`[AuthManager] ensureValidToken - token exists: ${!!token}`);
         if (!token) return null;
 
         const payload = this.decodeToken(token);
-        console.log(`[AuthManager] Decoded payload: ${payload ? 'valid' : 'invalid'}`);
         if (!payload) {
             // Token is malformed, try to refresh
-            console.log('[AuthManager] Token malformed, attempting refresh...');
             return await this.refreshAccessToken();
         }
 
         const now = Math.floor(Date.now() / 1000);
         const timeUntilExpiry = payload.exp - now;
-        console.log(`[AuthManager] Token expires in ${timeUntilExpiry}s (exp: ${payload.exp}, now: ${now})`);
         
-        // Refresh if token expires in less than 5 minutes
-        if (timeUntilExpiry < 5 * 60) {
-            console.log(`[AuthManager] Token expires in ${timeUntilExpiry}s, refreshing...`);
+        // Refresh only when close to expiring
+        if (timeUntilExpiry < 60) {
             return await this.refreshAccessToken();
         }
         
@@ -181,12 +189,7 @@ export class AuthManager {
             }
         } catch (error: any) {
             console.error('[AuthManager] Failed to refresh token:', error.response?.data || error.message);
-            
-            // If refresh token is also expired, logout
-            if (error.response?.status === 401) {
-                await this.logout();
-                vscode.window.showErrorMessage('Session expired. Please login again.');
-            }
+            // Do not auto-logout here; keep tokens so user can retry when server/network recovers.
         }
         return null;
     }

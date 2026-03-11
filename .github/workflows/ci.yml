@@ -280,11 +280,11 @@ jobs:
           name: performance-results
           path: performance-results/
 
-  # Build Docker Images
+  # Build Docker Images (DISABLED - files renamed to .example)
   docker-build:
     name: Build Docker Images
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+    if: false  # Disabled - Docker files renamed to .example
     strategy:
       matrix:
         service: [api, worker, dashboard]

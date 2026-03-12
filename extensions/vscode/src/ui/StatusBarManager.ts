@@ -17,14 +17,14 @@ export class StatusBarManager {
             this.startLoadingAnimation(text);
         } else {
             this.stopLoadingAnimation();
-            this.statusBarItem.text = `$(shield) ${text}`;
+            this.statusBarItem.text = `$(graph) ${text}`;
             this.statusBarItem.tooltip = `AI Validator: ${text}`;
         }
     }
 
     showLoginPrompt(apiUrl: string) {
         this.stopLoadingAnimation();
-        this.statusBarItem.text = `$(sign-in) Login to AI Validator`;
+        this.statusBarItem.text = `$(graph) Login to Villa`;
         this.statusBarItem.tooltip = 'Click to check auth or login';
         // When clicked, try to refresh auth first (in case user logged in via web)
         this.statusBarItem.command = 'aiValidator.refreshAuth';
@@ -33,7 +33,7 @@ export class StatusBarManager {
 
     showAuthenticated(userEmail: string) {
         this.stopLoadingAnimation();
-        this.statusBarItem.text = `$(shield) ${userEmail}`;
+        this.statusBarItem.text = `$(graph) ${userEmail}`;
         this.statusBarItem.tooltip = 'AI Validator - Click to open panel';
         this.statusBarItem.command = 'aiValidator.openPanel';
         this.statusBarItem.backgroundColor = undefined;

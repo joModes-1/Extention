@@ -4,9 +4,9 @@ services:
     runtime: node
     repo: https://github.com/joModes-1/Extention
     branch: Dashboard
-    rootDir: apps/api
-    buildCommand: npm install
-    startCommand: npm start
+    rootDir: .
+    buildCommand: pnpm install --no-frozen-lockfile && pnpm run build --filter=@ai-validator/shared --filter=@ai-validator/validator-sdk --filter=@ai-validator/api
+    startCommand: pnpm --filter=@ai-validator/api start
     envVars:
       - key: NODE_ENV
         value: production

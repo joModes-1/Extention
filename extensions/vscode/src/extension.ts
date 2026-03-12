@@ -19,10 +19,20 @@ let initPromise: Promise<void> | undefined;
 let statusBar: StatusBarManager | undefined;
 let panel: ValidationPanel | undefined;
 let extensionUriForPanel: vscode.Uri | undefined;
+let authManager: AuthManager | undefined;
+
+// Timeout utility to prevent hanging
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+    return Promise.race([
+        promise,
+        new Promise<T>((_, reject) => 
+            setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)
+        )
+    ]);
+}
 let lastValidatedHash: Map<string, string> = new Map();
 let validationInProgress = false;
 let queuedValidation: (() => Promise<void>) | null = null;
-let authManager: AuthManager | undefined;
 
 function hashText(text: string): string {
     return crypto.createHash('sha256').update(text).digest('hex');
@@ -59,7 +69,21 @@ async function ensureInitialized(context: vscode.ExtensionContext): Promise<void
         return initPromise;
     }
     
-    initPromise = doInitialize(context);
+    // Wrap initialization with timeout to prevent hanging
+    initPromise = withTimeout(
+        doInitialize(context),
+        30000, // 30 second timeout
+        'Extension initialization'
+    ).catch((error) => {
+        console.error('AI Validator: Initialization timed out or failed:', error);
+        // Mark as initialized anyway to prevent repeated attempts
+        isInitialized = true;
+        // Show error in status bar if available
+        if (!statusBar) {
+            statusBar = new StatusBarManager();
+        }
+        statusBar.showLoginPrompt('http://localhost:3000');
+    });
     return initPromise;
 }
 
@@ -127,164 +151,169 @@ async function doInitialize(context: vscode.ExtensionContext): Promise<void> {
 }
 
 export function activate(context: vscode.ExtensionContext) {
-    console.log('AI Validator extension activating (fast mode)');
+    try {
+        console.log('AI Validator extension activating (fast mode)');
 
-    extensionUriForPanel = context.extensionUri;
-    
-    // Register URI handler for OAuth callback
-    context.subscriptions.push(
-        vscode.window.registerUriHandler({
-            handleUri(uri: vscode.Uri) {
-                console.log('[AI Validator] Received URI:', uri.toString());
-                
-                if (uri.authority === 'ai-validator.ai-validator-vscode' && uri.path === '/login') {
-                    const query = new URLSearchParams(uri.query);
-                    const accessToken = query.get('accessToken');
-                    const refreshToken = query.get('refreshToken');
-                    const email = query.get('email');
-                    const userId = query.get('userId');
+        extensionUriForPanel = context.extensionUri;
+        
+        // Register URI handler for OAuth callback
+        context.subscriptions.push(
+            vscode.window.registerUriHandler({
+                handleUri(uri: vscode.Uri) {
+                    console.log('[AI Validator] Received URI:', uri.toString());
                     
-                    if (accessToken && refreshToken) {
-                        // Store tokens
-                        context.secrets.store('aiValidator.accessToken', accessToken);
-                        context.secrets.store('aiValidator.refreshToken', refreshToken);
+                    if (uri.authority === 'jomodes.villa-code' && uri.path === '/login') {
+                        const query = new URLSearchParams(uri.query);
+                        const accessToken = query.get('accessToken');
+                        const refreshToken = query.get('refreshToken');
+                        const email = query.get('email');
+                        const userId = query.get('userId');
                         
-                        // Update validation client if initialized
-                        if (validationClient && authManager) {
-                            validationClient.setAuthManager(authManager);
+                        if (accessToken && refreshToken) {
+                            // Store tokens
+                            context.secrets.store('aiValidator.accessToken', accessToken);
+                            context.secrets.store('aiValidator.refreshToken', refreshToken);
+                            
+                            // Update validation client if initialized
+                            if (validationClient && authManager) {
+                                validationClient.setAuthManager(authManager);
+                            }
+                            
+                            // Update status bar
+                            if (statusBar && email) {
+                                statusBar.showAuthenticated(email);
+                            }
+                            
+                            vscode.window.showInformationMessage(`Welcome ${email || 'back'}! AI Validator is now authenticated.`);
+                            
+                            // Trigger initialization if not done
+                            if (!isInitialized && !initPromise) {
+                                ensureInitialized(context).catch(console.error);
+                            }
+                        } else {
+                            vscode.window.showErrorMessage('Login failed: Missing tokens from URI');
                         }
-                        
-                        // Update status bar
-                        if (statusBar && email) {
-                            statusBar.showAuthenticated(email);
-                        }
-                        
-                        vscode.window.showInformationMessage(`Welcome ${email || 'back'}! AI Validator is now authenticated.`);
-                        
-                        // Trigger initialization if not done
-                        if (!isInitialized && !initPromise) {
-                            ensureInitialized(context).catch(console.error);
-                        }
-                    } else {
-                        vscode.window.showErrorMessage('Login failed: Missing tokens from URI');
                     }
                 }
+            })
+        );
+        
+        // Start background initialization immediately (non-blocking)
+        setTimeout(() => {
+            if (!isInitialized && !initPromise) {
+                console.log('AI Validator: Starting background preload...');
+                ensureInitialized(context).catch(err => 
+                    console.error('Background initialization failed:', err)
+                );
             }
-        })
-    );
-    
-    // Start background initialization immediately (non-blocking)
-    setTimeout(() => {
-        if (!isInitialized && !initPromise) {
-            console.log('AI Validator: Starting background preload...');
-            ensureInitialized(context).catch(err => 
-                console.error('Background initialization failed:', err)
-            );
-        }
-    }, 0);
-    
-    // Register commands immediately with lazy initialization
-    const commands = [
-        vscode.commands.registerCommand('aiValidator.validateSelection', async () => {
-            await ensureInitialized(context);
-            return validateSelection();
-        }),
-        vscode.commands.registerCommand('aiValidator.validateFile', async () => {
-            await ensureInitialized(context);
-            return validateFile();
-        }),
-        vscode.commands.registerCommand('aiValidator.openPanel', async () => {
-            await ensureInitialized(context);
-            if (!panel) {
-                panel = new ValidationPanel(context.extensionUri);
-            }
-            panel.show();
-        }),
-        vscode.commands.registerCommand('aiValidator.debugPanel', async () => {
-            await ensureInitialized(context);
-            if (!panel) {
-                panel = new ValidationPanel(context.extensionUri);
-            }
-            panel.show();
-
-            const fakeResult: ValidationResult = {
-                issues: [
-                    {
-                        id: 'debug-critical',
-                        severity: 'critical',
-                        message: 'Debug critical issue',
-                        source: 'debug',
-                        line: 1,
-                        column: 1,
-                        validator: 'debug',
-                        range: { startLine: 1, startCol: 1, endLine: 1, endCol: 1 }
-                    },
-                    {
-                        id: 'debug-major',
-                        severity: 'major',
-                        message: 'Debug major issue',
-                        source: 'debug',
-                        line: 2,
-                        column: 1,
-                        validator: 'debug',
-                        range: { startLine: 2, startCol: 1, endLine: 2, endCol: 1 }
-                    },
-                    {
-                        id: 'debug-minor',
-                        severity: 'minor',
-                        message: 'Debug minor issue',
-                        source: 'debug',
-                        line: 3,
-                        column: 1,
-                        validator: 'debug',
-                        range: { startLine: 3, startCol: 1, endLine: 3, endCol: 1 }
-                    },
-                    {
-                        id: 'debug-info',
-                        severity: 'info',
-                        message: 'Debug info issue',
-                        source: 'debug',
-                        line: 4,
-                        column: 1,
-                        validator: 'debug',
-                        range: { startLine: 4, startCol: 1, endLine: 4, endCol: 1 }
-                    }
-                ],
-                rawIssues: [],
-                metadata: {
-                    validatorVersion: 'debug',
-                    executionTime: 0,
-                    validatorsUsed: ['debug']
+        }, 0);
+        
+        // Register commands immediately with lazy initialization
+        const commands = [
+            vscode.commands.registerCommand('aiValidator.validateSelection', async () => {
+                await ensureInitialized(context);
+                return validateSelection();
+            }),
+            vscode.commands.registerCommand('aiValidator.validateFile', async () => {
+                await ensureInitialized(context);
+                return validateFile();
+            }),
+            vscode.commands.registerCommand('aiValidator.openPanel', async () => {
+                await ensureInitialized(context);
+                if (!panel) {
+                    panel = new ValidationPanel(context.extensionUri);
                 }
-            };
+                panel.show();
+            }),
+            vscode.commands.registerCommand('aiValidator.debugPanel', async () => {
+                await ensureInitialized(context);
+                if (!panel) {
+                    panel = new ValidationPanel(context.extensionUri);
+                }
+                panel.show();
 
-            console.log('[AI Validator] debugPanel sending fakeResult:', fakeResult);
-            panel.update(fakeResult);
-        }),
-        vscode.commands.registerCommand('aiValidator.sendFeedback', async (feedback) => {
-            await ensureInitialized(context);
-            return sendFeedback(feedback);
-        }),
-        vscode.commands.registerCommand('aiValidator.suppressRule', async (ruleInfo) => {
-            await ensureInitialized(context);
-            return suppressRule(ruleInfo);
-        }),
-        vscode.commands.registerCommand('aiValidator.configure', async () => {
-            await ensureInitialized(context);
-            return configure();
-        }),
-        vscode.commands.registerCommand('aiValidator.refreshAuth', async () => {
-            await ensureInitialized(context);
-            return refreshAuthStatus();
-        })
-    ];
-    
-    commands.forEach(cmd => context.subscriptions.push(cmd));
-    
-    // Quick activation complete
-    console.log('AI Validator extension activated (commands registered)');
-    
-    // No fix/auto-fix providers are registered (read-only validation mode)
+                const fakeResult: ValidationResult = {
+                    issues: [
+                        {
+                            id: 'debug-critical',
+                            severity: 'critical',
+                            message: 'Debug critical issue',
+                            source: 'debug',
+                            line: 1,
+                            column: 1,
+                            validator: 'debug',
+                            range: { startLine: 1, startCol: 1, endLine: 1, endCol: 1 }
+                        },
+                        {
+                            id: 'debug-major',
+                            severity: 'major',
+                            message: 'Debug major issue',
+                            source: 'debug',
+                            line: 2,
+                            column: 1,
+                            validator: 'debug',
+                            range: { startLine: 2, startCol: 1, endLine: 2, endCol: 1 }
+                        },
+                        {
+                            id: 'debug-minor',
+                            severity: 'minor',
+                            message: 'Debug minor issue',
+                            source: 'debug',
+                            line: 3,
+                            column: 1,
+                            validator: 'debug',
+                            range: { startLine: 3, startCol: 1, endLine: 3, endCol: 1 }
+                        },
+                        {
+                            id: 'debug-info',
+                            severity: 'info',
+                            message: 'Debug info issue',
+                            source: 'debug',
+                            line: 4,
+                            column: 1,
+                            validator: 'debug',
+                            range: { startLine: 4, startCol: 1, endLine: 4, endCol: 1 }
+                        }
+                    ],
+                    rawIssues: [],
+                    metadata: {
+                        validatorVersion: 'debug',
+                        executionTime: 0,
+                        validatorsUsed: ['debug']
+                    }
+                };
+
+                console.log('[AI Validator] debugPanel sending fakeResult:', fakeResult);
+                panel.update(fakeResult);
+            }),
+            vscode.commands.registerCommand('aiValidator.sendFeedback', async (feedback) => {
+                await ensureInitialized(context);
+                return sendFeedback(feedback);
+            }),
+            vscode.commands.registerCommand('aiValidator.suppressRule', async (ruleInfo) => {
+                await ensureInitialized(context);
+                return suppressRule(ruleInfo);
+            }),
+            vscode.commands.registerCommand('aiValidator.configure', async () => {
+                await ensureInitialized(context);
+                return configure();
+            }),
+            vscode.commands.registerCommand('aiValidator.refreshAuth', async () => {
+                await ensureInitialized(context);
+                return refreshAuthStatus();
+            })
+        ];
+        
+        commands.forEach(cmd => context.subscriptions.push(cmd));
+        
+        // Quick activation complete
+        console.log('AI Validator extension activated (commands registered)');
+        
+        // No fix/auto-fix providers are registered (read-only validation mode)
+    } catch (error) {
+        console.error('AI Validator: Activation failed:', error);
+        vscode.window.showErrorMessage(`Villa Code failed to activate: ${error}`);
+    }
 }
 
 async function validateSelection() {
@@ -615,7 +644,7 @@ async function refreshAuthStatus() {
         
         // Use VS Code's uriScheme which gives correct protocol for VS Code/Cursor/Windsurf
         const protocol = vscode.env.uriScheme; // 'vscode', 'cursor', or 'windsurf'
-        const redirectUri = encodeURIComponent(`${protocol}://ai-validator.ai-validator-vscode/login`);
+        const redirectUri = encodeURIComponent(`${protocol}://jomodes.villa-code/login`);
         
         vscode.env.openExternal(vscode.Uri.parse(`${dashboardUrl}/login?ide=${protocol}&redirect=${redirectUri}`));
         vscode.window.showInformationMessage(`Opening browser to login. ${vscode.env.appName} will open automatically after login.`);

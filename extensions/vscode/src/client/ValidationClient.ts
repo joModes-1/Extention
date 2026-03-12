@@ -10,6 +10,8 @@ export class ValidationClient {
     private socket?: Socket;
     private config: ConfigurationManager;
     private apiUrl: string;
+    private fallbackUrl: string = 'http://localhost:3000';
+    private usingFallback: boolean = false;
     private apiKey: string;
     private accessToken?: string;
     private jobCallbacks: Map<string, (result: ValidationResult) => void> = new Map();
@@ -21,15 +23,43 @@ export class ValidationClient {
 
     constructor(config: ConfigurationManager) {
         this.config = config;
-        this.apiUrl = config.get('apiUrl') as string;
+        this.apiUrl = config.get('apiUrl') as string || 'https://extention-2-6j5l.onrender.com';
         // Use 'test-api-key' in development if no key is configured
         this.apiKey = config.get('apiKey') as string || 'test-api-key';
 
         this.axios = axios.create({
             baseURL: `${this.apiUrl}/api/v1`,
-            timeout: 0,
+            timeout: 10000,
             validateStatus: (status) => status < 500
         });
+
+        // Add response interceptor to handle connection failures and fallback
+        this.axios.interceptors.response.use(
+            response => response,
+            async (error: AxiosError) => {
+                // If connection failed and not already using fallback, try localhost
+                if (!this.usingFallback && 
+                    (error.code === 'ECONNREFUSED' || 
+                     error.code === 'ENOTFOUND' || 
+                     error.code === 'ETIMEDOUT' ||
+                     (error.response?.status && error.response.status >= 500))) {
+                    
+                    console.log(`[ValidationClient] Production API unreachable, falling back to ${this.fallbackUrl}`);
+                    this.usingFallback = true;
+                    this.apiUrl = this.fallbackUrl;
+                    
+                    // Update axios baseURL to fallback
+                    this.axios.defaults.baseURL = `${this.fallbackUrl}/api/v1`;
+                    
+                    // Retry the original request with fallback
+                    if (error.config) {
+                        error.config.baseURL = `${this.fallbackUrl}/api/v1`;
+                        return this.axios.request(error.config);
+                    }
+                }
+                return Promise.reject(error);
+            }
+        );
 
         // Add request interceptor to set auth headers (with proactive token refresh)
         this.axios.interceptors.request.use(async (config) => {

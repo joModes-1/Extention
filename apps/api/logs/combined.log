@@ -166093,3 +166093,51 @@
 {"level":"info","message":"Cached result with key: val:05087ed8a268ea9c4436d0f9c3fb68c60ae04d51d2770009ddde4c054e80d956, TTL: 7200s","service":"api","timestamp":"2026-03-09T14:01:32.352Z"}
 {"level":"info","message":"::ffff:127.0.0.1 - - [09/Mar/2026:14:01:33 +0000] \"POST /api/v1/validate/sync HTTP/1.1\" 200 - \"-\" \"axios/1.12.2\"","service":"api","timestamp":"2026-03-09T14:01:33.063Z"}
 {"level":"info","message":"::ffff:127.0.0.1 - - [09/Mar/2026:14:16:06 +0000] \"POST /api/v1/auth/refresh HTTP/1.1\" 200 274 \"-\" \"axios/1.12.2\"","service":"api","timestamp":"2026-03-09T14:16:06.676Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-03-11T19:06:07.105Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator (MVP - validation only)","service":"api","timestamp":"2026-03-11T19:06:07.321Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-03-11T19:06:07.378Z"}
+{"level":"info","message":"✅ Database connected","service":"api","timestamp":"2026-03-11T19:06:15.936Z"}
+{"level":"warn","message":"Redis error: Connection timeout","service":"api","stack":"Error: Connection timeout\n    at Socket.<anonymous> (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\@redis+client@1.6.1\\node_modules\\@redis\\client\\dist\\lib\\client\\socket.js:177:124)\n    at Object.onceWrapper (node:events:622:28)\n    at Socket.emit (node:events:508:28)\n    at Socket._onTimeout (node:net:604:8)\n    at listOnTimeout (node:internal/timers:605:17)\n    at process.processTimers (node:internal/timers:541:7)","timestamp":"2026-03-11T19:06:18.002Z"}
+{"level":"info","message":"Redis reconnecting...","service":"api","timestamp":"2026-03-11T19:06:18.014Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-03-11T19:06:20.330Z"}
+{"level":"info","message":"Queue system initialized","service":"api","timestamp":"2026-03-11T19:06:20.572Z"}
+{"level":"info","message":"[Validators] Loading validators from: C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\packages\\validators\\code","service":"api","timestamp":"2026-03-11T19:06:20.580Z"}
+{"level":"info","message":"[Validators] Directory exists: true","service":"api","timestamp":"2026-03-11T19:06:20.582Z"}
+{"level":"info","message":"[Validators] Found directories: claude, dependency-cruiser-validator, eslint, tree-sitter-validator, typescript-validator","service":"api","timestamp":"2026-03-11T19:06:20.586Z"}
+{"level":"info","message":"[Validators] Total loaded 5 validators","service":"api","timestamp":"2026-03-11T19:06:45.589Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-03-11T19:06:45.590Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-03-11T19:06:45.591Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-03-11T19:06:45.592Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-03-11T19:06:45.593Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-03-11T19:06:45.593Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-03-11T19:06:45.595Z"}
+{"level":"info","message":"✅ Validator manager initialized with 5 validators.","service":"api","timestamp":"2026-03-11T19:06:45.601Z"}
+{"level":"info","message":"🚀 Server running on http://localhost:3000","service":"api","timestamp":"2026-03-11T19:06:45.684Z"}
+{"level":"info","message":"📡 WebSocket server ready","service":"api","timestamp":"2026-03-11T19:06:45.685Z"}
+{"level":"info","message":"🔐 Environment: development","service":"api","timestamp":"2026-03-11T19:06:45.685Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-03-11T19:31:42.809Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-03-11T19:31:59.906Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-03-11T19:39:03.969Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-03-11T19:39:15.589Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-03-11T19:41:19.233Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-03-11T19:41:34.673Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-03-11T19:47:56.003Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-03-11T19:48:10.056Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-03-11T19:59:47.508Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-03-11T20:00:02.193Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-03-11T20:02:00.997Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-03-11T20:02:28.794Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-03-11T20:04:44.194Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-03-11T20:04:58.875Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-03-11T20:17:09.703Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-03-11T20:17:21.327Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-03-11T20:27:04.954Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-03-11T20:27:32.624Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-03-11T20:28:06.149Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-03-11T20:28:17.529Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-03-11T20:31:10.750Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-03-11T20:31:42.504Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-03-11T20:35:28.798Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-03-11T20:35:54.582Z"}
+{"level":"warn","message":"MongoDB disconnected","service":"api","timestamp":"2026-03-11T20:44:17.736Z"}
+{"level":"info","message":"MongoDB reconnected","service":"api","timestamp":"2026-03-11T20:44:30.448Z"}

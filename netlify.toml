@@ -1,5 +1,9 @@
 [build]
-  command = "pnpm --filter ai-validator-dashboard build"
+  command = "pnpm install --no-frozen-lockfile && pnpm --filter ai-validator-dashboard build"
+  publish = "apps/dashboard/.next"
+
+[build.environment]
+  NODE_VERSION = "20"
 
 [[plugins]]
   package = "@netlify/plugin-nextjs"

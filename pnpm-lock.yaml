@@ -73,11 +73,11 @@ importers:
   apps/api:
     dependencies:
       '@ai-validator/shared':
-        specifier: file:../../packages/shared
-        version: file:packages/shared
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@ai-validator/validator-sdk':
-        specifier: file:../../packages/validator-sdk
-        version: file:packages/validator-sdk
+        specifier: workspace:*
+        version: link:../../packages/validator-sdk
       '@anthropic-ai/sdk':
         specifier: ^0.10.0
         version: 0.10.2(encoding@0.1.13)
@@ -108,9 +108,6 @@ importers:
       '@types/node':
         specifier: ^20.10.0
         version: 20.19.17
-      ai-validator:
-        specifier: file:../..
-        version: file:(encoding@0.1.13)(zod@3.25.76)
       axios:
         specifier: ^1.6.2
         version: 1.12.2
@@ -246,17 +243,14 @@ importers:
   apps/worker:
     dependencies:
       '@ai-validator/api':
-        specifier: file:../api
-        version: file:apps/api(encoding@0.1.13)
+        specifier: workspace:*
+        version: link:../api
       '@ai-validator/shared':
-        specifier: file:../../packages/shared
-        version: file:packages/shared
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@ai-validator/validator-sdk':
-        specifier: file:../../packages/validator-sdk
-        version: file:packages/validator-sdk
-      ai-validator:
-        specifier: file:../..
-        version: file:(encoding@0.1.13)(zod@3.25.76)
+        specifier: workspace:*
+        version: link:../../packages/validator-sdk
       bullmq:
         specifier: ^4.15.4
         version: 4.18.3
@@ -347,8 +341,8 @@ importers:
   packages/validator-sdk:
     dependencies:
       '@ai-validator/shared':
-        specifier: file:../shared
-        version: file:packages/shared
+        specifier: workspace:*
+        version: link:../shared
       '@types/node':
         specifier: ^20.10.0
         version: 20.19.17
@@ -405,15 +399,6 @@ importers:
         version: 5.9.2
 
 packages:
-
-  '@ai-validator/api@file:apps/api':
-    resolution: {directory: apps/api, type: directory}
-
-  '@ai-validator/shared@file:packages/shared':
-    resolution: {directory: packages/shared, type: directory}
-
-  '@ai-validator/validator-sdk@file:packages/validator-sdk':
-    resolution: {directory: packages/validator-sdk, type: directory}
 
   '@alloc/quick-lru@5.2.0':
     resolution: {integrity: sha512-UrcABB+4bUrFABwbluTIBErXwvbsU/V7TZWfmbgJfbkwiBuziS9gxdODUyuiecfdGQ85jglMW6juS3+z5TsKLw==}
@@ -1708,10 +1693,6 @@ packages:
   agentkeepalive@4.6.0:
     resolution: {integrity: sha512-kja8j7PjmncONqaTsB8fQ+wE2mSU2DJ9D4XKoJ5PFWIdRMa6SLSN1ff4mOr4jCbfRSsxR4keIiySJU0N9T5hIQ==}
     engines: {node: '>= 8.0.0'}
-
-  'ai-validator@file:':
-    resolution: {directory: '', type: directory}
-    engines: {node: '>=18.0.0', npm: '>=9.0.0'}
 
   ajv-formats@2.1.1:
     resolution: {integrity: sha512-Wx0Kx52hxE7C18hkMEggYlEifqWZtYaRgouJor+WMdPnQyEK13vgEWyVNup7SoeeoLMsr4kf5h6dOW11I15MUA==}
@@ -5593,70 +5574,6 @@ packages:
 
 snapshots:
 
-  '@ai-validator/api@file:apps/api(encoding@0.1.13)':
-    dependencies:
-      '@ai-validator/shared': file:packages/shared
-      '@ai-validator/validator-sdk': file:packages/validator-sdk
-      '@anthropic-ai/sdk': 0.10.2(encoding@0.1.13)
-      '@google-cloud/aiplatform': 3.35.0(encoding@0.1.13)
-      '@types/bcryptjs': 2.4.6
-      '@types/compression': 1.8.1
-      '@types/cors': 2.8.19
-      '@types/express': 4.17.23
-      '@types/jest': 29.5.14
-      '@types/jsonwebtoken': 9.0.10
-      '@types/morgan': 1.9.10
-      '@types/node': 20.19.17
-      ai-validator: file:(encoding@0.1.13)(zod@3.25.76)
-      axios: 1.12.2
-      bcryptjs: 2.4.3
-      bullmq: 4.18.3
-      chokidar: 5.0.0
-      compression: 1.8.1
-      cors: 2.8.5
-      dotenv: 16.6.1
-      express: 4.21.2
-      express-rate-limit: 7.5.1(express@4.21.2)
-      express-validator: 7.2.1
-      helmet: 7.2.0
-      ioredis: 5.8.0
-      jsonwebtoken: 9.0.2
-      mongoose: 8.18.2(socks@2.8.7)
-      morgan: 1.10.1
-      openai: 4.104.0(encoding@0.1.13)(zod@3.25.76)
-      redis: 4.7.1
-      socket.io: 4.8.1
-      typescript: 5.5.4
-      winston: 3.17.0
-      zod: 3.25.76
-    transitivePeerDependencies:
-      - '@aws-sdk/credential-providers'
-      - '@mongodb-js/zstd'
-      - bufferutil
-      - debug
-      - encoding
-      - gcp-metadata
-      - kerberos
-      - mongodb-client-encryption
-      - snappy
-      - socks
-      - supports-color
-      - tree_sitter
-      - utf-8-validate
-      - ws
-
-  '@ai-validator/shared@file:packages/shared':
-    dependencies:
-      '@types/node': 20.19.17
-      typescript: 5.5.4
-      zod: 3.25.76
-
-  '@ai-validator/validator-sdk@file:packages/validator-sdk':
-    dependencies:
-      '@ai-validator/shared': file:packages/shared
-      '@types/node': 20.19.17
-      typescript: 5.5.4
-
   '@alloc/quick-lru@5.2.0': {}
 
   '@anthropic-ai/sdk@0.10.2(encoding@0.1.13)':
@@ -7228,20 +7145,6 @@ snapshots:
   agentkeepalive@4.6.0:
     dependencies:
       humanize-ms: 1.2.1
-
-  ai-validator@file:(encoding@0.1.13)(zod@3.25.76):
-    dependencies:
-      '@anthropic-ai/sdk': 0.39.0(encoding@0.1.13)
-      jsonwebtoken: 9.0.2
-      openai: 4.104.0(encoding@0.1.13)(zod@3.25.76)
-      tree-sitter: 0.21.1
-      tree-sitter-javascript: 0.21.4(tree-sitter@0.21.1)
-      tree-sitter-typescript: 0.23.2(tree-sitter@0.21.1)
-    transitivePeerDependencies:
-      - encoding
-      - tree_sitter
-      - ws
-      - zod
 
   ajv-formats@2.1.1(ajv@8.17.1):
     optionalDependencies:

@@ -33,8 +33,8 @@
     "clean": "rimraf dist"
   },
   "dependencies": {
-    "@ai-validator/shared": "file:../../packages/shared",
-    "@ai-validator/validator-sdk": "file:../../packages/validator-sdk",
+    "@ai-validator/shared": "workspace:*",
+    "@ai-validator/validator-sdk": "workspace:*",
     "@anthropic-ai/sdk": "^0.10.0",
     "@google-cloud/aiplatform": "^3.10.0",
     "@types/bcryptjs": "^2.4.6",
@@ -45,7 +45,6 @@
     "@types/jsonwebtoken": "^9.0.5",
     "@types/morgan": "^1.9.9",
     "@types/node": "^20.10.0",
-    "ai-validator": "file:../..",
     "axios": "^1.6.2",
     "bcryptjs": "^2.4.3",
     "bullmq": "^4.15.4",

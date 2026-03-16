@@ -23,7 +23,7 @@ export class ValidationClient {
 
     constructor(config: ConfigurationManager) {
         this.config = config;
-        this.apiUrl = config.get('apiUrl') as string || 'https://extention-2-6j5l.onrender.com';
+        this.apiUrl = config.get('apiUrl') as string || 'http://localhost:3000';
         // Use 'test-api-key' in development if no key is configured
         this.apiKey = config.get('apiKey') as string || 'test-api-key';
 
@@ -195,24 +195,11 @@ export class ValidationClient {
         this.throwIfRateLimited();
         const maxIssues = this.config.get('maxIssues');
 
-        // Detect large files (>15 functions) and enable chunked mode
-        const functionCount = this.countFunctions(request.content, request.language);
-        const shouldUseChunkedMode = functionCount > 15;
-
-        if (shouldUseChunkedMode) {
-            console.log(`[ValidationClient] Large file detected (${functionCount} functions), enabling chunked progressive validation`);
-        }
-
         const resp = await this.axios.post('/validate/sync', {
             ...request,
             preferences: {
                 ...request.preferences,
-                // Pass undefined if maxIssues is -1 (unlimited)
                 maxIssues: maxIssues === -1 ? undefined : maxIssues
-            },
-            options: {
-                ...request.options,
-                chunkedMode: shouldUseChunkedMode
             }
         });
 
@@ -232,70 +219,15 @@ export class ValidationClient {
         return payload?.data ?? payload;
     }
 
-    private countFunctions(content: string, language?: string): number {
-        // Count function declarations, expressions, and arrow functions
-        let count = 0;
-        
-        // Match various function patterns
-        const patterns = [
-            /function\s+\w+\s*\(/g,           // function declarations
-            /const\s+\w+\s*=\s*function/g,   // const x = function
-            /const\s+\w+\s*=\s*\(/g,          // const x = (...
-            /let\s+\w+\s*=\s*function/g,     // let x = function  
-            /let\s+\w+\s*=\s*\(/g,           // let x = (...
-            /var\s+\w+\s*=\s*function/g,     // var x = function
-            /\w+\s*:\s*function/g,           // method: function
-            /\w+\s*\([^)]*\)\s*=>/g,         // arrow functions with params
-            /async\s+function/g,             // async functions
-            /async\s+\w+\s*\(/g,              // async arrow/declarations
-        ];
-
-        for (const pattern of patterns) {
-            const matches = content.match(pattern);
-            if (matches) {
-                count += matches.length;
-            }
-        }
-
-        // For TypeScript, also count interface methods and class methods
-        if (language === 'typescript' || language === 'ts') {
-            const tsPatterns = [
-                /\w+\s*\([^)]*\)\s*:\s*\w+/g,  // method(): type
-                /constructor\s*\(/g,             // constructor
-            ];
-            for (const pattern of tsPatterns) {
-                const matches = content.match(pattern);
-                if (matches) {
-                    count += matches.length;
-                }
-            }
-        }
-
-        return count;
-    }
-
     async validateAsync(request: ValidationRequest): Promise<string> {
         this.throwIfRateLimited();
         const maxIssues = this.config.get('maxIssues');
-
-        // Detect large files (>15 functions) and enable chunked mode
-        const functionCount = this.countFunctions(request.content, request.language);
-        const shouldUseChunkedMode = functionCount > 15;
-
-        if (shouldUseChunkedMode) {
-            console.log(`[ValidationClient] Large file detected (${functionCount} functions), enabling chunked progressive validation (async)`);
-        }
 
         const resp = await this.axios.post<AsyncValidationResponse>('/validate/async', {
             ...request,
             preferences: {
                 ...request.preferences,
-                // Pass undefined if maxIssues is -1 (unlimited)
                 maxIssues: maxIssues === -1 ? undefined : maxIssues
-            },
-            options: {
-                ...request.options,
-                chunkedMode: shouldUseChunkedMode
             }
         });
 

@@ -5,7 +5,7 @@ services:
     repo: https://github.com/joModes-1/Extention
     branch: Dashboard
     rootDir: .
-    buildCommand: pnpm install --no-frozen-lockfile && pnpm -r --filter=@ai-validator/shared --filter=@ai-validator/validator-sdk --filter=@ai-validator/api run build && node scripts/link-workspaces.js
+    buildCommand: pnpm install --no-frozen-lockfile && pnpm -r --filter=@ai-validator/shared --filter=@ai-validator/validator-sdk --filter=@ai-validator/api run build
     startCommand: pnpm --filter=@ai-validator/api start
     envVars:
       - key: NODE_ENV

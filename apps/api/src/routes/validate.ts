@@ -283,22 +283,16 @@ router.post('/sync', authenticate, validateRequest(ValidationRequestSchema), asy
       // If anything goes wrong, just fall back to the provided content.
     }
 
-    if (validationRequest.content.length > 50000) {
-      throw new AppError('Content too large for sync validation, use async endpoint', 413, 'CONTENT_TOO_LARGE');
-    }
-
     // Execute validation with authenticated user
     const userPlan = req.user?.plan || UserPlan.PRO;
-    const chunkedMode = (validationRequest as { options?: { chunkedMode?: boolean } }).options?.chunkedMode ?? false;
-    logger.info('Sync validation request', { chunkedMode, hasOptions: !!(validationRequest as { options?: unknown }).options, userId: req.user?.id });
+    logger.info('Sync validation request', { userId: req.user?.id });
     
     const result = await orchestrateValidation({
       ...validationRequest,
       userId: req.user?.id || 'anonymous',
       // Use user's plan from JWT token
       userPlan: userPlan,
-      mode: 'sync',
-      chunkedMode
+      mode: 'sync'
     });
 
     res.json({

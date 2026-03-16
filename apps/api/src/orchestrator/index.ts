@@ -186,6 +186,203 @@ async function buildVillaAiInput(workspaceRoot: string, options: OrchestrationOp
   };
 }
 
+// ============================================================================
+// FILE SLICING FOR LARGE FILES (>1100 lines)
+// ============================================================================
+
+const SLICE_THRESHOLD_LINES = 1100;  // Files above this get sliced
+const SLICE_SIZE_LINES = 1050;       // Lines per slice
+const SLICE_OVERLAP_LINES = 50;      // Context overlap between slices
+
+interface FileSlice {
+  index: number;
+  totalSlices: number;
+  startLine: number;
+  endLine: number;
+  content: string;
+}
+
+/**
+ * Split file into slices of ~1050 lines with overlap
+ */
+function sliceFileByLines(content: string, fileName?: string): FileSlice[] {
+  const lines = content.split('\n');
+  const totalLines = lines.length;
+  
+  // Small files: return single slice
+  if (totalLines <= SLICE_THRESHOLD_LINES) {
+    return [{
+      index: 0,
+      totalSlices: 1,
+      startLine: 1,
+      endLine: totalLines,
+      content
+    }];
+  }
+  
+  const slices: FileSlice[] = [];
+  const effectiveSliceSize = SLICE_SIZE_LINES - SLICE_OVERLAP_LINES;
+  const totalSlices = Math.ceil((totalLines - SLICE_OVERLAP_LINES) / effectiveSliceSize);
+  
+  for (let i = 0; i < totalSlices; i++) {
+    const startLine = i * effectiveSliceSize;
+    const endLine = Math.min(startLine + SLICE_SIZE_LINES, totalLines);
+    const sliceLines = lines.slice(startLine, endLine);
+    
+    slices.push({
+      index: i,
+      totalSlices,
+      startLine: startLine + 1,
+      endLine,
+      content: sliceLines.join('\n')
+    });
+  }
+  
+  return slices;
+}
+
+/**
+ * Build slice context header with previous findings
+ */
+function buildSliceContext(
+  slice: FileSlice,
+  fileName: string,
+  totalLines: number,
+  importsContext: string,
+  previousFindings: string
+): string {
+  return [
+    `VILLA_CONTEXT_PACK:`,
+    `FILE: ${fileName || 'unknown'}`,
+    `TOTAL_LINES: ${totalLines}`,
+    `SLICE: ${slice.index + 1}/${slice.totalSlices}`,
+    `LINE_RANGE: ${slice.startLine}-${slice.endLine}`,
+    importsContext ? `IMPORTS: ${importsContext}` : '',
+    previousFindings ? `PREVIOUS_FINDINGS: ${previousFindings}` : '',
+    `=== SLICE_CONTENT_LINES_${slice.startLine}-${slice.endLine} ===`,
+    slice.content
+  ].filter(Boolean).join('\n');
+}
+
+/**
+ * Extract key findings from slice results for context carryover
+ */
+function extractSliceFindings(results: any[]): string {
+  if (!results?.length) return '';
+  
+  const allIssues = results.flatMap(r => r.issues || []);
+  const findings: string[] = [];
+  
+  const critical = allIssues.filter(i => i.severity === 'critical').length;
+  const major = allIssues.filter(i => i.severity === 'major').length;
+  
+  if (critical > 0) findings.push(`${critical} critical`);
+  if (major > 0) findings.push(`${major} major`);
+  
+  // Extract mentioned symbols
+  const symbols = new Set<string>();
+  for (const issue of allIssues.slice(0, 20)) {
+    const match = issue.message?.match(/(?:function|class|method)\s+['"]?([A-Za-z0-9_]+)/i);
+    if (match) symbols.add(match[1]);
+  }
+  
+  if (symbols.size > 0) {
+    findings.push(`symbols: ${Array.from(symbols).slice(0, 5).join(', ')}`);
+  }
+  
+  return findings.join('; ') || 'No issues';
+}
+
+/**
+ * Run validation on slices sequentially with context carryover
+ */
+async function runSlicedValidation(
+  validators: any[],
+  content: string,
+  options: any,
+  context: any,
+  fileName?: string
+): Promise<any[]> {
+  const slices = sliceFileByLines(content, fileName);
+  const totalLines = content.split('\n').length;
+  
+  logger.info(`File sliced into ${slices.length} slices`, {
+    totalLines,
+    sliceSize: SLICE_SIZE_LINES,
+    threshold: SLICE_THRESHOLD_LINES
+  });
+  
+  const allResults: any[] = [];
+  let previousFindings = '';
+  
+  // Extract imports once for all slices
+  const imports = parseImports(content).slice(0, 10).join(', ');
+  
+  for (let i = 0; i < slices.length; i++) {
+    const slice = slices[i];
+    
+    logger.info(`Processing slice ${i + 1}/${slices.length}`, {
+      lines: `${slice.startLine}-${slice.endLine}`
+    });
+    
+    // Build context-rich input
+    const sliceInput = buildSliceContext(slice, fileName || 'unknown', totalLines, imports, previousFindings);
+    
+    const runnerInput = {
+      content: sliceInput,
+      fileName: options.fileName,
+      language: options.language,
+      options: {
+        maxIssues: Math.ceil((options.preferences?.maxIssues || 200) / slices.length)
+      }
+    };
+    
+    // Run validators on this slice
+    const sliceResults = await runValidators(validators, runnerInput, context, {
+      priorityMode: true,
+      layeredMode: false,
+      chunkedMode: false,
+      sequential: false,
+      userPlan: context.userPlan
+    });
+    
+    // Adjust line numbers and tag with slice info
+    for (const result of sliceResults) {
+      for (const issue of result.issues || []) {
+        if (!issue.metadata) issue.metadata = {};
+        issue.metadata.sliceIndex = i;
+        issue.metadata.sliceRange = `${slice.startLine}-${slice.endLine}`;
+        
+        // Make line numbers absolute
+        if (issue.range?.start?.line !== undefined) {
+          issue.range.start.line += slice.startLine - 1;
+        }
+        if (issue.range?.end?.line !== undefined) {
+          issue.range.end.line += slice.startLine - 1;
+        }
+      }
+    }
+    
+    allResults.push(...sliceResults);
+    
+    // Update findings for next slice context
+    previousFindings = extractSliceFindings(sliceResults);
+    
+    logger.info(`Slice ${i + 1} complete`, {
+      issues: sliceResults.reduce((sum, r) => sum + (r.issues?.length || 0), 0)
+    });
+  }
+  
+  return allResults;
+}
+
+/**
+ * Check if file needs slicing
+ */
+function shouldSliceFile(content: string): boolean {
+  return content.split('\n').length > SLICE_THRESHOLD_LINES;
+}
+
 // MVP: Auto-fix orchestrator removed - no direct file editing
 export interface ValidationOrchestrator extends EventEmitter {
   fileWatcher?: FileWatcherService;
@@ -582,9 +779,6 @@ export async function orchestrateValidation(
       const localValidators = instancesToRun.filter(v => !v.manifest.capabilities?.requiresNetwork);
       const aiValidators = instancesToRun.filter(v => v.manifest.capabilities?.requiresNetwork);
 
-      // Villa AI v1 (Option A): small file => full; big file => chunk + truth pack
-      const villaAi = await buildVillaAiInput(workspaceRoot, options, redactedContent);
-
       const runnerInput: any = {
         content: redactedContent,
         fileName: options.fileName,
@@ -611,6 +805,7 @@ export async function orchestrateValidation(
         fileName: options.fileName 
       });
 
+      // Run local validators on full content (they don't need slicing)
       const localResults = await runValidators(localValidators as any, runnerInput, runnerContext, {
         priorityMode: true,
         layeredMode: false,
@@ -619,19 +814,36 @@ export async function orchestrateValidation(
         userPlan: options.userPlan
       });
 
-      // For AI validators, swap in Villa-optimized input content
-      const aiInput: any = {
-        ...runnerInput,
-        content: villaAi.content
-      };
+      // For AI validators: use slicing for large files, Villa AI for small files
+      let aiResults: any[];
+      if (shouldSliceFile(redactedContent)) {
+        logger.info('Large file detected - using slice mode for AI validators', {
+          lines: redactedContent.split('\n').length,
+          threshold: SLICE_THRESHOLD_LINES
+        });
+        aiResults = await runSlicedValidation(
+          aiValidators,
+          redactedContent,
+          options,
+          runnerContext,
+          options.fileName
+        );
+      } else {
+        // Small file - use Villa AI input
+        const villaAi = await buildVillaAiInput(workspaceRoot, options, redactedContent);
+        const aiInput: any = {
+          ...runnerInput,
+          content: villaAi.content
+        };
 
-      const aiResults = await runValidators(aiValidators as any, aiInput, runnerContext, {
-        priorityMode: true,
-        layeredMode: false,
-        chunkedMode: false,
-        sequential: false,
-        userPlan: options.userPlan
-      });
+        aiResults = await runValidators(aiValidators as any, aiInput, runnerContext, {
+          priorityMode: true,
+          layeredMode: false,
+          chunkedMode: false,
+          sequential: false,
+          userPlan: options.userPlan
+        });
+      }
 
       validatorResults = [...localResults, ...aiResults];
     }

@@ -10,10 +10,9 @@
     "test": "jest"
   },
   "dependencies": {
-    "@ai-validator/api": "file:../api",
-    "@ai-validator/shared": "file:../../packages/shared",
-    "@ai-validator/validator-sdk": "file:../../packages/validator-sdk",
-    "ai-validator": "file:../..",
+    "@ai-validator/api": "workspace:*",
+    "@ai-validator/shared": "workspace:*",
+    "@ai-validator/validator-sdk": "workspace:*",
     "bullmq": "^4.15.4",
     "dotenv": "^16.3.1",
     "ioredis": "^5.3.2",

@@ -1117,3 +1117,5 @@ async function logValidation(
     // Don't throw - logging failures shouldn't break validation
   }
 }
+
+

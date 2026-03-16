@@ -8,7 +8,7 @@ import { AuthManager } from '../auth/AuthManager';
 export class ValidationClient {
     private axios: AxiosInstance;
     private socket?: Socket;
-    private config: ConfigurationManager;   
+    private config: ConfigurationManager; 
     private apiUrl: string;
     private fallbackUrl: string = 'http://localhost:3000';
     private usingFallback: boolean = false;

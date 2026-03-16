@@ -639,7 +639,7 @@ async function refreshAuthStatus() {
         const explicitDashboardUrl = configManager?.get('dashboardUrl') as string;
         const isProduction = apiUrl.includes('render.com') || apiUrl.includes('vercel.app');
         const dashboardUrl = explicitDashboardUrl || (isProduction 
-            ? 'https://extention-dashboard-git-dashboard-jomodes765-7058s-projects.vercel.app'
+            ? (configManager?.get('productionDashboardUrl') as string || apiUrl.replace(':3000', ':3002'))
             : apiUrl.replace(':3000', ':3002'));
         
         // Use VS Code's uriScheme which gives correct protocol for VS Code/Cursor/Windsurf

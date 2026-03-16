@@ -109,6 +109,11 @@
           "default": "http://localhost:3002",
           "description": "Dashboard/frontend URL for browser login"
         },
+        "aiValidator.productionDashboardUrl": {
+          "type": "string",
+          "default": "",
+          "description": "Production dashboard URL (used when API URL contains render.com or vercel.app)"
+        },
         "aiValidator.apiKey": {
           "type": "string",
           "default": "",

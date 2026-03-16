@@ -9,7 +9,6 @@ coverage/
 .nyc_output
 
 # Production builds
-/dist
 /build
 /out
 .next/

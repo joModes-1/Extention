@@ -1,0 +1,7 @@
+
+> villa-code@1.0.0 build C:\Users\USER\Downloads\New folder\Extention-master\extensions\vscode
+> webpack --config webpack.config.js
+
+[webpack-cli] [31mError: Too many arguments. Expected 0 arguments but got 2.[39m
+[webpack-cli] [31mRun 'webpack --help' to see available commands and options[39m
+ ELIFECYCLE  Command failed with exit code 2.

@@ -148,7 +148,7 @@
     }
   },
   "scripts": {
-    "build": "webpack --mode production",
+    "build": "webpack",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "package": "vsce package --allow-missing-repository --no-dependencies",

@@ -585,6 +585,7 @@ async function orchestrateValidation(options) {
         }
         // Fetch stored provider API key to pass as context (validator will use as fallback if .env fails)
         let storedApiKey;
+        let storedModel;
         const aiValidatorsAll = instancesToRun.filter(v => v.manifest.capabilities?.requiresNetwork);
         logger_1.logger.info('AI validators requiring network', { count: aiValidatorsAll.length, userId: options.userId });
         if (aiValidatorsAll.length > 0) {
@@ -593,6 +594,7 @@ async function orchestrateValidation(options) {
                 logger_1.logger.info('ModelProvider query result', { userId: options.userId, found: !!provider, providerId: provider?._id });
                 if (provider) {
                     storedApiKey = provider.apiKey;
+                    storedModel = provider.defaultModel;
                     logger_1.logger.info('Found stored anthropic provider key for user (will use as fallback)', { userId: options.userId, model: provider.defaultModel });
                 }
                 else {
@@ -630,7 +632,8 @@ async function orchestrateValidation(options) {
                     workspaceRoot: path.resolve(process.cwd(), '..', '..'),
                     multiFileMode: false, // Validators run in single-file mode
                     fileList: undefined,
-                    apiKey: storedApiKey // Pass stored provider key for fallback
+                    apiKey: storedApiKey, // Pass stored provider key for fallback
+                    model: storedModel // Pass stored provider model selection
                 };
                 logger_1.logger.info(`Running ${instancesToRun.length} validators on ${file.name}`);
                 const fileResults = await (0, runner_1.runValidators)(instancesToRun, fileInput, fileContext, {
@@ -677,7 +680,8 @@ async function orchestrateValidation(options) {
                 workspaceRoot,
                 multiFileMode: options.multiFileMode,
                 fileList: options.fileList,
-                apiKey: storedApiKey // Pass stored provider key to validators
+                apiKey: storedApiKey, // Pass stored provider key to validators
+                model: storedModel // Pass stored provider model selection
             };
             logger_1.logger.info('Orchestration options', {
                 chunkedMode: options.chunkedMode,

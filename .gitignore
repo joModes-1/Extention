@@ -8,7 +8,7 @@ coverage/
 *.lcov
 .nyc_output
 
-# Production builds
+# Production build
 /build
 /out
 .next/

@@ -413,7 +413,7 @@ If no issues in a category, return empty array for that category.`;
     };
 
     let message;
-    const primaryModel = this.getModel();
+    const primaryModel = context?.model || this.getModel();
     try {
       message = await createMessage(primaryModel);
     } catch (err) {
@@ -461,14 +461,14 @@ If no issues in a category, return empty array for that category.`;
       issues,
       status: 'succeeded',
       metadata: {
-        validatorName: `anthropic:${this.getModel()}`,
+        validatorName: `anthropic:${primaryModel}`,
         validatorVersion: this.manifest.version,
         executionTime,
         tokensUsed,
         inputTokens,
         outputTokens,
         costEstimate: this.calculateCost(tokensUsed),
-        model: this.getModel(),
+        model: primaryModel,
         confidence: 0.9,
         mode: 'multi-reasoner',
         securityCount: analysis.securityIssues?.length || 0,

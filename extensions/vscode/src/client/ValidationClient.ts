@@ -10,7 +10,7 @@ export class ValidationClient {
     private socket?: Socket;
     private config: ConfigurationManager; 
     private apiUrl: string;
-    private fallbackUrl: string = 'http://localhost:3000';
+    private fallbackUrl: string;
     private usingFallback: boolean = false;
     private apiKey: string;
     private accessToken?: string;
@@ -23,13 +23,16 @@ export class ValidationClient {
 
     constructor(config: ConfigurationManager) {
         this.config = config;
-        this.apiUrl = config.get('apiUrl') as string || 'http://localhost:3000';
+        const configuredApiUrl = (config.get('apiUrl') as string | undefined) || '';
+        const normalizedApiUrl = configuredApiUrl.trim().replace(/\/+$/, '');
+        this.apiUrl = normalizedApiUrl || 'http://localhost:3000';
+        this.fallbackUrl = 'http://localhost:3000';
         // Use 'test-api-key' in development if no key is configured
         this.apiKey = config.get('apiKey') as string || 'test-api-key';
 
         this.axios = axios.create({
             baseURL: `${this.apiUrl}/api/v1`,
-            timeout: 10000,
+            timeout: 0,
             validateStatus: (status) => status < 500
         });
 
@@ -38,7 +41,7 @@ export class ValidationClient {
             response => response,
             async (error: AxiosError) => {
                 // If connection failed and not already using fallback, try localhost
-                if (!this.usingFallback && 
+                if (!this.usingFallback && this.fallbackUrl &&
                     (error.code === 'ECONNREFUSED' || 
                      error.code === 'ENOTFOUND' || 
                      error.code === 'ETIMEDOUT' ||
@@ -57,6 +60,13 @@ export class ValidationClient {
                         return this.axios.request(error.config);
                     }
                 }
+
+                // Enrich network errors with the attempted URL to make debugging easier
+                try {
+                    const baseURL = (error.config as any)?.baseURL || this.axios.defaults.baseURL;
+                    const url = (error.config as any)?.url;
+                    (error as any).message = `${error.message}${baseURL ? ` (baseURL: ${baseURL}${url ? `, url: ${url}` : ''})` : ''}`;
+                } catch {}
                 return Promise.reject(error);
             }
         );

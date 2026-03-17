@@ -6,8 +6,8 @@ import { ValidationPanel } from './panel/ValidationPanel';
 import { ConfigurationManager } from './config/ConfigurationManager';
 import { ValidationClient } from './client/ValidationClient';
 import { AuthManager } from './auth/AuthManager';
+import { SidebarViewProvider } from './ui/SidebarViewProvider';
 import { Issue, ValidationResult } from './types/shared';
-
 
 // Lazy-loaded components
 let validationClient: ValidationClient | undefined;
@@ -82,7 +82,7 @@ async function ensureInitialized(context: vscode.ExtensionContext): Promise<void
         if (!statusBar) {
             statusBar = new StatusBarManager();
         }
-        statusBar.showLoginPrompt('http://localhost:3000');
+        statusBar.showLoginPrompt(configManager?.get('apiUrl') as string);
     });
     return initPromise;
 }
@@ -92,14 +92,18 @@ async function doInitialize(context: vscode.ExtensionContext): Promise<void> {
         console.log('AI Validator: Starting lazy initialization...');
         
         // Initialize components
-        configManager = new ConfigurationManager();
-        const apiUrl = configManager.get('apiUrl') as string || 'http://localhost:3000';
+        if (!configManager) {
+            configManager = new ConfigurationManager();
+        }
+        const apiUrl = configManager.get('apiUrl') as string;
         
         // Initialize AuthManager and check authentication
         authManager = new AuthManager(context, apiUrl);
         const isAuthenticated = await authManager.isAuthenticated();
         
-        validationClient = new ValidationClient(configManager);
+        if (!validationClient) {
+            validationClient = new ValidationClient(configManager);
+        }
         
         // If authenticated, set up auth manager for validation client
         if (isAuthenticated) {
@@ -153,8 +157,23 @@ async function doInitialize(context: vscode.ExtensionContext): Promise<void> {
 export function activate(context: vscode.ExtensionContext) {
     try {
         console.log('AI Validator extension activating (fast mode)');
-
+        
         extensionUriForPanel = context.extensionUri;
+        
+        // Ensure sidebar view provider has a client early (so the view can render immediately)
+        if (!configManager) {
+            configManager = new ConfigurationManager();
+        }
+        if (!validationClient) {
+            validationClient = new ValidationClient(configManager);
+        }
+
+        context.subscriptions.push(
+            vscode.window.registerWebviewViewProvider(
+                SidebarViewProvider.viewType,
+                new SidebarViewProvider(context.extensionUri, validationClient)
+            )
+        );
         
         // Register URI handler for OAuth callback
         context.subscriptions.push(
@@ -213,6 +232,10 @@ export function activate(context: vscode.ExtensionContext) {
             vscode.commands.registerCommand('aiValidator.validateSelection', async () => {
                 await ensureInitialized(context);
                 return validateSelection();
+            }),
+            vscode.commands.registerCommand('aiValidator.refreshAuth', async () => {
+                await ensureInitialized(context);
+                return refreshAuthStatus();
             }),
             vscode.commands.registerCommand('aiValidator.validateFile', async () => {
                 await ensureInitialized(context);
@@ -298,9 +321,31 @@ export function activate(context: vscode.ExtensionContext) {
                 await ensureInitialized(context);
                 return configure();
             }),
-            vscode.commands.registerCommand('aiValidator.refreshAuth', async () => {
+            vscode.commands.registerCommand('aiValidator.login', async () => {
                 await ensureInitialized(context);
+                if (!authManager) {
+                    vscode.window.showErrorMessage('Extension not initialized');
+                    return;
+                }
+                // Check if already logged in
+                const isAuthenticated = await authManager.isAuthenticated();
+                if (isAuthenticated) {
+                    const user = authManager.getCurrentUser();
+                    vscode.window.showInformationMessage(`Already logged in as ${user?.email || 'user'}`);
+                    return;
+                }
+                // Open browser login
                 return refreshAuthStatus();
+            }),
+            vscode.commands.registerCommand('aiValidator.logout', async () => {
+                await ensureInitialized(context);
+                if (!authManager) {
+                    vscode.window.showErrorMessage('Extension not initialized');
+                    return;
+                }
+                await authManager.logout();
+                validationClient?.setAuthManager(undefined as any);
+                statusBar?.showLoginPrompt(configManager?.get('apiUrl') as string);
             })
         ];
         
@@ -420,7 +465,13 @@ async function validateSelection() {
             const data = error.response.data;
             
             if (status === 401) {
-                errorMessage = 'Authentication failed. Please check your API key in settings.';
+                errorMessage = 'Session expired or account deleted. Please login again.';
+                // Auto-logout when 401 received
+                if (authManager) {
+                    await authManager.logout();
+                    validationClient?.setAuthManager(undefined as any);
+                    statusBar?.showLoginPrompt(configManager?.get('apiUrl') as string);
+                }
             } else if (status === 429) {
                 errorMessage = 'Rate limit exceeded. Please try again later.';
             } else if (data?.error?.message) {
@@ -526,7 +577,13 @@ async function validateFile(targetDocument?: vscode.TextDocument) {
             const data = error.response.data;
             
             if (status === 401) {
-                errorMessage = 'Authentication failed. Please check your API key in settings.';
+                errorMessage = 'Session expired or account deleted. Please login again.';
+                // Auto-logout when 401 received
+                if (authManager) {
+                    await authManager.logout();
+                    validationClient?.setAuthManager(undefined as any);
+                    statusBar?.showLoginPrompt(configManager?.get('apiUrl') as string);
+                }
             } else if (status === 429) {
                 errorMessage = 'Rate limit exceeded. Please try again later.';
             } else if (data?.error?.message) {

@@ -84,7 +84,7 @@ export class AuthManager {
     async logout(): Promise<void> {
         await this.clearTokens();
         this.currentUser = null;
-        vscode.window.showInformationMessage('Logged out successfully');
+        vscode.window.showInformationMessage('You have been logged out successfully');
     }
 
     async getAccessToken(): Promise<string | undefined> {

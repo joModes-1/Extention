@@ -102,7 +102,7 @@
         "aiValidator.apiUrl": {
           "type": "string",
           "default": "http://localhost:3000",
-          "description": "API server URL (auto-falls back to localhost:3000 if unreachable)"
+          "description": "API server URL"
         },
         "aiValidator.dashboardUrl": {
           "type": "string",

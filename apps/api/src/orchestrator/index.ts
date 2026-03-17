@@ -694,6 +694,7 @@ export async function orchestrateValidation(
 
     // Fetch stored provider API key to pass as context (validator will use as fallback if .env fails)
     let storedApiKey: string | undefined;
+    let storedModel: string | undefined;
     const aiValidatorsAll = instancesToRun.filter(v => v.manifest.capabilities?.requiresNetwork);
     logger.info('AI validators requiring network', { count: aiValidatorsAll.length, userId: options.userId });
     if (aiValidatorsAll.length > 0) {
@@ -702,6 +703,7 @@ export async function orchestrateValidation(
         logger.info('ModelProvider query result', { userId: options.userId, found: !!provider, providerId: provider?._id });
         if (provider) {
           storedApiKey = provider.apiKey;
+          storedModel = provider.defaultModel;
           logger.info('Found stored anthropic provider key for user (will use as fallback)', { userId: options.userId, model: provider.defaultModel });
         } else {
           logger.warn('No stored anthropic provider found for user', { userId: options.userId });
@@ -743,7 +745,8 @@ export async function orchestrateValidation(
           workspaceRoot: path.resolve(process.cwd(), '..', '..'),
           multiFileMode: false, // Validators run in single-file mode
           fileList: undefined,
-          apiKey: storedApiKey // Pass stored provider key for fallback
+          apiKey: storedApiKey, // Pass stored provider key for fallback
+          model: storedModel // Pass stored provider model selection
         };
         
         logger.info(`Running ${instancesToRun.length} validators on ${file.name}`);
@@ -795,7 +798,8 @@ export async function orchestrateValidation(
         workspaceRoot,
         multiFileMode: options.multiFileMode,
         fileList: options.fileList,
-        apiKey: storedApiKey // Pass stored provider key to validators
+        apiKey: storedApiKey, // Pass stored provider key to validators
+        model: storedModel // Pass stored provider model selection
       };
 
       logger.info('Orchestration options', { 

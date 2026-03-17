@@ -1,9 +1,16 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-const API_URL = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+const API_URL = process.env.API_URL;
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
+    if (!API_URL) {
+      return NextResponse.json(
+        { success: false, error: { message: 'Server misconfigured: missing API_URL env var' } },
+        { status: 500 }
+      );
+    }
+
     const body = await req.json();
 
     const upstream = await fetch(`${API_URL}/api/v1/auth/login`, {
@@ -46,7 +53,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     return res;
-  } catch {
-    return NextResponse.json({ success: false, error: { message: 'Login failed' } }, { status: 500 });
+  } catch (err: any) {
+    const message = typeof err?.message === 'string' ? err.message : 'Login failed';
+    return NextResponse.json({ success: false, error: { message } }, { status: 500 });
   }
 }

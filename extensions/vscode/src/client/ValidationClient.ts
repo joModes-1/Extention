@@ -10,7 +10,7 @@ export class ValidationClient {
     private socket?: Socket;
     private config: ConfigurationManager; 
     private apiUrl: string;
-    private fallbackUrl: string;
+    private fallbackUrl?: string;
     private usingFallback: boolean = false;
     private apiKey: string;
     private accessToken?: string;
@@ -26,13 +26,18 @@ export class ValidationClient {
         const configuredApiUrl = (config.get('apiUrl') as string | undefined) || '';
         const normalizedApiUrl = configuredApiUrl.trim().replace(/\/+$/, '');
         this.apiUrl = normalizedApiUrl || 'http://localhost:3000';
-        this.fallbackUrl = 'http://localhost:3000';
+
+        const enableLocalFallback = Boolean(config.get<boolean>('enableLocalFallback'));
+        this.fallbackUrl = enableLocalFallback ? 'http://localhost:3000' : undefined;
+
+        const httpTimeoutMsRaw = config.get<number>('httpTimeoutMs');
+        const httpTimeoutMs = Number.isFinite(httpTimeoutMsRaw) ? Math.max(0, httpTimeoutMsRaw) : 60_000;
         // Use 'test-api-key' in development if no key is configured
         this.apiKey = config.get('apiKey') as string || 'test-api-key';
 
         this.axios = axios.create({
             baseURL: `${this.apiUrl}/api/v1`,
-            timeout: 0,
+            timeout: httpTimeoutMs,
             validateStatus: (status) => status < 500
         });
 
@@ -269,13 +274,15 @@ export class ValidationClient {
         // Non-blocking WebSocket connection
         setImmediate(() => {
             try {
+                const wsTimeoutMsRaw = this.config.get<number>('wsTimeoutMs');
+                const wsTimeoutMs = Number.isFinite(wsTimeoutMsRaw) ? Math.max(0, wsTimeoutMsRaw) : 20_000;
                 this.socket = io(this.apiUrl, {
                     transports: ['websocket'],
                     extraHeaders: { 'X-API-Key': this.apiKey },
                     reconnection: true,
                     reconnectionAttempts: 3,
                     reconnectionDelay: 1000,
-                    timeout: 0,  // 15 second timeout for complex validation
+                    timeout: wsTimeoutMs,
                     autoConnect: true
                 });
 

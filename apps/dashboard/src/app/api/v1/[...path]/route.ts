@@ -1,8 +1,15 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-const API_URL = process.env.API_URL;
+const API_URL = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL;
 
 async function forward(req: NextRequest, params: { path: string[] }): Promise<NextResponse> {
+  if (!API_URL) {
+    return NextResponse.json(
+      { success: false, error: { message: 'Server misconfigured: missing API_URL (or NEXT_PUBLIC_API_URL) env var' } },
+      { status: 500 }
+    );
+  }
+
   const accessToken = req.cookies.get('accessToken')?.value;
   if (!accessToken) {
     return NextResponse.json({ success: false, error: { message: 'Not authenticated' } }, { status: 401 });

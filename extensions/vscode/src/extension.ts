@@ -344,7 +344,7 @@ export function activate(context: vscode.ExtensionContext) {
                     return;
                 }
                 await authManager.logout();
-                validationClient?.setAuthManager(undefined as any);
+                validationClient?.clearAuthManager();
                 statusBar?.showLoginPrompt(configManager?.get('apiUrl') as string);
             })
         ];
@@ -469,7 +469,7 @@ async function validateSelection() {
                 // Auto-logout when 401 received
                 if (authManager) {
                     await authManager.logout();
-                    validationClient?.setAuthManager(undefined as any);
+                    validationClient?.clearAuthManager();
                     statusBar?.showLoginPrompt(configManager?.get('apiUrl') as string);
                 }
             } else if (status === 429) {
@@ -581,7 +581,7 @@ async function validateFile(targetDocument?: vscode.TextDocument) {
                 // Auto-logout when 401 received
                 if (authManager) {
                     await authManager.logout();
-                    validationClient?.setAuthManager(undefined as any);
+                    validationClient?.clearAuthManager();
                     statusBar?.showLoginPrompt(configManager?.get('apiUrl') as string);
                 }
             } else if (status === 429) {

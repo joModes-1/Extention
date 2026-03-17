@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-const API_URL = process.env.API_URL;
+const API_URL = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL;
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     if (!API_URL) {
       return NextResponse.json(
-        { success: false, error: { message: 'Server misconfigured: missing API_URL env var' } },
+        { success: false, error: { message: 'Server misconfigured: missing API_URL (or NEXT_PUBLIC_API_URL) env var' } },
         { status: 500 }
       );
     }

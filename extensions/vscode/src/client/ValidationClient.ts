@@ -163,6 +163,11 @@ export class ValidationClient {
         });
     }
 
+    clearAuthManager() {
+        this.authManager = undefined;
+        this.accessToken = undefined;
+    }
+
     setAccessToken(token: string | undefined) {
         this.accessToken = token;
     }

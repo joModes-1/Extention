@@ -128,10 +128,15 @@ export const ValidationRequestSchema = z.object({
   fileType: z.enum(['code', 'text', 'design']).optional(),
   language: z.string().optional(),
   content: z.string(),
+  validationScope: z.enum(['full_file', 'selection']).optional(),
   selectionRanges: z.array(z.object({
     start: z.number(),
     end: z.number()
   })).optional(),
+  selectionLineRange: z.object({
+    startLine: z.number(),
+    endLine: z.number()
+  }).optional(),
   preferences: z.object({
     privacyMode: z.enum(['local-only', 'third-party-allowed', 'enterprise']).optional(),
     styleGuide: z.string().optional(),

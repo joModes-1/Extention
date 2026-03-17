@@ -42,7 +42,9 @@ export interface OrchestrationOptions {
   mode: 'sync' | 'async';
   preferences?: any;
   skipCache?: boolean;
+  validationScope?: 'full_file' | 'selection';
   selectionRanges?: Array<{ start: number; end: number }>;
+  selectionLineRange?: { startLine: number; endLine: number };
   source?: 'manual' | 'auto' | 'ai-generated' | 'human';
   aiTool?: 'windsurf' | 'cursor' | 'copilot' | 'other';
   sequential?: boolean;
@@ -596,7 +598,10 @@ export async function orchestrateValidation(
   logger.info('Starting validation', {
     mode: options.mode || 'sync',
     source: options.source || 'manual',
-    file: options.fileName || 'N/A'
+    file: options.fileName || 'N/A',
+    scope: options.validationScope || (options.selectionRanges?.length ? 'selection' : 'full_file'),
+    contentLength: options.content?.length,
+    selectionLineRange: options.selectionLineRange
   });
   
   const startTime = Date.now();
@@ -631,7 +636,11 @@ export async function orchestrateValidation(
       ? await redis.get(cacheKey)
       : null;
     if (cached && !skipCache) {
-      logger.info(`Cache hit for key: ${cacheKey}`);
+      logger.info(`Cache hit for key: ${cacheKey}`, {
+        scope: options.validationScope || (options.selectionRanges?.length ? 'selection' : 'full_file'),
+        contentLength: options.content?.length,
+        selectionLineRange: options.selectionLineRange
+      });
       
       const cachedResult = JSON.parse(cached) as ValidationResult;
       cachedResult.stats.cacheHit = true;

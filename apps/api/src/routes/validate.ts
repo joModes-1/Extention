@@ -267,6 +267,7 @@ router.post('/sync', authenticate, validateRequest(ValidationRequestSchema), asy
     // sent a snippet or selection.
     try {
       if (
+        (validationRequest as any).validationScope !== 'selection' &&
         typeof validationRequest.fileName === 'string' &&
         validationRequest.fileName.length > 0
       ) {

@@ -70,7 +70,9 @@ export interface ValidationRequest {
   source?: string; // 'manual' | 'auto' | 'ai-generated'
   options?: ValidationOptions;
   preferences?: any;
+  validationScope?: 'full_file' | 'selection';
   selectionRanges?: any;
+  selectionLineRange?: { startLine: number; endLine: number };
 }
 
 export interface AsyncValidationResponse {

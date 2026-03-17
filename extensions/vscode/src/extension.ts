@@ -382,13 +382,20 @@ async function validateSelection() {
     const selection = editor.selection;
     let validationContent = content;
     let selectionRanges: Array<{start: number; end: number}> | undefined;
+    let validationScope: 'full_file' | 'selection' = 'full_file';
+    let selectionLineRange: { startLine: number; endLine: number } | undefined;
     
     if (!selection.isEmpty) {
         validationContent = document.getText(selection);
+        validationScope = 'selection';
         selectionRanges = [{
             start: document.offsetAt(selection.start),
             end: document.offsetAt(selection.end)
         }];
+        selectionLineRange = {
+            startLine: selection.start.line + 1,
+            endLine: selection.end.line + 1
+        };
     }
     
     statusBar.update('Validating...', true);
@@ -403,6 +410,8 @@ async function validateSelection() {
                 privacyMode: configManager?.get('privacyMode') as string || 'local-first',
                 skipArchitectural: true
             },
+            validationScope,
+            selectionLineRange,
             selectionRanges
         });
         

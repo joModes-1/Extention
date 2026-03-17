@@ -10,7 +10,6 @@ const orchestrator_1 = require("@ai-validator/api/orchestrator");
 const logger_1 = require("@ai-validator/api/config/logger");
 const config_1 = require("@ai-validator/api/config");
 dotenv_1.default.config({ path: path_1.default.resolve(__dirname, '../../..', '.env') });
-dotenv_1.default.config({ path: path_1.default.resolve(__dirname, '../../..', '.enV') });
 dotenv_1.default.config();
 function redisUrlToConnectionOptions(redisUrl) {
     const url = new URL(redisUrl);

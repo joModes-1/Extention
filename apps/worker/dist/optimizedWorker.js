@@ -42,6 +42,7 @@ const bullmq_1 = require("bullmq");
 const ioredis_1 = __importDefault(require("ioredis"));
 const logger_1 = require("@ai-validator/api/config/logger");
 const config_1 = require("@ai-validator/api/config");
+const types_1 = require("@ai-validator/shared/types");
 var JobPriority;
 (function (JobPriority) {
     JobPriority[JobPriority["CRITICAL"] = 1] = "CRITICAL";
@@ -225,9 +226,10 @@ class OptimizedValidationWorker {
         const current = this.userConcurrency.get(userId) || 0;
         // Set limits based on plan
         const limits = {
-            free: 1,
-            pro: 3,
-            enterprise: 10
+            [types_1.UserPlan.FREE]: 1,
+            [types_1.UserPlan.PRO]: 3,
+            [types_1.UserPlan.TEAM]: 5,
+            [types_1.UserPlan.ENTERPRISE]: 10
         };
         const limit = limits[userPlan] || 1;
         return current < limit;

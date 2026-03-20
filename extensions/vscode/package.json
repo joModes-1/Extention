@@ -4,7 +4,7 @@
   "description": "Villa Code is a code Reviewer is a VS Code extension that automatically reviews code to catch bugs early and ensure best practices are followed. It helps developers reduce review noise and maintain code quality across fast-moving projects. The extension allows developers to run self-reviews on local code changes and resolve issues before committing code.",
   "version": "1.0.0",
   "publisher": "jomodes",
-  "icon": "images/icon.png",
+  "icon": "images/Villa Code Logo.png",
   "engines": {
     "vscode": "^1.75.0"
   },
@@ -18,6 +18,7 @@
     "onCommand:aiValidator.logout",
     "onCommand:aiValidator.validateSelection",
     "onCommand:aiValidator.validateFile",
+    "onCommand:aiValidator.validateWorkspace",
     "onCommand:aiValidator.openPanel",
     "onCommand:aiValidator.configure",
     "onUri:jomodes.villa-code",
@@ -36,37 +37,49 @@
     "commands": [
       {
         "command": "aiValidator.login",
-        "title": "AI Validator: Login",
+        "title": "Villa: Login",
         "icon": "$(sign-in)"
       },
       {
         "command": "aiValidator.logout",
-        "title": "AI Validator: Logout",
+        "title": "Villa: Logout",
         "icon": "$(sign-out)"
       },
       {
         "command": "aiValidator.validateSelection",
-        "title": "AI Validator: Validate Selection"
+        "title": "Villa: Validate Selection"
       },
       {
         "command": "aiValidator.validateFile",
-        "title": "AI Validator: Validate File"
+        "title": "Villa: Validate File"
+      },
+      {
+        "command": "aiValidator.validateWorkspace",
+        "title": "Villa: Validate Workspace"
       },
       {
         "command": "aiValidator.debugPanel",
-        "title": "AI Validator: Debug Panel (Synthetic Results)"
+        "title": "Villa: Debug Panel (Synthetic Results)"
       },
       {
         "command": "aiValidator.openPanel",
-        "title": "AI Validator: Open Validation Panel"
+        "title": "Villa: Open Validation Panel"
       },
       {
         "command": "aiValidator.configure",
-        "title": "⚙️ AI Validator: Configure Settings"
+        "title": "⚙️ Villa: Configure Settings"
       },
       {
-        "command": "aiValidator.suppressRule",
-        "title": "🔇 AI Validator: Suppress Rule"
+        "command": "aiValidator.memory.timeline",
+        "title": "Villa: Memory Timeline"
+      },
+      {
+        "command": "aiValidator.memory.restore",
+        "title": "Villa: Restore Snapshot"
+      },
+      {
+        "command": "aiValidator.memory.stats",
+        "title": "Villa: Memory Stats"
       }
     ],
     "keybindings": [
@@ -81,9 +94,10 @@
       "ai-validator-sidebar-view": [
         {
           "id": "ai-validator-sidebar",
-          "name": "AI Validator",
+          "name": "Villa",
           "icon": "$(graph)",
-          "contextualTitle": "AI Validator"
+          "contextualTitle": "Villa Dashboard",
+          "type": "webview"
         }
       ]
     },
@@ -91,22 +105,22 @@
       "activitybar": [
         {
           "id": "ai-validator-sidebar-view",
-          "title": "AI Validator",
+          "title": "Villa",
           "icon": "$(graph)"
         }
       ]
     },
     "configuration": {
-      "title": "AI Validator",
+      "title": "Villa",
       "properties": {
         "aiValidator.apiUrl": {
           "type": "string",
-          "default": "https://extention-4ky7.onrender.com",
+          "default": "http://localhost:3000",
           "description": "API server URL"
         },
         "aiValidator.dashboardUrl": {
           "type": "string",
-          "default": "https://extention-dashboard.vercel.app",
+          "default": "http://localhost:3002",
           "description": "Dashboard/frontend URL for browser login"
         },
         "aiValidator.productionDashboardUrl": {

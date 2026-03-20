@@ -7,7 +7,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json(
       { success: false, error: { message: 'Server misconfigured: missing API_URL (or NEXT_PUBLIC_API_URL) env var' } },
       { status: 500 }
-    );
+    ); 
   }
 
   const accessToken = req.cookies.get('accessToken')?.value;

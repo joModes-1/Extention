@@ -83,6 +83,9 @@ class InlineDiffProvider {
             })
         };
     }
+    escapeMarkdownCodeFence(input) {
+        return String(input ?? '').split('```').join('``\u200b`');
+    }
     /**
      * Show inline diff for specific line changes (Windsurf-style)
      */
@@ -113,7 +116,7 @@ class InlineDiffProvider {
             // mark the original line subtly as removedLine (so it stays visible but flagged)
             removedDecorations.push({
                 range: line.range,
-                hoverMessage: new vscode.MarkdownString(`**Will be replaced:**\n\n\`\`\`\n${change.originalText}\n\`\`\`\n\n**With:**\n\n\`\`\`\n${change.newText}\n\`\`\``)
+                hoverMessage: new vscode.MarkdownString(`**Will be replaced:**\n\n\`\`\`\n${this.escapeMarkdownCodeFence(change.originalText)}\n\`\`\`\n\n**With:**\n\n\`\`\`\n${this.escapeMarkdownCodeFence(change.newText)}\n\`\`\``)
             });
             // Show a left red virtual text with the removed content (shortened)
             const strippedRemoved = change.originalText.replace(/\s+/g, ' ').trim();
@@ -130,7 +133,7 @@ class InlineDiffProvider {
                             color: '#ff6b6b'
                         }
                     },
-                    hoverMessage: new vscode.MarkdownString('Removed:\n\n```\n' + change.originalText + '\n```')
+                    hoverMessage: new vscode.MarkdownString('Removed:\n\n```\n' + this.escapeMarkdownCodeFence(change.originalText) + '\n```')
                 });
             }
             // Show the added preview inline after the current line (same line as red)
@@ -148,7 +151,7 @@ class InlineDiffProvider {
                             fontStyle: 'italic'
                         }
                     },
-                    hoverMessage: new vscode.MarkdownString('Suggested:\n\n```\n' + change.newText + '\n```')
+                    hoverMessage: new vscode.MarkdownString('Suggested:\n\n```\n' + this.escapeMarkdownCodeFence(change.newText) + '\n```')
                 });
                 // small indicator to the left on the original line
                 changedIndicatorDecorations.push({ range: line.range });

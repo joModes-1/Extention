@@ -40,9 +40,10 @@ exports.ValidationClient = void 0;
 const axios_1 = __importDefault(require("axios"));
 const socket_io_client_1 = require("socket.io-client");
 const vscode = __importStar(require("vscode"));
+const fs = __importStar(require("fs"));
+const path = __importStar(require("path"));
 class ValidationClient {
     constructor(config) {
-        this.fallbackUrl = 'http://localhost:3000';
         this.usingFallback = false;
         this.jobCallbacks = new Map();
         this.rateLimitedUntilMs = 0;
@@ -50,18 +51,23 @@ class ValidationClient {
         this.isRefreshing = false;
         this.refreshSubscribers = [];
         this.config = config;
-        this.apiUrl = config.get('apiUrl') || 'https://extention-2-6j5l.onrender.com';
+        const configuredApiUrl = config.get('apiUrl') || '';
+        const normalizedApiUrl = configuredApiUrl.trim().replace(/\/+$/, '');
+        this.apiUrl = normalizedApiUrl || 'http://localhost:3000';
+        const enableLocalFallback = Boolean(config.get('enableLocalFallback'));
+        this.fallbackUrl = enableLocalFallback ? 'http://localhost:3000' : undefined;
         // Use 'test-api-key' in development if no key is configured
         this.apiKey = config.get('apiKey') || 'test-api-key';
         this.axios = axios_1.default.create({
             baseURL: `${this.apiUrl}/api/v1`,
-            timeout: 10000,
             validateStatus: (status) => status < 500
         });
+        // Set up log file path (same folder as workspace)
+        this.logFilePath = path.join(process.cwd(), 'validation-extension.log');
         // Add response interceptor to handle connection failures and fallback
         this.axios.interceptors.response.use(response => response, async (error) => {
             // If connection failed and not already using fallback, try localhost
-            if (!this.usingFallback &&
+            if (!this.usingFallback && this.fallbackUrl &&
                 (error.code === 'ECONNREFUSED' ||
                     error.code === 'ENOTFOUND' ||
                     error.code === 'ETIMEDOUT' ||
@@ -77,6 +83,13 @@ class ValidationClient {
                     return this.axios.request(error.config);
                 }
             }
+            // Enrich network errors with the attempted URL to make debugging easier
+            try {
+                const baseURL = error.config?.baseURL || this.axios.defaults.baseURL;
+                const url = error.config?.url;
+                error.message = `${error.message}${baseURL ? ` (baseURL: ${baseURL}${url ? `, url: ${url}` : ''})` : ''}`;
+            }
+            catch { }
             return Promise.reject(error);
         });
         // Add request interceptor to set auth headers (with proactive token refresh)
@@ -164,6 +177,10 @@ class ValidationClient {
                 this.accessToken = token;
         });
     }
+    clearAuthManager() {
+        this.authManager = undefined;
+        this.accessToken = undefined;
+    }
     setAccessToken(token) {
         this.accessToken = token;
     }
@@ -197,25 +214,44 @@ class ValidationClient {
         err.retryAfterMs = retryAfterMs;
         throw err;
     }
+    writeToLog(level, message, data) {
+        try {
+            const timestamp = new Date().toISOString();
+            const logEntry = `[${timestamp}] [${level.toUpperCase()}] ${message}`;
+            const dataStr = data ? '\n' + JSON.stringify(data, null, 2) : '';
+            const fullLine = logEntry + dataStr + '\n';
+            fs.appendFileSync(this.logFilePath, fullLine);
+        }
+        catch (err) {
+            console.error('Failed to write to log file:', err);
+        }
+    }
+    logValidationRequest(request) {
+        const req = request;
+        this.writeToLog('info', '=== VALIDATION REQUEST ===', {
+            fileName: request.fileName,
+            language: request.language,
+            multiFileMode: req.multiFileMode,
+            fileListCount: req.fileList?.length,
+            timestamp: new Date().toISOString()
+        });
+    }
+    logValidationResponse(result) {
+        this.writeToLog('info', '=== VALIDATION RESPONSE ===', {
+            issuesFound: result.issues?.length || 0,
+            timestamp: new Date().toISOString()
+        });
+    }
     async validateSync(request) {
         this.throwIfRateLimited();
         const maxIssues = this.config.get('maxIssues');
-        // Detect large files (>15 functions) and enable chunked mode
-        const functionCount = this.countFunctions(request.content, request.language);
-        const shouldUseChunkedMode = functionCount > 15;
-        if (shouldUseChunkedMode) {
-            console.log(`[ValidationClient] Large file detected (${functionCount} functions), enabling chunked progressive validation`);
-        }
+        // Log the validation request
+        this.logValidationRequest(request);
         const resp = await this.axios.post('/validate/sync', {
             ...request,
             preferences: {
                 ...request.preferences,
-                // Pass undefined if maxIssues is -1 (unlimited)
                 maxIssues: maxIssues === -1 ? undefined : maxIssues
-            },
-            options: {
-                ...request.options,
-                chunkedMode: shouldUseChunkedMode
             }
         });
         if (resp.status === 429) {
@@ -229,64 +265,19 @@ class ValidationClient {
             err.status = resp.status;
             throw err;
         }
-        return payload?.data ?? payload;
-    }
-    countFunctions(content, language) {
-        // Count function declarations, expressions, and arrow functions
-        let count = 0;
-        // Match various function patterns
-        const patterns = [
-            /function\s+\w+\s*\(/g, // function declarations
-            /const\s+\w+\s*=\s*function/g, // const x = function
-            /const\s+\w+\s*=\s*\(/g, // const x = (...
-            /let\s+\w+\s*=\s*function/g, // let x = function  
-            /let\s+\w+\s*=\s*\(/g, // let x = (...
-            /var\s+\w+\s*=\s*function/g, // var x = function
-            /\w+\s*:\s*function/g, // method: function
-            /\w+\s*\([^)]*\)\s*=>/g, // arrow functions with params
-            /async\s+function/g, // async functions
-            /async\s+\w+\s*\(/g, // async arrow/declarations
-        ];
-        for (const pattern of patterns) {
-            const matches = content.match(pattern);
-            if (matches) {
-                count += matches.length;
-            }
-        }
-        // For TypeScript, also count interface methods and class methods
-        if (language === 'typescript' || language === 'ts') {
-            const tsPatterns = [
-                /\w+\s*\([^)]*\)\s*:\s*\w+/g, // method(): type
-                /constructor\s*\(/g, // constructor
-            ];
-            for (const pattern of tsPatterns) {
-                const matches = content.match(pattern);
-                if (matches) {
-                    count += matches.length;
-                }
-            }
-        }
-        return count;
+        const result = payload?.data ?? payload;
+        // Log the response
+        this.logValidationResponse(result);
+        return result;
     }
     async validateAsync(request) {
         this.throwIfRateLimited();
         const maxIssues = this.config.get('maxIssues');
-        // Detect large files (>15 functions) and enable chunked mode
-        const functionCount = this.countFunctions(request.content, request.language);
-        const shouldUseChunkedMode = functionCount > 15;
-        if (shouldUseChunkedMode) {
-            console.log(`[ValidationClient] Large file detected (${functionCount} functions), enabling chunked progressive validation (async)`);
-        }
         const resp = await this.axios.post('/validate/async', {
             ...request,
             preferences: {
                 ...request.preferences,
-                // Pass undefined if maxIssues is -1 (unlimited)
                 maxIssues: maxIssues === -1 ? undefined : maxIssues
-            },
-            options: {
-                ...request.options,
-                chunkedMode: shouldUseChunkedMode
             }
         });
         if (resp.status === 429) {
@@ -312,13 +303,15 @@ class ValidationClient {
         // Non-blocking WebSocket connection
         setImmediate(() => {
             try {
+                const wsTimeoutMsRaw = this.config.get('wsTimeoutMs');
+                const wsTimeoutMs = Number.isFinite(wsTimeoutMsRaw) ? Math.max(0, wsTimeoutMsRaw) : 20000;
                 this.socket = (0, socket_io_client_1.io)(this.apiUrl, {
                     transports: ['websocket'],
                     extraHeaders: { 'X-API-Key': this.apiKey },
                     reconnection: true,
                     reconnectionAttempts: 3,
                     reconnectionDelay: 1000,
-                    timeout: 0, // 15 second timeout for complex validation
+                    timeout: wsTimeoutMs,
                     autoConnect: true
                 });
                 this.socket.on('connect', () => {

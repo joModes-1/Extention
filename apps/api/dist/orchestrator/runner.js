@@ -4,6 +4,7 @@ exports.runValidators = runValidators;
 const types_1 = require("@ai-validator/shared/types");
 const logger_1 = require("../config/logger");
 const reasoner_1 = require("../reasoner");
+const WorkspaceGraphManager_1 = require("../services/WorkspaceGraphManager");
 async function runValidators(validators, input, context, options = {}) {
     const { maxConcurrency = 5, timeout = 0, priorityMode = false, layeredMode = false, chunkedMode = false, onProgress, userPlan = types_1.UserPlan.FREE } = options;
     // Parse timeout from environment with simple validation
@@ -243,25 +244,58 @@ async function runLayeredValidation(validators, input, context, options) {
     if (shouldRunAI) {
         logger_1.logger.info('Layer 3: Running AI validators', { models: aiValidators.map(v => v.manifest.name) });
         const layer3Start = Date.now();
+        // Get or create workspace graph manager
+        const workspaceGraphManager = (0, WorkspaceGraphManager_1.getWorkspaceGraphManager)(context.workspaceRoot || process.cwd());
+        // Update workspace graph with current file
+        await workspaceGraphManager.updateFile(input.fileName || 'unknown.ts', currentContent);
+        // Get affected subgraph (includes cross-file dependencies)
+        const affectedSubgraph = workspaceGraphManager.getAffectedSubgraph(input.fileName || 'unknown.ts');
+        // Use pre-built workspace graph summary from context if available (multi-file mode)
+        // Otherwise get from manager (single-file mode)
+        const workspaceGraphSummary = context.workspaceGraphSummary || workspaceGraphManager.getGraphSummary();
+        if (context.workspaceGraphSummary) {
+            logger_1.logger.info('Using pre-built workspace graph from multi-file context', {
+                totalFiles: workspaceGraphSummary.totalFiles,
+                totalNodes: workspaceGraphSummary.totalNodes,
+                totalEdges: workspaceGraphSummary.totalEdges
+            });
+        }
         // Create a new instance per request to avoid state pollution
         const normalizationService = new reasoner_1.NormalizationService();
         const programGraph = await normalizationService.buildProgramGraphFromContent(currentContent, input.fileName, input.language);
         const layer1AllIssues = layer1Results.flatMap(r => r?.issues ?? []);
         const programGraphSummary = normalizationService.buildProgramGraphSummary(programGraph);
+        // DEBUG: Log if file graph is empty
+        if (!programGraphSummary || programGraphSummary.nodeCount === 0) {
+            logger_1.logger.info('File graph is empty - debugging', {
+                fileName: input.fileName,
+                contentLength: currentContent?.length || 0,
+                hasContent: !!currentContent,
+                language: input.language,
+                programGraphExists: !!programGraph,
+                programGraphNodes: programGraph?.nodes?.length || 0
+            });
+        }
         // Get issue-based slices AND semantic compressed function slices
         const issueBasedSlices = normalizationService.buildProgramGraphSlicesForIssues(programGraph, layer1AllIssues);
         const semanticSlices = normalizationService.buildSemanticSlices(programGraph, 15);
         // Combine: issue slices first, then semantic function slices
         const programGraphSlices = [...issueBasedSlices, ...semanticSlices];
         // Enhanced logging for slices
-        logger_1.logger.info('Slice Analysis', {
+        logger_1.logger.info('Slice Analysis (with Workspace Graph)', {
             issueBasedCount: issueBasedSlices.length,
             semanticCount: semanticSlices.length,
             totalSlices: programGraphSlices.length,
             fileName: input.fileName,
             lineCount: programGraphSummary?.lineCount || 0,
             nodeCount: programGraphSummary?.nodeCount || 0,
-            edgeCount: programGraphSummary?.edgeCount || 0
+            edgeCount: programGraphSummary?.edgeCount || 0,
+            // New workspace graph metrics
+            workspaceTotalNodes: workspaceGraphSummary.totalNodes,
+            workspaceTotalFiles: workspaceGraphSummary.totalFiles,
+            workspaceTotalEdges: workspaceGraphSummary.totalEdges,
+            affectedFiles: affectedSubgraph.impactedFiles.length,
+            impactedFilesList: affectedSubgraph.impactedFiles
         });
         // Log each slice detail
         programGraphSlices.forEach((slice, index) => {
@@ -286,9 +320,28 @@ async function runLayeredValidation(validators, input, context, options) {
         const aiContext = {
             ...context,
             collaborativeMode: true,
-            instruction: `Analyze this code processed by syntax and pattern validators.
-                   Report genuine errors or quality issues if found. If no issues remain, return an empty issues array.
-                   Only flag real problems - do not invent issues when the code is correct.`,
+            instruction: `You are analyzing code with FULL WORKSPACE CONTEXT. 
+
+CRITICAL: You have access to a WORKSPACE GRAPH that shows:
+- All functions across the entire codebase
+- Cross-file dependencies (imports, function calls between files)
+- Which files are affected by changes
+
+USE THE GRAPH TO DETECT:
+1. Cross-file bugs: function calls that go to non-existent functions
+2. Import errors: broken imports or missing dependencies
+3. Duplicate logic: same function names across files
+4. System-wide patterns: how this file fits into the larger architecture
+
+The workspaceGraph.affectedSubgraph shows files connected to this one via imports/calls.
+The workspaceGraph.summary shows overall codebase statistics.
+
+DO NOT just analyze this file in isolation. Use the graph to understand:
+- "Who calls this function?"
+- "What files does this depend on?"
+- "Is this function used anywhere else?"
+
+Report genuine errors or quality issues. If no issues remain, return empty issues array.`,
             previousLayers: {
                 layer1Issues: stats.layer1Issues,
                 layer2Issues: stats.layer2Issues,
@@ -296,8 +349,36 @@ async function runLayeredValidation(validators, input, context, options) {
             },
             programGraph,
             programGraphSummary,
-            programGraphSlices
+            programGraphSlices,
+            // NEW: Workspace-level graph context for cross-file intelligence
+            workspaceGraph: {
+                summary: workspaceGraphSummary,
+                affectedSubgraph: {
+                    nodes: affectedSubgraph.nodes,
+                    edges: affectedSubgraph.edges,
+                    impactedFiles: affectedSubgraph.impactedFiles
+                }
+            }
         };
+        // LOG: What we're sending to AI (always log this for verification)
+        logger_1.logger.info('=== AI CONTEXT BEING SENT ===', {
+            fileName: input.fileName,
+            fileGraph: {
+                nodes: programGraphSummary?.nodeCount || 0,
+                edges: programGraphSummary?.edgeCount || 0,
+                slices: programGraphSlices.length
+            },
+            workspaceGraph: {
+                totalFiles: workspaceGraphSummary.totalFiles,
+                totalNodes: workspaceGraphSummary.totalNodes,
+                totalEdges: workspaceGraphSummary.totalEdges,
+                affectedFiles: affectedSubgraph.impactedFiles.length,
+                impactedFiles: affectedSubgraph.impactedFiles,
+                nodesByKind: workspaceGraphSummary.nodesByKind,
+                edgesByKind: workspaceGraphSummary.edgesByKind
+            },
+            aiInstruction: aiContext.instruction.substring(0, 200) + '...'
+        });
         // Env-gated debug: show exactly what AI validators receive
         if (process.env.DEBUG_PROGRAM_GRAPH) {
             const summary = aiContext.programGraphSummary;

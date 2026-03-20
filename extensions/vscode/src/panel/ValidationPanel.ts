@@ -5,6 +5,7 @@ export class ValidationPanel {
     private panel?: vscode.WebviewPanel;
     private extensionUri: vscode.Uri;
     private lastResult?: ValidationResult;
+    private appendToHistory: boolean = false;
     private webviewReady: boolean = false;
     private pendingSendTimer?: NodeJS.Timeout;
 
@@ -57,7 +58,7 @@ export class ValidationPanel {
                         this.flush();
                         break;
                     case 'copyIssueToClipboard':
-                        this.copyIssueToClipboard(message.issue);
+                        this.copyIssueToClipboard(message.issue, message.toastId);
                         break;
                     case 'copyAllIssuesToClipboard':
                         this.copyAllIssuesToClipboard(message.issues, message.fileName);
@@ -126,13 +127,13 @@ export class ValidationPanel {
         return prompt;
     }
 
-    private async copyIssueToClipboard(issue: any) {
+    private async copyIssueToClipboard(issue: any, toastId?: string) {
         try {
             const prompt = this.formatIssuePrompt(issue);
             await vscode.env.clipboard.writeText(prompt);
             this.panel?.webview.postMessage({
                 command: 'copiedIssue',
-                issueId: String(issue?.id ?? '')
+                issueId: String(toastId ?? issue?.id ?? '')
             });
         } catch (err) {
             console.error('[AI Validator] Failed to copy issue prompt to clipboard:', err);
@@ -159,9 +160,10 @@ export class ValidationPanel {
         }
     }
 
-    update(result: ValidationResult) {
+    update(result: ValidationResult, options?: { appendToHistory?: boolean }) {
         const normalized = this.normalizeResult(result);
         this.lastResult = normalized;
+        this.appendToHistory = Boolean(options?.appendToHistory);
         if (!this.panel) {
             this.createPanel();
         }
@@ -183,7 +185,8 @@ export class ValidationPanel {
         if (this.webviewReady) {
             this.panel.webview.postMessage({
                 command: 'setResult',
-                data: this.lastResult
+                data: this.lastResult,
+                appendToHistory: this.appendToHistory
             });
             return;
         }
@@ -193,7 +196,8 @@ export class ValidationPanel {
             if (this.panel && this.webviewReady && this.lastResult) {
                 this.panel.webview.postMessage({
                     command: 'setResult',
-                    data: this.lastResult
+                    data: this.lastResult,
+                    appendToHistory: this.appendToHistory
                 });
             }
         }, 250);
@@ -442,22 +446,33 @@ export class ValidationPanel {
 
             <div class="toolbar">
                 <div>
-                    <button id="copy-all">Copy all to AI</button>
+                    <button id="copy-all">Copy newest to AI</button>
                 </div>
                 <div class="toolbar-status" id="toolbar-status"></div>
             </div>
             
-            <div id="issues-list" class="issues-list"></div>
+            <div id="runs-container" class="issues-list"></div>
 
             <script>
                 const vscode = acquireVsCodeApi();
                 let currentResults = null;
+                let runs = [];
+                let runCounter = 0;
+
+                function escapeAttr(value) {
+                    return String(value || '')
+                        .replaceAll('&', '&amp;')
+                        .replaceAll('"', '&quot;')
+                        .replaceAll("'", '&#39;')
+                        .replaceAll('<', '&lt;')
+                        .replaceAll('>', '&gt;');
+                }
 
                 window.addEventListener('message', event => {
                     const message = event.data;
                     if (!message) return;
                     if (message.command === 'setResult') {
-                        updateResults(message.data);
+                        updateResults(message.data, message.appendToHistory);
                         return;
                     }
                     if (message.command === 'copiedIssue') {
@@ -480,13 +495,47 @@ export class ValidationPanel {
                     vscode.postMessage({ command: 'ready' });
                 }, 0);
 
-                function updateResults(results) {
-                    currentResults = results;
-
-                    const issues = Array.isArray(results?.issues) ? results.issues : [];
-                    const rawIssues = Array.isArray(results?.rawIssues) ? results.rawIssues : [];
+                function updateResults(results, appendToHistory) {
+                    const normalized = results || {};
+                    const issues = Array.isArray(normalized?.issues) ? normalized.issues : [];
+                    const rawIssues = Array.isArray(normalized?.rawIssues) ? normalized.rawIssues : [];
                     const allIssues = issues.length > 0 ? issues : rawIssues;
+                    const fileName = normalized?.fileName || normalized?.metadata?.fileName || '';
+                    const timestamp = Date.now();
 
+                    if (!appendToHistory) {
+                        runs = [];
+                        runCounter = 0;
+                    }
+
+                    const runId = String(timestamp) + ':' + String(runCounter++);
+                    const run = { id: runId, timestamp, fileName, results: normalized, issues: allIssues };
+                    runs.unshift(run);
+                    if (runs.length > 20) runs = runs.slice(0, 20);
+
+                    currentResults = normalized;
+                    updateTopStats(run);
+                    renderRuns();
+
+                    const copyAllBtn = document.getElementById('copy-all');
+                    if (copyAllBtn) {
+                        copyAllBtn.onclick = (ev) => {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            const newest = runs[0];
+                            if (!newest) return;
+                            setToolbarStatus('Copying...');
+                            vscode.postMessage({
+                                command: 'copyAllIssuesToClipboard',
+                                issues: newest.issues,
+                                fileName: newest.fileName
+                            });
+                        };
+                    }
+                }
+
+                function updateTopStats(run) {
+                    const allIssues = Array.isArray(run?.issues) ? run.issues : [];
                     const counts = { critical: 0, major: 0, minor: 0, info: 0 };
                     for (const issue of allIssues) {
                         const s = String(issue?.severity ?? 'info').toLowerCase();
@@ -497,7 +546,7 @@ export class ValidationPanel {
                     }
 
                     const h2 = document.querySelector('h2');
-                    if (h2) h2.textContent = 'AI Validator Results (' + allIssues.length + ')';
+                    if (h2) h2.textContent = 'AI Validator Results (Runs: ' + String(runs.length) + ', Newest issues: ' + String(allIssues.length) + ')';
 
                     const critEl = document.getElementById('critical-count');
                     const majEl = document.getElementById('major-count');
@@ -508,39 +557,53 @@ export class ValidationPanel {
                     if (majEl) majEl.textContent = String(counts.major);
                     if (minEl) minEl.textContent = String(counts.minor);
                     if (infEl) infEl.textContent = String(counts.info);
+                }
 
-                    const issuesList = document.getElementById('issues-list');
-                    if (!issuesList) return;
+                function renderRuns() {
+                    const container = document.getElementById('runs-container');
+                    if (!container) return;
+                    container.innerHTML = '';
 
-                    issuesList.innerHTML = '';
-                    if (allIssues.length === 0) {
-                        issuesList.textContent = 'No issues.';
+                    if (!runs.length) {
+                        container.textContent = 'No issues.';
                         return;
                     }
 
-                    for (const issue of allIssues) {
-                        issuesList.appendChild(createIssueElement(issue));
-                    }
+                    for (let idx = 0; idx < runs.length; idx += 1) {
+                        const run = runs[idx];
+                        const details = document.createElement('details');
+                        details.open = idx === 0;
+                        details.className = 'run';
 
-                    const copyAllBtn = document.getElementById('copy-all');
-                    if (copyAllBtn) {
-                        copyAllBtn.onclick = (ev) => {
-                            ev.preventDefault();
-                            ev.stopPropagation();
-                            setToolbarStatus('Copying...');
-                            vscode.postMessage({
-                                command: 'copyAllIssuesToClipboard',
-                                issues: allIssues,
-                                fileName: currentResults?.fileName || currentResults?.metadata?.fileName || ''
-                            });
-                        };
+                        const summary = document.createElement('summary');
+                        summary.style.cursor = 'pointer';
+
+                        const time = new Date(run.timestamp);
+                        const timeLabel = time.toLocaleTimeString();
+                        const fileLabel = run.fileName ? run.fileName : 'Unknown file';
+                        summary.textContent = fileLabel + ' — ' + timeLabel + ' (' + String(run.issues.length) + ')';
+                        details.appendChild(summary);
+
+                        const list = document.createElement('div');
+                        list.className = 'issues-list';
+                        if (!run.issues.length) {
+                            const empty = document.createElement('div');
+                            empty.textContent = 'No issues.';
+                            list.appendChild(empty);
+                        } else {
+                            for (const issue of run.issues) {
+                                list.appendChild(createIssueElement(issue, run));
+                            }
+                        }
+                        details.appendChild(list);
+                        container.appendChild(details);
                     }
                 }
 
-                function createIssueElement(issue) {
+                function createIssueElement(issue, run) {
                     const div = document.createElement('div');
                     div.className = 'issue';
-                    div.onclick = () => gotoIssue(issue);
+                    div.onclick = () => gotoIssue(issue, run);
                     
                     const severityColor = {
                         critical: 'var(--vscode-errorForeground)',
@@ -568,11 +631,12 @@ export class ValidationPanel {
                     html += '<div class="issue-location">' + (fileName ? (fileName + ' — ') : '') + 'Line ' + line + ', Column ' + column + '</div>';
 
                     const issueId = String(issue.id || '');
+                    const toastId = String(run?.id || '') + ':' + issueId;
                     html += '<div class="issue-actions">';
-                    html += '<button data-action="copy" data-issue-id="' + escapeAttr(issueId) + '">Copy to AI</button>';
+                    html += '<button data-action="copy" data-issue-id="' + escapeAttr(toastId) + '">Copy to AI</button>';
                     html += '</div>';
-                    html += '<div class="issue-toast hidden" id="toast-' + escapeAttr(issueId) + '"></div>';
-                    
+                    html += '<div class="issue-toast hidden" id="toast-' + escapeAttr(toastId) + '"></div>';
+
                     div.innerHTML = html;
 
                     const copyBtn = div.querySelector('button[data-action="copy"]');
@@ -582,15 +646,11 @@ export class ValidationPanel {
                             ev.stopPropagation();
                             const id = String(copyBtn.getAttribute('data-issue-id') || '');
                             showIssueToast(id, 'Copying...');
-                            vscode.postMessage({ command: 'copyIssueToClipboard', issue: issue });
+                            vscode.postMessage({ command: 'copyIssueToClipboard', issue: issue, toastId: id });
                         });
                     }
-                    
-                    return div;
-                }
 
-                function escapeAttr(s) {
-                    return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    return div;
                 }
 
                 function showIssueToast(issueId, text) {
@@ -620,13 +680,14 @@ export class ValidationPanel {
                     }, 3000);
                 }
 
-                function gotoIssue(issue) {
+                function gotoIssue(issue, run) {
                     const line = issue.range?.startLine || issue.line || 1;
                     const column = issue.range?.startCol || issue.column || 1;
+                    const fileName = issue.fileName || issue.file || issue.path || run?.fileName || currentResults?.fileName || currentResults?.metadata?.fileName || '';
                     
                     vscode.postMessage({
                         command: 'gotoIssue',
-                        fileName: issue.fileName || issue.file || issue.path || currentResults?.fileName || currentResults?.metadata?.fileName || '',
+                        fileName: fileName,
                         line: line,
                         column: column
                     });

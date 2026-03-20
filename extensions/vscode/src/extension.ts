@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
 import * as crypto from 'crypto';
+import * as path from 'path';
+import * as fs from 'fs';
 import { DiagnosticsManager } from './diagnostics/DiagnosticsManager';
 import { StatusBarManager } from './ui/StatusBarManager';
 import { ValidationPanel } from './panel/ValidationPanel';
@@ -7,7 +9,9 @@ import { ConfigurationManager } from './config/ConfigurationManager';
 import { ValidationClient } from './client/ValidationClient';
 import { AuthManager } from './auth/AuthManager';
 import { SidebarViewProvider } from './ui/SidebarViewProvider';
+import { ClineIncrementalValidator } from './incremental/ClineIncrementalValidator';
 import { Issue, ValidationResult } from './types/shared';
+import { ExtensionMemoryManager } from './memory/ExtensionMemoryManager';
 
 // Lazy-loaded components
 let validationClient: ValidationClient | undefined;
@@ -20,6 +24,9 @@ let statusBar: StatusBarManager | undefined;
 let panel: ValidationPanel | undefined;
 let extensionUriForPanel: vscode.Uri | undefined;
 let authManager: AuthManager | undefined;
+let sidebarProvider: SidebarViewProvider | undefined;
+let clineIncrementalValidator: ClineIncrementalValidator | undefined;
+let memoryManager: ExtensionMemoryManager | undefined;
 
 // Timeout utility to prevent hanging
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
@@ -112,6 +119,8 @@ async function doInitialize(context: vscode.ExtensionContext): Promise<void> {
         
         diagnosticsManager = new DiagnosticsManager();
         statusBar = new StatusBarManager();
+        clineIncrementalValidator = new ClineIncrementalValidator(diagnosticsManager.getCollection(), context);
+        memoryManager = new ExtensionMemoryManager(context);
         
         // Update status bar based on auth state
         if (!isAuthenticated) {
@@ -126,14 +135,16 @@ async function doInitialize(context: vscode.ExtensionContext): Promise<void> {
             if (!panel) {
                 panel = new ValidationPanel(context.extensionUri);
             }
-            if (configManager && configManager.get('autoValidate')) {
-                context.subscriptions.push(
-                    vscode.workspace.onDidSaveTextDocument(async (document: vscode.TextDocument) => {
-                        await ensureInitialized(context);
-                        await validateFile(document);
-                    })
-                );
-            }
+            context.subscriptions.push(
+                vscode.workspace.onDidSaveTextDocument(async (document: vscode.TextDocument) => {
+                    await ensureInitialized(context);
+                    const enabled = Boolean(configManager?.get('autoValidate'));
+                    if (!enabled) {
+                        return;
+                    }
+                    await validateFile(document, { appendToHistory: true });
+                })
+            );
         }, 2000);
         
         // Connect to WebSocket in background (non-blocking) only if authenticated
@@ -154,6 +165,98 @@ async function doInitialize(context: vscode.ExtensionContext): Promise<void> {
     }
 }
 
+async function validateCustomFiles(filePaths: string) {
+    if (!validationClient || !diagnosticsManager || !statusBar) {
+        vscode.window.showErrorMessage('Extension not fully initialized yet');
+        return;
+    }
+
+    const vc = validationClient;
+    const dm = diagnosticsManager;
+    const sb = statusBar;
+
+    const paths = filePaths.split(',').map(p => p.trim()).filter(p => p.length > 0);
+    if (paths.length === 0) {
+        vscode.window.showWarningMessage('No file paths provided');
+        return;
+    }
+
+    const aggregatedIssues: Issue[] = [];
+    let validatedCount = 0;
+
+    await vscode.window.withProgress(
+        {
+            location: vscode.ProgressLocation.Notification,
+            title: 'AI Validator: Validate Custom Files',
+            cancellable: true
+        },
+        async (progress, token) => {
+            const total = paths.length;
+            sb.update(`Validating files... 0/${total}`, true);
+            progress.report({ message: `Validated 0 / ${total}` });
+
+            for (const filePath of paths) {
+                if (token.isCancellationRequested) break;
+
+                let fullPath = filePath;
+                if (!path.isAbsolute(filePath) && vscode.workspace.workspaceFolders?.[0]) {
+                    fullPath = path.join(vscode.workspace.workspaceFolders[0].uri.fsPath, filePath);
+                }
+
+                if (!fs.existsSync(fullPath)) {
+                    console.warn('[AI Validator] File not found:', fullPath);
+                    validatedCount += 1;
+                    continue;
+                }
+
+                try {
+                    const content = fs.readFileSync(fullPath, 'utf-8');
+                    const ext = path.extname(fullPath).slice(1);
+                    const languageId = ext === 'ts' ? 'typescript' : ext === 'tsx' ? 'typescriptreact' : ext === 'js' ? 'javascript' : ext === 'jsx' ? 'javascriptreact' : ext === 'py' ? 'python' : ext;
+
+                    const result = await vc.validateSync({
+                        content,
+                        fileName: fullPath,
+                        language: languageId,
+                        preferences: {
+                            maxIssues: (configManager?.get('maxIssues') as number) || 100,
+                            privacyMode: (configManager?.get('privacyMode') as string) || 'local-first',
+                            skipArchitectural: true
+                        }
+                    });
+
+                    validatedCount += 1;
+                    const issues = (result?.issues || []).map((i: any) => ({ ...i, fileName: i?.fileName || fullPath }));
+                    aggregatedIssues.push(...(issues as any));
+
+                    if (result?.issues?.length) {
+                        dm.setDiagnostics(vscode.Uri.file(fullPath), result.issues);
+                    }
+
+                    sb.update(`Validating files... ${validatedCount}/${total}`, true);
+                    progress.report({ message: `Validated ${validatedCount} / ${total}`, increment: (100 / total) });
+                } catch (err) {
+                    console.error('[AI Validator] Validation failed for', fullPath, err);
+                    validatedCount += 1;
+                }
+            }
+        }
+    );
+
+    if (aggregatedIssues.length > 0) {
+        sidebarProvider?.update({ issues: aggregatedIssues, rawIssues: [], metadata: { validatorVersion: '1.0', executionTime: 0, validatorsUsed: ['ai-validator'] } }, { appendToHistory: true });
+    }
+
+    const count = aggregatedIssues.length;
+    if (count === 0) {
+        statusBar.update('✓ No issues', false);
+        vscode.window.showInformationMessage(`Validated ${validatedCount} files. No issues found.`);
+    } else {
+        statusBar.update(`${count} issues found`, false);
+        vscode.window.showInformationMessage(`Validated ${validatedCount} files. Found ${count} issues.`);
+    }
+}
+
 export function activate(context: vscode.ExtensionContext) {
     try {
         console.log('AI Validator extension activating (fast mode)');
@@ -168,10 +271,14 @@ export function activate(context: vscode.ExtensionContext) {
             validationClient = new ValidationClient(configManager);
         }
 
+        // Register sidebar view provider with auth manager
+        if (!authManager) {
+            authManager = new AuthManager(context, configManager.get('apiUrl') as string);
+        }
         context.subscriptions.push(
             vscode.window.registerWebviewViewProvider(
                 SidebarViewProvider.viewType,
-                new SidebarViewProvider(context.extensionUri, validationClient)
+                (sidebarProvider = new SidebarViewProvider(context.extensionUri, validationClient, authManager))
             )
         );
         
@@ -241,20 +348,20 @@ export function activate(context: vscode.ExtensionContext) {
                 await ensureInitialized(context);
                 return validateFile();
             }),
+            vscode.commands.registerCommand('aiValidator.validateWorkspace', async () => {
+                await ensureInitialized(context);
+                return validateWorkspace();
+            }),
+            vscode.commands.registerCommand('aiValidator.validateCustomFiles', async (filePaths: string) => {
+                await ensureInitialized(context);
+                return validateCustomFiles(filePaths);
+            }),
             vscode.commands.registerCommand('aiValidator.openPanel', async () => {
                 await ensureInitialized(context);
-                if (!panel) {
-                    panel = new ValidationPanel(context.extensionUri);
-                }
-                panel.show();
+                sidebarProvider?.show(false);
             }),
             vscode.commands.registerCommand('aiValidator.debugPanel', async () => {
                 await ensureInitialized(context);
-                if (!panel) {
-                    panel = new ValidationPanel(context.extensionUri);
-                }
-                panel.show();
-
                 const fakeResult: ValidationResult = {
                     issues: [
                         {
@@ -307,7 +414,7 @@ export function activate(context: vscode.ExtensionContext) {
                 };
 
                 console.log('[AI Validator] debugPanel sending fakeResult:', fakeResult);
-                panel.update(fakeResult);
+                sidebarProvider?.update(fakeResult, { appendToHistory: false });
             }),
             vscode.commands.registerCommand('aiValidator.sendFeedback', async (feedback) => {
                 await ensureInitialized(context);
@@ -346,6 +453,84 @@ export function activate(context: vscode.ExtensionContext) {
                 await authManager.logout();
                 validationClient?.clearAuthManager();
                 statusBar?.showLoginPrompt(configManager?.get('apiUrl') as string);
+            }),
+            // Memory/Checkpoint commands
+            vscode.commands.registerCommand('aiValidator.memory.timeline', async () => {
+                await ensureInitialized(context);
+                if (!memoryManager) {
+                    vscode.window.showErrorMessage('Memory manager not initialized');
+                    return;
+                }
+                const editor = vscode.window.activeTextEditor;
+                const filePath = editor?.document.fileName;
+                const timeline = memoryManager.getTimeline(filePath);
+                
+                if (timeline.length === 0) {
+                    vscode.window.showInformationMessage('No validation history found' + (filePath ? ` for ${path.basename(filePath)}` : ''));
+                    return;
+                }
+                
+                const items = timeline.slice(0, 20).map(entry => ({
+                    label: `${new Date(entry.timestamp).toLocaleString()}`,
+                    description: `${entry.validationResult?.issues?.length || 0} issues`,
+                    detail: entry.hasFixes ? 'Has AI fixes' : entry.restored ? 'Restored' : 'Validated',
+                    entry
+                }));
+                
+                const selected = await vscode.window.showQuickPick(items, {
+                    placeHolder: 'Select validation to view diff or restore'
+                });
+                
+                if (selected?.entry.snapshot) {
+                    const action = await vscode.window.showQuickPick([
+                        { label: 'View Diff', action: 'diff' },
+                        { label: 'Restore Original', action: 'restore' }
+                    ], { placeHolder: 'Select action' });
+                    
+                    if (action?.action === 'diff') {
+                        await memoryManager.showDiff(selected.entry.snapshot.timestamp);
+                    } else if (action?.action === 'restore') {
+                        await memoryManager.restoreSnapshot(selected.entry.snapshot.timestamp);
+                    }
+                }
+            }),
+            vscode.commands.registerCommand('aiValidator.memory.restore', async () => {
+                await ensureInitialized(context);
+                if (!memoryManager) {
+                    vscode.window.showErrorMessage('Memory manager not initialized');
+                    return;
+                }
+                const editor = vscode.window.activeTextEditor;
+                const filePath = editor?.document.fileName;
+                const snapshots = memoryManager.getSnapshots(filePath);
+                
+                if (snapshots.length === 0) {
+                    vscode.window.showInformationMessage('No snapshots found' + (filePath ? ` for ${path.basename(filePath)}` : ''));
+                    return;
+                }
+                
+                const items = snapshots.map(s => ({
+                    label: `${new Date(s.timestamp).toLocaleString()}`,
+                    description: `${s.issuesFound} issues found`,
+                    timestamp: s.timestamp
+                }));
+                
+                const selected = await vscode.window.showQuickPick(items, {
+                    placeHolder: 'Select snapshot to restore'
+                });
+                
+                if (selected) {
+                    await memoryManager.restoreSnapshot(selected.timestamp);
+                }
+            }),
+            vscode.commands.registerCommand('aiValidator.memory.stats', async () => {
+                await ensureInitialized(context);
+                const stats = memoryManager?.getStats();
+                if (stats) {
+                    vscode.window.showInformationMessage(
+                        `Memory: ${stats.validations} validations, ${stats.snapshots} snapshots, ${stats.files} files tracked`
+                    );
+                }
             })
         ];
         
@@ -362,13 +547,17 @@ export function activate(context: vscode.ExtensionContext) {
 }
 
 async function validateSelection() {
+    console.log('[VillaExtension] validateSelection() called');
+    
     if (!validationClient || !diagnosticsManager || !statusBar) {
+        console.error('[VillaExtension] Extension not fully initialized yet');
         vscode.window.showErrorMessage('Extension not fully initialized yet');
         return;
     }
     
     const editor = vscode.window.activeTextEditor;
     if (!editor) {
+        console.warn('[VillaExtension] No active editor');
         vscode.window.showWarningMessage('No active editor');
         return;
     }
@@ -377,6 +566,9 @@ async function validateSelection() {
     const content = document.getText();
     const fileName = document.fileName;
     const language = document.languageId;
+    
+    console.log(`[VillaExtension] Validating file: ${fileName} (${language})`);
+    console.log(`[VillaExtension] Content length: ${content.length} chars`);
     
     // Get selection if any
     const selection = editor.selection;
@@ -396,11 +588,15 @@ async function validateSelection() {
             startLine: selection.start.line + 1,
             endLine: selection.end.line + 1
         };
+        console.log(`[VillaExtension] Selection mode: lines ${selectionLineRange.startLine}-${selectionLineRange.endLine}`);
+    } else {
+        console.log('[VillaExtension] Full file mode');
     }
     
     statusBar.update('Validating...', true);
     
     try {
+        console.log('[VillaExtension] Calling validationClient.validateSync...');
         const result = await validationClient.validateSync({
             content: validationContent,
             fileName,
@@ -415,15 +611,15 @@ async function validateSelection() {
             selectionRanges
         });
         
+        console.log(`[VillaExtension] Validation complete: ${result?.issues?.length || 0} issues found`);
+        
         if (result) {
             // Store the validation result for Apply Fix and Dismiss buttons
             lastValidationResult = result;
             
             diagnosticsManager.setDiagnostics(document.uri, result.issues || []);
             
-            if (panel) {
-                panel.update(result);
-            }
+            sidebarProvider?.update(result, { appendToHistory: false });
             
             const issueCount = result.issues?.length || 0;
             if (issueCount === 0) {
@@ -455,6 +651,7 @@ async function validateSelection() {
             }
         }
     } catch (error: any) {
+        console.error('[VillaExtension] Validation error:', error);
         // Better error handling with specific messages
         let errorMessage = 'Validation failed';
         
@@ -502,8 +699,14 @@ async function validateSelection() {
     }
 }
 
-async function validateFile(targetDocument?: vscode.TextDocument) {
+async function validateFile(
+    targetDocument?: vscode.TextDocument,
+    options?: { appendToHistory?: boolean }
+) {
+    console.log('[VillaExtension] validateFile() called');
+    
     if (!validationClient || !diagnosticsManager || !statusBar) {
+        console.error('[VillaExtension] Extension not fully initialized yet');
         vscode.window.showErrorMessage('Extension not fully initialized yet');
         return;
     }
@@ -511,56 +714,106 @@ async function validateFile(targetDocument?: vscode.TextDocument) {
     const editor = vscode.window.activeTextEditor;
     const document = targetDocument ?? editor?.document;
     if (!document) {
+        console.warn('[VillaExtension] No active editor');
         vscode.window.showWarningMessage('No active editor');
         return;
     }
 
-    const content = document.getText();
     const filePath = document.fileName;
-    const contentHash = hashText(content);
-    if (lastValidatedHash.get(filePath) === contentHash) {
-        return;
-    }
+    const contentHash = hashText(document.getText());
+    
+    console.log(`[VillaExtension] Validating file: ${filePath}`);
+    console.log(`[VillaExtension] Content hash: ${contentHash}`);
     
     statusBar.update('Validating...', true);
 
     try {
         await runSingleFlight(async () => {
-            const result = await validationClient!.validateSync({
-                content,
-                fileName: filePath,
-                language: document.languageId,
-                preferences: {
-                    maxIssues: configManager?.get('maxIssues') as number || 100,
-                    privacyMode: configManager?.get('privacyMode') as string || 'local-first',
-                    skipArchitectural: true
-                }
-            });
+            console.log('[VillaExtension] Running validation...');
+            
+            // Use incremental validation if we have previous content for this file
+            let result: ValidationResult;
+            
+            if (clineIncrementalValidator) {
+                console.log('[VillaExtension] Using Cline incremental validation');
+                result = await clineIncrementalValidator.validate(
+                    document,
+                    async (content: string, filePath: string, lineRanges?: Array<{startLine: number, endLine: number}>) => {
+                        console.log(`[VillaExtension] Validation callback, content length: ${content.length}`);
+                        if (lineRanges) {
+                            console.log(`[VillaExtension] Partial validation with ${lineRanges.length} range(s)`);
+                        }
+                        
+                        // Build validation request
+                        const validationRequest: any = {
+                            content: content,
+                            fileName: filePath,
+                            language: document.languageId,
+                            preferences: {
+                                maxIssues: configManager?.get('maxIssues') as number || 100,
+                                privacyMode: configManager?.get('privacyMode') as string || 'local-first',
+                                skipArchitectural: true
+                            }
+                        };
+                        
+                        // Add line ranges for partial validation if provided
+                        if (lineRanges && lineRanges.length > 0) {
+                            // Use the first range for now (API supports single range)
+                            // Or combine multiple ranges into one
+                            const minStart = Math.min(...lineRanges.map(r => r.startLine));
+                            const maxEnd = Math.max(...lineRanges.map(r => r.endLine));
+                            validationRequest.selectionLineRange = {
+                                startLine: minStart,
+                                endLine: maxEnd
+                            };
+                            console.log(`[VillaExtension] Sending partial validation for lines ${minStart}-${maxEnd}`);
+                        }
+                        
+                        const partialResult = await validationClient!.validateSync(validationRequest);
+                        return partialResult;
+                    }
+                );
+            } else {
+                console.log('[VillaExtension] Using full validation (no Cline incremental validator)');
+                // Fallback to full validation if incremental validator not initialized
+                result = await validationClient!.validateSync({
+                    content: document.getText(),
+                    fileName: filePath,
+                    language: document.languageId,
+                    preferences: {
+                        maxIssues: configManager?.get('maxIssues') as number || 100,
+                        privacyMode: configManager?.get('privacyMode') as string || 'local-first',
+                        skipArchitectural: true
+                    }
+                });
+            }
+
+            console.log(`[VillaExtension] Validation complete: ${result?.issues?.length || 0} issues found`);
 
             // Check if result and issues exist
             if (!result || !result.issues) {
+                console.warn('[VillaExtension] No validation results received');
                 vscode.window.showWarningMessage('No validation results received');
                 statusBar!.update('No issues', false);
                 return;
             }
 
-            lastValidatedHash.set(filePath, contentHash);
-            
             // Store the validation result for Apply Fix and Dismiss buttons
             lastValidationResult = result;
+
+            // Record in memory timeline
+            memoryManager?.recordValidation(document, result);
 
             // Update diagnostics to show squiggly lines in editor
             diagnosticsManager!.setDiagnostics(document.uri, result.issues);
             
             // Always create/update and show panel with results
-            if (!panel) {
-                panel = new ValidationPanel(extensionUriForPanel ?? vscode.Uri.file(process.cwd()));
-            }
-            panel.update(result);
-            panel.show();
+            sidebarProvider?.update(result, { appendToHistory: Boolean(options?.appendToHistory) });
             
             // Show a message about the results
             const fixableCount = result.issues.filter((i: {suggestedFix?: unknown}) => i.suggestedFix).length;
+            console.log(`[VillaExtension] Fixable issues: ${fixableCount}`);
+            
             if (fixableCount > 0) {
                 vscode.window.showInformationMessage(
                     `Found ${result.issues.length} issues (${fixableCount} fixable). Use 'Open Validation Panel' to see details.`,
@@ -575,6 +828,7 @@ async function validateFile(targetDocument?: vscode.TextDocument) {
             statusBar!.update(`${result.issues.length} issues found`);
         });
     } catch (error: any) {
+        console.error('[VillaExtension] Validation error:', error);
         // Better error handling with specific messages
         let errorMessage = 'Validation failed';
         
@@ -610,6 +864,144 @@ async function validateFile(targetDocument?: vscode.TextDocument) {
         
         vscode.window.showErrorMessage(errorMessage);
         console.error('[AI Validator] Validation error:', error);
+        statusBar.update('Error', false);
+    }
+}
+
+async function validateWorkspace() {
+    if (!validationClient || !diagnosticsManager || !statusBar) {
+        vscode.window.showErrorMessage('Extension not fully initialized yet');
+        return;
+    }
+
+    const vc = validationClient;
+    const dm = diagnosticsManager;
+    const sb = statusBar;
+
+    const folders = vscode.workspace.workspaceFolders;
+    if (!folders || folders.length === 0) {
+        vscode.window.showWarningMessage('No workspace folder is open');
+        return;
+    }
+
+    const includeGlobs = [
+        '**/*.ts',
+        '**/*.tsx',
+        '**/*.js',
+        '**/*.jsx',
+        '**/*.py',
+        '**/*.java',
+        '**/*.cs',
+        '**/*.cpp',
+        '**/*.c'
+    ];
+
+    const excludeGlob = '{**/node_modules/**,**/dist/**,**/build/**,**/.next/**,**/.git/**,**/out/**,**/coverage/**}';
+
+    try {
+        // Find ALL files without limit (like the old version's fixEntireProject)
+        const uris: vscode.Uri[] = [];
+
+        for (const g of includeGlobs) {
+            const found = await vscode.workspace.findFiles(g, excludeGlob);
+            for (const u of found) {
+                if (!uris.find(x => x.fsPath === u.fsPath)) uris.push(u);
+            }
+        }
+
+        if (uris.length === 0) {
+            vscode.window.showInformationMessage('No supported source files found in workspace');
+            statusBar.update('No files', false);
+            return;
+        }
+
+        const aggregatedIssues: Issue[] = [];
+        let validatedCount = 0;
+
+        await vscode.window.withProgress(
+            {
+                location: vscode.ProgressLocation.Notification,
+                title: 'AI Validator: Validate Workspace',
+                cancellable: true
+            },
+            async (progress, token) => {
+                const total = uris.length;
+                sb.update(`Validating workspace... 0/${total}`, true);
+                progress.report({ message: `Validated 0 / ${total}` });
+
+                for (const uri of uris) {
+                    if (token.isCancellationRequested) {
+                        break;
+                    }
+
+                    const doc = await vscode.workspace.openTextDocument(uri);
+                    const content = doc.getText();
+                    const filePath = doc.fileName;
+
+                    let result: ValidationResult | undefined;
+                    try {
+                        result = await vc.validateSync({
+                            content,
+                            fileName: filePath,
+                            language: doc.languageId,
+                            preferences: {
+                                maxIssues: (configManager?.get('maxIssues') as number) || 100,
+                                privacyMode: (configManager?.get('privacyMode') as string) || 'local-first',
+                                skipArchitectural: true
+                            }
+                        });
+                    } catch (err) {
+                        console.error('[AI Validator] Workspace validation failed for', filePath, err);
+                        validatedCount += 1;
+                        const msg = `Validated ${validatedCount} / ${total}`;
+                        sb.update(`Validating workspace... ${validatedCount}/${total}`, true);
+                        progress.report({ message: msg, increment: (100 / total) });
+                        continue;
+                    }
+
+                    validatedCount += 1;
+                    const issues = (result?.issues || []).map((i: any) => ({
+                        ...i,
+                        fileName: i?.fileName || filePath
+                    }));
+                    aggregatedIssues.push(...(issues as any));
+
+                    if (result?.issues?.length) {
+                        dm.setDiagnostics(uri, result.issues);
+                    }
+
+                    const msg = `Validated ${validatedCount} / ${total}`;
+                    sb.update(`Validating workspace... ${validatedCount}/${total}`, true);
+                    progress.report({ message: msg, increment: (100 / total) });
+                }
+            }
+        );
+
+        const aggregateResult: ValidationResult = {
+            issues: aggregatedIssues as any,
+            rawIssues: [],
+            metadata: {
+                validatorVersion: 'workspace',
+                executionTime: 0,
+                validatorsUsed: ['workspace'],
+                fileName: `Workspace (${validatedCount} files)`
+            } as any
+        };
+
+        lastValidationResult = aggregateResult;
+        sidebarProvider?.update(aggregateResult, { appendToHistory: false });
+
+        const count = aggregatedIssues.length;
+        if (count === 0) {
+            statusBar.update('✓ No issues', false);
+            vscode.window.showInformationMessage(`Workspace validated (${validatedCount} files). No issues found.`);
+        } else {
+            statusBar.update(`${count} issues found`, false);
+            vscode.window.showInformationMessage(`Workspace validated (${validatedCount} files). Found ${count} issues.`);
+        }
+    } catch (error) {
+        console.error('[AI Validator] validateWorkspace failed:', error);
+        vscode.window.showErrorMessage('Workspace validation failed');
         statusBar.update('Error', false);
     }
 }

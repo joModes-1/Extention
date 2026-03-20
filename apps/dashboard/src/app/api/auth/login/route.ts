@@ -7,7 +7,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     if (!API_URL) {
       return NextResponse.json(
         { success: false, error: { message: 'Server misconfigured: missing API_URL (or NEXT_PUBLIC_API_URL) env var' } },
-        { status: 500 }
+        { status: 500 }   
       );
     }
 

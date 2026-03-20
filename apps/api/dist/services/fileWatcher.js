@@ -35,8 +35,10 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.fileWatcher = exports.FileWatcherService = void 0;
 const path = __importStar(require("path"));
+const fs = __importStar(require("fs/promises"));
 const events_1 = require("events");
 const logger_1 = require("../config/logger");
+const WorkspaceGraphManager_1 = require("./WorkspaceGraphManager");
 // chokidar is ESM-only, lazy load it
 let chokidar = null;
 async function loadChokidar() {
@@ -211,10 +213,30 @@ class FileWatcherService extends events_1.EventEmitter {
     /**
      * Handle file change event
      */
-    handleFileChange(type, filePath) {
+    async handleFileChange(type, filePath) {
         // Filter out non-code files
         if (!this.isCodeFile(filePath)) {
             return;
+        }
+        // Update workspace graph for incremental tracking
+        const workspaceGraphManager = (0, WorkspaceGraphManager_1.getWorkspaceGraphManager)(process.cwd());
+        if (type === 'unlink') {
+            workspaceGraphManager.removeFile(filePath);
+            logger_1.logger.info('File removed from workspace graph via watcher', { filePath });
+        }
+        else if (type === 'add' || type === 'change') {
+            try {
+                const content = await fs.readFile(filePath, 'utf-8');
+                await workspaceGraphManager.updateFile(filePath, content);
+                logger_1.logger.info('Workspace graph updated via file watcher', {
+                    filePath,
+                    changeType: type,
+                    totalFiles: workspaceGraphManager.getGraphSummary().totalFiles
+                });
+            }
+            catch (err) {
+                logger_1.logger.error('Failed to update workspace graph', { filePath, error: err.message });
+            }
         }
         const event = {
             type,

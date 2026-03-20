@@ -34,8 +34,89 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.IncrementalValidator = void 0;
+exports.computeContentHash = computeContentHash;
+exports.extractChangedSlices = extractChangedSlices;
 const vscode = __importStar(require("vscode"));
 const diffAnalyzer_1 = require("./diffAnalyzer");
+/**
+ * Compute hash of content using crypto (or fallback)
+ */
+function computeContentHash(content) {
+    try {
+        // Try to use crypto if available
+        const crypto = require('crypto');
+        return crypto.createHash('sha256').update(content).digest('hex').substring(0, 16);
+    }
+    catch {
+        // Fallback to simple hash
+        let hash = 0;
+        for (let i = 0; i < content.length; i++) {
+            const char = content.charCodeAt(i);
+            hash = ((hash << 5) - hash) + char;
+            hash = hash & hash;
+        }
+        return hash.toString(36);
+    }
+}
+/**
+ * Extract changed slices from file content with context
+ * Returns array of slices for AI validation
+ */
+function extractChangedSlices(filePath, newContent, oldContent, contextLines = 5) {
+    // If no previous content, return full file as single slice
+    if (!oldContent) {
+        const lines = newContent.split('\n');
+        return [{
+                sliceId: `${filePath}:full`,
+                filePath,
+                startLine: 1,
+                endLine: lines.length,
+                changedLines: Array.from({ length: lines.length }, (_, i) => i + 1),
+                content: newContent,
+                contextBefore: [],
+                contextAfter: [],
+                changeType: 'modified'
+            }];
+    }
+    const diffAnalyzer = new diffAnalyzer_1.DiffAnalyzer();
+    const diff = diffAnalyzer.computeDiff({
+        originalContent: oldContent,
+        newContent,
+        fileName: filePath
+    });
+    const slices = [];
+    const newLines = newContent.split('\n');
+    // Process each affected range into a slice with context
+    for (const range of diff.affectedRanges) {
+        // Calculate slice boundaries with context
+        const sliceStart = Math.max(1, range.startLine - contextLines);
+        const sliceEnd = Math.min(newLines.length, range.endLine + contextLines);
+        // Get context lines
+        const contextBefore = newLines.slice(sliceStart - 1, range.startLine - 1);
+        const contextAfter = newLines.slice(range.endLine, sliceEnd);
+        // Get changed lines within this range
+        const changedLines = [];
+        if (range.type === 'added' || range.type === 'modified') {
+            for (let i = range.startLine; i <= range.endLine; i++) {
+                changedLines.push(i);
+            }
+        }
+        // Build slice content
+        const sliceContent = newLines.slice(sliceStart - 1, sliceEnd).join('\n');
+        slices.push({
+            sliceId: `${filePath}:${range.startLine}-${range.endLine}`,
+            filePath,
+            startLine: sliceStart,
+            endLine: sliceEnd,
+            changedLines,
+            content: sliceContent,
+            contextBefore,
+            contextAfter,
+            changeType: range.type
+        });
+    }
+    return slices;
+}
 /**
  * Manages incremental validation for the VS Code extension
  */
@@ -86,8 +167,13 @@ class IncrementalValidator {
         }
         // Get lines to validate with context
         const linesToValidate = this.diffAnalyzer.getLinesToValidate(input, this.config.contextLines);
-        // Validate only changed portions
-        const partialResults = await this.validateLines(document, linesToValidate, fullValidator);
+        // Extract just the changed line numbers (not context lines)
+        const changedLineNumbers = diffOutput.changes.added.map(a => a.lineNumber)
+            .concat(diffOutput.changes.modified.map(m => m.lineNumber));
+        // Validate only changed portions (but send full content with range)
+        const partialResults = await this.validateLines(document, linesToValidate, currentContent, // Send FULL content
+        changedLineNumbers, // Tell AI which lines actually changed
+        fullValidator);
         // Merge with cached results for unchanged portions
         const mergedResults = this.mergeValidationResults(document, partialResults, diffOutput.affectedRanges);
         // Update cache and diagnostics
@@ -97,32 +183,18 @@ class IncrementalValidator {
     }
     /**
      * Validate specific lines of the document
+     * FIXED: Sends full file content with changed lines marked for AI context
      */
-    async validateLines(document, lines, validator) {
+    async validateLines(document, lines, fullContent, changedLineNumbers, validator) {
         if (lines.length === 0)
             return [];
-        // Create partial content for validation
-        const partialContent = lines.map(l => l.content).join('\n');
-        // Run validation on partial content
-        const results = await validator(partialContent);
-        // Adjust line numbers to match original document
-        const adjustedResults = results.map(result => {
-            const adjustedIssues = result.issues.map((issue) => {
-                // Find the corresponding line in the original document
-                const lineIndex = Math.min(issue.line - 1, lines.length - 1);
-                const originalLine = lines[lineIndex]?.lineNumber || issue.line;
-                return {
-                    ...issue,
-                    line: originalLine,
-                    endLine: issue.endLine ? originalLine + (issue.endLine - issue.line) : undefined
-                };
-            });
-            return {
-                ...result,
-                issues: adjustedIssues
-            };
-        });
-        return adjustedResults;
+        // Find the min and max changed lines
+        const minLine = Math.min(...changedLineNumbers);
+        const maxLine = Math.max(...changedLineNumbers);
+        // Run validation on FULL content with selection range indicating changed lines
+        // This gives AI full file context while focusing on changed section
+        const results = await validator(fullContent, { startLine: minLine, endLine: maxLine });
+        return results;
     }
     /**
      * Merge new validation results with cached results
@@ -134,6 +206,7 @@ class IncrementalValidator {
             // Cache expired or doesn't exist
             this.cache.set(uri, {
                 hash: this.computeHash(document.getText()),
+                content: document.getText(), // Store content for diff
                 results: newResults,
                 timestamp: Date.now()
             });
@@ -178,9 +251,10 @@ class IncrementalValidator {
                 }
             }
         }
-        // Update cache
+        // Update cache with content
         this.cache.set(uri, {
             hash: this.computeHash(document.getText()),
+            content: document.getText(), // Store content for diff
             results: merged,
             timestamp: Date.now()
         });
@@ -227,16 +301,53 @@ class IncrementalValidator {
     }
     /**
      * Compute hash of content for caching
+     * Uses crypto when available, falls back to simple hash
      */
     computeHash(content) {
-        // Simple hash for demo - in production use crypto
-        let hash = 0;
-        for (let i = 0; i < content.length; i++) {
-            const char = content.charCodeAt(i);
-            hash = ((hash << 5) - hash) + char;
-            hash = hash & hash;
+        return computeContentHash(content);
+    }
+    /**
+     * Check if file has changed based on hash
+     * Returns null if no previous content (new file)
+     */
+    hasFileChanged(filePath, content) {
+        const currentHash = computeContentHash(content);
+        const cached = this.cache.get(filePath);
+        if (!cached) {
+            return { changed: true, oldContent: null };
         }
-        return hash.toString(36);
+        const hashChanged = cached.hash !== currentHash;
+        return {
+            changed: hashChanged,
+            oldContent: hashChanged ? cached.content : null
+        };
+    }
+    /**
+     * Extract slices for AI validation from file content
+     * Uses 5 lines of context above and below changes
+     */
+    extractSlicesForValidation(filePath, content) {
+        const { changed, oldContent } = this.hasFileChanged(filePath, content);
+        if (!changed) {
+            // File unchanged - can skip validation
+            return { slices: [], skipValidation: true };
+        }
+        // Extract slices with 5 lines of context
+        const slices = extractChangedSlices(filePath, content, oldContent, 5);
+        // Update cache with new content
+        this.updateCache(filePath, content, []);
+        return { slices, skipValidation: false };
+    }
+    /**
+     * Update cache entry for file
+     */
+    updateCache(filePath, content, results) {
+        this.cache.set(filePath, {
+            hash: computeContentHash(content),
+            content, // Store full content for diff
+            results,
+            timestamp: Date.now()
+        });
     }
     /**
      * Clear cache for a specific document

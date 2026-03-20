@@ -36,6 +36,10 @@ interface PendingDiff {
 export class InlineDiffProvider {
   private pendingDiffs = new Map<string, PendingDiff>();
 
+  private escapeMarkdownCodeFence(input: string): string {
+    return String(input ?? '').split('```').join('``\u200b`');
+  }
+
   // Decoration types for showing changes (Cursor-style)
   private decorationTypes = {
     // Green background for NEW/ADDED lines
@@ -110,7 +114,7 @@ export class InlineDiffProvider {
       removedDecorations.push({
         range: line.range,
         hoverMessage: new vscode.MarkdownString(
-          `**Will be replaced:**\n\n\`\`\`\n${change.originalText}\n\`\`\`\n\n**With:**\n\n\`\`\`\n${change.newText}\n\`\`\``
+          `**Will be replaced:**\n\n\`\`\`\n${this.escapeMarkdownCodeFence(change.originalText)}\n\`\`\`\n\n**With:**\n\n\`\`\`\n${this.escapeMarkdownCodeFence(change.newText)}\n\`\`\``
         )
       });
 
@@ -130,7 +134,7 @@ export class InlineDiffProvider {
               color: '#ff6b6b'
             }
           },
-          hoverMessage: new vscode.MarkdownString('Removed:\n\n```\n' + change.originalText + '\n```')
+          hoverMessage: new vscode.MarkdownString('Removed:\n\n```\n' + this.escapeMarkdownCodeFence(change.originalText) + '\n```')
         });
       }
 
@@ -150,7 +154,7 @@ export class InlineDiffProvider {
               fontStyle: 'italic'
             }
           },
-          hoverMessage: new vscode.MarkdownString('Suggested:\n\n```\n' + change.newText + '\n```')
+          hoverMessage: new vscode.MarkdownString('Suggested:\n\n```\n' + this.escapeMarkdownCodeFence(change.newText) + '\n```')
         });
 
         // small indicator to the left on the original line

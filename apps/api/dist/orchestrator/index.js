@@ -52,6 +52,7 @@ const events_1 = require("events");
 const path = __importStar(require("path"));
 const fs = __importStar(require("fs/promises"));
 const ModelProvider_1 = require("../models/ModelProvider");
+const WorkspaceGraphManager_1 = require("../services/WorkspaceGraphManager");
 const VILLA_FULL_FILE_MAX_CHARS = 8_000;
 const VILLA_MAX_CHUNK_CHARS = 6_000;
 const VILLA_TRUTH_PACK_MAX_CHARS = 4_000;
@@ -171,16 +172,59 @@ async function buildTruthPack(workspaceRoot, fileName, content) {
     return clampText(`VILLA_TRUTH_PACK_JSON:\n${JSON.stringify(truth, null, 2)}\n`, VILLA_TRUTH_PACK_MAX_CHARS);
 }
 async function buildVillaAiInput(workspaceRoot, options, redactedContent) {
-    const isSmall = redactedContent.length <= VILLA_FULL_FILE_MAX_CHARS;
-    if (isSmall) {
+    // FIXED: Always use partial validation when selectionLineRange is provided
+    // This enables true incremental validation - only validate changed lines
+    const hasLineRange = options.selectionLineRange || options.selectionRanges?.length;
+    // Convert selectionLineRange to selectionRanges if needed
+    let effectiveSelectionRanges = options.selectionRanges;
+    if (!effectiveSelectionRanges && options.selectionLineRange) {
+        const lines = redactedContent.split('\n');
+        const startLine = Math.max(0, options.selectionLineRange.startLine - 1); // 0-based
+        const endLine = Math.min(lines.length, options.selectionLineRange.endLine);
+        // Calculate character positions from line numbers
+        let startChar = 0;
+        for (let i = 0; i < startLine; i++) {
+            startChar += lines[i].length + 1; // +1 for newline
+        }
+        let endChar = startChar;
+        for (let i = startLine; i < endLine; i++) {
+            endChar += lines[i].length + 1;
+        }
+        effectiveSelectionRanges = [{ start: startChar, end: endChar }];
+        logger_1.logger.info('Partial validation: converting line range to char range', {
+            lineRange: options.selectionLineRange,
+            charRange: { start: startChar, end: endChar },
+            linesSelected: endLine - startLine,
+            totalLines: lines.length
+        });
+    }
+    // If we have a specific range, always use chunk mode (even for small files)
+    // This enables incremental validation to save tokens
+    if (effectiveSelectionRanges) {
         const truthPack = await buildTruthPack(workspaceRoot, options.fileName, redactedContent);
+        const { chunk, range } = extractChunk(redactedContent, effectiveSelectionRanges);
+        logger_1.logger.info('Running PARTIAL validation on selected chunk', {
+            originalLength: redactedContent.length,
+            chunkLength: chunk.length,
+            reduction: `${Math.round((1 - chunk.length / redactedContent.length) * 100)}%`,
+            charRange: range
+        });
+        const rangeLine = range ? `VILLA_TARGET_RANGE_CHARS: ${range.start}-${range.end}\n` : '';
+        return {
+            mode: 'chunk',
+            content: `${truthPack}\nVILLA_TARGET_MODE: partial\nVILLA_PARTIAL_CONTEXT: Validating only changed lines. Full file cached.\n${rangeLine}\nVILLA_TARGET_CHUNK:\n${chunk}`
+        };
+    }
+    // No selection range - use standard full file or chunk based on size
+    const isSmall = redactedContent.length <= VILLA_FULL_FILE_MAX_CHARS;
+    const truthPack = await buildTruthPack(workspaceRoot, options.fileName, redactedContent);
+    if (isSmall) {
         return {
             mode: 'full',
             content: `${truthPack}\nVILLA_TARGET_MODE: full-file\n\n${redactedContent}`
         };
     }
-    const truthPack = await buildTruthPack(workspaceRoot, options.fileName, redactedContent);
-    const { chunk, range } = extractChunk(redactedContent, options.selectionRanges);
+    const { chunk, range } = extractChunk(redactedContent, effectiveSelectionRanges);
     const rangeLine = range ? `VILLA_TARGET_RANGE_CHARS: ${range.start}-${range.end}\n` : '';
     return {
         mode: 'chunk',
@@ -509,10 +553,37 @@ async function orchestrateValidation(options) {
     logger_1.logger.info('Starting validation', {
         mode: options.mode || 'sync',
         source: options.source || 'manual',
-        file: options.fileName || 'N/A'
+        file: options.fileName || 'N/A',
+        scope: options.validationScope || (options.selectionRanges?.length ? 'selection' : 'full_file'),
+        contentLength: options.content?.length,
+        selectionLineRange: options.selectionLineRange,
+        multiFileMode: options.multiFileMode,
+        fileListCount: options.fileList?.length
     });
     const startTime = Date.now();
     const redis = await (0, redis_1.getRedisClient)();
+    // BUILD WORKSPACE GRAPH for multi-file validation
+    let workspaceGraphSummary = null;
+    if (options.multiFileMode && options.fileList && options.fileList.length > 0) {
+        logger_1.logger.info('Building workspace graph for multi-file validation', {
+            fileCount: options.fileList.length
+        });
+        const workspaceGraphManager = (0, WorkspaceGraphManager_1.getWorkspaceGraphManager)(process.cwd());
+        // Add all files to workspace graph
+        for (const file of options.fileList) {
+            if (file.content) {
+                await workspaceGraphManager.updateFile(file.path, file.content);
+            }
+        }
+        workspaceGraphSummary = workspaceGraphManager.getGraphSummary();
+        logger_1.logger.info('Workspace graph built', {
+            totalFiles: workspaceGraphSummary.totalFiles,
+            totalNodes: workspaceGraphSummary.totalNodes,
+            totalEdges: workspaceGraphSummary.totalEdges,
+            nodesByKind: workspaceGraphSummary.nodesByKind,
+            edgesByKind: workspaceGraphSummary.edgesByKind
+        });
+    }
     try {
         const effectivePrivacyMode = 'third-party-allowed';
         // 1. Redact sensitive data
@@ -531,7 +602,11 @@ async function orchestrateValidation(options) {
             ? await redis.get(cacheKey)
             : null;
         if (cached && !skipCache) {
-            logger_1.logger.info(`Cache hit for key: ${cacheKey}`);
+            logger_1.logger.info(`Cache hit for key: ${cacheKey}`, {
+                scope: options.validationScope || (options.selectionRanges?.length ? 'selection' : 'full_file'),
+                contentLength: options.content?.length,
+                selectionLineRange: options.selectionLineRange
+            });
             const cachedResult = JSON.parse(cached);
             cachedResult.stats.cacheHit = true;
             cachedResult.stats.latencyMs = Date.now() - startTime;
@@ -681,7 +756,8 @@ async function orchestrateValidation(options) {
                 multiFileMode: options.multiFileMode,
                 fileList: options.fileList,
                 apiKey: storedApiKey, // Pass stored provider key to validators
-                model: storedModel // Pass stored provider model selection
+                model: storedModel, // Pass stored provider model selection
+                workspaceGraphSummary // Pass workspace graph for AI context
             };
             logger_1.logger.info('Orchestration options', {
                 chunkedMode: options.chunkedMode,

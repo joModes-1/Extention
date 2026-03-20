@@ -267,7 +267,8 @@ router.post('/sync', auth_1.authenticate, (0, validation_1.validateRequest)(type
         // This ensures local validators see the complete file even if the client only
         // sent a snippet or selection.
         try {
-            if (typeof validationRequest.fileName === 'string' &&
+            if (validationRequest.validationScope !== 'selection' &&
+                typeof validationRequest.fileName === 'string' &&
                 validationRequest.fileName.length > 0) {
                 const workspaceRoot = path.resolve(process.cwd(), '..', '..');
                 const absFile = path.isAbsolute(validationRequest.fileName)

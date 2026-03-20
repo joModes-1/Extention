@@ -1,7 +1,9 @@
 import type { FSWatcher } from 'chokidar';
 import * as path from 'path';
+import * as fs from 'fs/promises';
 import { EventEmitter } from 'events';
 import { logger } from '../config/logger';
+import { getWorkspaceGraphManager } from './WorkspaceGraphManager';
 
 // chokidar is ESM-only, lazy load it
 let chokidar: typeof import('chokidar') | null = null;
@@ -220,10 +222,30 @@ export class FileWatcherService extends EventEmitter {
   /**
    * Handle file change event
    */
-  private handleFileChange(type: 'add' | 'change' | 'unlink', filePath: string): void {
+  private async handleFileChange(type: 'add' | 'change' | 'unlink', filePath: string): Promise<void> {
     // Filter out non-code files
     if (!this.isCodeFile(filePath)) {
       return;
+    }
+
+    // Update workspace graph for incremental tracking
+    const workspaceGraphManager = getWorkspaceGraphManager(process.cwd());
+    
+    if (type === 'unlink') {
+      workspaceGraphManager.removeFile(filePath);
+      logger.info('File removed from workspace graph via watcher', { filePath });
+    } else if (type === 'add' || type === 'change') {
+      try {
+        const content = await fs.readFile(filePath, 'utf-8');
+        await workspaceGraphManager.updateFile(filePath, content);
+        logger.info('Workspace graph updated via file watcher', { 
+          filePath, 
+          changeType: type,
+          totalFiles: workspaceGraphManager.getGraphSummary().totalFiles 
+        });
+      } catch (err) {
+        logger.error('Failed to update workspace graph', { filePath, error: (err as Error).message });
+      }
     }
 
     const event: FileChangeEvent = {

@@ -136,6 +136,10 @@ export class DiagnosticsManager {
         this.diagnosticsMap.clear();
     }
 
+    getCollection(): vscode.DiagnosticCollection {
+        return this.diagnosticsCollection;
+    }
+
     dispose() {
         this.diagnosticsCollection.dispose();
     }

@@ -34,15 +34,20 @@ export interface AffectedRange {
  * Returns only the changed lines and their positions
  */
 export class DiffAnalyzer {
+  private splitChangeLines(value: string): string[] {
+    if (!value) return [];
+    const lines = value.split('\n');
+    if (lines.length > 0 && lines[lines.length - 1] === '') {
+      lines.pop();
+    }
+    return lines;
+  }
+
   /**
    * Compute incremental changes between original and new content
    */
   public computeDiff(input: IncrementalValidationInput): IncrementalValidationOutput {
     const { originalContent, newContent } = input;
-    
-    // Split content into lines for comparison
-    const originalLines = originalContent.split('\n');
-    const newLines = newContent.split('\n');
     
     // Compute unified diff
     const changes = diff.diffLines(originalContent, newContent);
@@ -60,13 +65,18 @@ export class DiffAnalyzer {
     for (const change of changes) {
       if (change.added) {
         // Lines added in new content
+        const addedLines = this.splitChangeLines(change.value);
+        const addedCount = addedLines.length;
+        if (addedCount === 0) {
+          continue;
+        }
         const startLine = currentLineNew;
-        const endLine = currentLineNew + change.value.length - 1;
+        const endLine = currentLineNew + addedCount - 1;
         
-        for (let i = 0; i < change.value.length; i++) {
+        for (let i = 0; i < addedCount; i++) {
           result.added.push({
             lineNumber: currentLineNew + i,
-            content: change.value[i]
+            content: addedLines[i]
           });
         }
         
@@ -76,16 +86,21 @@ export class DiffAnalyzer {
           type: 'added'
         });
         
-        currentLineNew += change.value.length;
+        currentLineNew += addedCount;
       } else if (change.removed) {
         // Lines removed from original content
+        const removedLines = this.splitChangeLines(change.value);
+        const removedCount = removedLines.length;
+        if (removedCount === 0) {
+          continue;
+        }
         const startLine = currentLineOriginal;
-        const endLine = currentLineOriginal + change.value.length - 1;
+        const endLine = currentLineOriginal + removedCount - 1;
         
-        for (let i = 0; i < change.value.length; i++) {
+        for (let i = 0; i < removedCount; i++) {
           result.removed.push({
             lineNumber: currentLineOriginal + i,
-            content: change.value[i]
+            content: removedLines[i]
           });
         }
         
@@ -95,11 +110,12 @@ export class DiffAnalyzer {
           type: 'removed'
         });
         
-        currentLineOriginal += change.value.length;
+        currentLineOriginal += removedCount;
       } else {
         // Unchanged lines
-        currentLineOriginal += change.value.length;
-        currentLineNew += change.value.length;
+        const unchangedCount = this.splitChangeLines(change.value).length;
+        currentLineOriginal += unchangedCount;
+        currentLineNew += unchangedCount;
       }
     }
     
@@ -127,10 +143,6 @@ export class DiffAnalyzer {
       if (current.type === 'removed' && next.type === 'added' &&
           Math.abs(current.startLine - next.startLine) <= 1) {
         // This is a modification
-        const removedCount = result.removed.filter(r => 
-          r.lineNumber >= current.startLine && r.lineNumber <= current.endLine
-        ).length;
-        
         const addedLines = result.added.filter(a =>
           a.lineNumber >= next.startLine && a.lineNumber <= next.endLine
         );

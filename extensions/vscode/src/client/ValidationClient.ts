@@ -1,6 +1,8 @@
 import axios, { AxiosInstance, AxiosError } from 'axios';
 import { io, Socket } from 'socket.io-client';
 import * as vscode from 'vscode';
+import * as fs from 'fs';
+import * as path from 'path';
 import { ValidationRequest, ValidationResult, AsyncValidationResponse, ValidationOptions } from '../types/shared';
 import { ConfigurationManager } from '../config/ConfigurationManager';
 import { AuthManager } from '../auth/AuthManager';
@@ -20,6 +22,7 @@ export class ValidationClient {
     private authManager?: AuthManager;
     private isRefreshing: boolean = false;
     private refreshSubscribers: ((token: string) => void)[] = [];
+    private logFilePath: string;
 
     constructor(config: ConfigurationManager) {
         this.config = config;
@@ -30,16 +33,16 @@ export class ValidationClient {
         const enableLocalFallback = Boolean(config.get<boolean>('enableLocalFallback'));
         this.fallbackUrl = enableLocalFallback ? 'http://localhost:3000' : undefined;
 
-        const httpTimeoutMsRaw = config.get<number>('httpTimeoutMs');
-        const httpTimeoutMs = Number.isFinite(httpTimeoutMsRaw) ? Math.max(0, httpTimeoutMsRaw) : 60_000;
         // Use 'test-api-key' in development if no key is configured
         this.apiKey = config.get('apiKey') as string || 'test-api-key';
 
         this.axios = axios.create({
             baseURL: `${this.apiUrl}/api/v1`,
-            timeout: httpTimeoutMs,
             validateStatus: (status) => status < 500
         });
+
+        // Set up log file path (same folder as workspace)
+        this.logFilePath = path.join(process.cwd(), 'validation-extension.log');
 
         // Add response interceptor to handle connection failures and fallback
         this.axios.interceptors.response.use(
@@ -211,10 +214,48 @@ export class ValidationClient {
         throw err;
     }
 
+    private writeToLog(level: string, message: string, data?: any): void {
+        try {
+            const timestamp = new Date().toISOString();
+            const logEntry = `[${timestamp}] [${level.toUpperCase()}] ${message}`;
+            const dataStr = data ? '\n' + JSON.stringify(data, null, 2) : '';
+            const fullLine = logEntry + dataStr + '\n';
+            fs.appendFileSync(this.logFilePath, fullLine);
+        } catch (err) {
+            console.error('Failed to write to log file:', err);
+        }
+    }
+
+    private logValidationRequest(request: ValidationRequest): void {
+        const req = request as any;
+        this.writeToLog('info', '=== VALIDATION REQUEST ===', {
+            fileName: request.fileName,
+            language: request.language,
+            multiFileMode: req.multiFileMode,
+            fileListCount: req.fileList?.length,
+            timestamp: new Date().toISOString()
+        });
+    }
+
+    private logValidationResponse(result: ValidationResult): void {
+        this.writeToLog('info', '=== VALIDATION RESPONSE ===', {
+            issuesFound: result.issues?.length || 0,
+            timestamp: new Date().toISOString()
+        });
+    }
+
     async validateSync(request: ValidationRequest): Promise<ValidationResult> {
         this.throwIfRateLimited();
         const maxIssues = this.config.get('maxIssues');
 
+        console.log(`[VillaExtension] validateSync called for: ${request.fileName}`);
+        console.log(`[VillaExtension] Content length: ${request.content?.length || 0} chars`);
+        console.log(`[VillaExtension] Language: ${request.language}`);
+
+        // Log the validation request
+        this.logValidationRequest(request);
+
+        console.log('[VillaExtension] Sending request to API...');
         const resp = await this.axios.post('/validate/sync', {
             ...request,
             preferences: {
@@ -223,7 +264,10 @@ export class ValidationClient {
             }
         });
 
+        console.log(`[VillaExtension] API response status: ${resp.status}`);
+
         if (resp.status === 429) {
+            console.warn('[VillaExtension] Rate limited!');
             return this.handle429AndThrow(resp);
         }
 
@@ -231,12 +275,19 @@ export class ValidationClient {
         const payload = (resp as any)?.data;
         if (payload && payload.success === false) {
             const msg = payload?.error?.message || payload?.data?.message || 'Validation failed';
+            console.error(`[VillaExtension] Validation failed: ${msg}`);
             const err: any = new Error(msg);
             err.status = resp.status;
             throw err;
         }
 
-        return payload?.data ?? payload;
+        const result = payload?.data ?? payload;
+        console.log(`[VillaExtension] Validation complete: ${result.issues?.length || 0} issues found`);
+        
+        // Log the response
+        this.logValidationResponse(result);
+
+        return result;
     }
 
     async validateAsync(request: ValidationRequest): Promise<string> {

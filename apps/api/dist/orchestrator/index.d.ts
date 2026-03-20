@@ -13,10 +13,15 @@ export interface OrchestrationOptions {
     mode: 'sync' | 'async';
     preferences?: any;
     skipCache?: boolean;
+    validationScope?: 'full_file' | 'selection';
     selectionRanges?: Array<{
         start: number;
         end: number;
     }>;
+    selectionLineRange?: {
+        startLine: number;
+        endLine: number;
+    };
     source?: 'manual' | 'auto' | 'ai-generated' | 'human';
     aiTool?: 'windsurf' | 'cursor' | 'copilot' | 'other';
     sequential?: boolean;

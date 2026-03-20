@@ -124,6 +124,9 @@ class DiagnosticsManager {
         this.diagnosticsCollection.clear();
         this.diagnosticsMap.clear();
     }
+    getCollection() {
+        return this.diagnosticsCollection;
+    }
     dispose() {
         this.diagnosticsCollection.dispose();
     }

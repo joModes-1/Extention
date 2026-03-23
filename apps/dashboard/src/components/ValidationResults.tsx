@@ -9,6 +9,7 @@ interface Issue {
   severity: 'critical' | 'major' | 'minor' | 'info';
   message: string;
   source: string;
+  fileName?: string;
   confidence: number;
   range?: {
     startLine: number;
@@ -37,10 +38,15 @@ interface ValidationResult {
     validatorsRun: string[];
     costEstimate: number;
     confidence: number;
+    totalFiles?: number;
+    filesValidated?: number;
+    filesWithErrors?: number;
   };
   metadata?: {
     sequentialVersions?: string[];
     finalEnhancedCode?: string;
+    isFolderValidation?: boolean;
+    folderPath?: string;
   };
 }
 
@@ -49,13 +55,15 @@ interface ValidationResultsProps {
   filePath: string;
   onApplyFixes: (issues: Issue[]) => void;
   isApplyingFixes: boolean;
+  isFolderValidation?: boolean;
 }
 
 export function ValidationResults({ 
   result, 
   filePath, 
   onApplyFixes, 
-  isApplyingFixes 
+  isApplyingFixes,
+  isFolderValidation = false
 }: ValidationResultsProps) {
   const [selectedIssues, setSelectedIssues] = useState<string[]>([]);
   
@@ -122,10 +130,13 @@ export function ValidationResults({
       <div className="results-header">
         <div>
           <h2 className="results-title">
-            Validation Results
+            {isFolderValidation ? 'Folder Validation Results' : 'Validation Results'}
           </h2>
           <p className="issue-location">
             {filePath}
+            {isFolderValidation && result.stats.totalFiles && (
+              <span> ({result.stats.totalFiles} files)</span>
+            )}
           </p>
         </div>
         <div style={{display: 'flex', alignItems: 'center', gap: '1rem'}}>
@@ -153,6 +164,22 @@ export function ValidationResults({
             </div>
           </div>
         </div>
+        
+        {isFolderValidation && (
+          <div style={{background: '#f9fafb', padding: '1rem', borderRadius: '0.5rem'}}>
+            <div style={{display: 'flex', alignItems: 'center'}}>
+              <svg style={{width: '20px', height: '20px', color: '#3b82f6', marginRight: '0.5rem'}} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+              </svg>
+              <div>
+                <div className="issue-location">Files Scanned</div>
+                <div style={{fontSize: '1.125rem', fontWeight: '600', color: '#111827'}}>
+                  {result.stats.totalFiles || result.stats.filesValidated || '-'}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
         
         <div style={{background: '#f9fafb', padding: '1rem', borderRadius: '0.5rem'}}>
           <div style={{display: 'flex', alignItems: 'center'}}>
@@ -211,8 +238,8 @@ export function ValidationResults({
         </div>
       )}
 
-      {/* Apply Fixes Section - Always show if there are fixable issues */}
-      {fixableIssues.length > 0 ? (
+      {/* Apply Fixes Section - Hidden for folder validation */}
+      {fixableIssues.length > 0 && !isFolderValidation ? (
         <div style={{background: '#d1fae5', border: '1px solid #6ee7b7', borderRadius: '0.5rem', padding: '1rem', marginBottom: '1.5rem'}}>
           <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between'}}>
             <div>
@@ -327,9 +354,13 @@ export function ValidationResults({
                       <p className="issue-message" style={{marginBottom: '0.25rem'}}>
                         {issue.message}
                       </p>
+                      <p className="issue-location">
+                        {issue.fileName || filePath}
+                        {issue.range && `:${issue.range.startLine}:${issue.range.startCol}`}
+                      </p>
                       {issue.range && (
-                        <p className="issue-location">
-                          Line {issue.range.startLine}, Column {issue.range.startCol}
+                        <p className="issue-location" style={{fontSize: '0.75rem', color: '#9ca3af'}}>
+                          Lines {issue.range.startLine}-{issue.range.endLine}, Columns {issue.range.startCol}-{issue.range.endCol}
                         </p>
                       )}
                       {issue.suggestedFix && (

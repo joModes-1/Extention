@@ -43,16 +43,23 @@ interface ValidationResult {
     validatorsRun: string[];
     costEstimate: number;
     confidence: number;
+    totalFiles?: number;
+    filesValidated?: number;
+    filesWithErrors?: number;
   };
   metadata?: {
     sequentialVersions?: string[];
     finalEnhancedCode?: string;
+    isFolderValidation?: boolean;
+    folderPath?: string;
   };
 }
 
 export default function ValidatePage() {
   const [code, setCode] = useState('');
   const [filePath, setFilePath] = useState('');
+  const [folderPath, setFolderPath] = useState('');
+  const [validationMode, setValidationMode] = useState<'file' | 'folder'>('file');
   const [language, setLanguage] = useState('javascript');
   const [isValidating, setIsValidating] = useState(false);
   const [isApplyingFixes, setIsApplyingFixes] = useState(false);
@@ -60,8 +67,12 @@ export default function ValidatePage() {
   const [applyFixResult, setApplyFixResult] = useState<string | null>(null);
 
   const handleValidate = async () => {
-    if (!code.trim()) {
+    if (validationMode === 'file' && !code.trim()) {
       alert('Please enter some code to validate');
+      return;
+    }
+    if (validationMode === 'folder' && !folderPath.trim()) {
+      alert('Please enter a folder path to validate');
       return;
     }
 
@@ -70,6 +81,7 @@ export default function ValidatePage() {
     setApplyFixResult(null);
 
     try {
+      const isFolder = validationMode === 'folder';
       const response = await fetch('http://localhost:3000/api/v1/validate/sync', {
         method: 'POST',
         headers: {
@@ -77,8 +89,9 @@ export default function ValidatePage() {
           'X-API-Key': 'dashboard-key'
         },
         body: JSON.stringify({
-          content: code,
-          fileName: filePath || 'untitled.js',
+          content: isFolder ? undefined : code,
+          folderPath: isFolder ? folderPath : undefined,
+          fileName: isFolder ? undefined : (filePath || 'untitled.js'),
           language: language,
           sequential: true,
           autoFix: true,
@@ -166,50 +179,110 @@ export default function ValidatePage() {
             
             <div className="mb-4">
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                File Path (for applying fixes)
+                Validation Mode
               </label>
-              <input
-                type="text"
-                value={filePath}
-                onChange={(e) => setFilePath(e.target.value)}
-                placeholder="e.g., /path/to/your/file.js"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
-              />
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setValidationMode('file')}
+                  className={`flex-1 px-4 py-2 rounded-lg border ${validationMode === 'file' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-300 dark:bg-gray-700 dark:text-white dark:border-gray-600'}`}
+                >
+                  Single File
+                </button>
+                <button
+                  onClick={() => setValidationMode('folder')}
+                  className={`flex-1 px-4 py-2 rounded-lg border ${validationMode === 'folder' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-300 dark:bg-gray-700 dark:text-white dark:border-gray-600'}`}
+                >
+                  Folder
+                </button>
+              </div>
             </div>
 
-            <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Language
-              </label>
-              <select
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
-              >
-                <option value="javascript">JavaScript</option>
-                <option value="typescript">TypeScript</option>
-                <option value="python">Python</option>
-                <option value="java">Java</option>
-                <option value="cpp">C++</option>
-              </select>
-            </div>
+            {validationMode === 'file' ? (
+              <>
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    File Path (for applying fixes)
+                  </label>
+                  <input
+                    type="text"
+                    value={filePath}
+                    onChange={(e) => setFilePath(e.target.value)}
+                    placeholder="e.g., /path/to/your/file.js"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+                  />
+                </div>
 
-            <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Code
-              </label>
-              <textarea
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="Enter your code here..."
-                rows={15}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white font-mono text-sm"
-              />
-            </div>
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Language
+                  </label>
+                  <select
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+                  >
+                    <option value="javascript">JavaScript</option>
+                    <option value="typescript">TypeScript</option>
+                    <option value="python">Python</option>
+                    <option value="java">Java</option>
+                    <option value="cpp">C++</option>
+                  </select>
+                </div>
+
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Code
+                  </label>
+                  <textarea
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    placeholder="Enter your code here..."
+                    rows={15}
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white font-mono text-sm"
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Folder Path
+                  </label>
+                  <input
+                    type="text"
+                    value={folderPath}
+                    onChange={(e) => setFolderPath(e.target.value)}
+                    placeholder="e.g., /path/to/your/project"
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    All supported files (.js, .ts, .tsx, .py, etc.) in this folder will be validated
+                  </p>
+                </div>
+
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Language Filter (optional)
+                  </label>
+                  <select
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
+                  >
+                    <option value="javascript">All Languages</option>
+                    <option value="javascript">JavaScript</option>
+                    <option value="typescript">TypeScript</option>
+                    <option value="python">Python</option>
+                    <option value="java">Java</option>
+                    <option value="cpp">C++</option>
+                  </select>
+                </div>
+              </>
+            )}
 
             <button
               onClick={handleValidate}
-              disabled={isValidating || !code.trim()}
+              disabled={isValidating || (validationMode === 'file' && !code.trim()) || (validationMode === 'folder' && !folderPath.trim())}
               className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
             >
               {isValidating ? (
@@ -220,7 +293,7 @@ export default function ValidatePage() {
               ) : (
                 <>
                   <PlayIcon className="w-4 h-4" />
-                  <span>Run Sequential Validation</span>
+                  <span>Run {validationMode === 'folder' ? 'Folder' : 'Sequential'} Validation</span>
                 </>
               )}
             </button>
@@ -247,9 +320,10 @@ export default function ValidatePage() {
             {validationResult ? (
               <ValidationResults
                 result={validationResult}
-                filePath={filePath || 'untitled.js'}
+                filePath={validationMode === 'folder' ? (folderPath || 'folder') : (filePath || 'untitled.js')}
                 onApplyFixes={handleApplyFixes}
                 isApplyingFixes={isApplyingFixes}
+                isFolderValidation={validationMode === 'folder'}
               />
             ) : (
               <div className="validate-card">

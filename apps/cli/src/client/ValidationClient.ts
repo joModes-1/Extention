@@ -5,8 +5,14 @@ import { ValidationCache } from '../cache/ValidationCache.js';
 export interface ValidationIssue {
   severity: 'error' | 'warning' | 'info' | 'hint';
   message: string;
-  line: number;
-  column: number;
+  line?: number;
+  column?: number;
+  range?: {
+    startLine: number;
+    startCol: number;
+    endLine: number;
+    endCol: number;
+  };
   ruleId: string;
   source: string;
   fix?: {
@@ -31,6 +37,55 @@ export interface ValidationResult {
     cached?: boolean;
     cacheHit?: boolean;
   };
+}
+
+function getLineCol(issue: ValidationIssue): { line: number; column: number } {
+  if (issue.range) {
+    return { line: issue.range.startLine, column: issue.range.startCol };
+  }
+  return { line: 1, column: 1 };
+}
+
+export function formatTable(result: ValidationResult): string {
+  const { issues, fileName } = result;
+
+  if (issues.length === 0) {
+    return `No issues found in ${fileName}`;
+  }
+
+  // Calculate column widths
+  const severityWidth = 10;
+  const lineWidth = 10;
+  const ruleWidth = 20;
+  const messageWidth = 50;
+
+  // Header
+  let output = '\n';
+  output += `Validation Results: ${fileName}\n`;
+  output += '─'.repeat(severityWidth + lineWidth + ruleWidth + messageWidth + 10) + '\n';
+  output += `Severity${' '.repeat(severityWidth - 8)} │ Line:Col${' '.repeat(lineWidth - 7)} │ Rule${' '.repeat(ruleWidth - 4)} │ Message\n`;
+  output += '─'.repeat(severityWidth + lineWidth + ruleWidth + messageWidth + 10) + '\n';
+
+  // Issues
+  for (const issue of issues) {
+    const { line, column } = getLineCol(issue);
+    const severity = issue.severity.padEnd(severityWidth);
+    const lineCol = `${line}:${column}`.padEnd(lineWidth);
+    const rule = (issue.ruleId?.substring(0, ruleWidth - 1) || 'unknown').padEnd(ruleWidth);
+    const message = (issue.message?.substring(0, messageWidth - 1) || 'No message');
+
+    output += `${severity} │ ${lineCol} │ ${rule} │ ${message}\n`;
+  }
+
+  output += '─'.repeat(severityWidth + lineWidth + ruleWidth + messageWidth + 10) + '\n';
+
+  return output;
+}
+
+export function formatIssue(fileName: string, issue: ValidationIssue): string {
+  const line = issue.range?.startLine || 1;
+  const column = issue.range?.startCol || 1;
+  return `${fileName}:${line}:${column} - ${issue.severity} - ${issue.message} (${issue.ruleId || 'unknown'})`;
 }
 
 export class ValidationClient {

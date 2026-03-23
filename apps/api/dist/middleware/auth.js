@@ -16,6 +16,24 @@ async function authenticate(req, res, next) {
         const token = authHeader?.startsWith('Bearer ')
             ? authHeader.substring(7)
             : req.cookies?.accessToken;
+        const apiKey = req.headers['x-api-key'];
+        // Try API key authentication first
+        if (apiKey) {
+            const user = await User_1.User.findOne({ apiKeys: apiKey });
+            if (user) {
+                req.user = {
+                    id: user.id,
+                    email: user.email,
+                    plan: user.plan,
+                    orgId: user.orgId
+                };
+                req.apiKey = apiKey;
+                return next();
+            }
+            // If API key provided but invalid, return error
+            throw new errorHandler_1.AppError('Invalid API key', 401, 'INVALID_API_KEY');
+        }
+        // Fall back to JWT authentication
         if (!token) {
             throw new errorHandler_1.AppError('Authentication required', 401, 'AUTH_REQUIRED');
         }

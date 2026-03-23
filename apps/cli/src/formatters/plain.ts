@@ -1,6 +1,13 @@
 import chalk from 'chalk';
 import type { ValidationResult, ValidationIssue } from '../client/ValidationClient.js';
 
+function getLineCol(issue: ValidationIssue): { line: number; column: number } {
+  if (issue.range) {
+    return { line: issue.range.startLine, column: issue.range.startCol };
+  }
+  return { line: issue.line || 1, column: issue.column || 1 };
+}
+
 export function formatPlain(result: ValidationResult): string {
   const { issues, fileName } = result;
 
@@ -13,7 +20,8 @@ export function formatPlain(result: ValidationResult): string {
 
 function formatIssue(fileName: string, issue: ValidationIssue): string {
   const severityColor = getSeverityColor(issue.severity);
-  return `${fileName}:${issue.line}:${issue.column} - ${severityColor(issue.severity)} - ${issue.message} (${issue.ruleId})`;
+  const { line, column } = getLineCol(issue);
+  return `${fileName}:${line}:${column} - ${severityColor(issue.severity)} - ${issue.message || 'No message'} (${issue.ruleId || 'unknown'})`;
 }
 
 function getSeverityColor(severity: string): (text: string) => string {

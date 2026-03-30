@@ -170896,3 +170896,133 @@
 {"level":"info","message":"🚀 Server running on http://localhost:3000","service":"api","timestamp":"2026-03-23T14:09:08.649Z"}
 {"level":"info","message":"📡 WebSocket server ready","service":"api","timestamp":"2026-03-23T14:09:08.650Z"}
 {"level":"info","message":"🔐 Environment: development","service":"api","timestamp":"2026-03-23T14:09:08.651Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-03-30T13:44:05.276Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator (MVP - validation only)","service":"api","timestamp":"2026-03-30T13:44:05.326Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-03-30T13:44:05.327Z"}
+{"level":"info","message":"✅ Database connected","service":"api","timestamp":"2026-03-30T13:44:08.977Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-03-30T13:44:09.317Z"}
+{"level":"info","message":"Queue system initialized","service":"api","timestamp":"2026-03-30T13:44:09.538Z"}
+{"level":"info","message":"[Validators] Loading validators from: C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\packages\\validators\\code","service":"api","timestamp":"2026-03-30T13:44:09.539Z"}
+{"level":"info","message":"[Validators] Directory exists: true","service":"api","timestamp":"2026-03-30T13:44:09.541Z"}
+{"level":"info","message":"[Validators] Found directories: claude, dependency-cruiser-validator, eslint, tree-sitter-validator, typescript-validator","service":"api","timestamp":"2026-03-30T13:44:09.543Z"}
+{"level":"info","message":"[Validators] Total loaded 5 validators","service":"api","timestamp":"2026-03-30T13:44:31.552Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-03-30T13:44:31.553Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-03-30T13:44:31.554Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-03-30T13:44:31.555Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-03-30T13:44:31.555Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-03-30T13:44:31.556Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-03-30T13:44:31.558Z"}
+{"level":"info","message":"✅ Validator manager initialized with 5 validators.","service":"api","timestamp":"2026-03-30T13:44:31.563Z"}
+{"level":"info","message":"🚀 Server running on http://localhost:3000","service":"api","timestamp":"2026-03-30T13:44:31.625Z"}
+{"level":"info","message":"📡 WebSocket server ready","service":"api","timestamp":"2026-03-30T13:44:31.626Z"}
+{"level":"info","message":"🔐 Environment: development","service":"api","timestamp":"2026-03-30T13:44:31.627Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:10:52 +0000] \"POST /api/v1/auth/login HTTP/1.1\" 200 573 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:10:52.891Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:10:56 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 462 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:10:56.538Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:10:57 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 462 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:10:57.093Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:10:57 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 462 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:10:57.630Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:10:58 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 462 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:10:58.167Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:10:58 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 462 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:10:58.697Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:11:08 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 462 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:11:08.746Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:11:09 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 462 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:11:09.268Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:11:09 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 462 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:11:09.802Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:11:10 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 462 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:11:10.355Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:11:27 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 462 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:11:27.289Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:11:46 +0000] \"POST /api/v1/auth/login HTTP/1.1\" 200 568 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:11:46.105Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:11:49 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 460 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:11:49.761Z"}
+{"level":"info","message":"Sync validation request","service":"api","timestamp":"2026-03-30T14:12:29.409Z","userId":"69b2a9f78050511981624564"}
+{"contentLength":1388,"file":"c:\\Users\\USER\\Downloads\\New folder\\test-full-repo\\panel\\test3.ts","level":"info","message":"Starting validation","mode":"sync","scope":"full_file","service":"api","source":"manual","timestamp":"2026-03-30T14:12:29.412Z"}
+{"level":"info","message":"Running 3 validators for type: code, language: typescript","service":"api","timestamp":"2026-03-30T14:12:29.627Z"}
+{"count":0,"level":"info","message":"AI validators requiring network","service":"api","timestamp":"2026-03-30T14:12:29.628Z","userId":"69b2a9f78050511981624564"}
+{"fileName":"c:\\Users\\USER\\Downloads\\New folder\\test-full-repo\\panel\\test3.ts","layeredMode":false,"level":"info","message":"Orchestration options","service":"api","timestamp":"2026-03-30T14:12:29.629Z","userPlan":"free"}
+{"chunkedMode":false,"layeredMode":false,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-03-30T14:12:29.631Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-03-30T14:12:29.632Z"}
+{"level":"info","message":"Using standard validation mode","service":"api","timestamp":"2026-03-30T14:12:29.633Z"}
+{"id":"eslint","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-03-30T14:12:29.636Z","validator":"ESLint"}
+{"id":"eslint","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-03-30T14:12:29.638Z","validator":"ESLint"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-03-30T14:12:38.175Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-03-30T14:12:38.182Z","validator":"TreeSitterValidator"}
+{"id":"typescript-validator","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-03-30T14:12:40.612Z","validator":"TypeScriptValidator"}
+{"id":"typescript-validator","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-03-30T14:12:40.613Z","validator":"TypeScriptValidator"}
+{"id":"tree-sitter-validator","issues":1,"level":"info","message":"Validator complete","ms":7826,"service":"api","timestamp":"2026-03-30T14:12:46.001Z","validator":"TreeSitterValidator"}
+{"id":"typescript-validator","issues":2,"level":"info","message":"Validator complete","ms":5417,"service":"api","timestamp":"2026-03-30T14:12:46.029Z","validator":"TypeScriptValidator"}
+{"id":"eslint","issues":1,"level":"info","message":"Validator complete","ms":17408,"service":"api","timestamp":"2026-03-30T14:12:47.044Z","validator":"ESLint"}
+{"chunkedMode":false,"layeredMode":false,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-03-30T14:12:47.047Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-03-30T14:12:47.048Z"}
+{"level":"info","message":"Using standard validation mode","service":"api","timestamp":"2026-03-30T14:12:47.049Z"}
+{"level":"info","message":"Validator run summary","service":"api","timestamp":"2026-03-30T14:12:47.050Z","totalTokensUsed":0,"validators":[{"id":"tree-sitter-validator","issues":1,"ms":7826,"name":"TreeSitterValidator"},{"id":"typescript-validator","issues":2,"ms":5417,"name":"TypeScriptValidator"},{"id":"eslint","issues":1,"ms":17408,"name":"ESLint"}]}
+{"consensusPossible":false,"level":"info","message":"Merging results from 0 AI validators, consensus threshold: 1+ validators must agree","service":"api","timestamp":"2026-03-30T14:12:47.054Z"}
+{"level":"info","message":"Consensus labeling: 3 issues kept (0 rejected due to low consensus)","service":"api","timestamp":"2026-03-30T14:12:47.058Z"}
+{"level":"info","message":"Merged 3 issues for UI display","service":"api","timestamp":"2026-03-30T14:12:47.059Z"}
+{"level":"info","message":"AI Reasoner curated 4 actions","service":"api","timestamp":"2026-03-30T14:12:47.093Z"}
+{"level":"info","maxIssues":100,"mergedIssues":3,"message":"Issue counts","rawIssues":4,"returnedIssues":3,"service":"api","timestamp":"2026-03-30T14:12:47.136Z"}
+{"issues":[{"confidence":0.8,"idx":0,"mergedCount":1,"message":"Cannot find module 'vscode'. Did you mean to set the 'moduleResolution' option to 'nodenext', or to add aliases to the 'paths' option?","range":{"endCol":33,"endLine":1,"startCol":25,"startLine":1},"ruleId":"","severity":"major","source":"typescript-validator","sources":["typescript-validator"]},{"confidence":0.8,"idx":1,"mergedCount":1,"message":"Parameter 'e' implicitly has an 'any' type.","range":{"endCol":52,"endLine":10,"startCol":51,"startLine":10},"ruleId":"","severity":"major","source":"typescript-validator","sources":["typescript-validator"]},{"confidence":1,"idx":2,"mergedCount":2,"message":"The root node type is: program","range":{"endCol":1,"endLine":1,"startCol":1,"startLine":1},"ruleId":"","severity":"info","source":"tree-sitter-validator","sources":["tree-sitter-validator","eslint"]}],"level":"info","message":"Merged issues (returned to UI)","service":"api","timestamp":"2026-03-30T14:12:47.138Z"}
+{"level":"info","message":"Cached result with key: val:844906d94786de9db4a2f796559023d49843097db3d8aaff7925a64035b8fa87, TTL: 7200s","service":"api","timestamp":"2026-03-30T14:12:47.359Z"}
+{"level":"info","message":"::ffff:127.0.0.1 - - [30/Mar/2026:14:12:48 +0000] \"POST /api/v1/validate/sync HTTP/1.1\" 200 - \"-\" \"axios/1.13.6\"","service":"api","timestamp":"2026-03-30T14:12:48.114Z"}
+{"level":"info","message":"Sync validation request","service":"api","timestamp":"2026-03-30T14:12:48.785Z","userId":"69b2a9f78050511981624564"}
+{"contentLength":2776,"file":"c:\\Users\\USER\\Downloads\\New folder\\test-full-repo\\panel\\test2.ts","level":"info","message":"Starting validation","mode":"sync","scope":"full_file","service":"api","source":"manual","timestamp":"2026-03-30T14:12:48.788Z"}
+{"level":"info","message":"Running 3 validators for type: code, language: typescript","service":"api","timestamp":"2026-03-30T14:12:49.001Z"}
+{"count":0,"level":"info","message":"AI validators requiring network","service":"api","timestamp":"2026-03-30T14:12:49.004Z","userId":"69b2a9f78050511981624564"}
+{"fileName":"c:\\Users\\USER\\Downloads\\New folder\\test-full-repo\\panel\\test2.ts","layeredMode":false,"level":"info","message":"Orchestration options","service":"api","timestamp":"2026-03-30T14:12:49.005Z","userPlan":"free"}
+{"chunkedMode":false,"layeredMode":false,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-03-30T14:12:49.007Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-03-30T14:12:49.008Z"}
+{"level":"info","message":"Using standard validation mode","service":"api","timestamp":"2026-03-30T14:12:49.009Z"}
+{"id":"eslint","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-03-30T14:12:49.010Z","validator":"ESLint"}
+{"id":"eslint","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-03-30T14:12:49.012Z","validator":"ESLint"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-03-30T14:12:49.014Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-03-30T14:12:49.015Z","validator":"TreeSitterValidator"}
+{"id":"typescript-validator","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-03-30T14:12:49.017Z","validator":"TypeScriptValidator"}
+{"id":"typescript-validator","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-03-30T14:12:49.018Z","validator":"TypeScriptValidator"}
+{"id":"tree-sitter-validator","issues":1,"level":"info","message":"Validator complete","ms":2867,"service":"api","timestamp":"2026-03-30T14:12:51.881Z","validator":"TreeSitterValidator"}
+{"id":"typescript-validator","issues":8,"level":"info","message":"Validator complete","ms":2866,"service":"api","timestamp":"2026-03-30T14:12:51.883Z","validator":"TypeScriptValidator"}
+{"id":"eslint","issues":1,"level":"info","message":"Validator complete","ms":2878,"service":"api","timestamp":"2026-03-30T14:12:51.889Z","validator":"ESLint"}
+{"chunkedMode":false,"layeredMode":false,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-03-30T14:12:51.890Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-03-30T14:12:51.891Z"}
+{"level":"info","message":"Using standard validation mode","service":"api","timestamp":"2026-03-30T14:12:51.892Z"}
+{"level":"info","message":"Validator run summary","service":"api","timestamp":"2026-03-30T14:12:51.893Z","totalTokensUsed":0,"validators":[{"id":"tree-sitter-validator","issues":1,"ms":2867,"name":"TreeSitterValidator"},{"id":"typescript-validator","issues":8,"ms":2866,"name":"TypeScriptValidator"},{"id":"eslint","issues":1,"ms":2878,"name":"ESLint"}]}
+{"consensusPossible":false,"level":"info","message":"Merging results from 0 AI validators, consensus threshold: 1+ validators must agree","service":"api","timestamp":"2026-03-30T14:12:51.896Z"}
+{"level":"info","message":"Consensus labeling: 5 issues kept (0 rejected due to low consensus)","service":"api","timestamp":"2026-03-30T14:12:51.898Z"}
+{"level":"info","message":"Merged 5 issues for UI display","service":"api","timestamp":"2026-03-30T14:12:51.899Z"}
+{"level":"info","message":"AI Reasoner curated 10 actions","service":"api","timestamp":"2026-03-30T14:12:51.907Z"}
+{"level":"info","maxIssues":100,"mergedIssues":5,"message":"Issue counts","rawIssues":10,"returnedIssues":5,"service":"api","timestamp":"2026-03-30T14:12:51.908Z"}
+{"issues":[{"confidence":0.8,"idx":0,"mergedCount":3,"message":"Duplicate identifier 'vscode'.","range":{"endCol":19,"endLine":1,"startCol":13,"startLine":1},"ruleId":"","severity":"major","source":"typescript-validator","sources":["typescript-validator"]},{"confidence":0.8,"idx":1,"mergedCount":1,"message":"Parameter 'e' implicitly has an 'any' type.","range":{"endCol":52,"endLine":10,"startCol":51,"startLine":10},"ruleId":"","severity":"major","source":"typescript-validator","sources":["typescript-validator"]},{"confidence":0.8,"idx":2,"mergedCount":3,"message":"Duplicate identifier 'vscode'.","range":{"endCol":19,"endLine":42,"startCol":13,"startLine":42},"ruleId":"","severity":"major","source":"typescript-validator","sources":["typescript-validator"]},{"confidence":0.8,"idx":3,"mergedCount":1,"message":"Parameter 'e' implicitly has an 'any' type.","range":{"endCol":52,"endLine":51,"startCol":51,"startLine":51},"ruleId":"","severity":"major","source":"typescript-validator","sources":["typescript-validator"]},{"confidence":1,"idx":4,"mergedCount":2,"message":"The root node type is: program","range":{"endCol":1,"endLine":1,"startCol":1,"startLine":1},"ruleId":"","severity":"info","source":"tree-sitter-validator","sources":["tree-sitter-validator","eslint"]}],"level":"info","message":"Merged issues (returned to UI)","service":"api","timestamp":"2026-03-30T14:12:51.910Z"}
+{"level":"info","message":"Cached result with key: val:41f3a6e8b717b7a621f667b5243bfb6c1008826a2ffa9fda12e9b69603b8a2ce, TTL: 7200s","service":"api","timestamp":"2026-03-30T14:12:52.160Z"}
+{"level":"info","message":"::ffff:127.0.0.1 - - [30/Mar/2026:14:12:52 +0000] \"POST /api/v1/validate/sync HTTP/1.1\" 200 - \"-\" \"axios/1.13.6\"","service":"api","timestamp":"2026-03-30T14:12:52.690Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:14:09 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 460 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:14:09.437Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:14:10 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 460 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:14:10.777Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:15:18 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 460 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:15:18.507Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:15:21 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 460 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:15:21.799Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:15:35 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 460 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:15:35.633Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:19:42 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 460 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:19:42.604Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:19:43 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 460 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:19:43.932Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:19:44 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 460 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:19:44.473Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:19:53 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 460 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:19:53.046Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:19:54 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 460 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:19:54.191Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:19:54 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 460 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:19:54.844Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:19:55 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 460 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:19:55.489Z"}
+{"level":"info","message":"::1 - - [30/Mar/2026:14:20:02 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 460 \"-\" \"node\"","service":"api","timestamp":"2026-03-30T14:20:02.684Z"}
+{"level":"info","message":"Sync validation request","service":"api","timestamp":"2026-03-30T14:21:15.732Z","userId":"69b2a9f78050511981624564"}
+{"contentLength":2902,"file":"c:\\Users\\USER\\Downloads\\New folder\\test-full-repo\\testnew.js","level":"info","message":"Starting validation","mode":"sync","scope":"full_file","service":"api","source":"manual","timestamp":"2026-03-30T14:21:15.734Z"}
+{"level":"info","message":"Running 2 validators for type: code, language: javascript","service":"api","timestamp":"2026-03-30T14:21:15.951Z"}
+{"count":0,"level":"info","message":"AI validators requiring network","service":"api","timestamp":"2026-03-30T14:21:15.952Z","userId":"69b2a9f78050511981624564"}
+{"fileName":"c:\\Users\\USER\\Downloads\\New folder\\test-full-repo\\testnew.js","layeredMode":false,"level":"info","message":"Orchestration options","service":"api","timestamp":"2026-03-30T14:21:15.953Z","userPlan":"free"}
+{"chunkedMode":false,"layeredMode":false,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-03-30T14:21:15.955Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-03-30T14:21:15.955Z"}
+{"level":"info","message":"Using standard validation mode","service":"api","timestamp":"2026-03-30T14:21:15.956Z"}
+{"id":"eslint","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-03-30T14:21:15.957Z","validator":"ESLint"}
+{"id":"eslint","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-03-30T14:21:15.958Z","validator":"ESLint"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator start","requiresNetwork":false,"service":"api","timestamp":"2026-03-30T14:21:15.959Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","level":"info","message":"Validator timeout disabled","service":"api","timestamp":"2026-03-30T14:21:15.960Z","validator":"TreeSitterValidator"}
+{"id":"tree-sitter-validator","issues":1,"level":"info","message":"Validator complete","ms":16,"service":"api","timestamp":"2026-03-30T14:21:15.975Z","validator":"TreeSitterValidator"}
+{"id":"eslint","issues":1,"level":"info","message":"Validator complete","ms":20,"service":"api","timestamp":"2026-03-30T14:21:15.977Z","validator":"ESLint"}
+{"chunkedMode":false,"layeredMode":false,"level":"info","message":"Runner timeout config","service":"api","timeoutMs":0,"timeoutsEnabled":false,"timestamp":"2026-03-30T14:21:15.979Z"}
+{"chunkedMode":false,"level":"info","message":"Chunked mode disabled - using standard parallel validation","service":"api","timestamp":"2026-03-30T14:21:15.980Z"}
+{"level":"info","message":"Using standard validation mode","service":"api","timestamp":"2026-03-30T14:21:15.980Z"}
+{"level":"info","message":"Validator run summary","service":"api","timestamp":"2026-03-30T14:21:15.981Z","totalTokensUsed":0,"validators":[{"id":"tree-sitter-validator","issues":1,"ms":16,"name":"TreeSitterValidator"},{"id":"eslint","issues":1,"ms":20,"name":"ESLint"}]}
+{"consensusPossible":false,"level":"info","message":"Merging results from 0 AI validators, consensus threshold: 1+ validators must agree","service":"api","timestamp":"2026-03-30T14:21:15.982Z"}
+{"level":"info","message":"Consensus labeling: 1 issues kept (0 rejected due to low consensus)","service":"api","timestamp":"2026-03-30T14:21:15.983Z"}
+{"level":"info","message":"Merged 1 issues for UI display","service":"api","timestamp":"2026-03-30T14:21:15.984Z"}
+{"level":"info","message":"AI Reasoner curated 2 actions","service":"api","timestamp":"2026-03-30T14:21:15.987Z"}
+{"level":"info","maxIssues":100,"mergedIssues":1,"message":"Issue counts","rawIssues":2,"returnedIssues":1,"service":"api","timestamp":"2026-03-30T14:21:15.988Z"}
+{"issues":[{"confidence":1,"idx":0,"mergedCount":2,"message":"The root node type is: program","range":{"endCol":1,"endLine":1,"startCol":1,"startLine":1},"ruleId":"","severity":"info","source":"tree-sitter-validator","sources":["tree-sitter-validator","eslint"]}],"level":"info","message":"Merged issues (returned to UI)","service":"api","timestamp":"2026-03-30T14:21:15.989Z"}
+{"level":"info","message":"Cached result with key: val:f6bda88d208c03f21e43fd706f32fae05a89228bf3c13c28ad7740d1c2ffba4c, TTL: 7200s","service":"api","timestamp":"2026-03-30T14:21:16.207Z"}
+{"level":"info","message":"::ffff:127.0.0.1 - - [30/Mar/2026:14:21:16 +0000] \"POST /api/v1/validate/sync HTTP/1.1\" 200 - \"-\" \"axios/1.13.6\"","service":"api","timestamp":"2026-03-30T14:21:16.711Z"}

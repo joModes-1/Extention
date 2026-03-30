@@ -91,6 +91,9 @@ class SidebarViewProvider {
                 case 'validateWorkspace':
                     await vscode.commands.executeCommand('aiValidator.validateWorkspace');
                     break;
+                case 'validateCustomFiles':
+                    await vscode.commands.executeCommand('aiValidator.validateCustomFiles', message.filePaths);
+                    break;
                 case 'openSettings':
                     await vscode.commands.executeCommand('workbench.action.openSettings', 'aiValidator');
                     break;
@@ -337,30 +340,163 @@ class SidebarViewProvider {
         .minor { color: var(--vscode-editorWarning-foreground); }
         .info { color: var(--vscode-editorInfo-foreground); }
         
-        /* Toolbar */
-        .toolbar { 
-            display: flex; 
-            gap: 8px; 
-            margin-bottom: 12px;
+        /* Section Headers */
+        .section-header {
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--vscode-descriptionForeground);
+            margin: 16px 0 8px 0;
+            padding-left: 2px;
         }
+        .section-header:first-of-type {
+            margin-top: 0;
+        }
+        
+        /* Modern Stats Cards */
+        .stats { 
+            display: grid; 
+            grid-template-columns: repeat(4, 1fr); 
+            gap: 8px; 
+            margin-bottom: 16px;
+        }
+        .stat-card { 
+            background: var(--vscode-editor-background); 
+            border: 1px solid var(--vscode-panel-border); 
+            border-radius: 8px; 
+            padding: 10px 4px; 
+            text-align: center;
+            transition: all 0.2s ease;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        }
+        .stat-card:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            border-color: var(--vscode-focusBorder);
+        }
+        .stat-value { 
+            font-size: 20px; 
+            font-weight: 700; 
+            line-height: 1;
+        }
+        .stat-label { 
+            font-size: 9px; 
+            font-weight: 500;
+            opacity: 0.8; 
+            text-transform: uppercase; 
+            letter-spacing: 0.3px;
+            margin-top: 6px;
+        }
+        .critical { color: var(--vscode-errorForeground); }
+        .major { color: var(--vscode-charts-red); }
+        .minor { color: var(--vscode-editorWarning-foreground); }
+        .info { color: var(--vscode-editorInfo-foreground); }
+        
+        /* Action Section */
+        .action-section {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+        
+        /* Modern Button Styles */
+        .btn-row {
+            display: flex;
+            gap: 8px;
+        }
+        .btn-row.full-width {
+            flex-direction: column;
+        }
+        
         button { 
             background: var(--vscode-button-background); 
             color: var(--vscode-button-foreground); 
             border: none; 
-            padding: 6px 12px; 
-            border-radius: 3px; 
+            padding: 8px 14px; 
+            border-radius: 6px; 
             cursor: pointer; 
             font-size: 12px;
+            font-weight: 500;
             flex: 1;
+            transition: all 0.15s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
         }
-        button:hover { background: var(--vscode-button-hoverBackground); }
+        button:hover { 
+            background: var(--vscode-button-hoverBackground); 
+            transform: translateY(-1px);
+            box-shadow: 0 3px 8px rgba(0,0,0,0.15);
+        }
+        button:active {
+            transform: translateY(0);
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        }
         button.secondary { 
             background: var(--vscode-secondaryButton-background); 
             color: var(--vscode-secondaryButton-foreground);
         }
+        button.secondary:hover {
+            background: var(--vscode-secondaryButton-hoverBackground, var(--vscode-button-hoverBackground));
+        }
+        button.primary {
+            background: linear-gradient(135deg, var(--vscode-button-background) 0%, var(--vscode-focusBorder) 100%);
+            font-weight: 600;
+        }
         
-        /* Issues */
-        .issue-list { display: flex; flex-direction: column; gap: 6px; }
+        /* Modern Input Field */
+        .input-group {
+            display: flex;
+            gap: 8px;
+            align-items: stretch;
+        }
+        .input-group input {
+            flex: 1;
+            background: var(--vscode-input-background);
+            color: var(--vscode-input-foreground);
+            border: 1px solid var(--vscode-input-border);
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            transition: all 0.2s ease;
+        }
+        .input-group input:focus {
+            outline: none;
+            border-color: var(--vscode-focusBorder);
+            box-shadow: 0 0 0 2px var(--vscode-focusBorder, rgba(0,122,204,0.2));
+        }
+        .input-group input::placeholder {
+            color: var(--vscode-input-placeholderForeground);
+            opacity: 0.6;
+        }
+        .input-group button {
+            flex: 0 0 auto;
+            padding: 8px 16px;
+            white-space: nowrap;
+        }
+        
+        /* Quick Actions Grid */
+        .quick-actions {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+        .quick-actions .btn-icon {
+            font-size: 14px;
+        }
+        
+        /* Issues List */
+        .issue-list { 
+            display: flex; 
+            flex-direction: column; 
+            gap: 8px; 
+            margin-top: 8px;
+        }
         .issue-item { 
             background: var(--vscode-editor-background); 
             border: 1px solid var(--vscode-panel-border); 
@@ -513,15 +649,33 @@ class SidebarViewProvider {
     
     <!-- Main Results Content -->
     <div class="main-content">
+        <div class="section-header">📊 Summary</div>
         <div class="stats">
             <div class="stat-card"><div class="stat-value critical" id="count-critical">0</div><div class="stat-label">Critical</div></div>
             <div class="stat-card"><div class="stat-value major" id="count-major">0</div><div class="stat-label">Major</div></div>
             <div class="stat-card"><div class="stat-value minor" id="count-minor">0</div><div class="stat-label">Minor</div></div>
             <div class="stat-card"><div class="stat-value info" id="count-info">0</div><div class="stat-label">Info</div></div>
         </div>
-        <div class="toolbar">
-            <button onclick="copyAll()">📋 Copy All</button>
-            <button class="secondary" onclick="validateFile()">🔄 Validate</button>
+        
+        <div class="section-header">⚡ Quick Actions</div>
+        <div class="quick-actions">
+            <button class="primary" onclick="validateFile()">
+                <span class="btn-icon">▶</span> Validate File
+            </button>
+            <button class="secondary" onclick="validateWorkspace()">
+                <span class="btn-icon">📁</span> Validate Project
+            </button>
+        </div>
+        
+        <div class="section-header">🎯 Custom Validation</div>
+        <div class="input-group">
+            <input type="text" id="custom-files-input" placeholder="path/to/file.ts, another/file.js..." onkeypress="if(event.key==='Enter') validateCustomFiles()">
+            <button onclick="validateCustomFiles()">Validate</button>
+        </div>
+        
+        <div class="section-header">📋 Results</div>
+        <div class="btn-row" style="margin-bottom: 12px;">
+            <button class="secondary" onclick="copyAll()">📋 Copy All Issues</button>
         </div>
         <div id="issue-list" class="issue-list">
             <div class="empty-state">
@@ -720,6 +874,20 @@ class SidebarViewProvider {
         
         function validateFile() {
             vscode.postMessage({ command: 'validateFile' });
+        }
+        
+        function validateWorkspace() {
+            vscode.postMessage({ command: 'validateWorkspace' });
+        }
+        
+        function validateCustomFiles() {
+            const input = document.getElementById('custom-files-input');
+            const filePaths = input.value.trim();
+            if (!filePaths) {
+                return;
+            }
+            vscode.postMessage({ command: 'validateCustomFiles', filePaths: filePaths });
+            input.value = '';
         }
         
         // Account functions

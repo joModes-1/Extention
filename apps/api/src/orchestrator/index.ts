@@ -756,6 +756,11 @@ export async function orchestrateValidation(
 
       const supportedLanguages = (v.manifest?.capabilities as any)?.supportedLanguages;
       if (supportedLanguages && Array.isArray(supportedLanguages)) {
+        // Wildcard '*' means all languages are supported (used by AI validators)
+        if (supportedLanguages.includes('*')) {
+          return true;
+        }
+        
         const supportedLower = supportedLanguages.map((x: any) => String(x).toLowerCase());
         const requestedLower = String(requestedLanguage).toLowerCase();
 

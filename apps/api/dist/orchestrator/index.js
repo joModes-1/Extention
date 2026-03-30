@@ -635,6 +635,10 @@ async function orchestrateValidation(options) {
             }
             const supportedLanguages = v.manifest?.capabilities?.supportedLanguages;
             if (supportedLanguages && Array.isArray(supportedLanguages)) {
+                // Wildcard '*' means all languages are supported (used by AI validators)
+                if (supportedLanguages.includes('*')) {
+                    return true;
+                }
                 const supportedLower = supportedLanguages.map((x) => String(x).toLowerCase());
                 const requestedLower = String(requestedLanguage).toLowerCase();
                 // Accept exact match OR match after normalizing react variants to their base language

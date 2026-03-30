@@ -104,6 +104,8 @@ async function doInitialize(context: vscode.ExtensionContext): Promise<void> {
         }
         const apiUrl = configManager.get('apiUrl') as string;
         
+        console.log('AI Validator: Initializing components with API URL:', apiUrl);
+        
         // Initialize AuthManager and check authentication
         authManager = new AuthManager(context, apiUrl);
         const isAuthenticated = await authManager.isAuthenticated();
@@ -121,6 +123,18 @@ async function doInitialize(context: vscode.ExtensionContext): Promise<void> {
         statusBar = new StatusBarManager();
         clineIncrementalValidator = new ClineIncrementalValidator(diagnosticsManager.getCollection(), context);
         memoryManager = new ExtensionMemoryManager(context);
+        
+        // Ensure sidebar is registered early if not already
+        if (!sidebarProvider) {
+            console.log('AI Validator: Registering sidebar provider during initialization');
+            sidebarProvider = new SidebarViewProvider(context.extensionUri, validationClient, authManager);
+            context.subscriptions.push(
+                vscode.window.registerWebviewViewProvider(
+                    SidebarViewProvider.viewType,
+                    sidebarProvider
+                )
+            );
+        }
         
         // Update status bar based on auth state
         if (!isAuthenticated) {
@@ -275,12 +289,16 @@ export function activate(context: vscode.ExtensionContext) {
         if (!authManager) {
             authManager = new AuthManager(context, configManager.get('apiUrl') as string);
         }
-        context.subscriptions.push(
-            vscode.window.registerWebviewViewProvider(
-                SidebarViewProvider.viewType,
-                (sidebarProvider = new SidebarViewProvider(context.extensionUri, validationClient, authManager))
-            )
-        );
+        if (!sidebarProvider) {
+            console.log('AI Validator: Registering sidebar provider in activate');
+            sidebarProvider = new SidebarViewProvider(context.extensionUri, validationClient, authManager);
+            context.subscriptions.push(
+                vscode.window.registerWebviewViewProvider(
+                    SidebarViewProvider.viewType,
+                    sidebarProvider
+                )
+            );
+        }
         
         // Register URI handler for OAuth callback
         context.subscriptions.push(
@@ -288,7 +306,7 @@ export function activate(context: vscode.ExtensionContext) {
                 handleUri(uri: vscode.Uri) {
                     console.log('[AI Validator] Received URI:', uri.toString());
                     
-                    if (uri.authority === 'jomodes.villa-code' && uri.path === '/login') {
+                    if (uri.authority === 'ai-validator.villa-code' && uri.path === '/login') {
                         const query = new URLSearchParams(uri.query);
                         const accessToken = query.get('accessToken');
                         const refreshToken = query.get('refreshToken');
@@ -1102,7 +1120,7 @@ async function refreshAuthStatus() {
         
         // Use VS Code's uriScheme which gives correct protocol for VS Code/Cursor/Windsurf
         const protocol = vscode.env.uriScheme; // 'vscode', 'cursor', or 'windsurf'
-        const redirectUri = encodeURIComponent(`${protocol}://jomodes.villa-code/login`);
+        const redirectUri = encodeURIComponent(`${protocol}://ai-validator.villa-code/login`);
         
         vscode.env.openExternal(vscode.Uri.parse(`${dashboardUrl}/login?ide=${protocol}&redirect=${redirectUri}`));
         vscode.window.showInformationMessage(`Opening browser to login. ${vscode.env.appName} will open automatically after login.`);

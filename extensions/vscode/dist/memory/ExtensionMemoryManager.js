@@ -98,11 +98,6 @@ class ExtensionMemoryManager {
         this.state.snapshots.push(snapshot);
         this.state.currentVersion[filePath] = snapshot.hash;
         this.saveState();
-        vscode.window.showInformationMessage(`📸 Pre-fix snapshot created for ${path.basename(filePath)}`, 'View Diff', 'Dismiss').then(selection => {
-            if (selection === 'View Diff') {
-                this.showDiff(snapshot.timestamp);
-            }
-        });
         return snapshot;
     }
     /**
@@ -111,6 +106,11 @@ class ExtensionMemoryManager {
     recordValidation(document, validationResult, snapshot) {
         const content = document.getText();
         const filePath = document.fileName;
+        // Auto-create snapshot if none provided (pre-validation checkpoint)
+        if (!snapshot) {
+            const issueCount = validationResult?.issues?.length || 0;
+            snapshot = this.createSnapshot(document, issueCount);
+        }
         const entry = {
             id: this.generateId(),
             timestamp: Date.now(),

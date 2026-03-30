@@ -33,5 +33,11 @@ module.exports = {
       }
     ]
   },
+  // Bundle axios, socket.io-client, diff into the extension
+  // These are required at runtime and must be included
+  node: {
+    __dirname: false,
+    __filename: false
+  },
   devtool: 'source-map'
 };

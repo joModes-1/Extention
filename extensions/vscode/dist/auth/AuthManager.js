@@ -94,7 +94,7 @@ class AuthManager {
     async logout() {
         await this.clearTokens();
         this.currentUser = null;
-        vscode.window.showInformationMessage('You have been logged out successfully');
+        vscode.window.showInformationMessage('Logged out successfully');
     }
     async getAccessToken() {
         return await this.context.secrets.get('aiValidator.accessToken');

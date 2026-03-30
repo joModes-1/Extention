@@ -53,10 +53,15 @@ exports.ValidationRequestSchema = zod_1.z.object({
     fileType: zod_1.z.enum(['code', 'text', 'design']).optional(),
     language: zod_1.z.string().optional(),
     content: zod_1.z.string(),
+    validationScope: zod_1.z.enum(['full_file', 'selection']).optional(),
     selectionRanges: zod_1.z.array(zod_1.z.object({
         start: zod_1.z.number(),
         end: zod_1.z.number()
     })).optional(),
+    selectionLineRange: zod_1.z.object({
+        startLine: zod_1.z.number(),
+        endLine: zod_1.z.number()
+    }).optional(),
     preferences: zod_1.z.object({
         privacyMode: zod_1.z.enum(['local-only', 'third-party-allowed', 'enterprise']).optional(),
         styleGuide: zod_1.z.string().optional(),

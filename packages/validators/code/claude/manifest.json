@@ -15,6 +15,6 @@
     "requiresNetwork": true,
     "requiresModel": "llama-3.3-70b-versatile",
     "supportsRewrite": true,
-    "supportedLanguages": ["javascript", "typescript", "python", "java", "csharp", "go", "rust"]
+    "supportedLanguages": ["*"]
   }
 }

@@ -245,8 +245,12 @@ class ValidationClient {
     async validateSync(request) {
         this.throwIfRateLimited();
         const maxIssues = this.config.get('maxIssues');
+        console.log(`[VillaExtension] validateSync called for: ${request.fileName}`);
+        console.log(`[VillaExtension] Content length: ${request.content?.length || 0} chars`);
+        console.log(`[VillaExtension] Language: ${request.language}`);
         // Log the validation request
         this.logValidationRequest(request);
+        console.log('[VillaExtension] Sending request to API...');
         const resp = await this.axios.post('/validate/sync', {
             ...request,
             preferences: {
@@ -254,18 +258,22 @@ class ValidationClient {
                 maxIssues: maxIssues === -1 ? undefined : maxIssues
             }
         });
+        console.log(`[VillaExtension] API response status: ${resp.status}`);
         if (resp.status === 429) {
+            console.warn('[VillaExtension] Rate limited!');
             return this.handle429AndThrow(resp);
         }
         // If backend returns a structured error payload, surface it as an exception
         const payload = resp?.data;
         if (payload && payload.success === false) {
             const msg = payload?.error?.message || payload?.data?.message || 'Validation failed';
+            console.error(`[VillaExtension] Validation failed: ${msg}`);
             const err = new Error(msg);
             err.status = resp.status;
             throw err;
         }
         const result = payload?.data ?? payload;
+        console.log(`[VillaExtension] Validation complete: ${result.issues?.length || 0} issues found`);
         // Log the response
         this.logValidationResponse(result);
         return result;

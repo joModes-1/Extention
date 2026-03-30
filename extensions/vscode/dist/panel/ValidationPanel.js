@@ -347,9 +347,14 @@ class ValidationPanel {
                     margin: 12px 0 8px;
                 }
                 .toolbar-status {
-                    font-size: 12px;
-                    opacity: 0.85;
-                    min-height: 16px;
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: #10b981;
+                    min-height: 20px;
+                    padding: 4px 10px;
+                    background: rgba(16, 185, 129, 0.1);
+                    border-radius: 4px;
+                    border: 1px solid rgba(16, 185, 129, 0.3);
                 }
                 .issue {
                     background: var(--vscode-editor-background);
@@ -359,6 +364,7 @@ class ValidationPanel {
                     margin-bottom: 10px;
                     cursor: pointer;
                     transition: background-color 0.2s;
+                    position: relative;
                 }
                 .issue:hover {
                     background: var(--vscode-list-hoverBackground);
@@ -387,26 +393,64 @@ class ValidationPanel {
                     margin-top: 10px;
                     display: flex;
                     gap: 10px;
+                    position: relative;
+                    z-index: 10;
                 }
                 .issue-toast {
-                    margin-top: 8px;
-                    font-size: 12px;
-                    opacity: 0.9;
+                    margin-top: 10px;
+                    padding: 10px 14px;
+                    border-radius: 6px;
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: white;
+                    background: #10b981;
+                    box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
+                    border: 2px solid #059669;
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
+                }
+                .issue-toast::before {
+                    content: '✓';
+                    font-size: 16px;
+                    font-weight: bold;
                 }
                 .issue-toast.hidden {
                     display: none;
                 }
-                button {
-                    background: var(--vscode-button-background);
-                    color: var(--vscode-button-foreground);
-                    border: none;
-                    padding: 5px 10px;
-                    border-radius: 3px;
-                    cursor: pointer;
-                    font-size: 12px;
+                button.action-btn {
+                    background: #0ea5e9 !important;
+                    color: white !important;
+                    border: 2px solid #0284c7 !important;
+                    padding: 8px 14px !important;
+                    border-radius: 6px !important;
+                    cursor: pointer !important;
+                    font-size: 13px !important;
+                    font-weight: 700 !important;
+                    text-transform: uppercase !important;
+                    letter-spacing: 0.5px !important;
+                    box-shadow: 0 2px 8px rgba(14, 165, 233, 0.4) !important;
+                    transition: all 0.2s ease !important;
+                    display: inline-flex !important;
+                    align-items: center !important;
+                    gap: 6px !important;
                 }
-                button:hover {
-                    background: var(--vscode-button-hoverBackground);
+                button.action-btn:hover {
+                    background: #0284c7 !important;
+                    transform: translateY(-2px) !important;
+                    box-shadow: 0 4px 12px rgba(14, 165, 233, 0.5) !important;
+                }
+                button.action-btn:active {
+                    transform: translateY(0) !important;
+                }
+                button.action-btn.success {
+                    background: #10b981 !important;
+                    border-color: #059669 !important;
+                    box-shadow: 0 2px 8px rgba(16, 185, 129, 0.4) !important;
+                }
+                button.action-btn.success:hover {
+                    background: #059669 !important;
+                    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.5) !important;
                 }
                 .confidence-bar {
                     width: 100%;
@@ -444,9 +488,9 @@ class ValidationPanel {
                 </div>
             </div>
 
-            <div class="toolbar">
+            <div class="toolbar" id="toolbar" style="display: none;">
                 <div>
-                    <button id="copy-all">Copy newest to AI</button>
+                    <button id="copy-all" class="action-btn success">📋 Copy All to AI</button>
                 </div>
                 <div class="toolbar-status" id="toolbar-status"></div>
             </div>
@@ -476,11 +520,11 @@ class ValidationPanel {
                         return;
                     }
                     if (message.command === 'copiedIssue') {
-                        showIssueToast(message.issueId, 'Copied. Paste into your AI chat.');
+                        showIssueToast(message.issueId, '✅ Copied! Paste into your AI chat (Ctrl+V)');
                         return;
                     }
                     if (message.command === 'copiedAll') {
-                        setToolbarStatus('Copied all issues. Paste into your AI chat.');
+                        setToolbarStatus('✅ All issues copied! Paste into your AI chat (Ctrl+V)');
                         return;
                     }
                     if (message.command === 'copyError') {
@@ -517,8 +561,14 @@ class ValidationPanel {
                     updateTopStats(run);
                     renderRuns();
 
+                    // Show/hide toolbar based on whether there are issues
+                    const toolbar = document.getElementById('toolbar');
                     const copyAllBtn = document.getElementById('copy-all');
-                    if (copyAllBtn) {
+                    const hasIssues = allIssues.length > 0;
+                    if (toolbar) {
+                        toolbar.style.display = hasIssues ? 'flex' : 'none';
+                    }
+                    if (copyAllBtn && hasIssues) {
                         copyAllBtn.onclick = (ev) => {
                             ev.preventDefault();
                             ev.stopPropagation();
@@ -586,13 +636,28 @@ class ValidationPanel {
 
                         const list = document.createElement('div');
                         list.className = 'issues-list';
+                        // Use event delegation for copy buttons
+                        list.onclick = (ev) => {
+                            const btn = ev.target.closest('button[data-action="copy"]');
+                            if (btn) {
+                                ev.preventDefault();
+                                ev.stopPropagation();
+                                const toastId = btn.getAttribute('data-issue-id') || '';
+                                const issueIdx = parseInt(btn.getAttribute('data-issue-idx') || '-1');
+                                if (issueIdx >= 0 && run.issues[issueIdx]) {
+                                    const issue = run.issues[issueIdx];
+                                    showIssueToast(toastId, '✅ Copied! Paste into your AI chat (Ctrl+V)');
+                                    vscode.postMessage({ command: 'copyIssueToClipboard', issue: issue, toastId: toastId });
+                                }
+                            }
+                        };
                         if (!run.issues.length) {
                             const empty = document.createElement('div');
                             empty.textContent = 'No issues.';
                             list.appendChild(empty);
                         } else {
-                            for (const issue of run.issues) {
-                                list.appendChild(createIssueElement(issue, run));
+                            for (let i = 0; i < run.issues.length; i++) {
+                                list.appendChild(createIssueElement(run.issues[i], run, i));
                             }
                         }
                         details.appendChild(list);
@@ -600,10 +665,9 @@ class ValidationPanel {
                     }
                 }
 
-                function createIssueElement(issue, run) {
+                function createIssueElement(issue, run, idx) {
                     const div = document.createElement('div');
                     div.className = 'issue';
-                    div.onclick = () => gotoIssue(issue, run);
                     
                     const severityColor = {
                         critical: 'var(--vscode-errorForeground)',
@@ -612,15 +676,15 @@ class ValidationPanel {
                         info: 'var(--vscode-editorInfo-foreground)'
                     }[issue.severity] || 'var(--vscode-editorInfo-foreground)';
                     
-                    // Safe access for line and column
                     const line = issue.range?.startLine || issue.line || 1;
                     const column = issue.range?.startCol || issue.column || 1;
                     const fileName = issue.fileName || issue.file || issue.path || '';
                     const source = issue.source || issue.validator || 'AI Validator';
-
                     const safeSeverity = String(issue.severity || 'info');
+                    const issueId = String(issue.id || '');
+                    const toastId = String(run?.id || '') + ':' + issueId;
                     
-                    // Build HTML using string concatenation to avoid nested template literal issues
+                    // Build HTML - note: data-issue-idx is used for event delegation
                     let html = '<div class="issue-header">';
                     html += '<span class="issue-severity ' + safeSeverity + '" style="background-color: ' + severityColor + '20; color: ' + severityColor + '">';
                     html += safeSeverity;
@@ -629,26 +693,19 @@ class ValidationPanel {
                     html += '</div>';
                     html += '<div class="issue-message">' + issue.message + '</div>';
                     html += '<div class="issue-location">' + (fileName ? (fileName + ' — ') : '') + 'Line ' + line + ', Column ' + column + '</div>';
-
-                    const issueId = String(issue.id || '');
-                    const toastId = String(run?.id || '') + ':' + issueId;
                     html += '<div class="issue-actions">';
-                    html += '<button data-action="copy" data-issue-id="' + escapeAttr(toastId) + '">Copy to AI</button>';
+                    html += '<button type="button" class="action-btn primary" data-action="copy" data-issue-id="' + escapeAttr(toastId) + '" data-issue-idx="' + idx + '">📋 Copy to AI</button>';
                     html += '</div>';
                     html += '<div class="issue-toast hidden" id="toast-' + escapeAttr(toastId) + '"></div>';
 
                     div.innerHTML = html;
 
-                    const copyBtn = div.querySelector('button[data-action="copy"]');
-                    if (copyBtn) {
-                        copyBtn.addEventListener('click', (ev) => {
-                            ev.preventDefault();
-                            ev.stopPropagation();
-                            const id = String(copyBtn.getAttribute('data-issue-id') || '');
-                            showIssueToast(id, 'Copying...');
-                            vscode.postMessage({ command: 'copyIssueToClipboard', issue: issue, toastId: id });
-                        });
-                    }
+                    // Click on issue div navigates to the issue (but not when clicking button)
+                    div.onclick = (ev) => {
+                        if (!ev.target.closest('button[data-action="copy"]')) {
+                            gotoIssue(issue, run);
+                        }
+                    };
 
                     return div;
                 }
@@ -665,19 +722,23 @@ class ValidationPanel {
                     }
                     el.textContent = String(text || '');
                     el.classList.remove('hidden');
+                    // Keep success message visible longer
+                    const timeout = text.includes('Copied') ? 5000 : 2500;
                     setTimeout(() => {
                         el.classList.add('hidden');
-                    }, 2500);
+                    }, timeout);
                 }
 
                 function setToolbarStatus(text) {
                     const el = document.getElementById('toolbar-status');
                     if (!el) return;
                     el.textContent = String(text || '');
+                    // Clear after longer duration for success messages
+                    const timeout = text && text.includes('Copied') ? 6000 : 4000;
                     if (!text) return;
                     setTimeout(() => {
                         if (el.textContent === text) el.textContent = '';
-                    }, 3000);
+                    }, timeout);
                 }
 
                 function gotoIssue(issue, run) {

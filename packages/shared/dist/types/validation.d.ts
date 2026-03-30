@@ -105,6 +105,7 @@ export declare const ValidationRequestSchema: z.ZodObject<{
     fileType: z.ZodOptional<z.ZodEnum<["code", "text", "design"]>>;
     language: z.ZodOptional<z.ZodString>;
     content: z.ZodString;
+    validationScope: z.ZodOptional<z.ZodEnum<["full_file", "selection"]>>;
     selectionRanges: z.ZodOptional<z.ZodArray<z.ZodObject<{
         start: z.ZodNumber;
         end: z.ZodNumber;
@@ -115,6 +116,16 @@ export declare const ValidationRequestSchema: z.ZodObject<{
         start: number;
         end: number;
     }>, "many">>;
+    selectionLineRange: z.ZodOptional<z.ZodObject<{
+        startLine: z.ZodNumber;
+        endLine: z.ZodNumber;
+    }, "strip", z.ZodTypeAny, {
+        startLine: number;
+        endLine: number;
+    }, {
+        startLine: number;
+        endLine: number;
+    }>>;
     preferences: z.ZodOptional<z.ZodObject<{
         privacyMode: z.ZodOptional<z.ZodEnum<["local-only", "third-party-allowed", "enterprise"]>>;
         styleGuide: z.ZodOptional<z.ZodString>;
@@ -139,10 +150,15 @@ export declare const ValidationRequestSchema: z.ZodObject<{
     fileName?: string | undefined;
     fileType?: "code" | "text" | "design" | undefined;
     language?: string | undefined;
+    validationScope?: "full_file" | "selection" | undefined;
     selectionRanges?: {
         start: number;
         end: number;
     }[] | undefined;
+    selectionLineRange?: {
+        startLine: number;
+        endLine: number;
+    } | undefined;
     preferences?: {
         privacyMode?: "local-only" | "third-party-allowed" | "enterprise" | undefined;
         styleGuide?: string | undefined;
@@ -155,10 +171,15 @@ export declare const ValidationRequestSchema: z.ZodObject<{
     fileName?: string | undefined;
     fileType?: "code" | "text" | "design" | undefined;
     language?: string | undefined;
+    validationScope?: "full_file" | "selection" | undefined;
     selectionRanges?: {
         start: number;
         end: number;
     }[] | undefined;
+    selectionLineRange?: {
+        startLine: number;
+        endLine: number;
+    } | undefined;
     preferences?: {
         privacyMode?: "local-only" | "third-party-allowed" | "enterprise" | undefined;
         styleGuide?: string | undefined;

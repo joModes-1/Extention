@@ -1,0 +1,147 @@
+{
+  "issues": [
+    {
+      "message": "Missing React import for useState hook. While destructuring from React works, it's inconsistent with the useContext import style.",
+      "severity": "warning",
+      "line": 1,
+      "column": 1,
+      "ruleId": "consistent-imports",
+      "suggestedFix": {
+        "description": "Import useState from React alongside useContext",
+        "replacement": "import React, { useContext, useState } from 'react';"
+      },
+      "id": "issue_0_1775240658693",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent hook usage: using React.useState instead of imported useState",
+      "severity": "warning",
+      "line": 13,
+      "column": 9,
+      "ruleId": "consistent-hook-usage",
+      "suggestedFix": {
+        "description": "Use destructured useState for consistency",
+        "replacement": "const [messages, setMessages] = useState([]);"
+      },
+      "id": "issue_1_1775240658693",
+      "source": "ai"
+    },
+    {
+      "message": "Unused import: Profile component is imported but never used",
+      "severity": "warning",
+      "line": 4,
+      "column": 8,
+      "ruleId": "no-unused-imports",
+      "suggestedFix": {
+        "description": "Remove unused Profile import",
+        "replacement": ""
+      },
+      "id": "issue_2_1775240658693",
+      "source": "ai"
+    },
+    {
+      "message": "Redundant code: storing to localStorage and immediately reading back serves no purpose",
+      "severity": "warning",
+      "line": 17,
+      "column": 5,
+      "ruleId": "no-redundant-code",
+      "suggestedFix": {
+        "description": "Remove redundant localStorage read operation",
+        "replacement": "setSelectedUser(user);\n    localStorage.setItem('selectedUser', JSON.stringify(user));"
+      },
+      "id": "issue_3_1775240658693",
+      "source": "ai"
+    },
+    {
+      "message": "Console.log statement left in production code",
+      "severity": "warning",
+      "line": 19,
+      "column": 5,
+      "ruleId": "no-console",
+      "suggestedFix": {
+        "description": "Remove console.log statement",
+        "replacement": ""
+      },
+      "id": "issue_4_1775240658693",
+      "source": "ai"
+    },
+    {
+      "message": "Messages state is local but should likely be persisted or managed globally. Messages will be lost on component unmount.",
+      "severity": "info",
+      "line": 13,
+      "column": 9,
+      "ruleId": "state-management",
+      "suggestedFix": {
+        "description": "Consider moving messages to context or persisting to localStorage/backend",
+        "replacement": "// Consider using context or external state management for messages"
+      },
+      "id": "issue_5_1775240658693",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent className formatting: extra spaces in 'container-fluid  '",
+      "severity": "info",
+      "line": 26,
+      "column": 23,
+      "ruleId": "consistent-formatting",
+      "suggestedFix": {
+        "description": "Remove extra spaces from className",
+        "replacement": "<div className=\"container-fluid\">"
+      },
+      "id": "issue_6_1775240658693",
+      "source": "ai"
+    },
+    {
+      "message": "Missing key prop warning: if this is part of a list, ensure proper key is provided",
+      "severity": "info",
+      "line": 29,
+      "column": 9,
+      "ruleId": "react-best-practices",
+      "suggestedFix": {
+        "description": "This is informational - ensure parent components provide keys if rendering lists",
+        "replacement": ""
+      },
+      "id": "issue_7_1775240658693",
+      "source": "ai"
+    },
+    {
+      "message": "Inline styles should be extracted to constants or CSS classes for better performance",
+      "severity": "info",
+      "line": 36,
+      "column": 23,
+      "ruleId": "no-inline-styles",
+      "suggestedFix": {
+        "description": "Extract inline style to a constant outside the component",
+        "replacement": "const placeholderStyle = {height:'100%', width:'100%', fontSize:'25px'};\n// Then use: style={placeholderStyle}"
+      },
+      "id": "issue_8_1775240658693",
+      "source": "ai"
+    },
+    {
+      "message": "Template literal with single expression can be simplified",
+      "severity": "info",
+      "line": 35,
+      "column": 33,
+      "ruleId": "simplify-template-literal",
+      "suggestedFix": {
+        "description": "Simplify the className construction",
+        "replacement": "className={`p-3 rounded text-center d-flex align-items-center justify-content-center ${darkMode ? 'bg-dark text-white border-secondary' : 'bg-light text-dark border-dark'}`}"
+      },
+      "id": "issue_9_1775240658693",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 10,
+    "errors": 0,
+    "warnings": 5,
+    "info": 5
+  },
+  "metadata": {
+    "fileName": "src\\components\\Inbox.jsx",
+    "language": "javascript",
+    "duration": 16561,
+    "cached": false,
+    "timestamp": "2026-04-03T18:24:18.693Z"
+  }
+}

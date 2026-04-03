@@ -1,11 +1,11 @@
 import fs from "fs/promises"
 import path from "path"
-import * as vscode from "vscode"
+import type { ExtensionContext } from "vscode"
 import { HistoryItem } from "@/shared/HistoryItem"
 import { Logger } from "@/shared/services/Logger"
 import { ensureRulesDirectoryExists, readTaskHistoryFromState, writeTaskHistoryToState } from "./disk"
 
-export async function migrateWorkspaceToGlobalStorage(context: vscode.ExtensionContext) {
+export async function migrateWorkspaceToGlobalStorage(context: ExtensionContext) {
 	// Keys to migrate from workspace storage back to global storage
 	const keysToMigrate = [
 		// Core settings
@@ -67,7 +67,7 @@ export async function migrateWorkspaceToGlobalStorage(context: vscode.ExtensionC
 	}
 }
 
-export async function migrateTaskHistoryToFile(context: vscode.ExtensionContext) {
+export async function migrateTaskHistoryToFile(context: ExtensionContext) {
 	try {
 		// Get data from old location
 		const vscodeGlobalStateTaskHistory = context.globalState.get<HistoryItem[] | undefined>("taskHistory")
@@ -122,29 +122,16 @@ export async function migrateTaskHistoryToFile(context: vscode.ExtensionContext)
 }
 
 export async function migrateMcpMarketplaceEnableSetting(mcpMarketplaceEnabledRaw: boolean | undefined): Promise<boolean> {
-	const config = vscode.workspace.getConfiguration("cline")
-	const mcpMarketplaceEnabled = config.get<boolean>("mcpMarketplace.enabled")
-	if (mcpMarketplaceEnabled !== undefined) {
-		// Remove from VSCode configuration
-		await config.update("mcpMarketplace.enabled", undefined, true)
-
-		return !mcpMarketplaceEnabled
-	}
+	// Standalone/web builds do not have access to VS Code workspace configuration.
 	return mcpMarketplaceEnabledRaw ?? true
 }
 
 export async function migrateEnableCheckpointsSetting(enableCheckpointsSettingRaw: boolean | undefined): Promise<boolean> {
-	const config = vscode.workspace.getConfiguration("cline")
-	const enableCheckpoints = config.get<boolean>("enableCheckpoints")
-	if (enableCheckpoints !== undefined) {
-		// Remove from VSCode configuration
-		await config.update("enableCheckpoints", undefined, true)
-		return enableCheckpoints
-	}
+	// Standalone/web builds do not have access to VS Code workspace configuration.
 	return enableCheckpointsSettingRaw ?? true
 }
 
-export async function migrateCustomInstructionsToGlobalRules(context: vscode.ExtensionContext) {
+export async function migrateCustomInstructionsToGlobalRules(context: ExtensionContext) {
 	try {
 		const customInstructions = (await context.globalState.get("customInstructions")) as string | undefined
 
@@ -189,7 +176,7 @@ export async function migrateCustomInstructionsToGlobalRules(context: vscode.Ext
 	}
 }
 
-export async function migrateLegacyApiConfigurationToModeSpecific(context: vscode.ExtensionContext) {
+export async function migrateLegacyApiConfigurationToModeSpecific(context: ExtensionContext) {
 	try {
 		// Check if migration is needed - if planModeApiProvider already exists, skip migration
 		const planModeApiProvider = await context.globalState.get("planModeApiProvider")
@@ -558,7 +545,7 @@ export async function migrateLegacyApiConfigurationToModeSpecific(context: vscod
 	}
 }
 
-export async function migrateWelcomeViewCompleted(context: vscode.ExtensionContext) {
+export async function migrateWelcomeViewCompleted(context: ExtensionContext) {
 	try {
 		// Check if welcomeViewCompleted is already set
 		const welcomeViewCompleted = context.globalState.get("welcomeViewCompleted")
@@ -645,7 +632,7 @@ export async function migrateWelcomeViewCompleted(context: vscode.ExtensionConte
 	}
 }
 
-export async function cleanupMcpMarketplaceCatalogFromGlobalState(context: vscode.ExtensionContext) {
+export async function cleanupMcpMarketplaceCatalogFromGlobalState(context: ExtensionContext) {
 	try {
 		// Check if mcpMarketplaceCatalog exists in global state
 		const mcpMarketplaceCatalog = await context.globalState.get("mcpMarketplaceCatalog")
@@ -664,7 +651,7 @@ export async function cleanupMcpMarketplaceCatalogFromGlobalState(context: vscod
 	}
 }
 
-export async function cleanupOldApiKey(context: vscode.ExtensionContext) {
+export async function cleanupOldApiKey(context: ExtensionContext) {
 	try {
 		// Old API Keys were introduced in March 2025 and later replaced with tokens
 		// Now that we have new API keys that are prefixed with `sk_`,

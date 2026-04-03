@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs"
 import fs from "fs/promises"
-import * as iconv from "iconv-lite"
+import iconv from "iconv-lite"
 import { isBinaryFile } from "isbinaryfile"
 import * as chardet from "jschardet"
 import mammoth from "mammoth"

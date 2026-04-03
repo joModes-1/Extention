@@ -1,0 +1,82 @@
+{
+  "issues": [
+    {
+      "message": "Documentation file should have a file extension that matches its content type (e.g., .md for Markdown)",
+      "severity": "info",
+      "line": 1,
+      "column": 1,
+      "ruleId": "file-extension-mismatch",
+      "suggestedFix": {
+        "description": "Rename file to AGENTS.md to properly indicate it's a Markdown document",
+        "replacement": "Rename file from 'unknown' to 'AGENTS.md'"
+      },
+      "id": "issue_0_1775232531754",
+      "source": "ai"
+    },
+    {
+      "message": "Missing information about when to use 'null' vs 'boolean' return values in error handling",
+      "severity": "info",
+      "line": 20,
+      "column": 1,
+      "ruleId": "incomplete-documentation",
+      "suggestedFix": {
+        "description": "Clarify when to return null vs boolean for different error scenarios",
+        "replacement": "- Backend services return `null` on data retrieval errors, `boolean` (false) on operation failures, never throw in RPC methods"
+      },
+      "id": "issue_1_1775232531754",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent naming convention guidance - backend services use PascalCase but are in a 'services/' directory which suggests kebab-case",
+      "severity": "warning",
+      "line": 14,
+      "column": 1,
+      "ruleId": "inconsistent-naming-convention",
+      "suggestedFix": {
+        "description": "Clarify that backend services use PascalCase for class names but may use kebab-case for file names",
+        "replacement": "- **Naming:** React components `PascalCase.tsx`, utilities/hooks `kebab-case.ts`, backend service classes `PascalCase.ts` (files may be kebab-case)"
+      },
+      "id": "issue_2_1775232531754",
+      "source": "ai"
+    },
+    {
+      "message": "Missing documentation about testing conventions and patterns",
+      "severity": "info",
+      "line": 8,
+      "column": 1,
+      "ruleId": "incomplete-documentation",
+      "suggestedFix": {
+        "description": "Add section about testing patterns and conventions",
+        "replacement": "- **Test watch:** `npm run test:watch`\n- **Test files:** Co-locate with source as `*.test.ts`, use descriptive test names\n- **Dev servers:** `npm run dev` (frontend), `npm run dev:worker` (backend)"
+      },
+      "id": "issue_3_1775232531754",
+      "source": "ai"
+    },
+    {
+      "message": "Missing documentation about database migrations or schema changes",
+      "severity": "info",
+      "line": 23,
+      "column": 1,
+      "ruleId": "incomplete-documentation",
+      "suggestedFix": {
+        "description": "Add pattern for database schema changes if applicable",
+        "replacement": "- **Add LLM tool:** create in `worker/agents/tools/toolkit/` -> register in `worker/agents/tools/customTools.ts`\n- **Database changes:** [Add migration pattern if applicable]"
+      },
+      "id": "issue_4_1775232531754",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 5,
+    "errors": 0,
+    "warnings": 1,
+    "info": 4
+  },
+  "metadata": {
+    "fileName": "AGENTS.md",
+    "language": "unknown",
+    "duration": 12803,
+    "cached": false,
+    "timestamp": "2026-04-03T16:08:51.754Z"
+  }
+}

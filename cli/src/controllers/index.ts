@@ -121,7 +121,7 @@ export class CliEnvServiceClient implements EnvServiceClientInterface {
 		callbacks: StreamingCallbacks<proto.host.TelemetrySettingsEvent>,
 	): () => void {
 		// Send initial settings
-		callbacks.onResponse(
+		callbacks.onMessage(
 			proto.host.TelemetrySettingsEvent.create({
 				isEnabled: this.getTelemetrySetting(),
 			}),

@@ -2,7 +2,7 @@ import { DeleteAllTaskHistoryCount } from "@shared/proto/cline/task"
 import fs from "fs/promises"
 import path from "path"
 import { HostProvider } from "@/hosts/host-provider"
-import { ShowMessageRequest, ShowMessageType } from "@/shared/proto/host/window"
+import { ShowMessageType } from "@/shared/proto/host/window"
 import { Logger } from "@/shared/services/Logger"
 import { fileExistsAtPath } from "../../../utils/fs"
 import { Controller } from ".."
@@ -22,70 +22,11 @@ export async function deleteAllTaskHistory(controller: Controller): Promise<Dele
 		const taskHistory = controller.stateManager.getGlobalStateKey("taskHistory")
 		const totalTasks = taskHistory.length
 
-		const userChoice = (
-			await HostProvider.window.showMessage(
-				ShowMessageRequest.create({
-					type: ShowMessageType.WARNING,
-					message: "What would you like to delete?",
-					options: {
-						modal: true,
-						items: ["Delete All Except Favorites", "Delete Everything"],
-					},
-				}),
-			)
-		).selectedOption
-
-		// Default VS Code Cancel button returns `undefined` - don't delete anything
-		if (userChoice === undefined) {
-			return DeleteAllTaskHistoryCount.create({
-				tasksDeleted: 0,
-			})
-		}
-
-		// If preserving favorites, filter out non-favorites
-		if (userChoice === "Delete All Except Favorites") {
-			const favoritedTasks = taskHistory.filter((task) => task.isFavorited === true)
-
-			// If there are favorited tasks, update state
-			if (favoritedTasks.length > 0) {
-				controller.stateManager.setGlobalState("taskHistory", favoritedTasks)
-
-				// Delete non-favorited task directories
-				const preserveTaskIds = favoritedTasks.map((task) => task.id)
-				await cleanupTaskFiles(preserveTaskIds)
-
-				// Update webview
-				try {
-					await controller.postStateToWebview()
-				} catch (webviewErr) {
-					Logger.error("Error posting to webview:", webviewErr)
-				}
-
-				return DeleteAllTaskHistoryCount.create({
-					tasksDeleted: totalTasks - favoritedTasks.length,
-				})
-			} else {
-				// No favorited tasks found - show warning and ask user what to do
-				const answer = (
-					await HostProvider.window.showMessage({
-						type: ShowMessageType.WARNING,
-						message: "No favorited tasks found. Would you like to delete all tasks anyway?",
-						options: {
-							modal: true,
-							items: ["Delete All Tasks"],
-						},
-					})
-				).selectedOption
-
-				// User cancelled - don't delete anything
-				if (answer === undefined) {
-					return DeleteAllTaskHistoryCount.create({
-						tasksDeleted: 0,
-					})
-				}
-				// If user chose "Delete All Tasks", fall through to the `delete everything` section below
-			}
-		}
+		// For web version, we don't show modal dialogs - just delete everything
+		// Note: The original VSCode version would show a dialog with options to:
+		// - Delete All Except Favorites
+		// - Delete Everything
+		// Web version: proceed to delete everything
 
 		// Delete everything (not preserving favorites)
 		controller.stateManager.setGlobalState("taskHistory", [])

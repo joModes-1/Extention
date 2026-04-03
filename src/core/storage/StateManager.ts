@@ -17,7 +17,7 @@ import {
 } from "@shared/storage/state-keys"
 import type { StorageContext } from "@shared/storage/storage-context"
 import chokidar, { FSWatcher } from "chokidar"
-import { initializeDistinctId } from "@/services/logging/distinctId"
+// import { initializeDistinctId } from "@/services/logging/distinctId"
 import { Logger } from "@/shared/services/Logger"
 import { AgentConfigLoader } from "../task/tools/subagent/AgentConfigLoader"
 import {
@@ -135,7 +135,8 @@ export class StateManager {
 		}
 
 		try {
-			await initializeDistinctId(storage)
+			// Skip distinct ID initialization for villa server mode
+			// await initializeDistinctId(storage)
 
 			// Load all extension state from file-backed stores
 			const globalState = await readGlobalStateFromStorage(storage.globalState)

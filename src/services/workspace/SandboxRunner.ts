@@ -11,15 +11,13 @@ import * as path from 'path';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import { Logger } from '../../shared/services/Logger';
-import type { 
-  ExecutionRequest, 
-  ExecutionResult, 
-  ExecutionStatus,
-  ExecutionStreamEvent,
-  LanguageConfig,
-  ExecutionLimits,
+import type {
+    ExecutionRequest,
+    ExecutionResult,
+    ExecutionStatus, LanguageConfig,
+    ExecutionLimits
 } from './types';
-import { DEFAULT_EXECUTION_LIMITS, generateExecutionId, isExecutionComplete } from './types';
+import { DEFAULT_EXECUTION_LIMITS, generateExecutionId } from './types';
 
 /**
  * Sandbox execution options
@@ -90,7 +88,7 @@ export class SandboxRunner extends EventEmitter {
       const { command, args } = this.prepareCommand(languageConfig, fileName, sandboxDir);
 
       // Spawn process
-      const process = spawn(command, args, {
+      const childProcess = spawn(command, args, {
         cwd: sandboxDir,
         env: { ...process.env, ...request.environment, ...languageConfig.envVars },
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -100,7 +98,7 @@ export class SandboxRunner extends EventEmitter {
       // Track sandbox
       const sandbox: ActiveSandbox = {
         id: executionId,
-        process,
+        process: childProcess,
         startTime,
         output: '',
         error: '',
@@ -123,7 +121,7 @@ export class SandboxRunner extends EventEmitter {
         let stderrData = '';
         const maxOutput = this.limits.maxOutputSize;
 
-        process.stdout?.on('data', (data: Buffer) => {
+        childProcess.stdout?.on('data', (data: Buffer) => {
           const chunk = data.toString();
           if (stdoutData.length + chunk.length <= maxOutput) {
             stdoutData += chunk;
@@ -131,7 +129,7 @@ export class SandboxRunner extends EventEmitter {
           }
         });
 
-        process.stderr?.on('data', (data: Buffer) => {
+        childProcess.stderr?.on('data', (data: Buffer) => {
           const chunk = data.toString();
           if (stderrData.length + chunk.length <= maxOutput) {
             stderrData += chunk;
@@ -139,14 +137,14 @@ export class SandboxRunner extends EventEmitter {
           }
         });
 
-        process.on('error', (error) => {
+        childProcess.on('error', (error: Error) => {
           Logger.error(`[Sandbox] Process error for ${executionId}:`, error);
           sandbox.status = 'error';
           this.cleanupSandbox(executionId);
           reject(error);
         });
 
-        process.on('close', async (code) => {
+        childProcess.on('close', async (code: number | null) => {
           const endTime = new Date();
           const duration = endTime.getTime() - startTime.getTime();
           
@@ -178,8 +176,8 @@ export class SandboxRunner extends EventEmitter {
 
         // Handle stdin if provided
         if (request.input) {
-          process.stdin?.write(request.input);
-          process.stdin?.end();
+          childProcess.stdin?.write(request.input);
+          childProcess.stdin?.end();
         }
       });
 

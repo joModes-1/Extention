@@ -1,0 +1,173 @@
+{
+  "issues": [
+    {
+      "message": "Unused import 'fs' is never used in the code",
+      "severity": "warning",
+      "line": 2,
+      "column": 7,
+      "ruleId": "no-unused-vars",
+      "suggestedFix": {
+        "description": "Remove the unused fs import",
+        "replacement": ""
+      },
+      "id": "issue_0_1775247761585",
+      "source": "ai"
+    },
+    {
+      "message": "Database connection is imported but never explicitly connected or error handled",
+      "severity": "warning",
+      "line": 7,
+      "column": 14,
+      "ruleId": "unused-import",
+      "suggestedFix": {
+        "description": "Ensure database connection is established and handle connection errors",
+        "replacement": "const db = require('./config/db');\n\n// Handle database connection\ndb.on('error', (err) => {\n  console.error('Database connection error:', err);\n});\n\ndb.once('open', () => {\n  console.log('✅ Database connected');\n});"
+      },
+      "id": "issue_1_1775247761585",
+      "source": "ai"
+    },
+    {
+      "message": "Hardcoded origin URL should be moved to environment variable",
+      "severity": "warning",
+      "line": 16,
+      "column": 12,
+      "ruleId": "no-hardcoded-credentials",
+      "suggestedFix": {
+        "description": "Use environment variable for frontend URL",
+        "replacement": "origin: process.env.FRONTEND_URL || 'https://chatapp-frontend-steel-eight.vercel.app'"
+      },
+      "id": "issue_2_1775247761585",
+      "source": "ai"
+    },
+    {
+      "message": "Hardcoded origin URL should be moved to environment variable (duplicate)",
+      "severity": "warning",
+      "line": 38,
+      "column": 12,
+      "ruleId": "no-hardcoded-credentials",
+      "suggestedFix": {
+        "description": "Use environment variable for frontend URL",
+        "replacement": "origin: process.env.FRONTEND_URL || 'https://chatapp-frontend-steel-eight.vercel.app'"
+      },
+      "id": "issue_3_1775247761585",
+      "source": "ai"
+    },
+    {
+      "message": "No global error handling middleware for Express routes",
+      "severity": "error",
+      "line": 29,
+      "column": 1,
+      "ruleId": "no-error-handler",
+      "suggestedFix": {
+        "description": "Add error handling middleware after all routes",
+        "replacement": "app.use('/chat', chatRoutes);\n\n// Error handling middleware\napp.use((err, req, res, next) => {\n  console.error('Error:', err.stack);\n  res.status(err.status || 500).json({\n    error: err.message || 'Internal Server Error'\n  });\n});"
+      },
+      "id": "issue_4_1775247761585",
+      "source": "ai"
+    },
+    {
+      "message": "Socket.IO events lack error handling and input validation",
+      "severity": "error",
+      "line": 50,
+      "column": 3,
+      "ruleId": "missing-error-handling",
+      "suggestedFix": {
+        "description": "Add validation and error handling for socket events",
+        "replacement": "socket.on('register', (userId) => {\n    try {\n      if (!userId) {\n        console.error('Invalid userId in register event');\n        return;\n      }\n      users[userId] = socket.id;\n      console.log(`User ${userId} registered with socket ${socket.id}`);\n    } catch (error) {\n      console.error('Error in register event:', error);\n    }\n  });"
+      },
+      "id": "issue_5_1775247761585",
+      "source": "ai"
+    },
+    {
+      "message": "In-memory users object will lose data on server restart; consider using Redis or similar",
+      "severity": "info",
+      "line": 45,
+      "column": 7,
+      "ruleId": "scalability-concern",
+      "suggestedFix": {
+        "description": "For production, use Redis or a database to persist socket connections",
+        "replacement": "// Consider using Redis for production:\n// const Redis = require('ioredis');\n// const redis = new Redis(process.env.REDIS_URL);\nconst users = {}; // TODO: Replace with Redis in production"
+      },
+      "id": "issue_6_1775247761585",
+      "source": "ai"
+    },
+    {
+      "message": "Missing input validation for chat message payload",
+      "severity": "error",
+      "line": 68,
+      "column": 3,
+      "ruleId": "missing-validation",
+      "suggestedFix": {
+        "description": "Validate message payload before processing",
+        "replacement": "socket.on('chat message', (msg) => {\n    try {\n      if (!msg || !msg.receiverId) {\n        console.error('Invalid message payload');\n        return;\n      }\n      const { receiverId } = msg;\n      const receiverSocket = users[receiverId];\n      if (receiverSocket) {\n        io.to(receiverSocket).emit('chat message', msg);\n      }\n    } catch (error) {\n      console.error('Error handling chat message:', error);\n    }\n  });"
+      },
+      "id": "issue_7_1775247761585",
+      "source": "ai"
+    },
+    {
+      "message": "No rate limiting implemented for socket events - vulnerable to spam/DoS",
+      "severity": "error",
+      "line": 47,
+      "column": 1,
+      "ruleId": "security-rate-limiting",
+      "suggestedFix": {
+        "description": "Implement rate limiting for socket events",
+        "replacement": "// Add rate limiting middleware\nconst rateLimit = require('express-rate-limit');\nconst limiter = rateLimit({\n  windowMs: 15 * 60 * 1000,\n  max: 100\n});\napp.use(limiter);\n\n// For socket.io, consider using socket.io-rate-limiter"
+      },
+      "id": "issue_8_1775247761585",
+      "source": "ai"
+    },
+    {
+      "message": "Server listen should handle errors",
+      "severity": "warning",
+      "line": 86,
+      "column": 1,
+      "ruleId": "missing-error-handling",
+      "suggestedFix": {
+        "description": "Add error handling for server startup",
+        "replacement": "server.listen(PORT, () => {\n  console.log(`🚀 Server running at http://localhost:${PORT}`);\n}).on('error', (err) => {\n  console.error('Failed to start server:', err);\n  process.exit(1);\n});"
+      },
+      "id": "issue_9_1775247761585",
+      "source": "ai"
+    },
+    {
+      "message": "Missing graceful shutdown handling",
+      "severity": "warning",
+      "line": 86,
+      "column": 1,
+      "ruleId": "missing-graceful-shutdown",
+      "suggestedFix": {
+        "description": "Add graceful shutdown handlers",
+        "replacement": "server.listen(PORT, () => {\n  console.log(`🚀 Server running at http://localhost:${PORT}`);\n});\n\n// Graceful shutdown\nprocess.on('SIGTERM', () => {\n  console.log('SIGTERM received, closing server...');\n  server.close(() => {\n    console.log('Server closed');\n    process.exit(0);\n  });\n});\n\nprocess.on('SIGINT', () => {\n  console.log('SIGINT received, closing server...');\n  server.close(() => {\n    console.log('Server closed');\n    process.exit(0);\n  });\n});"
+      },
+      "id": "issue_10_1775247761585",
+      "source": "ai"
+    },
+    {
+      "message": "Uploads directory should be checked/created at startup",
+      "severity": "warning",
+      "line": 20,
+      "column": 1,
+      "ruleId": "missing-directory-check",
+      "suggestedFix": {
+        "description": "Ensure uploads directory exists",
+        "replacement": "const uploadsDir = path.join(__dirname, 'uploads');\nif (!fs.existsSync(uploadsDir)) {\n  fs.mkdirSync(uploadsDir, { recursive: true });\n}\napp.use('/uploads', express.static(uploadsDir));"
+      },
+      "id": "issue_11_1775247761585",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 12,
+    "errors": 4,
+    "warnings": 7,
+    "info": 1
+  },
+  "metadata": {
+    "fileName": "server.js",
+    "language": "javascript",
+    "duration": 25340,
+    "cached": false,
+    "timestamp": "2026-04-03T20:22:41.585Z"
+  }
+}

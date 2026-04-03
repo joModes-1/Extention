@@ -1,0 +1,95 @@
+{
+  "issues": [
+    {
+      "message": "Parsing localStorage data without error handling can throw an exception if the data is malformed or not valid JSON",
+      "severity": "error",
+      "line": 6,
+      "column": 16,
+      "ruleId": "no-unsafe-json-parse",
+      "suggestedFix": {
+        "description": "Wrap JSON.parse in a try-catch block to handle parsing errors gracefully",
+        "replacement": "let user = null;\n  try {\n    user = JSON.parse(localStorage.getItem('user'));\n  } catch (e) {\n    user = null;\n  }"
+      },
+      "id": "issue_0_1775240713097",
+      "source": "ai"
+    },
+    {
+      "message": "localStorage.getItem can return null, which will cause JSON.parse(null) to return null, but this should be handled explicitly",
+      "severity": "warning",
+      "line": 6,
+      "column": 16,
+      "ruleId": "null-check-before-parse",
+      "suggestedFix": {
+        "description": "Check if localStorage value exists before parsing",
+        "replacement": "const userStr = localStorage.getItem('user');\n  const user = userStr ? JSON.parse(userStr) : null;"
+      },
+      "id": "issue_1_1775240713097",
+      "source": "ai"
+    },
+    {
+      "message": "Token validation only checks for existence, not expiration or validity. This could allow access with expired or invalid tokens",
+      "severity": "warning",
+      "line": 8,
+      "column": 7,
+      "ruleId": "insufficient-token-validation",
+      "suggestedFix": {
+        "description": "Implement proper token validation including expiration check",
+        "replacement": "if (!user || !user.token || isTokenExpired(user.token)) {"
+      },
+      "id": "issue_2_1775240713097",
+      "source": "ai"
+    },
+    {
+      "message": "Sensitive authentication logic should not rely solely on client-side storage which can be easily manipulated",
+      "severity": "warning",
+      "line": 6,
+      "column": 16,
+      "ruleId": "client-side-auth-only",
+      "suggestedFix": {
+        "description": "Consider validating the token with the backend on protected route access or using httpOnly cookies",
+        "replacement": "// Consider implementing server-side token validation\n  // or using httpOnly cookies for better security"
+      },
+      "id": "issue_3_1775240713097",
+      "source": "ai"
+    },
+    {
+      "message": "Missing PropTypes or TypeScript type checking for the children prop",
+      "severity": "info",
+      "line": 4,
+      "column": 24,
+      "ruleId": "missing-prop-validation",
+      "suggestedFix": {
+        "description": "Add PropTypes validation for better type safety",
+        "replacement": "import PropTypes from 'prop-types';\n\nconst ProtectedRoute = ({ children }) => {\n  // ... component code\n};\n\nProtectedRoute.propTypes = {\n  children: PropTypes.node.isRequired\n};"
+      },
+      "id": "issue_4_1775240713097",
+      "source": "ai"
+    },
+    {
+      "message": "No loading state while checking authentication, which may cause flash of redirect",
+      "severity": "info",
+      "line": 4,
+      "column": 1,
+      "ruleId": "missing-loading-state",
+      "suggestedFix": {
+        "description": "Add a loading state to prevent UI flashing during auth check",
+        "replacement": "const [isChecking, setIsChecking] = React.useState(true);\n  \n  React.useEffect(() => {\n    // Perform auth check\n    setIsChecking(false);\n  }, []);\n  \n  if (isChecking) return <div>Loading...</div>;"
+      },
+      "id": "issue_5_1775240713097",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 6,
+    "errors": 1,
+    "warnings": 3,
+    "info": 2
+  },
+  "metadata": {
+    "fileName": "src\\components\\ProtectedRoute.jsx",
+    "language": "javascript",
+    "duration": 14531,
+    "cached": false,
+    "timestamp": "2026-04-03T18:25:13.097Z"
+  }
+}

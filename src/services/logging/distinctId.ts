@@ -1,8 +1,19 @@
-import { machineId } from "node-machine-id"
 import { v4 as uuidv4 } from "uuid"
 import { HostRegistryInfo } from "@/registry"
 import { Logger } from "@/shared/services/Logger"
 import { StorageContext } from "@/shared/storage"
+
+// Try to import node-machine-id, but don't fail if it doesn't work (e.g., when bundled)
+let machineId: (() => Promise<string>) | undefined
+// Use typeof window check to help bundlers understand this is for Node.js only
+if (typeof window === 'undefined') {
+	try {
+		const nodeMachineId = require("node-machine-id")
+		machineId = nodeMachineId.machineId
+	} catch {
+		Logger.log("[DistinctId] node-machine-id not available, using UUID fallback")
+	}
+}
 
 /*
  * Unique identifier for the current installation.
@@ -43,6 +54,9 @@ export async function initializeDistinctId(storage: StorageContext, uuid: () => 
  * This works across all platforms (VS Code, JetBrains, CLI)
  */
 async function getMachineId(): Promise<string | undefined> {
+	if (!machineId) {
+		return undefined
+	}
 	try {
 		// Get the machine ID using node-machine-id package
 		// This provides a deterministic ID across different operating systems

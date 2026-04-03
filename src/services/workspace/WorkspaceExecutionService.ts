@@ -14,12 +14,10 @@ import { DevfileParser } from './DevfileParser';
 import type { RepositoryManager } from '../codeReview/RepositoryManager';
 import type {
   Workspace,
-  WorkspaceMetadata,
   WorkspaceStatus,
   WorkspaceStatusInfo,
   WorkspaceRuntime,
   CreateWorkspaceRequest,
-  UpdateWorkspaceRequest,
   WorkspaceList,
 } from './types';
 import {
@@ -27,16 +25,12 @@ import {
   canStartWorkspace,
   canStopWorkspace,
   generateWorkspaceId,
-  getWorkspaceStatusDisplay,
 } from './types';
 import type {
   ExecutionRequest,
   ExecutionResult,
-  ExecutionStatus,
-  LanguageConfig,
   SupportedLanguage,
 } from './types';
-import { getLanguageFromExtension } from './types';
 import type { Devfile } from './types';
 
 /**

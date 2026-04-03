@@ -1,0 +1,56 @@
+{
+  "issues": [
+    {
+      "message": "The 'tailwind.config' property is empty. This should point to your Tailwind configuration file (e.g., 'tailwind.config.js' or 'tailwind.config.ts')",
+      "severity": "warning",
+      "line": 6,
+      "column": 15,
+      "ruleId": "shadcn-missing-tailwind-config",
+      "suggestedFix": {
+        "description": "Add path to Tailwind config file",
+        "replacement": "\"config\": \"tailwind.config.ts\""
+      },
+      "id": "issue_0_1775232577445",
+      "source": "ai"
+    },
+    {
+      "message": "Consider enabling RSC (React Server Components) if using Next.js 13+ with app directory for better performance",
+      "severity": "info",
+      "line": 4,
+      "column": 10,
+      "ruleId": "shadcn-rsc-consideration",
+      "suggestedFix": {
+        "description": "Enable RSC if using Next.js app directory",
+        "replacement": "\"rsc\": true"
+      },
+      "id": "issue_1_1775232577445",
+      "source": "ai"
+    },
+    {
+      "message": "The 'prefix' property is empty. If you're using a Tailwind prefix in your project, it should be specified here for proper component generation",
+      "severity": "info",
+      "line": 11,
+      "column": 15,
+      "ruleId": "shadcn-tailwind-prefix",
+      "suggestedFix": {
+        "description": "Add Tailwind prefix if used in your project (e.g., 'tw-'), or remove the property if not needed",
+        "replacement": "\"prefix\": \"\""
+      },
+      "id": "issue_2_1775232577445",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 3,
+    "errors": 0,
+    "warnings": 1,
+    "info": 2
+  },
+  "metadata": {
+    "fileName": "components.json",
+    "language": "unknown",
+    "duration": 7750,
+    "cached": false,
+    "timestamp": "2026-04-03T16:09:37.445Z"
+  }
+}

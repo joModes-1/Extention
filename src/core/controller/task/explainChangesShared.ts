@@ -80,7 +80,7 @@ export async function setupCommentController(
 	await commentController.ensureCommentsViewDisabled()
 
 	// Set up reply handler for conversations
-	commentController.setOnReplyCallback(async (filePath, startLine, endLine, replyText, existingComments, onChunk) => {
+	commentController.setOnReplyCallback(async (filePath: string, startLine: number, endLine: number, replyText: string, existingComments: string[], onChunk: (chunk: string) => void) => {
 		await handleCommentReply(
 			apiConfiguration,
 			filePath,

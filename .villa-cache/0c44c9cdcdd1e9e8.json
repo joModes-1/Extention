@@ -1,0 +1,173 @@
+{
+  "issues": [
+    {
+      "message": "Missing import for 'axios' which is used in handleLogout function",
+      "severity": "error",
+      "line": 33,
+      "column": 5,
+      "ruleId": "missing-import",
+      "suggestedFix": {
+        "description": "Add axios import at the top of the file",
+        "replacement": "import axios from 'axios';"
+      },
+      "id": "issue_0_1775240734357",
+      "source": "ai"
+    },
+    {
+      "message": "Missing import for 'navigate' from react-router-dom which is used in handleLogout function",
+      "severity": "error",
+      "line": 38,
+      "column": 9,
+      "ruleId": "missing-import",
+      "suggestedFix": {
+        "description": "Add useNavigate hook and call it in the component",
+        "replacement": "import { Link, useNavigate } from 'react-router-dom';\n// Then in component: const navigate = useNavigate();"
+      },
+      "id": "issue_1_1775240734357",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent spacing in style object - mixing quotes and spacing",
+      "severity": "warning",
+      "line": 45,
+      "column": 15,
+      "ruleId": "style-consistency",
+      "suggestedFix": {
+        "description": "Use consistent spacing in style object",
+        "replacement": "style={{ width: '55px', height: '55px' }}"
+      },
+      "id": "issue_2_1775240734357",
+      "source": "ai"
+    },
+    {
+      "message": "Duplicate image URL construction logic - should be extracted to a helper function",
+      "severity": "warning",
+      "line": 48,
+      "column": 11,
+      "ruleId": "duplicate-code",
+      "suggestedFix": {
+        "description": "Create a helper function to construct profile image URL",
+        "replacement": "const getProfileImageUrl = (profileUrl) => {\n  if (!profileUrl || profileUrl === 'default.jpeg') {\n    return `${import.meta.env.VITE_API_URL}/uploads/default.jpeg`;\n  }\n  return profileUrl.startsWith('/uploads/') \n    ? `${import.meta.env.VITE_API_URL}${profileUrl}`\n    : `${import.meta.env.VITE_API_URL}/uploads/${profileUrl}`;\n};"
+      },
+      "id": "issue_3_1775240734357",
+      "source": "ai"
+    },
+    {
+      "message": "Using alert() for user feedback is not a good UX practice",
+      "severity": "warning",
+      "line": 37,
+      "column": 9,
+      "ruleId": "poor-ux",
+      "suggestedFix": {
+        "description": "Use a toast notification or modal instead of alert",
+        "replacement": "// Use a toast library like react-toastify\n// toast.success('Logout successful');"
+      },
+      "id": "issue_4_1775240734357",
+      "source": "ai"
+    },
+    {
+      "message": "Missing error handling for JSON.parse which can throw an exception",
+      "severity": "warning",
+      "line": 22,
+      "column": 17,
+      "ruleId": "missing-error-handling",
+      "suggestedFix": {
+        "description": "Wrap JSON.parse in try-catch block",
+        "replacement": "try {\n  setUser(JSON.parse(storedUser));\n} catch (error) {\n  console.error('Failed to parse user data:', error);\n  localStorage.removeItem('user');\n}"
+      },
+      "id": "issue_5_1775240734357",
+      "source": "ai"
+    },
+    {
+      "message": "Inline styles should be extracted to CSS classes or constants for better maintainability",
+      "severity": "info",
+      "line": 45,
+      "column": 9,
+      "ruleId": "inline-styles",
+      "suggestedFix": {
+        "description": "Move inline styles to CSS file or styled-components",
+        "replacement": "// Create a CSS class in navbar.css:\n// .profile-button { width: 55px; height: 55px; }"
+      },
+      "id": "issue_6_1775240734357",
+      "source": "ai"
+    },
+    {
+      "message": "Commented out code should be removed",
+      "severity": "info",
+      "line": 127,
+      "column": 13,
+      "ruleId": "commented-code",
+      "suggestedFix": {
+        "description": "Remove commented code block",
+        "replacement": ""
+      },
+      "id": "issue_7_1775240734357",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent spacing in className - extra spaces present",
+      "severity": "info",
+      "line": 67,
+      "column": 32,
+      "ruleId": "style-consistency",
+      "suggestedFix": {
+        "description": "Remove extra spaces in className",
+        "replacement": "className={`text-center ${darkMode ? 'bg-dark text-white' : 'bg-light text-dark'}`}"
+      },
+      "id": "issue_8_1775240734357",
+      "source": "ai"
+    },
+    {
+      "message": "Magic number '200px' used for marginTop - should be a named constant",
+      "severity": "info",
+      "line": 82,
+      "column": 19,
+      "ruleId": "magic-numbers",
+      "suggestedFix": {
+        "description": "Extract magic number to a named constant",
+        "replacement": "const FULL_IMAGE_MARGIN_TOP = '200px';\n// Then use: marginTop: FULL_IMAGE_MARGIN_TOP"
+      },
+      "id": "issue_9_1775240734357",
+      "source": "ai"
+    },
+    {
+      "message": "Missing alt text is not descriptive enough for accessibility",
+      "severity": "info",
+      "line": 53,
+      "column": 11,
+      "ruleId": "accessibility",
+      "suggestedFix": {
+        "description": "Use more descriptive alt text",
+        "replacement": "alt={`${user?.username || 'User'} profile picture`}"
+      },
+      "id": "issue_10_1775240734357",
+      "source": "ai"
+    },
+    {
+      "message": "Link component used as button - should use Button with onClick or proper navigation",
+      "severity": "warning",
+      "line": 123,
+      "column": 13,
+      "ruleId": "semantic-html",
+      "suggestedFix": {
+        "description": "Use Button component with proper navigation handling",
+        "replacement": "<Button className='custom-btn' onClick={handleLogout}>Logout</Button>"
+      },
+      "id": "issue_11_1775240734357",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 12,
+    "errors": 2,
+    "warnings": 5,
+    "info": 5
+  },
+  "metadata": {
+    "fileName": "src\\components\\SenderProfile.jsx",
+    "language": "javascript",
+    "duration": 21258,
+    "cached": false,
+    "timestamp": "2026-04-03T18:25:34.357Z"
+  }
+}

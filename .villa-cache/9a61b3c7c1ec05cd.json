@@ -1,0 +1,134 @@
+{
+  "issues": [
+    {
+      "message": "Missing PropTypes validation for 'children' prop",
+      "severity": "warning",
+      "line": 7,
+      "column": 35,
+      "ruleId": "react/prop-types",
+      "suggestedFix": {
+        "description": "Add PropTypes validation or use TypeScript for type safety",
+        "replacement": "import PropTypes from 'prop-types';\n\n// ...\n\nUserProvider.propTypes = {\n  children: PropTypes.node.isRequired\n};"
+      },
+      "id": "issue_0_1775240811521",
+      "source": "ai"
+    },
+    {
+      "message": "Potential SSR issue: localStorage is not available during server-side rendering",
+      "severity": "warning",
+      "line": 11,
+      "column": 12,
+      "ruleId": "no-direct-localstorage-access",
+      "suggestedFix": {
+        "description": "Check if window is defined before accessing localStorage",
+        "replacement": "const [darkMode, setDarkMode] = useState(() => {\n    if (typeof window !== 'undefined') {\n      return localStorage.getItem('darkMode') === 'true';\n    }\n    return false;\n  });"
+      },
+      "id": "issue_1_1775240811521",
+      "source": "ai"
+    },
+    {
+      "message": "Potential SSR issue: Direct localStorage access without window check",
+      "severity": "warning",
+      "line": 17,
+      "column": 27,
+      "ruleId": "no-direct-localstorage-access",
+      "suggestedFix": {
+        "description": "Wrap localStorage access in typeof window check",
+        "replacement": "useEffect(() => {\n    if (typeof window === 'undefined') return;\n    \n    const storedUser = localStorage.getItem('user');\n    const storedSelectedUser = localStorage.getItem('selectedUser');\n    // ... rest of the code"
+      },
+      "id": "issue_2_1775240811521",
+      "source": "ai"
+    },
+    {
+      "message": "Redundant check: 'user !== undefined' is unnecessary in useEffect dependency",
+      "severity": "info",
+      "line": 40,
+      "column": 9,
+      "ruleId": "unnecessary-condition",
+      "suggestedFix": {
+        "description": "Remove undefined check as it's always defined in this context",
+        "replacement": "if (user !== null) {\n      localStorage.setItem('user', JSON.stringify(user));\n    } else {\n      localStorage.removeItem('user');\n    }"
+      },
+      "id": "issue_3_1775240811521",
+      "source": "ai"
+    },
+    {
+      "message": "Redundant check: 'selectedUser !== undefined' is unnecessary in useEffect dependency",
+      "severity": "info",
+      "line": 49,
+      "column": 9,
+      "ruleId": "unnecessary-condition",
+      "suggestedFix": {
+        "description": "Remove undefined check as it's always defined in this context",
+        "replacement": "if (selectedUser !== null) {\n      localStorage.setItem('selectedUser', JSON.stringify(selectedUser));\n    } else {\n      localStorage.removeItem('selectedUser');\n    }"
+      },
+      "id": "issue_4_1775240811521",
+      "source": "ai"
+    },
+    {
+      "message": "Missing error handling for JSON.stringify which can throw on circular references",
+      "severity": "warning",
+      "line": 41,
+      "column": 37,
+      "ruleId": "no-unsafe-json-stringify",
+      "suggestedFix": {
+        "description": "Wrap JSON.stringify in try-catch block",
+        "replacement": "try {\n      localStorage.setItem('user', JSON.stringify(user));\n    } catch (err) {\n      console.error('Failed to stringify user:', err);\n    }"
+      },
+      "id": "issue_5_1775240811521",
+      "source": "ai"
+    },
+    {
+      "message": "Missing error handling for JSON.stringify which can throw on circular references",
+      "severity": "warning",
+      "line": 50,
+      "column": 45,
+      "ruleId": "no-unsafe-json-stringify",
+      "suggestedFix": {
+        "description": "Wrap JSON.stringify in try-catch block",
+        "replacement": "try {\n      localStorage.setItem('selectedUser', JSON.stringify(selectedUser));\n    } catch (err) {\n      console.error('Failed to stringify selectedUser:', err);\n    }"
+      },
+      "id": "issue_6_1775240811521",
+      "source": "ai"
+    },
+    {
+      "message": "Missing default context value which can cause issues if context is consumed outside provider",
+      "severity": "warning",
+      "line": 4,
+      "column": 35,
+      "ruleId": "react/require-default-context",
+      "suggestedFix": {
+        "description": "Provide a default value to createContext",
+        "replacement": "export const UserContext = createContext({\n  user: null,\n  setUser: () => {},\n  selectedUser: null,\n  setSelectedUser: () => {},\n  darkMode: false,\n  toggleDarkMode: () => {}\n});"
+      },
+      "id": "issue_7_1775240811521",
+      "source": "ai"
+    },
+    {
+      "message": "Multiple useEffect hooks persisting to localStorage could be consolidated",
+      "severity": "info",
+      "line": 38,
+      "column": 3,
+      "ruleId": "consolidate-effects",
+      "suggestedFix": {
+        "description": "Consider creating a custom hook to handle localStorage persistence",
+        "replacement": "// Create a custom hook:\nconst useLocalStorage = (key, value) => {\n  useEffect(() => {\n    if (typeof window === 'undefined') return;\n    if (value !== null && value !== undefined) {\n      try {\n        localStorage.setItem(key, JSON.stringify(value));\n      } catch (err) {\n        console.error(`Failed to save ${key}:`, err);\n      }\n    } else {\n      localStorage.removeItem(key);\n    }\n  }, [key, value]);\n};"
+      },
+      "id": "issue_8_1775240811521",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 9,
+    "errors": 0,
+    "warnings": 6,
+    "info": 3
+  },
+  "metadata": {
+    "fileName": "src\\components\\UserContext.jsx",
+    "language": "javascript",
+    "duration": 17886,
+    "cached": false,
+    "timestamp": "2026-04-03T18:26:51.521Z"
+  }
+}

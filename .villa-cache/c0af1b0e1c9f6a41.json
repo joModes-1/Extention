@@ -1,0 +1,121 @@
+{
+  "issues": [
+    {
+      "message": "Missing return type annotation for Statement methods. The return type should be explicitly defined for better type safety.",
+      "severity": "info",
+      "line": 4,
+      "column": 3,
+      "ruleId": "explicit-return-type",
+      "suggestedFix": {
+        "description": "Add explicit return type annotations to all Statement methods",
+        "replacement": "all(...params: Params): T[];\n\t\tget(...params: Params): T | null;\n\t\trun(...params: Params): { changes: number; lastInsertRowid: number };"
+      },
+      "id": "issue_0_1775232596019",
+      "source": "ai"
+    },
+    {
+      "message": "The 'run' method return type is incomplete. SQLite run operations typically return both 'changes' and 'lastInsertRowid' properties.",
+      "severity": "warning",
+      "line": 6,
+      "column": 3,
+      "ruleId": "incomplete-return-type",
+      "suggestedFix": {
+        "description": "Add 'lastInsertRowid' property to the return type",
+        "replacement": "run(...params: Params): { changes: number; lastInsertRowid: number };"
+      },
+      "id": "issue_1_1775232596019",
+      "source": "ai"
+    },
+    {
+      "message": "Missing 'readonly' modifier on Database constructor parameter. The filename should be readonly to prevent accidental modification.",
+      "severity": "info",
+      "line": 10,
+      "column": 14,
+      "ruleId": "prefer-readonly-parameter",
+      "suggestedFix": {
+        "description": "Add readonly modifier to constructor parameter",
+        "replacement": "constructor(filename: string, options?: { readonly?: boolean; create?: boolean });"
+      },
+      "id": "issue_2_1775232596019",
+      "source": "ai"
+    },
+    {
+      "message": "Database constructor is missing optional configuration parameter. Bun's SQLite typically supports options like 'readonly' and 'create' flags.",
+      "severity": "info",
+      "line": 10,
+      "column": 3,
+      "ruleId": "missing-optional-parameters",
+      "suggestedFix": {
+        "description": "Add optional options parameter to constructor",
+        "replacement": "constructor(filename: string, options?: { readonly?: boolean; create?: boolean; strict?: boolean });"
+      },
+      "id": "issue_3_1775232596019",
+      "source": "ai"
+    },
+    {
+      "message": "The 'query' and 'prepare' methods appear to be duplicates. Verify if both methods are needed or if they have different behaviors.",
+      "severity": "warning",
+      "line": 12,
+      "column": 3,
+      "ruleId": "duplicate-method-signature",
+      "suggestedFix": {
+        "description": "If 'query' and 'prepare' are aliases, document this or remove one. If they differ, add JSDoc comments explaining the difference.",
+        "replacement": "/** Prepares a SQL statement for execution */\n\t\tquery<T = unknown, Params extends unknown[] = unknown[]>(sql: string): Statement<T, Params>;\n\t\t/** Alias for query() - prepares a SQL statement */\n\t\tprepare<T = unknown, Params extends unknown[] = unknown[]>(sql: string): Statement<T, Params>;"
+      },
+      "id": "issue_4_1775232596019",
+      "source": "ai"
+    },
+    {
+      "message": "Missing JSDoc comments for public API. Type declarations should include documentation for better developer experience.",
+      "severity": "info",
+      "line": 3,
+      "column": 2,
+      "ruleId": "missing-jsdoc",
+      "suggestedFix": {
+        "description": "Add JSDoc comments to document the API",
+        "replacement": "/**\n\t * Represents a prepared SQL statement\n\t * @template T The return type for query results\n\t * @template Params The parameter types for the statement\n\t */\n\texport interface Statement<T = unknown, Params extends unknown[] = unknown[]> {"
+      },
+      "id": "issue_5_1775232596019",
+      "source": "ai"
+    },
+    {
+      "message": "The 'exec' method should return a result indicating success/failure or number of statements executed.",
+      "severity": "info",
+      "line": 14,
+      "column": 3,
+      "ruleId": "void-return-type",
+      "suggestedFix": {
+        "description": "Consider returning execution metadata",
+        "replacement": "exec(sql: string): void | { changes: number };"
+      },
+      "id": "issue_6_1775232596019",
+      "source": "ai"
+    },
+    {
+      "message": "Missing error handling types. Consider adding throws documentation or error types that these methods can throw.",
+      "severity": "info",
+      "line": 9,
+      "column": 2,
+      "ruleId": "missing-error-documentation",
+      "suggestedFix": {
+        "description": "Add JSDoc @throws annotations",
+        "replacement": "/**\n\t * SQLite Database connection\n\t * @throws {Error} If database file cannot be opened or created\n\t */\n\texport class Database {"
+      },
+      "id": "issue_7_1775232596019",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 8,
+    "errors": 0,
+    "warnings": 2,
+    "info": 6
+  },
+  "metadata": {
+    "fileName": "container\\bun-sqlite.d.ts",
+    "language": "typescript",
+    "duration": 18571,
+    "cached": false,
+    "timestamp": "2026-04-03T16:09:56.019Z"
+  }
+}

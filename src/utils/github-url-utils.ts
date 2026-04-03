@@ -154,19 +154,14 @@ export async function openUrlInBrowser(url: string): Promise<void> {
 			Logger.error(`Error with openExternal utility: ${openExternalError}`)
 
 			// Last fallback: Show a message with instructions
-			HostProvider.window
-				.showMessage({
-					type: ShowMessageType.INFORMATION,
-					message: "Couldn't open the URL automatically. It has been copied to your clipboard.",
-					options: {
-						items: ["Copy URL Again"],
-					},
-				})
-				.then((response) => {
-					if (response.selectedOption === "Copy URL Again") {
-						writeTextToClipboard(url)
-					}
-				})
+			void HostProvider.window.showMessage({
+				type: ShowMessageType.INFORMATION,
+				message: "Couldn't open the URL automatically. It has been copied to your clipboard.",
+				options: {
+					items: ["Copy URL Again"],
+				},
+			})
+			writeTextToClipboard(url)
 		}
 	}
 }

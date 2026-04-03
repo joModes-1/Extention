@@ -1,0 +1,108 @@
+{
+  "issues": [
+    {
+      "message": "Package name 'b' is not descriptive and should be changed to something meaningful",
+      "severity": "warning",
+      "line": 2,
+      "column": 3,
+      "ruleId": "package-name-descriptive",
+      "suggestedFix": {
+        "description": "Use a descriptive package name that reflects the project's purpose",
+        "replacement": "\"name\": \"my-application-name\""
+      },
+      "id": "issue_0_1775247692973",
+      "source": "ai"
+    },
+    {
+      "message": "Using deprecated 'mysql' package (v2.18.1). Consider migrating to 'mysql2' which is already installed",
+      "severity": "warning",
+      "line": 16,
+      "column": 9,
+      "ruleId": "deprecated-package",
+      "suggestedFix": {
+        "description": "Remove 'mysql' dependency and use 'mysql2' exclusively",
+        "replacement": "Remove \"mysql\": \"^2.18.1\" from dependencies"
+      },
+      "id": "issue_1_1775247692973",
+      "source": "ai"
+    },
+    {
+      "message": "Using outdated 'dotenv' version (17.2.0). Latest stable version is 16.4.x",
+      "severity": "info",
+      "line": 13,
+      "column": 9,
+      "ruleId": "outdated-dependency",
+      "suggestedFix": {
+        "description": "Update to latest stable version",
+        "replacement": "\"dotenv\": \"^16.4.0\""
+      },
+      "id": "issue_2_1775247692973",
+      "source": "ai"
+    },
+    {
+      "message": "Missing 'description' field in package.json",
+      "severity": "warning",
+      "line": 2,
+      "column": 3,
+      "ruleId": "missing-package-field",
+      "suggestedFix": {
+        "description": "Add a description field after the name field",
+        "replacement": "\"name\": \"b\",\n  \"description\": \"Your project description\","
+      },
+      "id": "issue_3_1775247692973",
+      "source": "ai"
+    },
+    {
+      "message": "Missing 'repository' field in package.json",
+      "severity": "info",
+      "line": 2,
+      "column": 3,
+      "ruleId": "missing-package-field",
+      "suggestedFix": {
+        "description": "Add repository information for better package documentation",
+        "replacement": "Add \"repository\": { \"type\": \"git\", \"url\": \"your-repo-url\" }"
+      },
+      "id": "issue_4_1775247692973",
+      "source": "ai"
+    },
+    {
+      "message": "No devDependencies specified. Consider adding linting and testing tools",
+      "severity": "info",
+      "line": 10,
+      "column": 7,
+      "ruleId": "missing-dev-dependencies",
+      "suggestedFix": {
+        "description": "Add devDependencies section with common development tools",
+        "replacement": "Add \"devDependencies\": { \"eslint\": \"^8.0.0\", \"nodemon\": \"^3.0.0\" }"
+      },
+      "id": "issue_5_1775247692973",
+      "source": "ai"
+    },
+    {
+      "message": "Using bcrypt v6.0.0 which requires Node.js >= 18. Ensure this is documented",
+      "severity": "info",
+      "line": 11,
+      "column": 9,
+      "ruleId": "engine-compatibility",
+      "suggestedFix": {
+        "description": "Add engines field to specify Node.js version requirement",
+        "replacement": "Add \"engines\": { \"node\": \">=18.0.0\" } to package.json"
+      },
+      "id": "issue_6_1775247692973",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 7,
+    "errors": 0,
+    "warnings": 3,
+    "info": 4
+  },
+  "metadata": {
+    "fileName": "package-lock.json",
+    "language": "unknown",
+    "duration": 14312,
+    "cached": false,
+    "timestamp": "2026-04-03T20:21:32.973Z"
+  }
+}

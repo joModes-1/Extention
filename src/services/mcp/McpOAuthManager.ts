@@ -74,16 +74,28 @@ class ClineOAuthClientProvider implements OAuthClientProvider {
 	}
 
 	// OAuthClientProvider interface methods
-	async getClient(): Promise<OAuthClientInformationFull | undefined> {
-		return this.clientInformation()
+	async getClient(): Promise<OAuthClientInformationFull> {
+		const client = await this.clientInformation()
+		if (!client) {
+			throw new Error("No client information available")
+		}
+		return client
 	}
 
-	async getTokens(): Promise<OAuthTokens | undefined> {
-		return this.tokens()
+	async getTokens(): Promise<OAuthTokens> {
+		const tokens = await this.tokens()
+		if (!tokens) {
+			throw new Error("No tokens available")
+		}
+		return tokens
 	}
 
-	async getCodeVerifier(): Promise<string | undefined> {
-		return this.codeVerifier()
+	async getCodeVerifier(): Promise<string> {
+		const verifier = await this.codeVerifier()
+		if (!verifier) {
+			throw new Error("No code verifier available")
+		}
+		return verifier
 	}
 
 	async initialize(): Promise<void> {
@@ -116,7 +128,7 @@ class ClineOAuthClientProvider implements OAuthClientProvider {
 			client_name: "Cline",
 			client_uri: "https://cline.bot",
 			software_id: "cline",
-		}
+		} as unknown as OAuthClientMetadata
 	}
 
 	state(): string {
@@ -310,7 +322,7 @@ class ClineOAuthClientProvider implements OAuthClientProvider {
  * Creates and manages OAuthClientProvider instances and handles token storage
  */
 export class McpOAuthManager {
-	private providers: Map<string, OAuthClientProvider> = new Map()
+	private providers: Map<string, ClineOAuthClientProvider> = new Map()
 	// OAuth state parameter timeout - prevents replay attacks
 	// The state is used for CSRF protection during the redirect back from the OAuth provider
 	// Users typically complete the OAuth flow within seconds/minutes of clicking "Authenticate"
@@ -322,7 +334,7 @@ export class McpOAuthManager {
 	 * Gets or creates an OAuthClientProvider for a server
 	 * Note: This is async now because we need to initialize the redirect URL
 	 */
-	async getOrCreateProvider(serverName: string, serverUrl: string): Promise<OAuthClientProvider> {
+	async getOrCreateProvider(serverName: string, serverUrl: string): Promise<ClineOAuthClientProvider> {
 		const key = `${serverName}:${serverUrl}`
 		if (this.providers.has(key)) {
 			return this.providers.get(key)!

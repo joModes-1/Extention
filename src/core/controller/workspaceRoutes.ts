@@ -32,20 +32,23 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 			const { name, devfile, repoId, autoStart = false } = req.body
 
 			if (!devfile || !devfile.metadata?.name) {
-				return res.status(400).json({
+				res.status(400)
+				res.json({
 					success: false,
 					error: "Missing required field: devfile with metadata.name",
 				})
+				return
 			}
 
 			// Validate devfile
 			const parseResult = devfileParser.parse(JSON.stringify(devfile))
 			if (!parseResult.valid) {
-				return res.status(400).json({
+				res.status(400).json({
 					success: false,
 					error: "Invalid devfile",
 					details: parseResult.errors,
 				})
+				return
 			}
 
 			const request: CreateWorkspaceRequest = {
@@ -69,10 +72,12 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 			})
 		} catch (error) {
 			Logger.error("[API] ✗ Failed to create workspace:", error)
-			res.status(500).json({
+			res.status(500)
+			res.json({
 				success: false,
 				error: error instanceof Error ? error.message : "Failed to create workspace",
 			})
+			return
 		}
 	})
 
@@ -87,10 +92,12 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 			const { repoId, language, autoStart = true } = req.body
 
 			if (!repoId) {
-				return res.status(400).json({
+				res.status(400)
+				res.json({
 					success: false,
 					error: "Missing required field: repoId",
 				})
+				return
 			}
 
 			const workspace = await workspaceService.createWorkspaceFromRepo(repoId, language, autoStart)
@@ -109,10 +116,12 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 			})
 		} catch (error) {
 			Logger.error("[API] ✗ Failed to create workspace from repo:", error)
-			res.status(500).json({
+			res.status(500)
+			res.json({
 				success: false,
 				error: error instanceof Error ? error.message : "Failed to create workspace",
 			})
+			return
 		}
 	})
 
@@ -141,10 +150,12 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 			})
 		} catch (error) {
 			Logger.error("[API] ✗ Failed to list workspaces:", error)
-			res.status(500).json({
+			res.status(500)
+			res.json({
 				success: false,
 				error: "Failed to list workspaces",
 			})
+			return
 		}
 	})
 
@@ -152,18 +163,20 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 	 * GET /api/workspaces/:id
 	 * Get workspace details
 	 */
-	router.get("/:id", async (req: Request, res: Response) => {
-		const { id } = req.params
+	router.get("/:id", async (req: Request, res: Response): Promise<void> => {
+		const id = String(req.params.id)
 		Logger.info(`[API] GET /api/workspaces/${id} - Get workspace`)
 
 		try {
 			const workspace = workspaceService.getWorkspace(id)
 
 			if (!workspace) {
-				return res.status(404).json({
+				res.status(404)
+				res.json({
 					success: false,
 					error: "Workspace not found",
 				})
+				return
 			}
 
 			res.json({
@@ -181,10 +194,12 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 			})
 		} catch (error) {
 			Logger.error(`[API] ✗ Failed to get workspace ${id}:`, error)
-			res.status(500).json({
+			res.status(500)
+			res.json({
 				success: false,
 				error: "Failed to get workspace",
 			})
+			return
 		}
 	})
 
@@ -192,8 +207,8 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 	 * POST /api/workspaces/:id/start
 	 * Start a workspace
 	 */
-	router.post("/:id/start", async (req: Request, res: Response) => {
-		const { id } = req.params
+	router.post("/:id/start", async (req: Request, res: Response): Promise<void> => {
+		const id = String(req.params.id)
 		Logger.info(`[API] POST /api/workspaces/${id}/start - Start workspace`)
 
 		try {
@@ -209,10 +224,12 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 			})
 		} catch (error) {
 			Logger.error(`[API] ✗ Failed to start workspace ${id}:`, error)
-			res.status(500).json({
+			res.status(500)
+			res.json({
 				success: false,
 				error: error instanceof Error ? error.message : "Failed to start workspace",
 			})
+			return
 		}
 	})
 
@@ -220,8 +237,8 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 	 * POST /api/workspaces/:id/stop
 	 * Stop a workspace
 	 */
-	router.post("/:id/stop", async (req: Request, res: Response) => {
-		const { id } = req.params
+	router.post("/:id/stop", async (req: Request, res: Response): Promise<void> => {
+		const id = String(req.params.id)
 		Logger.info(`[API] POST /api/workspaces/${id}/stop - Stop workspace`)
 
 		try {
@@ -236,10 +253,12 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 			})
 		} catch (error) {
 			Logger.error(`[API] ✗ Failed to stop workspace ${id}:`, error)
-			res.status(500).json({
+			res.status(500)
+			res.json({
 				success: false,
 				error: error instanceof Error ? error.message : "Failed to stop workspace",
 			})
+			return
 		}
 	})
 
@@ -247,8 +266,8 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 	 * DELETE /api/workspaces/:id
 	 * Delete a workspace
 	 */
-	router.delete("/:id", async (req: Request, res: Response) => {
-		const { id } = req.params
+	router.delete("/:id", async (req: Request, res: Response): Promise<void> => {
+		const id = String(req.params.id)
 		Logger.info(`[API] DELETE /api/workspaces/${id} - Delete workspace`)
 
 		try {
@@ -263,10 +282,12 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 			})
 		} catch (error) {
 			Logger.error(`[API] ✗ Failed to delete workspace ${id}:`, error)
-			res.status(500).json({
+			res.status(500)
+			res.json({
 				success: false,
 				error: error instanceof Error ? error.message : "Failed to delete workspace",
 			})
+			return
 		}
 	})
 
@@ -278,18 +299,20 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 	 * POST /api/workspaces/:id/execute
 	 * Execute code in workspace
 	 */
-	router.post("/:id/execute", async (req: Request, res: Response) => {
-		const { id } = req.params
+	router.post("/:id/execute", async (req: Request, res: Response): Promise<void> => {
+		const id = String(req.params.id)
 		Logger.info(`[API] POST /api/workspaces/${id}/execute - Execute code`)
 
 		try {
 			const { code, language, fileName, input, timeout } = req.body
 
 			if (!code) {
-				return res.status(400).json({
+				res.status(400)
+				res.json({
 					success: false,
 					error: "Missing required field: code",
 				})
+				return
 			}
 
 			const executionRequest: ExecutionRequest = {
@@ -316,10 +339,12 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 			})
 		} catch (error) {
 			Logger.error(`[API] ✗ Failed to execute code in workspace ${id}:`, error)
-			res.status(500).json({
+			res.status(500)
+			res.json({
 				success: false,
 				error: error instanceof Error ? error.message : "Failed to execute code",
 			})
+			return
 		}
 	})
 
@@ -327,17 +352,19 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 	 * GET /api/workspaces/:id/status
 	 * Get workspace status
 	 */
-	router.get("/:id/status", async (req: Request, res: Response) => {
-		const { id } = req.params
+	router.get("/:id/status", async (req: Request, res: Response): Promise<void> => {
+		const id = String(req.params.id)
 
 		try {
 			const status = workspaceService.getWorkspaceStatus(id)
 
 			if (!status) {
-				return res.status(404).json({
+				res.status(404)
+				res.json({
 					success: false,
 					error: "Workspace not found",
 				})
+				return
 			}
 
 			res.json({
@@ -351,10 +378,12 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 			})
 		} catch (error) {
 			Logger.error(`[API] ✗ Failed to get workspace status ${id}:`, error)
-			res.status(500).json({
+			res.status(500)
+			res.json({
 				success: false,
 				error: "Failed to get workspace status",
 			})
+			return
 		}
 	})
 
@@ -362,8 +391,8 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 	 * GET /api/workspaces/:id/logs
 	 * Get workspace logs
 	 */
-	router.get("/:id/logs", async (req: Request, res: Response) => {
-		const { id } = req.params
+	router.get("/:id/logs", async (req: Request, res: Response): Promise<void> => {
+		const id = String(req.params.id)
 
 		try {
 			const logs = await workspaceService.getWorkspaceLogs(id)
@@ -377,10 +406,12 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 			})
 		} catch (error) {
 			Logger.error(`[API] ✗ Failed to get workspace logs ${id}:`, error)
-			res.status(500).json({
+			res.status(500)
+			res.json({
 				success: false,
 				error: "Failed to get workspace logs",
 			})
+			return
 		}
 	})
 
@@ -414,10 +445,12 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 			})
 		} catch (error) {
 			Logger.error("[API] ✗ Failed to list devfile templates:", error)
-			res.status(500).json({
+			res.status(500)
+			res.json({
 				success: false,
 				error: "Failed to list templates",
 			})
+			return
 		}
 	})
 
@@ -425,17 +458,19 @@ export function createWorkspaceRouter(workspaceService: WorkspaceExecutionServic
 	 * POST /api/devfiles/generate
 	 * Generate devfile from language
 	 */
-	router.post("/templates/devfiles/generate", async (req: Request, res: Response) => {
+	router.post("/templates/devfiles/generate", async (req: Request, res: Response): Promise<void> => {
 		Logger.info("[API] POST /api/devfiles/generate - Generate devfile")
 
 		try {
 			const { language, name, repoUrl } = req.body
 
 			if (!language) {
-				return res.status(400).json({
+				res.status(400)
+				res.json({
 					success: false,
 					error: "Missing required field: language",
 				})
+				return
 			}
 
 			const devfile = devfileParser.generateFromLanguage(language, name, repoUrl)

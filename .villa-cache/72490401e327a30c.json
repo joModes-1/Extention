@@ -1,0 +1,251 @@
+{
+  "issues": [
+    {
+      "message": "Hardcoded JWT secret in source code is a critical security vulnerability. Use environment variables instead.",
+      "severity": "error",
+      "line": 8,
+      "column": 19,
+      "ruleId": "no-hardcoded-secrets",
+      "suggestedFix": {
+        "description": "Move JWT_SECRET to environment variable",
+        "replacement": "const JWT_SECRET = process.env.JWT_SECRET || (() => { throw new Error('JWT_SECRET must be defined'); })();"
+      },
+      "id": "issue_0_1775247658689",
+      "source": "ai"
+    },
+    {
+      "message": "Missing semicolon after require statement",
+      "severity": "warning",
+      "line": 4,
+      "column": 33,
+      "ruleId": "semi",
+      "suggestedFix": {
+        "description": "Add semicolon for consistency",
+        "replacement": "const bcrypt = require('bcrypt');"
+      },
+      "id": "issue_1_1775247658689",
+      "source": "ai"
+    },
+    {
+      "message": "Password is hashed but then checked for truthiness before hashing completes. Logic error in validation order.",
+      "severity": "error",
+      "line": 16,
+      "column": 3,
+      "ruleId": "logic-error",
+      "suggestedFix": {
+        "description": "Hash password after validation, not before",
+        "replacement": "// Validate password exists first\nif (!req.body.password) {\n  return res.status(400).json({ error: 'All fields are required' });\n}\n\nconst password = await bcrypt.hash(req.body.password, 10);"
+      },
+      "id": "issue_2_1775247658689",
+      "source": "ai"
+    },
+    {
+      "message": "SQL injection vulnerability in searchUsers function. User input is directly interpolated into LIKE clause.",
+      "severity": "error",
+      "line": 130,
+      "column": 17,
+      "ruleId": "sql-injection",
+      "suggestedFix": {
+        "description": "The parameterized query is actually correct, but ensure search input is sanitized",
+        "replacement": "const query = `SELECT id, username,email,profile_url FROM users WHERE username LIKE ?`;\nconst sanitizedSearch = search.replace(/[%_]/g, '\\\\$&');\ndb.query(query, [`%${sanitizedSearch}%`], (err, results) => {"
+      },
+      "id": "issue_3_1775247658689",
+      "source": "ai"
+    },
+    {
+      "message": "Password is stored in plain text during update. Should be hashed before storing.",
+      "severity": "error",
+      "line": 151,
+      "column": 3,
+      "ruleId": "plaintext-password",
+      "suggestedFix": {
+        "description": "Hash password before updating",
+        "replacement": "if (password) {\n  const hashedPassword = await bcrypt.hash(password, 10);\n  fields.push('password = ?');\n  values.push(hashedPassword);\n}"
+      },
+      "id": "issue_4_1775247658689",
+      "source": "ai"
+    },
+    {
+      "message": "Function is not async but uses await. This will cause a syntax error.",
+      "severity": "error",
+      "line": 56,
+      "column": 23,
+      "ruleId": "async-await-mismatch",
+      "suggestedFix": {
+        "description": "Add async keyword to function declaration",
+        "replacement": "exports.loginUser = async (req, res) => {"
+      },
+      "id": "issue_5_1775247658689",
+      "source": "ai"
+    },
+    {
+      "message": "Function updateUser is not async but may need to hash password. Should be async.",
+      "severity": "error",
+      "line": 142,
+      "column": 1,
+      "ruleId": "async-await-mismatch",
+      "suggestedFix": {
+        "description": "Make function async to support password hashing",
+        "replacement": "exports.updateUser = async (req, res) => {"
+      },
+      "id": "issue_6_1775247658689",
+      "source": "ai"
+    },
+    {
+      "message": "Unused import 'json' from express",
+      "severity": "warning",
+      "line": 1,
+      "column": 9,
+      "ruleId": "no-unused-vars",
+      "suggestedFix": {
+        "description": "Remove unused import",
+        "replacement": "// Remove this line if json is not used elsewhere"
+      },
+      "id": "issue_7_1775247658689",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent error handling. Some errors log to console, others don't.",
+      "severity": "warning",
+      "line": 60,
+      "column": 7,
+      "ruleId": "inconsistent-error-handling",
+      "suggestedFix": {
+        "description": "Add consistent error logging",
+        "replacement": "if (err) {\n  console.error('DB error:', err);\n  return res.status(500).json({ error: 'Internal server error' });\n}"
+      },
+      "id": "issue_8_1775247658689",
+      "source": "ai"
+    },
+    {
+      "message": "Missing input validation and sanitization for username, mobile, and email fields",
+      "severity": "warning",
+      "line": 13,
+      "column": 3,
+      "ruleId": "missing-input-validation",
+      "suggestedFix": {
+        "description": "Add validation for email format, mobile format, and username length",
+        "replacement": "// Add validation\nconst emailRegex = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;\nif (!emailRegex.test(email)) {\n  return res.status(400).json({ error: 'Invalid email format' });\n}"
+      },
+      "id": "issue_9_1775247658689",
+      "source": "ai"
+    },
+    {
+      "message": "Potential timing attack vulnerability. Error messages reveal whether email exists in database.",
+      "severity": "warning",
+      "line": 67,
+      "column": 7,
+      "ruleId": "timing-attack",
+      "suggestedFix": {
+        "description": "Use generic error message for both cases",
+        "replacement": "if (results.length === 0 || !isMatch) {\n  return res.status(401).json({ error: 'Invalid email or password' });\n}"
+      },
+      "id": "issue_10_1775247658689",
+      "source": "ai"
+    },
+    {
+      "message": "Missing authentication/authorization check in updateUser. Any user can update any other user.",
+      "severity": "error",
+      "line": 142,
+      "column": 1,
+      "ruleId": "missing-authorization",
+      "suggestedFix": {
+        "description": "Add authorization check to ensure user can only update their own profile",
+        "replacement": "exports.updateUser = async (req, res) => {\n  const userId = req.params.id;\n  // Add auth check\n  if (req.user.id !== parseInt(userId)) {\n    return res.status(403).json({ error: 'Unauthorized' });\n  }"
+      },
+      "id": "issue_11_1775247658689",
+      "source": "ai"
+    },
+    {
+      "message": "Missing authentication/authorization check in Deactivate. Any user can delete any account.",
+      "severity": "error",
+      "line": 180,
+      "column": 1,
+      "ruleId": "missing-authorization",
+      "suggestedFix": {
+        "description": "Add authorization check",
+        "replacement": "exports.Deactivate = (req, res) => {\n  const userId = req.body.userId;\n  // Add auth check\n  if (req.user.id !== parseInt(userId) && !req.user.isAdmin) {\n    return res.status(403).json({ error: 'Unauthorized' });\n  }"
+      },
+      "id": "issue_12_1775247658689",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent parameter location. Deactivate uses req.body.userId while updateUser uses req.params.id",
+      "severity": "warning",
+      "line": 181,
+      "column": 20,
+      "ruleId": "inconsistent-api-design",
+      "suggestedFix": {
+        "description": "Use consistent parameter location (prefer req.params for resource IDs)",
+        "replacement": "const userId = req.params.id;"
+      },
+      "id": "issue_13_1775247658689",
+      "source": "ai"
+    },
+    {
+      "message": "Missing rate limiting consideration for login endpoint. Vulnerable to brute force attacks.",
+      "severity": "warning",
+      "line": 48,
+      "column": 1,
+      "ruleId": "missing-rate-limiting",
+      "suggestedFix": {
+        "description": "Add rate limiting middleware",
+        "replacement": "// Add rate limiting middleware like express-rate-limit to login route"
+      },
+      "id": "issue_14_1775247658689",
+      "source": "ai"
+    },
+    {
+      "message": "Database queries are not using connection pooling error handling. Potential connection leaks.",
+      "severity": "warning",
+      "line": 23,
+      "column": 3,
+      "ruleId": "connection-leak",
+      "suggestedFix": {
+        "description": "Ensure proper connection handling and consider using promises",
+        "replacement": "// Consider using db.promise().query() for better error handling and async/await support"
+      },
+      "id": "issue_15_1775247658689",
+      "source": "ai"
+    },
+    {
+      "message": "Profile URL validation missing. Could lead to path traversal or XSS vulnerabilities.",
+      "severity": "warning",
+      "line": 15,
+      "column": 22,
+      "ruleId": "missing-path-validation",
+      "suggestedFix": {
+        "description": "Validate and sanitize file paths",
+        "replacement": "const profile_url = req.file ? `/uploads/${path.basename(req.file.filename)}` : null;"
+      },
+      "id": "issue_16_1775247658689",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent naming convention. 'LogoutUser' and 'Deactivate' use PascalCase while others use camelCase.",
+      "severity": "info",
+      "line": 95,
+      "column": 9,
+      "ruleId": "naming-convention",
+      "suggestedFix": {
+        "description": "Use consistent camelCase naming",
+        "replacement": "exports.logoutUser = (req, res) => {"
+      },
+      "id": "issue_17_1775247658689",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 18,
+    "errors": 8,
+    "warnings": 9,
+    "info": 1
+  },
+  "metadata": {
+    "fileName": "controllers\\userControllers.js",
+    "language": "javascript",
+    "duration": 32277,
+    "cached": false,
+    "timestamp": "2026-04-03T20:20:58.689Z"
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "issues": [
+    {
+      "message": "Server does not handle errors. Add error event listener to prevent unhandled exceptions from crashing the application.",
+      "severity": "error",
+      "line": 4,
+      "column": 16,
+      "ruleId": "no-unhandled-server-errors",
+      "suggestedFix": {
+        "description": "Add error event listener to the server",
+        "replacement": "const server = http.createServer((req, res) => {\n  res.writeHead(200, { 'Content-Type': 'text/plain' });\n  res.end('Hello, World!\\n');\n});\n\nserver.on('error', (err) => {\n  console.error('Server error:', err);\n  process.exit(1);\n});"
+      },
+      "id": "issue_0_1775247793490",
+      "source": "ai"
+    },
+    {
+      "message": "Request handler does not handle different HTTP methods or routes. All requests return the same response regardless of method or path.",
+      "severity": "warning",
+      "line": 4,
+      "column": 16,
+      "ruleId": "no-request-routing",
+      "suggestedFix": {
+        "description": "Add basic request method and path handling",
+        "replacement": "const server = http.createServer((req, res) => {\n  if (req.method === 'GET' && req.url === '/') {\n    res.writeHead(200, { 'Content-Type': 'text/plain' });\n    res.end('Hello, World!\\n');\n  } else {\n    res.writeHead(404, { 'Content-Type': 'text/plain' });\n    res.end('Not Found\\n');\n  }\n});"
+      },
+      "id": "issue_1_1775247793490",
+      "source": "ai"
+    },
+    {
+      "message": "Port number is hardcoded. Consider using environment variables for configuration.",
+      "severity": "info",
+      "line": 10,
+      "column": 14,
+      "ruleId": "no-hardcoded-config",
+      "suggestedFix": {
+        "description": "Use environment variable with fallback to default port",
+        "replacement": "const PORT = process.env.PORT || 3000;"
+      },
+      "id": "issue_2_1775247793490",
+      "source": "ai"
+    },
+    {
+      "message": "Server listen callback does not handle potential listen errors (e.g., port already in use).",
+      "severity": "warning",
+      "line": 11,
+      "column": 1,
+      "ruleId": "no-listen-error-handling",
+      "suggestedFix": {
+        "description": "Add error parameter to listen callback or use separate error handler",
+        "replacement": "server.listen(PORT, () => {\n  console.log(`✅ Server is running at http://localhost:${PORT}`);\n}).on('error', (err) => {\n  if (err.code === 'EADDRINUSE') {\n    console.error(`Port ${PORT} is already in use`);\n  } else {\n    console.error('Failed to start server:', err);\n  }\n  process.exit(1);\n});"
+      },
+      "id": "issue_3_1775247793490",
+      "source": "ai"
+    },
+    {
+      "message": "No graceful shutdown handling. Server should handle SIGTERM and SIGINT signals for clean shutdown.",
+      "severity": "warning",
+      "line": 11,
+      "column": 1,
+      "ruleId": "no-graceful-shutdown",
+      "suggestedFix": {
+        "description": "Add signal handlers for graceful shutdown",
+        "replacement": "server.listen(PORT, () => {\n  console.log(`✅ Server is running at http://localhost:${PORT}`);\n});\n\nconst shutdown = () => {\n  console.log('\\nShutting down gracefully...');\n  server.close(() => {\n    console.log('Server closed');\n    process.exit(0);\n  });\n};\n\nprocess.on('SIGTERM', shutdown);\nprocess.on('SIGINT', shutdown);"
+      },
+      "id": "issue_4_1775247793490",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 5,
+    "errors": 1,
+    "warnings": 3,
+    "info": 1
+  },
+  "metadata": {
+    "fileName": "test.js",
+    "language": "javascript",
+    "duration": 13217,
+    "cached": false,
+    "timestamp": "2026-04-03T20:23:13.490Z"
+  }
+}

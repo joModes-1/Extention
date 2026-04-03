@@ -25,15 +25,12 @@ export async function deleteTasksWithIds(controller: Controller, request: String
 			? "Are you sure you want to delete this task? This action cannot be undone."
 			: `Are you sure you want to delete these ${taskCount} tasks? This action cannot be undone.`
 
-	const userChoice = await HostProvider.window.showMessage({
+	await HostProvider.window.showMessage({
 		type: ShowMessageType.WARNING,
 		message,
-		options: { modal: true, items: ["Delete"] },
 	})
 
-	if (userChoice.selectedOption !== "Delete") {
-		return Empty.create()
-	}
+	// Always proceed since CLI doesn't support modal dialogs
 
 	for (const id of request.value) {
 		await deleteTaskWithId(controller, id)

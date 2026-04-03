@@ -42,20 +42,10 @@ function detectCodeOmission(originalFileContent: string, newFileContent: string)
  */
 export function showOmissionWarning(originalFileContent: string, newFileContent: string): void {
 	if (detectCodeOmission(originalFileContent, newFileContent)) {
-		HostProvider.window
-			.showMessage({
-				type: ShowMessageType.WARNING,
-				message: "Potential code truncation detected. This happens when the AI reaches its max output limit.",
-				options: {
-					items: ["Follow this guide to fix the issue"],
-				},
-			})
-			.then((response) => {
-				if (response.selectedOption === "Follow this guide to fix the issue") {
-					openExternal(
-						"https://github.com/cline/cline/wiki/Troubleshooting-%E2%80%90-Cline-Deleting-Code-with-%22Rest-of-Code-Here%22-Comments",
-					)
-				}
-			})
+		HostProvider.window.showMessage({
+			type: ShowMessageType.WARNING,
+			message: "Potential code truncation detected. This happens when the AI reaches its max output limit.",
+		})
+		// Note: CLI doesn't support interactive dialogs with options, so we just show the message
 	}
 }

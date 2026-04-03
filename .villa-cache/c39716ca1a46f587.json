@@ -1,0 +1,108 @@
+{
+  "issues": [
+    {
+      "message": "Missing 'description' field - recommended for package.json files",
+      "severity": "info",
+      "line": 2,
+      "column": 3,
+      "ruleId": "package-json-description",
+      "suggestedFix": {
+        "description": "Add a description field after name",
+        "replacement": "\"name\": \"my-app\",\n  \"description\": \"A React application\","
+      },
+      "id": "issue_0_1775240618651",
+      "source": "ai"
+    },
+    {
+      "message": "Missing 'author' field - recommended for package.json files",
+      "severity": "info",
+      "line": 2,
+      "column": 3,
+      "ruleId": "package-json-author",
+      "suggestedFix": {
+        "description": "Add an author field",
+        "replacement": "\"private\": true,\n  \"author\": \"\","
+      },
+      "id": "issue_1_1775240618651",
+      "source": "ai"
+    },
+    {
+      "message": "Missing 'license' field - should be specified even for private packages",
+      "severity": "warning",
+      "line": 3,
+      "column": 3,
+      "ruleId": "package-json-license",
+      "suggestedFix": {
+        "description": "Add a license field (use 'UNLICENSED' for private packages)",
+        "replacement": "\"private\": true,\n  \"license\": \"UNLICENSED\","
+      },
+      "id": "issue_2_1775240618651",
+      "source": "ai"
+    },
+    {
+      "message": "Potential dependency conflict: Both Chakra UI and Bootstrap are included, which may cause styling conflicts",
+      "severity": "warning",
+      "line": 13,
+      "column": 5,
+      "ruleId": "dependency-conflict",
+      "suggestedFix": {
+        "description": "Consider using only one UI framework (Chakra UI or Bootstrap) to avoid conflicts and reduce bundle size",
+        "replacement": "Remove either '@chakra-ui/react' and related dependencies or 'bootstrap' and 'react-bootstrap'"
+      },
+      "id": "issue_3_1775240618651",
+      "source": "ai"
+    },
+    {
+      "message": "Missing '@types/lodash' for TypeScript support with lodash",
+      "severity": "info",
+      "line": 17,
+      "column": 5,
+      "ruleId": "missing-types",
+      "suggestedFix": {
+        "description": "Add TypeScript types for lodash in devDependencies",
+        "replacement": "\"devDependencies\": {\n    \"@types/lodash\": \"^4.17.0\","
+      },
+      "id": "issue_4_1775240618651",
+      "source": "ai"
+    },
+    {
+      "message": "React 19 is very new and may have compatibility issues with some dependencies",
+      "severity": "warning",
+      "line": 18,
+      "column": 5,
+      "ruleId": "dependency-version-risk",
+      "suggestedFix": {
+        "description": "Consider using React 18.x for better ecosystem compatibility",
+        "replacement": "\"react\": \"^18.3.1\",\n    \"react-dom\": \"^18.3.1\","
+      },
+      "id": "issue_5_1775240618651",
+      "source": "ai"
+    },
+    {
+      "message": "Missing 'engines' field to specify required Node.js version",
+      "severity": "info",
+      "line": 5,
+      "column": 3,
+      "ruleId": "package-json-engines",
+      "suggestedFix": {
+        "description": "Add engines field to specify Node.js version requirements",
+        "replacement": "\"type\": \"module\",\n  \"engines\": {\n    \"node\": \">=18.0.0\"\n  },"
+      },
+      "id": "issue_6_1775240618651",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 7,
+    "errors": 0,
+    "warnings": 3,
+    "info": 4
+  },
+  "metadata": {
+    "fileName": "package.json",
+    "language": "unknown",
+    "duration": 120720,
+    "cached": false,
+    "timestamp": "2026-04-03T18:23:38.651Z"
+  }
+}

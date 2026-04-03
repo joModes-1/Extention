@@ -1,0 +1,173 @@
+{
+  "issues": [
+    {
+      "message": "Missing null check for profileUrl before rendering image in Offcanvas body. This will cause error if profileUrl is null.",
+      "severity": "error",
+      "line": 56,
+      "column": 15,
+      "ruleId": "null-check-required",
+      "suggestedFix": {
+        "description": "Add null check or fallback for profileUrl",
+        "replacement": "src={profileUrl || `${import.meta.env.VITE_API_URL}/uploads/default.jpeg`}"
+      },
+      "id": "issue_0_1775240698564",
+      "source": "ai"
+    },
+    {
+      "message": "Missing null check for profileUrl in full image preview. This will cause error when hovering before image loads.",
+      "severity": "error",
+      "line": 78,
+      "column": 19,
+      "ruleId": "null-check-required",
+      "suggestedFix": {
+        "description": "Add null check or fallback for profileUrl",
+        "replacement": "src={profileUrl || `${import.meta.env.VITE_API_URL}/uploads/default.jpeg`}"
+      },
+      "id": "issue_1_1775240698564",
+      "source": "ai"
+    },
+    {
+      "message": "Unused import 'useNavigate' from react-router-dom",
+      "severity": "warning",
+      "line": 5,
+      "column": 10,
+      "ruleId": "no-unused-vars",
+      "suggestedFix": {
+        "description": "Remove unused import",
+        "replacement": "import { Link } from 'react-router-dom';"
+      },
+      "id": "issue_2_1775240698564",
+      "source": "ai"
+    },
+    {
+      "message": "Unused variable 'navigate' declared but never used",
+      "severity": "warning",
+      "line": 13,
+      "column": 9,
+      "ruleId": "no-unused-vars",
+      "suggestedFix": {
+        "description": "Remove unused variable declaration",
+        "replacement": ""
+      },
+      "id": "issue_3_1775240698564",
+      "source": "ai"
+    },
+    {
+      "message": "Unused import 'Link' from react-router-dom",
+      "severity": "warning",
+      "line": 5,
+      "column": 33,
+      "ruleId": "no-unused-vars",
+      "suggestedFix": {
+        "description": "Remove unused import since the Link usage is commented out",
+        "replacement": "import { useNavigate } from 'react-router-dom';"
+      },
+      "id": "issue_4_1775240698564",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent image dimensions: width is 70px but height is 60px, should be equal for circular images",
+      "severity": "warning",
+      "line": 35,
+      "column": 11,
+      "ruleId": "consistent-dimensions",
+      "suggestedFix": {
+        "description": "Make width and height equal for proper circular shape",
+        "replacement": "width: '70px',\n            height: '70px',"
+      },
+      "id": "issue_5_1775240698564",
+      "source": "ai"
+    },
+    {
+      "message": "Missing alt text is not descriptive. Should describe the user's profile image.",
+      "severity": "info",
+      "line": 33,
+      "column": 11,
+      "ruleId": "jsx-a11y/alt-text",
+      "suggestedFix": {
+        "description": "Use more descriptive alt text",
+        "replacement": "alt=\"User profile picture\""
+      },
+      "id": "issue_6_1775240698564",
+      "source": "ai"
+    },
+    {
+      "message": "Accessibility issue: Button should have aria-label for screen readers",
+      "severity": "warning",
+      "line": 28,
+      "column": 7,
+      "ruleId": "jsx-a11y/aria-props",
+      "suggestedFix": {
+        "description": "Add aria-label to button",
+        "replacement": "<button className=\"circle-btn\" onClick={handleShow} aria-label=\"Open profile menu\">"
+      },
+      "id": "issue_7_1775240698564",
+      "source": "ai"
+    },
+    {
+      "message": "Extra space in className template literal",
+      "severity": "info",
+      "line": 45,
+      "column": 52,
+      "ruleId": "no-extra-spaces",
+      "suggestedFix": {
+        "description": "Remove extra space after backtick",
+        "replacement": "className={`${darkMode ? 'bg-dark text-white' : 'bg-light text-dark'}`}"
+      },
+      "id": "issue_8_1775240698564",
+      "source": "ai"
+    },
+    {
+      "message": "Hover tooltip positioning may cause layout issues. Consider using a portal or fixed positioning.",
+      "severity": "info",
+      "line": 63,
+      "column": 15,
+      "ruleId": "layout-best-practice",
+      "suggestedFix": {
+        "description": "Use position: 'fixed' instead of 'absolute' for better positioning",
+        "replacement": "position: 'fixed',"
+      },
+      "id": "issue_9_1775240698564",
+      "source": "ai"
+    },
+    {
+      "message": "Magic number for zIndex. Consider defining as a constant.",
+      "severity": "info",
+      "line": 73,
+      "column": 19,
+      "ruleId": "no-magic-numbers",
+      "suggestedFix": {
+        "description": "Define zIndex as a constant at the top of the file",
+        "replacement": "const TOOLTIP_Z_INDEX = 100;\n// Then use: zIndex: TOOLTIP_Z_INDEX"
+      },
+      "id": "issue_10_1775240698564",
+      "source": "ai"
+    },
+    {
+      "message": "Commented out code should be removed before production",
+      "severity": "info",
+      "line": 95,
+      "column": 11,
+      "ruleId": "no-commented-code",
+      "suggestedFix": {
+        "description": "Remove commented code block",
+        "replacement": ""
+      },
+      "id": "issue_11_1775240698564",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 12,
+    "errors": 2,
+    "warnings": 5,
+    "info": 5
+  },
+  "metadata": {
+    "fileName": "src\\components\\Profile.jsx",
+    "language": "javascript",
+    "duration": 18258,
+    "cached": false,
+    "timestamp": "2026-04-03T18:24:58.564Z"
+  }
+}

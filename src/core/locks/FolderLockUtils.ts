@@ -29,7 +29,7 @@ export const DEFAULT_RETRY_CONFIG: FolderLockRetryConfig = {
 export async function getStandaloneLockManager(): Promise<SqliteLockManager | undefined> {
 	try {
 		const { getLockManager } = await import("../../standalone/lock-manager")
-		return getLockManager()
+		return getLockManager() as unknown as SqliteLockManager
 	} catch (_importError) {
 		Logger.debug("Lock manager not available")
 		return undefined

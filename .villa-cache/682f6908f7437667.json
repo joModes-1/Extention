@@ -1,0 +1,69 @@
+{
+  "issues": [
+    {
+      "message": "Configuration file uses ES module syntax but commitlint expects CommonJS format. This will cause 'Cannot use import statement outside a module' or similar errors.",
+      "severity": "error",
+      "line": 1,
+      "column": 1,
+      "ruleId": "module-format",
+      "suggestedFix": {
+        "description": "Convert to CommonJS module.exports syntax",
+        "replacement": "module.exports = {"
+      },
+      "id": "issue_0_1775232569692",
+      "source": "ai"
+    },
+    {
+      "message": "Missing semicolon at end of export statement. While not strictly required, it's inconsistent with the rest of the codebase conventions.",
+      "severity": "info",
+      "line": 33,
+      "column": 3,
+      "ruleId": "semi",
+      "suggestedFix": {
+        "description": "Add semicolon for consistency",
+        "replacement": "};"
+      },
+      "id": "issue_1_1775232569692",
+      "source": "ai"
+    },
+    {
+      "message": "The 'body-max-line-length' and 'footer-max-line-length' values (400) are unusually high. Consider using the conventional default of 100 characters for better readability.",
+      "severity": "warning",
+      "line": 29,
+      "column": 5,
+      "ruleId": "line-length-convention",
+      "suggestedFix": {
+        "description": "Use conventional line length limit",
+        "replacement": "'body-max-line-length': [2, 'always', 100],"
+      },
+      "id": "issue_2_1775232569692",
+      "source": "ai"
+    },
+    {
+      "message": "The 'header-max-length' value (200) is higher than the conventional default (100). This may allow overly long commit headers.",
+      "severity": "info",
+      "line": 27,
+      "column": 5,
+      "ruleId": "header-length-convention",
+      "suggestedFix": {
+        "description": "Consider using conventional header length",
+        "replacement": "'header-max-length': [2, 'always', 100],"
+      },
+      "id": "issue_3_1775232569692",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 4,
+    "errors": 1,
+    "warnings": 1,
+    "info": 2
+  },
+  "metadata": {
+    "fileName": "commitlint.config.js",
+    "language": "javascript",
+    "duration": 8740,
+    "cached": false,
+    "timestamp": "2026-04-03T16:09:29.692Z"
+  }
+}

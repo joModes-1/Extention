@@ -1,0 +1,199 @@
+{
+  "issues": [
+    {
+      "message": "Socket instance created outside component will persist across re-renders and not be cleaned up properly. Move socket initialization inside useEffect with cleanup.",
+      "severity": "error",
+      "line": 8,
+      "column": 15,
+      "ruleId": "socket-lifecycle",
+      "suggestedFix": {
+        "description": "Move socket initialization to useEffect with proper cleanup",
+        "replacement": "// Move to useEffect:\nconst socketRef = useRef(null);\nuseEffect(() => {\n  socketRef.current = io(import.meta.env.VITE_API_URL);\n  return () => socketRef.current?.disconnect();\n}, []);"
+      },
+      "id": "issue_0_1775240894723",
+      "source": "ai"
+    },
+    {
+      "message": "Missing user dependency in useEffect that fetches messages. Changes to user won't trigger refetch.",
+      "severity": "error",
+      "line": 35,
+      "column": 6,
+      "ruleId": "react-hooks/exhaustive-deps",
+      "suggestedFix": {
+        "description": "Add user to dependency array",
+        "replacement": "}, [selectedUser, user]);"
+      },
+      "id": "issue_1_1775240894723",
+      "source": "ai"
+    },
+    {
+      "message": "Typing timeout not cleared on component unmount, causing potential memory leak and state updates on unmounted component.",
+      "severity": "error",
+      "line": 93,
+      "column": 5,
+      "ruleId": "cleanup-timeout",
+      "suggestedFix": {
+        "description": "Add cleanup for typing timeout in useEffect",
+        "replacement": "useEffect(() => {\n  return () => {\n    if (typingTimeoutRef.current) {\n      clearTimeout(typingTimeoutRef.current);\n    }\n  };\n}, []);"
+      },
+      "id": "issue_2_1775240894723",
+      "source": "ai"
+    },
+    {
+      "message": "Using array index as key in map is an anti-pattern. Messages may have duplicate keys or incorrect reconciliation.",
+      "severity": "warning",
+      "line": 139,
+      "column": 20,
+      "ruleId": "react-key-prop",
+      "suggestedFix": {
+        "description": "Use unique message identifier or combination of timestamp and senderId",
+        "replacement": "key={`${msg.timestamp}-${msg.senderId}-${index}`}"
+      },
+      "id": "issue_3_1775240894723",
+      "source": "ai"
+    },
+    {
+      "message": "Hardcoded absolute positioning with magic number (625px) will break on different screen sizes.",
+      "severity": "warning",
+      "line": 163,
+      "column": 72,
+      "ruleId": "hardcoded-positioning",
+      "suggestedFix": {
+        "description": "Use relative positioning or calculate dynamically",
+        "replacement": "style={{position:'relative', bottom: '10px', fontSize:'22px'}}"
+      },
+      "id": "issue_4_1775240894723",
+      "source": "ai"
+    },
+    {
+      "message": "No error handling for socket connection failures or disconnections.",
+      "severity": "warning",
+      "line": 8,
+      "column": 15,
+      "ruleId": "socket-error-handling",
+      "suggestedFix": {
+        "description": "Add socket error and disconnect event handlers",
+        "replacement": "socket.on('connect_error', (err) => console.error('Socket error:', err));\nsocket.on('disconnect', () => console.warn('Socket disconnected'));"
+      },
+      "id": "issue_5_1775240894723",
+      "source": "ai"
+    },
+    {
+      "message": "Race condition: message sent via axios might arrive before socket emission, causing duplicate messages.",
+      "severity": "warning",
+      "line": 110,
+      "column": 7,
+      "ruleId": "race-condition",
+      "suggestedFix": {
+        "description": "Let server emit socket event after saving to database, or add message deduplication logic",
+        "replacement": "// Remove socket.emit('chat message', newMessage); and let server broadcast after save"
+      },
+      "id": "issue_6_1775240894723",
+      "source": "ai"
+    },
+    {
+      "message": "Inline styles should be extracted to constants or CSS classes for better maintainability.",
+      "severity": "info",
+      "line": 127,
+      "column": 9,
+      "ruleId": "inline-styles",
+      "suggestedFix": {
+        "description": "Extract to styled component or CSS module",
+        "replacement": "const messageContainerStyle = { height: '87.2vh' };"
+      },
+      "id": "issue_7_1775240894723",
+      "source": "ai"
+    },
+    {
+      "message": "Missing null check for selectedUser before rendering username.",
+      "severity": "error",
+      "line": 133,
+      "column": 11,
+      "ruleId": "null-safety",
+      "suggestedFix": {
+        "description": "Add optional chaining or conditional rendering",
+        "replacement": "{selectedUser?.username || 'Select a user'}"
+      },
+      "id": "issue_8_1775240894723",
+      "source": "ai"
+    },
+    {
+      "message": "Accessibility issue: input field missing aria-label for screen readers.",
+      "severity": "warning",
+      "line": 172,
+      "column": 11,
+      "ruleId": "jsx-a11y/aria-props",
+      "suggestedFix": {
+        "description": "Add aria-label attribute",
+        "replacement": "aria-label=\"Type a message\""
+      },
+      "id": "issue_9_1775240894723",
+      "source": "ai"
+    },
+    {
+      "message": "Button should be disabled when input is empty to prevent unnecessary API calls.",
+      "severity": "info",
+      "line": 183,
+      "column": 11,
+      "ruleId": "ux-improvement",
+      "suggestedFix": {
+        "description": "Add disabled prop based on input state",
+        "replacement": "<Button variant=\"primary\" onClick={handleSend} disabled={!input.trim()}>"
+      },
+      "id": "issue_10_1775240894723",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent spacing in JSX (extra spaces in div closing tag).",
+      "severity": "info",
+      "line": 161,
+      "column": 29,
+      "ruleId": "jsx-formatting",
+      "suggestedFix": {
+        "description": "Remove extra spaces",
+        "replacement": "<div ref={messagesEndRef}></div>"
+      },
+      "id": "issue_11_1775240894723",
+      "source": "ai"
+    },
+    {
+      "message": "Environment variable accessed multiple times. Should be stored in a constant.",
+      "severity": "info",
+      "line": 8,
+      "column": 20,
+      "ruleId": "performance",
+      "suggestedFix": {
+        "description": "Extract to constant at module level",
+        "replacement": "const API_URL = import.meta.env.VITE_API_URL;\nconst socket = io(API_URL);"
+      },
+      "id": "issue_12_1775240894723",
+      "source": "ai"
+    },
+    {
+      "message": "Potential XSS vulnerability: message content rendered without sanitization.",
+      "severity": "error",
+      "line": 151,
+      "column": 15,
+      "ruleId": "security/xss",
+      "suggestedFix": {
+        "description": "Sanitize message content or use dangerouslySetInnerHTML with DOMPurify",
+        "replacement": "import DOMPurify from 'dompurify';\n// Then: dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(msg.message) }}"
+      },
+      "id": "issue_13_1775240894723",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 14,
+    "errors": 5,
+    "warnings": 5,
+    "info": 4
+  },
+  "metadata": {
+    "fileName": "src\\pages\\Right.jsx",
+    "language": "javascript",
+    "duration": 27513,
+    "cached": false,
+    "timestamp": "2026-04-03T18:28:14.723Z"
+  }
+}

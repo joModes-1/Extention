@@ -1,0 +1,238 @@
+{
+  "issues": [
+    {
+      "message": "Unused variable 'logo' is declared but never used",
+      "severity": "warning",
+      "line": 1,
+      "column": 5,
+      "ruleId": "no-unused-vars",
+      "suggestedFix": {
+        "description": "Remove the unused variable declaration",
+        "replacement": ""
+      },
+      "id": "issue_0_1775233350653",
+      "source": "ai"
+    },
+    {
+      "message": "Unused variable 'pic' is declared but never used",
+      "severity": "warning",
+      "line": 2,
+      "column": 5,
+      "ruleId": "no-unused-vars",
+      "suggestedFix": {
+        "description": "Remove the unused variable declaration",
+        "replacement": ""
+      },
+      "id": "issue_1_1775233350653",
+      "source": "ai"
+    },
+    {
+      "message": "Unused variable 'nameToType' is declared but never used",
+      "severity": "warning",
+      "line": 4,
+      "column": 1,
+      "ruleId": "no-unused-vars",
+      "suggestedFix": {
+        "description": "Remove the unused variable or implement name typing functionality",
+        "replacement": ""
+      },
+      "id": "issue_2_1775233350653",
+      "source": "ai"
+    },
+    {
+      "message": "Unused variable 'currentNameIndex' is declared but never used",
+      "severity": "warning",
+      "line": 5,
+      "column": 1,
+      "ruleId": "no-unused-vars",
+      "suggestedFix": {
+        "description": "Remove the unused variable declaration",
+        "replacement": ""
+      },
+      "id": "issue_3_1775233350653",
+      "source": "ai"
+    },
+    {
+      "message": "Unused variable 'currentCharNameIndex' is declared but never used",
+      "severity": "warning",
+      "line": 6,
+      "column": 1,
+      "ruleId": "no-unused-vars",
+      "suggestedFix": {
+        "description": "Remove the unused variable declaration",
+        "replacement": ""
+      },
+      "id": "issue_4_1775233350653",
+      "source": "ai"
+    },
+    {
+      "message": "Unused variable 'typingNameSpeed' is declared but never used",
+      "severity": "warning",
+      "line": 7,
+      "column": 1,
+      "ruleId": "no-unused-vars",
+      "suggestedFix": {
+        "description": "Remove the unused variable declaration",
+        "replacement": ""
+      },
+      "id": "issue_5_1775233350653",
+      "source": "ai"
+    },
+    {
+      "message": "Unused variable 'textName' is declared but never used",
+      "severity": "warning",
+      "line": 4,
+      "column": 1,
+      "ruleId": "no-unused-vars",
+      "suggestedFix": {
+        "description": "Remove the unused variable declaration",
+        "replacement": ""
+      },
+      "id": "issue_6_1775233350653",
+      "source": "ai"
+    },
+    {
+      "message": "Unused variable 'cursorElement' is declared but never used",
+      "severity": "warning",
+      "line": 12,
+      "column": 7,
+      "ruleId": "no-unused-vars",
+      "suggestedFix": {
+        "description": "Remove the unused variable or implement cursor functionality",
+        "replacement": ""
+      },
+      "id": "issue_7_1775233350653",
+      "source": "ai"
+    },
+    {
+      "message": "Multiple scroll event listeners attached without debouncing - performance issue",
+      "severity": "warning",
+      "line": 44,
+      "column": 2,
+      "ruleId": "performance-scroll-listener",
+      "suggestedFix": {
+        "description": "Consolidate scroll listeners into a single handler with debouncing",
+        "replacement": "// Use a single scroll listener with debounce/throttle\nfunction debounce(func, wait) {\n  let timeout;\n  return function executedFunction(...args) {\n    clearTimeout(timeout);\n    timeout = setTimeout(() => func(...args), wait);\n  };\n}\n\nconst handleScroll = debounce(() => {\n  const scrollY = window.scrollY;\n  header.classList[scrollY > 50 ? 'add' : 'remove']('activated');\n  portfolioText.classList[scrollY > 0 ? 'add' : 'remove']('active');\n  // ... other scroll-based logic\n}, 10);\n\nwindow.addEventListener('scroll', handleScroll);"
+      },
+      "id": "issue_8_1775233350653",
+      "source": "ai"
+    },
+    {
+      "message": "Potential null reference error - elements may not exist in DOM",
+      "severity": "error",
+      "line": 1,
+      "column": 13,
+      "ruleId": "null-check-required",
+      "suggestedFix": {
+        "description": "Add null checks before using DOM elements",
+        "replacement": "let logo = document.querySelector('.logo img');\nif (!logo) console.warn('Logo element not found');"
+      },
+      "id": "issue_9_1775233350653",
+      "source": "ai"
+    },
+    {
+      "message": "Duplicate console.log statement",
+      "severity": "info",
+      "line": 35,
+      "column": 1,
+      "ruleId": "no-duplicate-console",
+      "suggestedFix": {
+        "description": "Remove duplicate console.log",
+        "replacement": ""
+      },
+      "id": "issue_10_1775233350653",
+      "source": "ai"
+    },
+    {
+      "message": "Typo in selector ID: 'Portifolio' should likely be 'Portfolio'",
+      "severity": "warning",
+      "line": 68,
+      "column": 48,
+      "ruleId": "possible-typo",
+      "suggestedFix": {
+        "description": "Fix spelling if this is a typo",
+        "replacement": "const portfolioText = document.querySelector('#Portfolio');"
+      },
+      "id": "issue_11_1775233350653",
+      "source": "ai"
+    },
+    {
+      "message": "Magic numbers used for scroll thresholds - should be constants",
+      "severity": "warning",
+      "line": 82,
+      "column": 37,
+      "ruleId": "no-magic-numbers",
+      "suggestedFix": {
+        "description": "Extract magic numbers to named constants",
+        "replacement": "const SCROLL_THRESHOLD_HEADER = 50;\nconst SCROLL_THRESHOLD_CARDS_SET1 = 500;\nconst SCROLL_THRESHOLD_CARDS_SET2 = 850;\nconst SCROLL_THRESHOLD_CARDS_SET3 = 1400;\n\n// Then use: window.scrollY > SCROLL_THRESHOLD_CARDS_SET1"
+      },
+      "id": "issue_12_1775233350653",
+      "source": "ai"
+    },
+    {
+      "message": "Excessive whitespace and inconsistent formatting",
+      "severity": "info",
+      "line": 18,
+      "column": 1,
+      "ruleId": "formatting-consistency",
+      "suggestedFix": {
+        "description": "Remove excessive blank lines and maintain consistent spacing",
+        "replacement": "// Remove extra blank lines"
+      },
+      "id": "issue_13_1775233350653",
+      "source": "ai"
+    },
+    {
+      "message": "Missing 'use strict' directive",
+      "severity": "info",
+      "line": 1,
+      "column": 1,
+      "ruleId": "strict-mode",
+      "suggestedFix": {
+        "description": "Add strict mode at the beginning of the file",
+        "replacement": "'use strict';\n\nlet logo = document.querySelector('.logo img');"
+      },
+      "id": "issue_14_1775233350653",
+      "source": "ai"
+    },
+    {
+      "message": "Code duplication in scroll event handlers - violates DRY principle",
+      "severity": "warning",
+      "line": 80,
+      "column": 1,
+      "ruleId": "no-duplicate-code",
+      "suggestedFix": {
+        "description": "Create a reusable function for scroll-based class toggling",
+        "replacement": "function toggleClassOnScroll(elements, threshold, className = 'active') {\n  const shouldAdd = window.scrollY > threshold;\n  elements.forEach(el => el?.classList[shouldAdd ? 'add' : 'remove'](className));\n}\n\nwindow.addEventListener('scroll', () => {\n  toggleClassOnScroll([card1, card2], 500);\n  toggleClassOnScroll([card3, card4], 850);\n  toggleClassOnScroll([card5, card6], 1400);\n});"
+      },
+      "id": "issue_15_1775233350653",
+      "source": "ai"
+    },
+    {
+      "message": "Event listeners not cleaned up - potential memory leak",
+      "severity": "warning",
+      "line": 25,
+      "column": 1,
+      "ruleId": "memory-leak-risk",
+      "suggestedFix": {
+        "description": "Consider removing event listeners when no longer needed or use AbortController",
+        "replacement": "const controller = new AbortController();\nbar.addEventListener('click', () => {\n  navs.classList.add('showNavs');\n}, { signal: controller.signal });\n\n// Later: controller.abort(); to remove all listeners"
+      },
+      "id": "issue_16_1775233350653",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 17,
+    "errors": 1,
+    "warnings": 13,
+    "info": 3
+  },
+  "metadata": {
+    "fileName": "index.js",
+    "language": "javascript",
+    "duration": 26331,
+    "cached": false,
+    "timestamp": "2026-04-03T16:22:30.653Z"
+  }
+}

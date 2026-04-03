@@ -1,0 +1,30 @@
+{
+  "issues": [
+    {
+      "message": "Documentation file should not be reviewed for code issues - this is a guidance document for AI assistants",
+      "severity": "info",
+      "line": 1,
+      "column": 1,
+      "ruleId": "non-code-file",
+      "suggestedFix": {
+        "description": "This appears to be a documentation/guidance file (CLAUDE.md) rather than executable code. It provides instructions for AI code reviewers and developers working on the vibesdk project. No code issues to report.",
+        "replacement": "N/A - This is documentation, not code"
+      },
+      "id": "issue_0_1775232560945",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 1,
+    "errors": 0,
+    "warnings": 0,
+    "info": 1
+  },
+  "metadata": {
+    "fileName": "CLAUDE.md",
+    "language": "unknown",
+    "duration": 4322,
+    "cached": false,
+    "timestamp": "2026-04-03T16:09:20.945Z"
+  }
+}

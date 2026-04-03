@@ -385,10 +385,10 @@ async function getFileOrFolderContent(mentionPath: string, cwd: string): Promise
 
 async function getWorkspaceProblems(): Promise<string> {
 	const response = await HostProvider.workspace.getDiagnostics({})
-	if (response.fileDiagnostics.length === 0) {
+	if (response.diagnostics.length === 0) {
 		return "No errors or warnings detected."
 	}
-	return diagnosticsToProblemsString(response.fileDiagnostics, [
+	return diagnosticsToProblemsString(response.diagnostics, [
 		DiagnosticSeverity.DIAGNOSTIC_ERROR,
 		DiagnosticSeverity.DIAGNOSTIC_WARNING,
 	])

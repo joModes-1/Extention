@@ -46,7 +46,6 @@ import { setRuntimeHooksDir } from "@/core/storage/disk"
 import { StateManager } from "@/core/storage/StateManager"
 import { AuthHandler } from "@/hosts/external/AuthHandler.js"
 import { ExternalCommentReviewController } from "@/hosts/external/ExternalCommentReviewController.js"
-import { ExternalWebviewProvider } from "@/hosts/external/ExternalWebviewProvider.js"
 import { HostProvider } from "@/hosts/host-provider.js"
 import { FileEditProvider } from "@/integrations/editor/FileEditProvider"
 import { openAiCodexOAuthManager } from "@/integrations/openai-codex/oauth"
@@ -63,6 +62,7 @@ import { isAuthConfigured } from "../utils/auth"
 import { fetchOpenRouterModels, usesOpenRouterModels } from "../utils/openrouter-models"
 import { CliContextResult, initializeCliContext } from "../vscode-context.js"
 import { ClineSessionEmitter } from "./ClineSessionEmitter.js"
+import { CliWebviewProvider } from "../controllers/CliWebviewProvider.js"
 import { translateMessage } from "./messageTranslator.js"
 import { handlePermissionResponse } from "./permissionHandler.js"
 import type { ClineAcpSession, ClineAgentOptions, PermissionHandler } from "./public-types.js"
@@ -137,7 +137,7 @@ export class ClineAgent implements acp.Agent {
 	private currentActiveSessionId: string | undefined
 
 	/** Shared WebviewProvider instance for auth and other operations */
-	private webviewProvider: ReturnType<typeof HostProvider.get.prototype.createWebviewProvider> | undefined
+	private webviewProvider: CliWebviewProvider | undefined
 
 	constructor(options: ClineAgentOptions) {
 		this.options = options
@@ -240,7 +240,7 @@ export class ClineAgent implements acp.Agent {
 		)
 
 		HostProvider.initialize(
-			() => new ExternalWebviewProvider(this.ctx.extensionContext),
+			() => new CliWebviewProvider(this.ctx.extensionContext as any),
 			() => {
 				if (clientCapabilities?.fs && connection) {
 					return new ACPDiffViewProvider(connection, clientCapabilities, () => this.currentActiveSessionId)
@@ -911,7 +911,7 @@ export class ClineAgent implements acp.Agent {
 		if (sessionState) {
 			sessionState.status = AcpSessionStatus.Cancelled
 
-			// If we have an active controller task, cancel it
+			// Check if we have an active controller task, cancel it
 			const controller = this.#sessionControllers.get(session)
 			if (controller?.task) {
 				try {
@@ -1004,12 +1004,12 @@ export class ClineAgent implements acp.Agent {
 		// Ensure WebviewProvider exists (creates one if not already created)
 		// This is needed for SharedUriHandler to find the controller during OAuth callback
 		if (!this.webviewProvider) {
-			this.webviewProvider = HostProvider.get().createWebviewProvider()
+			this.webviewProvider = new CliWebviewProvider(this.ctx.extensionContext as any)
 		}
 
 		try {
-			// Get the AuthService instance with the webview's controller
-			const authService = AuthService.getInstance(this.webviewProvider.controller)
+			// Get the AuthService instance
+			const authService = AuthService.getInstance()
 
 			Logger.debug("[ClineAgent] Starting OAuth flow...")
 

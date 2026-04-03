@@ -1,0 +1,121 @@
+{
+  "issues": [
+    {
+      "message": "Future date detected in changelog (2026-02-03). This appears to be an error as the current date should be in 2025 or earlier.",
+      "severity": "error",
+      "line": 3,
+      "column": 1,
+      "ruleId": "changelog-future-date",
+      "suggestedFix": {
+        "description": "Update the date to a valid past or current date",
+        "replacement": "## [1.5.0](https://github.com/cloudflare/vibesdk/compare/v1.4.0...v1.5.0) (2025-02-03)"
+      },
+      "id": "issue_0_1775232556621",
+      "source": "ai"
+    },
+    {
+      "message": "Duplicate feature entry detected. The same feature appears twice with different commit hashes.",
+      "severity": "warning",
+      "line": 9,
+      "column": 1,
+      "ruleId": "changelog-duplicate-entry",
+      "suggestedFix": {
+        "description": "Remove one of the duplicate entries for 'add phase timeline change subscription and event handling'",
+        "replacement": "* add phase timeline change subscription and event handling ([a1c7404](https://github.com/cloudflare/vibesdk/commit/a1c740411d7b183d26b334d4c5a2a80ab4905728))"
+      },
+      "id": "issue_1_1775232556621",
+      "source": "ai"
+    },
+    {
+      "message": "Duplicate feature entry detected. The same feature appears twice with different commit hashes.",
+      "severity": "warning",
+      "line": 11,
+      "column": 1,
+      "ruleId": "changelog-duplicate-entry",
+      "suggestedFix": {
+        "description": "Remove one of the duplicate entries for 'enhance rate limit result with exceeded limit details and limit values'",
+        "replacement": "* enhance rate limit result with exceeded limit details and limit values ([aceac60](https://github.com/cloudflare/vibesdk/commit/aceac6076d51c0d744582ebe7f9f6ce3b08b73ad))"
+      },
+      "id": "issue_2_1775232556621",
+      "source": "ai"
+    },
+    {
+      "message": "Duplicate feature entry detected. The same feature appears twice with different commit hashes.",
+      "severity": "warning",
+      "line": 14,
+      "column": 1,
+      "ruleId": "changelog-duplicate-entry",
+      "suggestedFix": {
+        "description": "Remove one of the duplicate entries for 'expand drizzle types script on sdk bundle'",
+        "replacement": "* expand drizzle types script on sdk bundle ([96b709e](https://github.com/cloudflare/vibesdk/commit/96b709e96bb724458bc6bc680bf94f72466c5cb0))"
+      },
+      "id": "issue_3_1775232556621",
+      "source": "ai"
+    },
+    {
+      "message": "Duplicate feature entry detected. The same feature appears twice with different commit hashes.",
+      "severity": "warning",
+      "line": 18,
+      "column": 1,
+      "ruleId": "changelog-duplicate-entry",
+      "suggestedFix": {
+        "description": "Remove one of the duplicate entries for 'integration tests with worker'",
+        "replacement": "* integration tests with worker ([f565aff](https://github.com/cloudflare/vibesdk/commit/f565aff144bd0c2b6065db9406da269e0d587c9d))"
+      },
+      "id": "issue_4_1775232556621",
+      "source": "ai"
+    },
+    {
+      "message": "Duplicate feature entry detected. The same feature appears twice with different commit hashes.",
+      "severity": "warning",
+      "line": 24,
+      "column": 1,
+      "ruleId": "changelog-duplicate-entry",
+      "suggestedFix": {
+        "description": "Remove one of the duplicate entries for 'use original worker types in sdk'",
+        "replacement": "* use original worker types in sdk ([6745f04](https://github.com/cloudflare/vibesdk/commit/6745f0446bb11c6fd99adaddd9c45400a1f33014))"
+      },
+      "id": "issue_5_1775232556621",
+      "source": "ai"
+    },
+    {
+      "message": "Duplicate feature entry detected. The same feature appears twice with different commit hashes.",
+      "severity": "warning",
+      "line": 66,
+      "column": 1,
+      "ruleId": "changelog-duplicate-entry",
+      "suggestedFix": {
+        "description": "Remove one of the duplicate entries for 'add query length validation with 20k character limit'",
+        "replacement": "* add query length validation with 20k character limit ([8927bf0](https://github.com/cloudflare/vibesdk/commit/8927bf01b48ff4357a1d2e46cb5cb518ef9cbde4))"
+      },
+      "id": "issue_6_1775232556621",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent formatting: Some entries end with periods, others don't. Maintain consistent punctuation throughout the changelog.",
+      "severity": "info",
+      "line": 1,
+      "column": 1,
+      "ruleId": "changelog-inconsistent-formatting",
+      "suggestedFix": {
+        "description": "Ensure all changelog entries follow the same punctuation pattern (either all with periods or all without)",
+        "replacement": "Review all entries and standardize punctuation"
+      },
+      "id": "issue_7_1775232556621",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 8,
+    "errors": 1,
+    "warnings": 6,
+    "info": 1
+  },
+  "metadata": {
+    "fileName": "CHANGELOG.md",
+    "language": "unknown",
+    "duration": 24862,
+    "cached": false,
+    "timestamp": "2026-04-03T16:09:16.621Z"
+  }
+}

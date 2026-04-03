@@ -10,6 +10,5 @@ export type {
   CodeReviewResult,
   RepositoryScanOptions,
   RepositoryScanResult,
-  GitHubRepoInfo,
-  Repository,
 } from './VillaCodeReviewService';
+export type { GitHubRepoInfo, Repository } from './RepositoryManager';

@@ -1,7 +1,7 @@
 import { ModelInfo, openAiModelInfoSaneDefaults } from "@shared/api"
 import { SELECTOR_SEPARATOR, stringifyVsCodeLmModelSelector } from "@shared/vsCodeSelectorUtils"
 import { calculateApiCostAnthropic } from "@utils/cost"
-import * as vscode from "vscode"
+import type * as vscode from "vscode"
 import { ClineStorageMessage } from "@/shared/messages/content"
 import { Logger } from "@/shared/services/Logger"
 import { ApiHandler, CommonApiHandlerOptions, SingleCompletionHandler } from "../"
@@ -133,33 +133,43 @@ export class VsCodeLmHandler implements ApiHandler, SingleCompletionHandler {
 	private client: vscode.LanguageModelChat | null
 	private disposable: vscode.Disposable | null
 	private currentRequestCancellation: vscode.CancellationTokenSource | null
+	private vscodeModule: (typeof import("vscode")) | null
 
 	constructor(options: VsCodeLmHandlerOptions) {
 		this.options = options
 		this.client = null
 		this.disposable = null
 		this.currentRequestCancellation = null
+		this.vscodeModule = null
 
+		// Note: we intentionally do not reference the runtime 'vscode' module here.
+		// This backend can run outside VS Code, where the 'vscode' package is not available.
+	}
+
+	private async getVscodeModule(): Promise<typeof import("vscode")> {
+		if (this.vscodeModule) {
+			return this.vscodeModule
+		}
 		try {
-			// Listen for model changes and reset client
-			this.disposable = vscode.workspace.onDidChangeConfiguration((event) => {
-				if (event.affectsConfiguration("lm")) {
-					try {
-						this.client = null
-						this.ensureCleanState()
-					} catch (error) {
-						Logger.error("Error during configuration change cleanup:", error)
-					}
-				}
-			})
-		} catch (error) {
-			// Ensure cleanup if constructor fails
-			this.dispose()
-
+			this.vscodeModule = await import("vscode")
+		} catch (err) {
 			throw new Error(
-				`Cline <Language Model API>: Failed to initialize handler: ${error instanceof Error ? error.message : "Unknown error"}`,
+				"Cline <Language Model API>: VS Code language model provider requires the VS Code extension host. 'vscode' module not available.",
 			)
 		}
+
+		try {
+			// Listen for model changes and reset client (only once vscode is available)
+			this.disposable = this.vscodeModule.workspace.onDidChangeConfiguration((event) => {
+				if (event.affectsConfiguration("lm")) {
+					this.client = null
+				}
+			})
+		} catch (err) {
+			Logger.error("Cline <Language Model API>: Error setting up configuration change listener", err)
+		}
+
+		return this.vscodeModule
 	}
 
 	/**
@@ -174,6 +184,7 @@ export class VsCodeLmHandler implements ApiHandler, SingleCompletionHandler {
 	 * const chatClient = await createClient(selector);
 	 */
 	async createClient(selector: vscode.LanguageModelChatSelector): Promise<vscode.LanguageModelChat> {
+		const vscode = await this.getVscodeModule()
 		try {
 			const models = await vscode.lm.selectChatModels(selector)
 
@@ -239,6 +250,10 @@ export class VsCodeLmHandler implements ApiHandler, SingleCompletionHandler {
 	}
 
 	private extractTextFromMessage(message: vscode.LanguageModelChatMessage): string {
+		const vscode = this.vscodeModule
+		if (!vscode) {
+			return ""
+		}
 		if (Array.isArray(message.content)) {
 			return message.content
 				.filter((part) => part instanceof vscode.LanguageModelTextPart)
@@ -279,6 +294,7 @@ export class VsCodeLmHandler implements ApiHandler, SingleCompletionHandler {
 	}
 
 	private async getClient(): Promise<vscode.LanguageModelChat> {
+		const vscode = await this.getVscodeModule()
 		if (!this.client) {
 			Logger.debug("Cline <Language Model API>: Getting client with options:", {
 				vsCodeLmModelSelector: this.options.vsCodeLmModelSelector,
@@ -368,6 +384,7 @@ export class VsCodeLmHandler implements ApiHandler, SingleCompletionHandler {
 
 	@withRetry()
 	async *createMessage(systemPrompt: string, messages: ClineStorageMessage[]): ApiStream {
+		const vscode = await this.getVscodeModule()
 		// Ensure clean state before starting a new request
 		this.ensureCleanState()
 		const client: vscode.LanguageModelChat = await this.getClient()
@@ -382,7 +399,7 @@ export class VsCodeLmHandler implements ApiHandler, SingleCompletionHandler {
 		// Convert Anthropic messages to VS Code LM messages
 		const vsCodeLmMessages: vscode.LanguageModelChatMessage[] = [
 			vscode.LanguageModelChatMessage.Assistant(cleanedSystemPrompt),
-			...convertToVsCodeLmMessages(cleanedMessages),
+			...convertToVsCodeLmMessages(cleanedMessages, vscode),
 		]
 
 		// Initialize cancellation token for the request
@@ -571,6 +588,7 @@ export class VsCodeLmHandler implements ApiHandler, SingleCompletionHandler {
 
 	async completePrompt(prompt: string): Promise<string> {
 		try {
+			const vscode = await this.getVscodeModule()
 			const client = await this.getClient()
 			const response = await client.sendRequest(
 				[vscode.LanguageModelChatMessage.User(prompt)],

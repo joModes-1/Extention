@@ -1,0 +1,147 @@
+{
+  "issues": [
+    {
+      "message": "Background process may not be properly cleaned up if script exits early or encounters an error",
+      "severity": "warning",
+      "line": 23,
+      "column": 1,
+      "ruleId": "missing-error-handling",
+      "suggestedFix": {
+        "description": "Add trap to ensure cleanup on script exit",
+        "replacement": "# Trap to ensure cleanup on exit\ntrap 'cleanup' EXIT INT TERM\n\ncleanup() {\n  echo \"Cleaning up...\"\n  if [ ! -z \"$MONITOR_PID\" ]; then\n    kill $MONITOR_PID 2>/dev/null || true\n  fi\n  bun run cli-tools.ts process stop --instance-id \"my-app\" 2>/dev/null || true\n}\n\n# Example: Start monitoring a process\necho \"=== Starting Process Monitor ===\"\nbun run cli-tools.ts process start --instance-id \"my-app\" --port 3000 -- npm run dev &\nMONITOR_PID=$!"
+      },
+      "id": "issue_0_1775232660074",
+      "source": "ai"
+    },
+    {
+      "message": "MONITOR_PID variable is captured but never used for cleanup",
+      "severity": "info",
+      "line": 24,
+      "column": 1,
+      "ruleId": "unused-variable",
+      "suggestedFix": {
+        "description": "Either use the PID for cleanup or remove the variable assignment",
+        "replacement": "bun run cli-tools.ts process start --instance-id \"my-app\" --port 3000 -- npm run dev &"
+      },
+      "id": "issue_1_1775232660074",
+      "source": "ai"
+    },
+    {
+      "message": "Hard-coded sleep duration may not be sufficient for all systems or processes",
+      "severity": "info",
+      "line": 27,
+      "column": 1,
+      "ruleId": "magic-number",
+      "suggestedFix": {
+        "description": "Use a configurable wait time or implement proper readiness check",
+        "replacement": "# Wait for process to start (configurable)\nSTARTUP_WAIT=${STARTUP_WAIT:-2}\nsleep $STARTUP_WAIT"
+      },
+      "id": "issue_2_1775232660074",
+      "source": "ai"
+    },
+    {
+      "message": "No error checking after starting the monitor process",
+      "severity": "warning",
+      "line": 23,
+      "column": 1,
+      "ruleId": "missing-error-check",
+      "suggestedFix": {
+        "description": "Check if the monitor process started successfully",
+        "replacement": "bun run cli-tools.ts process start --instance-id \"my-app\" --port 3000 -- npm run dev &\nMONITOR_PID=$!\nif [ $? -ne 0 ]; then\n  echo \"Error: Failed to start monitor process\"\n  exit 1\nfi"
+      },
+      "id": "issue_3_1775232660074",
+      "source": "ai"
+    },
+    {
+      "message": "Commands may fail silently without proper error handling",
+      "severity": "warning",
+      "line": 31,
+      "column": 1,
+      "ruleId": "missing-error-handling",
+      "suggestedFix": {
+        "description": "Add 'set -e' to exit on error or add error checks after each command",
+        "replacement": "#!/bin/bash\nset -e  # Exit on error\nset -u  # Exit on undefined variable\nset -o pipefail  # Exit on pipe failure"
+      },
+      "id": "issue_4_1775232660074",
+      "source": "ai"
+    },
+    {
+      "message": "Output redirection may fail if directory doesn't exist or lacks write permissions",
+      "severity": "warning",
+      "line": 54,
+      "column": 1,
+      "ruleId": "unchecked-file-operation",
+      "suggestedFix": {
+        "description": "Check if output redirection succeeds",
+        "replacement": "bun run cli-tools.ts logs get --instance-id \"my-app\" --format raw --reset > collected-logs.txt\nif [ $? -eq 0 ]; then\n  echo \"Logs saved to collected-logs.txt\"\nelse\n  echo \"Error: Failed to save logs\"\nfi"
+      },
+      "id": "issue_5_1775232660074",
+      "source": "ai"
+    },
+    {
+      "message": "CLI_DATA_DIR directory is set but never created if it doesn't exist",
+      "severity": "warning",
+      "line": 9,
+      "column": 1,
+      "ruleId": "missing-directory-creation",
+      "suggestedFix": {
+        "description": "Create the data directory if it doesn't exist",
+        "replacement": "# Set custom data directory (optional)\nexport CLI_DATA_DIR=\"./monitoring-data\"\nmkdir -p \"$CLI_DATA_DIR\""
+      },
+      "id": "issue_6_1775232660074",
+      "source": "ai"
+    },
+    {
+      "message": "Instance ID is hard-coded throughout the script, reducing reusability",
+      "severity": "info",
+      "line": 23,
+      "column": 1,
+      "ruleId": "magic-string",
+      "suggestedFix": {
+        "description": "Use a variable for instance ID",
+        "replacement": "# Configuration\nINSTANCE_ID=\"my-app\"\nPORT=3000\n\n# Example: Start monitoring a process\necho \"=== Starting Process Monitor ===\"\nbun run cli-tools.ts process start --instance-id \"$INSTANCE_ID\" --port $PORT -- npm run dev &"
+      },
+      "id": "issue_7_1775232660074",
+      "source": "ai"
+    },
+    {
+      "message": "Script assumes 'bun' is installed and available in PATH",
+      "severity": "info",
+      "line": 23,
+      "column": 1,
+      "ruleId": "missing-dependency-check",
+      "suggestedFix": {
+        "description": "Check if bun is available before running commands",
+        "replacement": "# Check dependencies\nif ! command -v bun &> /dev/null; then\n  echo \"Error: bun is not installed or not in PATH\"\n  exit 1\nfi\n\necho \"=== Starting Process Monitor ===\""
+      },
+      "id": "issue_8_1775232660074",
+      "source": "ai"
+    },
+    {
+      "message": "The stop command at the end may fail if the process already stopped or crashed",
+      "severity": "info",
+      "line": 59,
+      "column": 1,
+      "ruleId": "missing-error-handling",
+      "suggestedFix": {
+        "description": "Add error handling for the stop command",
+        "replacement": "echo \"=== Stopping Monitor ===\"\nbun run cli-tools.ts process stop --instance-id \"my-app\" || echo \"Warning: Failed to stop monitor (may have already stopped)\""
+      },
+      "id": "issue_9_1775232660074",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 10,
+    "errors": 0,
+    "warnings": 5,
+    "info": 5
+  },
+  "metadata": {
+    "fileName": "container\\example-usage.sh",
+    "language": "unknown",
+    "duration": 23562,
+    "cached": false,
+    "timestamp": "2026-04-03T16:11:00.074Z"
+  }
+}

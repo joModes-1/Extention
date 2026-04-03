@@ -1,0 +1,108 @@
+{
+  "issues": [
+    {
+      "message": "Inconsistent spacing in import statement",
+      "severity": "warning",
+      "line": 2,
+      "column": 10,
+      "ruleId": "import-spacing",
+      "suggestedFix": {
+        "description": "Add space after comma in import statement",
+        "replacement": "import { Routes, Route } from \"react-router-dom\";"
+      },
+      "id": "issue_0_1775240642130",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent quote style - mix of double and single quotes",
+      "severity": "warning",
+      "line": 5,
+      "column": 20,
+      "ruleId": "quotes",
+      "suggestedFix": {
+        "description": "Use consistent quote style throughout the file (prefer single quotes)",
+        "replacement": "import { Routes, Route } from 'react-router-dom';"
+      },
+      "id": "issue_1_1775240642130",
+      "source": "ai"
+    },
+    {
+      "message": "Unnecessary wrapper div element",
+      "severity": "info",
+      "line": 13,
+      "column": 9,
+      "ruleId": "no-unnecessary-wrapper",
+      "suggestedFix": {
+        "description": "Remove redundant div wrapper around Routes",
+        "replacement": "<div className=\"App\">\n    <Routes>\n      <Route path=\"/\" element={<Signup/>} />\n      <Route path=\"/inbox\" element={<ProtectedRoute><Inbox /></ProtectedRoute>} />\n      <Route path=\"/login\" element={<Login />} />\n    </Routes>\n</div>"
+      },
+      "id": "issue_2_1775240642130",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent spacing in self-closing tags",
+      "severity": "warning",
+      "line": 15,
+      "column": 44,
+      "ruleId": "react/jsx-tag-spacing",
+      "suggestedFix": {
+        "description": "Add space before self-closing tag slash",
+        "replacement": "<Route path=\"/\" element={<Signup />} />"
+      },
+      "id": "issue_3_1775240642130",
+      "source": "ai"
+    },
+    {
+      "message": "Poor formatting and inconsistent indentation in JSX",
+      "severity": "warning",
+      "line": 16,
+      "column": 16,
+      "ruleId": "react/jsx-indent",
+      "suggestedFix": {
+        "description": "Format ProtectedRoute element on a single line or with consistent indentation",
+        "replacement": "<Route path=\"/inbox\" element={<ProtectedRoute><Inbox /></ProtectedRoute>} />"
+      },
+      "id": "issue_4_1775240642130",
+      "source": "ai"
+    },
+    {
+      "message": "Missing 404/catch-all route",
+      "severity": "info",
+      "line": 14,
+      "column": 13,
+      "ruleId": "react-router/no-missing-catch-all",
+      "suggestedFix": {
+        "description": "Add a catch-all route for unmatched paths",
+        "replacement": "<Routes>\n  <Route path=\"/\" element={<Signup />} />\n  <Route path=\"/inbox\" element={<ProtectedRoute><Inbox /></ProtectedRoute>} />\n  <Route path=\"/login\" element={<Login />} />\n  <Route path=\"*\" element={<NotFound />} />\n</Routes>"
+      },
+      "id": "issue_5_1775240642130",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent spacing around JSX attributes",
+      "severity": "warning",
+      "line": 16,
+      "column": 16,
+      "ruleId": "react/jsx-props-no-multi-spaces",
+      "suggestedFix": {
+        "description": "Remove extra spaces in element attribute",
+        "replacement": "<Route path=\"/inbox\" element={<ProtectedRoute><Inbox /></ProtectedRoute>} />"
+      },
+      "id": "issue_6_1775240642130",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 7,
+    "errors": 0,
+    "warnings": 5,
+    "info": 2
+  },
+  "metadata": {
+    "fileName": "src\\App.jsx",
+    "language": "javascript",
+    "duration": 12358,
+    "cached": false,
+    "timestamp": "2026-04-03T18:24:02.130Z"
+  }
+}

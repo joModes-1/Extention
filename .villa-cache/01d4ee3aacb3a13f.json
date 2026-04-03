@@ -1,0 +1,134 @@
+{
+  "issues": [
+    {
+      "message": "Inconsistent naming convention: 'LogoutUser' should be 'logoutUser' to follow camelCase convention",
+      "severity": "warning",
+      "line": 7,
+      "column": 3,
+      "ruleId": "naming-convention",
+      "suggestedFix": {
+        "description": "Change to camelCase naming",
+        "replacement": "logoutUser"
+      },
+      "id": "issue_0_1775247736243",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent naming convention: 'Deactivate' should be 'deactivateUser' to follow camelCase convention and be more descriptive",
+      "severity": "warning",
+      "line": 8,
+      "column": 3,
+      "ruleId": "naming-convention",
+      "suggestedFix": {
+        "description": "Change to camelCase naming with descriptive name",
+        "replacement": "deactivateUser"
+      },
+      "id": "issue_1_1775247736243",
+      "source": "ai"
+    },
+    {
+      "message": "Route path '/Deactivate' uses PascalCase, should use lowercase with hyphens or underscores for consistency",
+      "severity": "warning",
+      "line": 15,
+      "column": 22,
+      "ruleId": "route-naming-convention",
+      "suggestedFix": {
+        "description": "Use lowercase route path",
+        "replacement": "'/deactivate'"
+      },
+      "id": "issue_2_1775247736243",
+      "source": "ai"
+    },
+    {
+      "message": "Missing authentication/authorization middleware on sensitive routes (logout, deactivate, update, getAllUsers)",
+      "severity": "error",
+      "line": 14,
+      "column": 1,
+      "ruleId": "missing-auth-middleware",
+      "suggestedFix": {
+        "description": "Add authentication middleware to protected routes",
+        "replacement": "router.post('/logout', authMiddleware, LogoutUser);"
+      },
+      "id": "issue_3_1775247736243",
+      "source": "ai"
+    },
+    {
+      "message": "Deactivate should likely be a DELETE or PATCH request, not POST",
+      "severity": "warning",
+      "line": 15,
+      "column": 1,
+      "ruleId": "http-method-semantics",
+      "suggestedFix": {
+        "description": "Use appropriate HTTP method for deactivation",
+        "replacement": "router.patch('/deactivate', Deactivate);"
+      },
+      "id": "issue_4_1775247736243",
+      "source": "ai"
+    },
+    {
+      "message": "Missing space after comma in route definition",
+      "severity": "info",
+      "line": 13,
+      "column": 23,
+      "ruleId": "spacing",
+      "suggestedFix": {
+        "description": "Add space after comma for consistency",
+        "replacement": "router.post('/login', loginUser);"
+      },
+      "id": "issue_5_1775247736243",
+      "source": "ai"
+    },
+    {
+      "message": "Route '/users/update/:id' could be simplified to '/users/:id' with PUT method following RESTful conventions",
+      "severity": "info",
+      "line": 18,
+      "column": 13,
+      "ruleId": "restful-routing",
+      "suggestedFix": {
+        "description": "Simplify route path to follow REST conventions",
+        "replacement": "router.put('/users/:id', upload.single('profile_url'), updateUser);"
+      },
+      "id": "issue_6_1775247736243",
+      "source": "ai"
+    },
+    {
+      "message": "GET '/users' route should have pagination, filtering, or rate limiting for production use",
+      "severity": "warning",
+      "line": 16,
+      "column": 1,
+      "ruleId": "missing-pagination",
+      "suggestedFix": {
+        "description": "Consider adding query parameters for pagination",
+        "replacement": "router.get('/users', authMiddleware, paginationMiddleware, getAllUsers);"
+      },
+      "id": "issue_7_1775247736243",
+      "source": "ai"
+    },
+    {
+      "message": "Missing input validation middleware on routes that accept user input",
+      "severity": "error",
+      "line": 12,
+      "column": 1,
+      "ruleId": "missing-validation",
+      "suggestedFix": {
+        "description": "Add validation middleware to validate request body",
+        "replacement": "router.post('/register', upload.single('profile_url'), validateRegistration, registerUser);"
+      },
+      "id": "issue_8_1775247736243",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 9,
+    "errors": 2,
+    "warnings": 5,
+    "info": 2
+  },
+  "metadata": {
+    "fileName": "routes\\userRoutes.js",
+    "language": "javascript",
+    "duration": 14737,
+    "cached": false,
+    "timestamp": "2026-04-03T20:22:16.243Z"
+  }
+}

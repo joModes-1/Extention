@@ -1,0 +1,160 @@
+{
+  "issues": [
+    {
+      "message": "Logout link always navigates to '/login' even when logout fails. The navigation should be inside the success handler only.",
+      "severity": "error",
+      "line": 103,
+      "column": 11,
+      "ruleId": "incorrect-logout-navigation",
+      "suggestedFix": {
+        "description": "Remove the Link wrapper and use navigate() only in the success handler",
+        "replacement": "<button className=\"custom-btn\" onClick={handleLogout}>Logout</button>"
+      },
+      "id": "issue_0_1775240867208",
+      "source": "ai"
+    },
+    {
+      "message": "Signup link is shown when user is not logged in, but user can still access navbar. Consider showing login link instead or hiding navbar entirely.",
+      "severity": "warning",
+      "line": 100,
+      "column": 11,
+      "ruleId": "inconsistent-auth-state",
+      "suggestedFix": {
+        "description": "Show login link when user is not authenticated",
+        "replacement": "{!user && <Link to=\"/login\" className=\"custom-btn\">Login</Link>}"
+      },
+      "id": "issue_1_1775240867208",
+      "source": "ai"
+    },
+    {
+      "message": "Using alert() for user feedback is not user-friendly. Consider using a toast notification or modal.",
+      "severity": "warning",
+      "line": 51,
+      "column": 9,
+      "ruleId": "avoid-alert",
+      "suggestedFix": {
+        "description": "Replace alert with a proper notification system",
+        "replacement": "// Use a toast library like react-toastify\n        toast.success('Logout successful');"
+      },
+      "id": "issue_2_1775240867208",
+      "source": "ai"
+    },
+    {
+      "message": "Search results dropdown doesn't close when clicking outside. This creates poor UX.",
+      "severity": "warning",
+      "line": 72,
+      "column": 11,
+      "ruleId": "missing-click-outside-handler",
+      "suggestedFix": {
+        "description": "Add useEffect with document click listener to close dropdown when clicking outside",
+        "replacement": "useEffect(() => {\n  const handleClickOutside = (e) => {\n    if (!e.target.closest('.position-relative')) {\n      setResults([]);\n    }\n  };\n  document.addEventListener('click', handleClickOutside);\n  return () => document.removeEventListener('click', handleClickOutside);\n}, []);"
+      },
+      "id": "issue_3_1775240867208",
+      "source": "ai"
+    },
+    {
+      "message": "Search results list items don't respect dark mode styling.",
+      "severity": "warning",
+      "line": 76,
+      "column": 17,
+      "ruleId": "inconsistent-dark-mode",
+      "suggestedFix": {
+        "description": "Apply dark mode styling to search results",
+        "replacement": "className={`list-group-item ${darkMode ? 'bg-dark text-white border-secondary' : ''}`}\n                  style={{\n                    cursor: 'pointer',\n                    backgroundColor: darkMode ? '#343a40' : '#f1f1f1',\n                    padding: '10px'\n                  }}"
+      },
+      "id": "issue_4_1775240867208",
+      "source": "ai"
+    },
+    {
+      "message": "Error handling only logs to console. Users won't know if search or logout fails.",
+      "severity": "warning",
+      "line": 33,
+      "column": 16,
+      "ruleId": "insufficient-error-handling",
+      "suggestedFix": {
+        "description": "Add user-facing error messages",
+        "replacement": ".catch(err => {\n          console.error(err);\n          // Show error to user\n          toast.error('Failed to search users');\n        });"
+      },
+      "id": "issue_5_1775240867208",
+      "source": "ai"
+    },
+    {
+      "message": "Missing PropTypes or TypeScript types for component props. 'onSelectUser' prop is not validated.",
+      "severity": "info",
+      "line": 10,
+      "column": 17,
+      "ruleId": "missing-prop-validation",
+      "suggestedFix": {
+        "description": "Add PropTypes validation",
+        "replacement": "import PropTypes from 'prop-types';\n\n// At the end of file:\nNavbar.propTypes = {\n  onSelectUser: PropTypes.func.isRequired\n};"
+      },
+      "id": "issue_6_1775240867208",
+      "source": "ai"
+    },
+    {
+      "message": "Hardcoded inline styles should be moved to CSS file or styled-components for better maintainability.",
+      "severity": "info",
+      "line": 58,
+      "column": 14,
+      "ruleId": "avoid-inline-styles",
+      "suggestedFix": {
+        "description": "Move inline styles to CSS class",
+        "replacement": "className=\"navbar-container\"\n// Add to navbar.css:\n// .navbar-container { width: 100%; margin: 0; padding: 10px 0; }"
+      },
+      "id": "issue_7_1775240867208",
+      "source": "ai"
+    },
+    {
+      "message": "Accessibility issue: Search results list items are not keyboard navigable.",
+      "severity": "warning",
+      "line": 75,
+      "column": 17,
+      "ruleId": "accessibility-keyboard-navigation",
+      "suggestedFix": {
+        "description": "Add keyboard navigation support",
+        "replacement": "<li\n                  key={u.id}\n                  className=\"list-group-item\"\n                  role=\"button\"\n                  tabIndex={0}\n                  onKeyPress={(e) => e.key === 'Enter' && handleUserClick(u)}\n                  onClick={() => handleUserClick(u)}"
+      },
+      "id": "issue_8_1775240867208",
+      "source": "ai"
+    },
+    {
+      "message": "The logout button is always visible even when user is not logged in, which is confusing.",
+      "severity": "error",
+      "line": 103,
+      "column": 11,
+      "ruleId": "conditional-rendering-missing",
+      "suggestedFix": {
+        "description": "Only show logout button when user is authenticated",
+        "replacement": "{user && <button className=\"custom-btn\" onClick={handleLogout}>Logout</button>}"
+      },
+      "id": "issue_9_1775240867208",
+      "source": "ai"
+    },
+    {
+      "message": "Potential XSS vulnerability: User-generated content (username) is rendered without sanitization.",
+      "severity": "warning",
+      "line": 85,
+      "column": 19,
+      "ruleId": "potential-xss",
+      "suggestedFix": {
+        "description": "Sanitize user input or use textContent",
+        "replacement": "{DOMPurify.sanitize(u.username)}\n// Or ensure backend sanitizes data"
+      },
+      "id": "issue_10_1775240867208",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 11,
+    "errors": 2,
+    "warnings": 7,
+    "info": 2
+  },
+  "metadata": {
+    "fileName": "src\\pages\\Navbar.jsx",
+    "language": "javascript",
+    "duration": 23981,
+    "cached": false,
+    "timestamp": "2026-04-03T18:27:47.208Z"
+  }
+}

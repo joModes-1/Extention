@@ -1,24 +1,32 @@
-import type { SqliteLockManager } from "@/core/locks/SqliteLockManager"
+// Stub for lock-manager - backend only
+export class LockManager {
+  private locks = new Map<string, boolean>()
+  
+  async acquire(lockId: string): Promise<boolean> {
+    if (this.locks.get(lockId)) return false
+    this.locks.set(lockId, true)
+    return true
+  }
+  
+  async release(lockId: string): Promise<void> {
+    this.locks.delete(lockId)
+  }
 
-/**
- * Module-level reference to the SqliteLockManager instance.
- * This is set by cline-core and accessed by folder lock utilities.
- */
-let lockManagerInstance: SqliteLockManager | undefined
+  registerFolderLock(_heldBy: string, _lockTarget: string): Promise<null | any> {
+    return Promise.resolve(null)
+  }
 
-/**
- * Get the SqliteLockManager instance for use in standalone mode.
- * @returns The SqliteLockManager instance, or undefined if not initialized
- */
-export function getLockManager(): SqliteLockManager | undefined {
-	return lockManagerInstance
+  releaseFolderLockByTarget(_taskId: string, _lockTarget: string): Promise<void> {
+    return Promise.resolve()
+  }
 }
 
-/**
- * Set the SqliteLockManager instance after it has been created.
- * This is called by cline-core when the lock manager is initialized.
- * @param lockManager - The SqliteLockManager instance to set
- */
-export function setLockManager(lockManager: SqliteLockManager): void {
-	lockManagerInstance = lockManager
+// Singleton instance
+let lockManager: LockManager | undefined
+
+export function getLockManager(): LockManager {
+  if (!lockManager) {
+    lockManager = new LockManager()
+  }
+  return lockManager
 }

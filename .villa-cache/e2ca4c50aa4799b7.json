@@ -1,0 +1,199 @@
+{
+  "issues": [
+    {
+      "message": "Security vulnerability: Password is being stored and displayed in plain text. Never populate password fields with existing passwords or send passwords in GET requests.",
+      "severity": "error",
+      "line": 20,
+      "column": 9,
+      "ruleId": "security-password-exposure",
+      "suggestedFix": {
+        "description": "Remove password from the initial state population. Password should only be set when user explicitly changes it.",
+        "replacement": "setFormData({\n        username: user.username || '',\n        email: user.email || '',\n        password: '',  // Never populate password field\n        profile_url: user.profile_url || ''\n      });"
+      },
+      "id": "issue_0_1775240768992",
+      "source": "ai"
+    },
+    {
+      "message": "Security vulnerability: Sending password in plain text without checking if it was actually changed. Empty passwords should not be sent.",
+      "severity": "error",
+      "line": 44,
+      "column": 7,
+      "ruleId": "security-password-handling",
+      "suggestedFix": {
+        "description": "Only append password to FormData if it has been changed (non-empty)",
+        "replacement": "if (formData.password) {\n        form.append('password', formData.password);\n      }"
+      },
+      "id": "issue_1_1775240768992",
+      "source": "ai"
+    },
+    {
+      "message": "Memory leak: URL.createObjectURL creates a blob URL that should be revoked to prevent memory leaks.",
+      "severity": "warning",
+      "line": 172,
+      "column": 21,
+      "ruleId": "memory-leak-blob-url",
+      "suggestedFix": {
+        "description": "Store the blob URL in state and revoke it in useEffect cleanup or when component unmounts",
+        "replacement": "// Add state: const [previewUrl, setPreviewUrl] = useState(null);\n// In handleFileChange: setPreviewUrl(URL.createObjectURL(file));\n// Add useEffect: useEffect(() => { return () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }; }, [previewUrl]);"
+      },
+      "id": "issue_2_1775240768992",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent API call methods: Using fetch for update but axios for deactivate. Should use consistent approach.",
+      "severity": "warning",
+      "line": 51,
+      "column": 25,
+      "ruleId": "consistency-http-client",
+      "suggestedFix": {
+        "description": "Use axios consistently for all API calls",
+        "replacement": "const response = await axios.put(`${import.meta.env.VITE_API_URL}/users/update/${user.id}`, form, {\n        headers: { 'Content-Type': 'multipart/form-data' }\n      });\n      const result = response.data;"
+      },
+      "id": "issue_3_1775240768992",
+      "source": "ai"
+    },
+    {
+      "message": "Missing authentication headers: API requests should include authentication token from user context.",
+      "severity": "error",
+      "line": 51,
+      "column": 25,
+      "ruleId": "security-missing-auth",
+      "suggestedFix": {
+        "description": "Add Authorization header with user token",
+        "replacement": "const response = await fetch(`${import.meta.env.VITE_API_URL}/users/update/${user.id}`, {\n        method: 'PUT',\n        headers: {\n          'Authorization': `Bearer ${user.token}`\n        },\n        body: form\n      });"
+      },
+      "id": "issue_4_1775240768992",
+      "source": "ai"
+    },
+    {
+      "message": "Missing authentication headers in deactivate request.",
+      "severity": "error",
+      "line": 78,
+      "column": 25,
+      "ruleId": "security-missing-auth",
+      "suggestedFix": {
+        "description": "Add Authorization header with user token",
+        "replacement": "const response = await axios.post(`${import.meta.env.VITE_API_URL}/Deactivate`, \n        { userId: user.id },\n        { headers: { 'Authorization': `Bearer ${user.token}` } }\n      );"
+      },
+      "id": "issue_5_1775240768992",
+      "source": "ai"
+    },
+    {
+      "message": "Poor error handling: Using generic alert messages instead of proper error feedback to users.",
+      "severity": "warning",
+      "line": 72,
+      "column": 7,
+      "ruleId": "ux-error-handling",
+      "suggestedFix": {
+        "description": "Implement proper error state and display specific error messages",
+        "replacement": "// Add error state and display in UI\nconst [error, setError] = useState('');\n// In catch: setError(err.response?.data?.message || 'Something went wrong');\n// Display error in Modal.Body"
+      },
+      "id": "issue_6_1775240768992",
+      "source": "ai"
+    },
+    {
+      "message": "Missing loading state: No indication to user that save/deactivate operations are in progress.",
+      "severity": "warning",
+      "line": 42,
+      "column": 3,
+      "ruleId": "ux-loading-state",
+      "suggestedFix": {
+        "description": "Add loading state to disable buttons and show loading indicator during async operations",
+        "replacement": "const [isLoading, setIsLoading] = useState(false);\n// Set setIsLoading(true) at start of async functions\n// Set setIsLoading(false) in finally block\n// Disable buttons when isLoading is true"
+      },
+      "id": "issue_7_1775240768992",
+      "source": "ai"
+    },
+    {
+      "message": "Missing input validation: No validation for email format, username length, or password strength.",
+      "severity": "warning",
+      "line": 42,
+      "column": 3,
+      "ruleId": "validation-missing",
+      "suggestedFix": {
+        "description": "Add form validation before submitting",
+        "replacement": "const validateForm = () => {\n  if (!formData.email.match(/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/)) {\n    setError('Invalid email format');\n    return false;\n  }\n  if (formData.password && formData.password.length < 8) {\n    setError('Password must be at least 8 characters');\n    return false;\n  }\n  return true;\n};\n// Call validateForm() before API request"
+      },
+      "id": "issue_8_1775240768992",
+      "source": "ai"
+    },
+    {
+      "message": "Potential null reference error: No check if 'user' exists before accessing user.id in API calls.",
+      "severity": "error",
+      "line": 51,
+      "column": 78,
+      "ruleId": "null-safety",
+      "suggestedFix": {
+        "description": "Add early return or null check before making API calls",
+        "replacement": "if (!user || !user.id) {\n      alert('User not authenticated');\n      return;\n    }"
+      },
+      "id": "issue_9_1775240768992",
+      "source": "ai"
+    },
+    {
+      "message": "Missing confirmation dialog: Deactivate account action should require explicit user confirmation.",
+      "severity": "warning",
+      "line": 76,
+      "column": 3,
+      "ruleId": "ux-destructive-action",
+      "suggestedFix": {
+        "description": "Add confirmation dialog before deactivating account",
+        "replacement": "const handleDeactivate = async () => {\n    if (!window.confirm('Are you sure you want to deactivate your account? This action cannot be undone.')) {\n      return;\n    }\n    // ... rest of the function"
+      },
+      "id": "issue_10_1775240768992",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent URL casing: '/Deactivate' endpoint uses PascalCase while '/users/update' uses lowercase. Should follow consistent naming convention.",
+      "severity": "info",
+      "line": 78,
+      "column": 51,
+      "ruleId": "api-naming-convention",
+      "suggestedFix": {
+        "description": "Use consistent lowercase naming for API endpoints",
+        "replacement": "`${import.meta.env.VITE_API_URL}/deactivate`"
+      },
+      "id": "issue_11_1775240768992",
+      "source": "ai"
+    },
+    {
+      "message": "Missing file size validation: Large image files could cause performance issues or backend errors.",
+      "severity": "warning",
+      "line": 36,
+      "column": 3,
+      "ruleId": "validation-file-size",
+      "suggestedFix": {
+        "description": "Add file size validation (e.g., max 5MB)",
+        "replacement": "const handleFileChange = (e) => {\n    const file = e.target.files[0];\n    if (file) {\n      if (file.size > 5 * 1024 * 1024) {\n        alert('File size must be less than 5MB');\n        return;\n      }\n      setFormData((prev) => ({ ...prev, profile_url: file }));\n    }\n  };"
+      },
+      "id": "issue_12_1775240768992",
+      "source": "ai"
+    },
+    {
+      "message": "Accessibility issue: Form inputs missing proper labels association and error announcements for screen readers.",
+      "severity": "warning",
+      "line": 119,
+      "column": 11,
+      "ruleId": "a11y-form-labels",
+      "suggestedFix": {
+        "description": "Add htmlFor attributes to labels and aria-describedby for errors",
+        "replacement": "<Form.Label htmlFor=\"username\">Username</Form.Label>\n<Form.Control\n  id=\"username\"\n  type=\"text\"\n  name=\"username\"\n  aria-invalid={error ? 'true' : 'false'}\n  aria-describedby={error ? 'error-message' : undefined}\n  // ... other props\n/>"
+      },
+      "id": "issue_13_1775240768992",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 14,
+    "errors": 5,
+    "warnings": 8,
+    "info": 1
+  },
+  "metadata": {
+    "fileName": "src\\components\\Setting.jsx",
+    "language": "javascript",
+    "duration": 34633,
+    "cached": false,
+    "timestamp": "2026-04-03T18:26:08.992Z"
+  }
+}

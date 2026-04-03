@@ -8,7 +8,7 @@
 import { spawn, type IPty } from 'node-pty';
 import { EventEmitter } from 'events';
 import { Logger } from '../../../shared/services/Logger';
-import type { TerminalSession as ITerminalSession, TerminalDimensions, TerminalConfig, DEFAULT_TERMINAL_CONFIG } from '../../../services/workspace/types/index';
+import type { TerminalSession as ITerminalSession } from '../../../services/workspace/types/index';
 
 /**
  * Terminal session implementation

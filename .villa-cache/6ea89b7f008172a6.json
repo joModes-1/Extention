@@ -1,0 +1,69 @@
+{
+  "issues": [
+    {
+      "message": "Inconsistent ecmaVersion configuration: set to both 2020 and 'latest'",
+      "severity": "warning",
+      "line": 10,
+      "column": 7,
+      "ruleId": "inconsistent-ecma-version",
+      "suggestedFix": {
+        "description": "Remove duplicate ecmaVersion from parserOptions since it's already set in languageOptions",
+        "replacement": "languageOptions: {\n      ecmaVersion: 'latest',\n      globals: globals.browser,\n      parserOptions: {\n        ecmaFeatures: { jsx: true },\n        sourceType: 'module',\n      },\n    },"
+      },
+      "id": "issue_0_1775240483804",
+      "source": "ai"
+    },
+    {
+      "message": "Missing TypeScript file extensions in files pattern",
+      "severity": "info",
+      "line": 8,
+      "column": 5,
+      "ruleId": "incomplete-file-pattern",
+      "suggestedFix": {
+        "description": "Consider adding TypeScript extensions if the project uses TypeScript",
+        "replacement": "files: ['**/*.{js,jsx,ts,tsx}'],"
+      },
+      "id": "issue_1_1775240483804",
+      "source": "ai"
+    },
+    {
+      "message": "varsIgnorePattern may allow unused constants to go undetected",
+      "severity": "info",
+      "line": 25,
+      "column": 7,
+      "ruleId": "no-unused-vars-pattern",
+      "suggestedFix": {
+        "description": "Consider using 'argsIgnorePattern' for unused function parameters instead, or document why uppercase variables should be ignored",
+        "replacement": "'no-unused-vars': ['error', { varsIgnorePattern: '^_', argsIgnorePattern: '^_' }],"
+      },
+      "id": "issue_2_1775240483804",
+      "source": "ai"
+    },
+    {
+      "message": "Missing React plugin configuration for JSX support",
+      "severity": "warning",
+      "line": 21,
+      "column": 5,
+      "ruleId": "missing-react-plugin",
+      "suggestedFix": {
+        "description": "Add eslint-plugin-react for comprehensive React linting rules",
+        "replacement": "plugins: {\n      'react': react,\n      'react-hooks': reactHooks,\n      'react-refresh': reactRefresh,\n    },"
+      },
+      "id": "issue_3_1775240483804",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 4,
+    "errors": 0,
+    "warnings": 2,
+    "info": 2
+  },
+  "metadata": {
+    "fileName": "eslint.config.js",
+    "language": "javascript",
+    "duration": 10401,
+    "cached": false,
+    "timestamp": "2026-04-03T18:21:23.805Z"
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "issues": [
+    {
+      "message": "Database credentials are logged in error messages, which could expose sensitive information in production logs",
+      "severity": "warning",
+      "line": 16,
+      "column": 5,
+      "ruleId": "no-sensitive-data-in-logs",
+      "suggestedFix": {
+        "description": "Log error without exposing sensitive details",
+        "replacement": "    console.error('❌ MySQL pool connection failed. Check database configuration.');"
+      },
+      "id": "issue_0_1775247603244",
+      "source": "ai"
+    },
+    {
+      "message": "Connection test is performed synchronously at module load time, which can cause issues during application startup and testing",
+      "severity": "warning",
+      "line": 15,
+      "column": 1,
+      "ruleId": "avoid-side-effects-on-import",
+      "suggestedFix": {
+        "description": "Move connection test to a separate initialization function",
+        "replacement": "const testConnection = () => {\n  pool.getConnection((err, connection) => {\n    if (err) {\n      console.error('❌ MySQL pool connection failed. Check database configuration.');\n      return;\n    }\n    console.log('✅ Connected to MySQL database via pool.');\n    connection.release();\n  });\n};\n\nmodule.exports = { pool: pool.promise(), testConnection };"
+      },
+      "id": "issue_1_1775247603244",
+      "source": "ai"
+    },
+    {
+      "message": "Missing error handling for the case when environment variables are not set",
+      "severity": "error",
+      "line": 4,
+      "column": 20,
+      "ruleId": "require-env-validation",
+      "suggestedFix": {
+        "description": "Validate required environment variables before creating pool",
+        "replacement": "const requiredEnvVars = ['DB_HOST', 'DB_USER', 'DB_PASSWORD', 'DB_NAME'];\nconst missingVars = requiredEnvVars.filter(varName => !process.env[varName]);\nif (missingVars.length > 0) {\n  throw new Error(`Missing required environment variables: ${missingVars.join(', ')}`);\n}\n\nconst pool = mysql.createPool({"
+      },
+      "id": "issue_2_1775247603244",
+      "source": "ai"
+    },
+    {
+      "message": "Connection pool is created but never properly closed, which can lead to hanging connections during application shutdown",
+      "severity": "warning",
+      "line": 4,
+      "column": 14,
+      "ruleId": "missing-cleanup-handler",
+      "suggestedFix": {
+        "description": "Add graceful shutdown handler",
+        "replacement": "const pool = mysql.createPool({\n  host: process.env.DB_HOST,\n  user: process.env.DB_USER,\n  password: process.env.DB_PASSWORD,\n  database: process.env.DB_NAME,\n  port: process.env.DB_PORT || 3306,\n  waitForConnections: true,\n  connectionLimit: 10,\n  queueLimit: 0\n});\n\nprocess.on('SIGTERM', () => {\n  pool.end((err) => {\n    if (err) console.error('Error closing pool:', err);\n    process.exit(err ? 1 : 0);\n  });\n});"
+      },
+      "id": "issue_3_1775247603244",
+      "source": "ai"
+    },
+    {
+      "message": "Port value from environment variable is not validated or converted to number",
+      "severity": "warning",
+      "line": 9,
+      "column": 9,
+      "ruleId": "type-validation",
+      "suggestedFix": {
+        "description": "Parse port as integer and validate",
+        "replacement": "  port: parseInt(process.env.DB_PORT, 10) || 3306,"
+      },
+      "id": "issue_4_1775247603244",
+      "source": "ai"
+    },
+    {
+      "message": "Console.log statements should not be used in production code; consider using a proper logging library",
+      "severity": "info",
+      "line": 19,
+      "column": 5,
+      "ruleId": "no-console",
+      "suggestedFix": {
+        "description": "Use a logging library or conditional logging based on environment",
+        "replacement": "  if (process.env.NODE_ENV !== 'production') {\n    console.log('✅ Connected to MySQL database via pool.');\n  }"
+      },
+      "id": "issue_5_1775247603244",
+      "source": "ai"
+    },
+    {
+      "message": "Connection test error is not propagated, making it difficult to detect database issues during startup",
+      "severity": "warning",
+      "line": 15,
+      "column": 1,
+      "ruleId": "silent-error-handling",
+      "suggestedFix": {
+        "description": "Consider throwing or properly handling the error",
+        "replacement": "pool.getConnection((err, connection) => {\n  if (err) {\n    console.error('❌ MySQL pool connection failed. Check database configuration.');\n    if (process.env.NODE_ENV === 'production') {\n      process.exit(1); // Exit in production if DB is unavailable\n    }\n    return;\n  }\n  console.log('✅ Connected to MySQL database via pool.');\n  connection.release();\n});"
+      },
+      "id": "issue_6_1775247603244",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 7,
+    "errors": 1,
+    "warnings": 5,
+    "info": 1
+  },
+  "metadata": {
+    "fileName": "config\\db.js",
+    "language": "javascript",
+    "duration": 17705,
+    "cached": false,
+    "timestamp": "2026-04-03T20:20:03.244Z"
+  }
+}

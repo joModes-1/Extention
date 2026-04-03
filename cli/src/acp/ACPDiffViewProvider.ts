@@ -18,8 +18,18 @@ import * as iconv from "iconv-lite"
 import { HostProvider } from "@/hosts/host-provider"
 import { FileEditProvider } from "@/integrations/editor/FileEditProvider"
 import { detectEncoding } from "@/integrations/misc/extract-text"
-import type { FileDiagnostics } from "@/shared/proto/index.cline"
 import { Logger } from "@/shared/services/Logger"
+
+// Define FileDiagnostics type locally since it's not exported from host-provider
+type FileDiagnostics = {
+	path: string
+	diagnostics: Array<{
+		message: string
+		severity: number
+		line: number
+		column: number
+	}>
+}
 
 /**
  * A function that resolves the current session ID.
@@ -176,7 +186,7 @@ export class ACPDiffViewProvider extends FileEditProvider {
 		// Get diagnostics before editing
 		let preDiagnostics: FileDiagnostics[] = []
 		try {
-			preDiagnostics = (await HostProvider.workspace.getDiagnostics({})).fileDiagnostics
+			preDiagnostics = (await HostProvider.workspace.getDiagnostics({})).diagnostics
 		} catch {
 			preDiagnostics = []
 		}

@@ -1,0 +1,277 @@
+{
+  "issues": [
+    {
+      "message": "Missing error handling for process spawn operations - spawned processes may leak if tests fail",
+      "severity": "warning",
+      "line": 186,
+      "column": 10,
+      "ruleId": "resource-leak",
+      "suggestedFix": {
+        "description": "Add try-finally blocks to ensure spawned processes are cleaned up",
+        "replacement": "function spawnMockProcess(scriptKey: keyof typeof MOCK_SCRIPTS, env?: Record<string, string>): ChildProcess {\n  const script = MOCK_SCRIPTS[scriptKey];\n  const proc = spawn('bun', ['-e', script], {\n    env: { ...process.env, ...env },\n    stdio: ['pipe', 'pipe', 'pipe']\n  });\n  // Track for cleanup\n  return proc;\n}"
+      },
+      "id": "issue_0_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Race condition: event listener added after monitor.start() may miss events",
+      "severity": "error",
+      "line": 1007,
+      "column": 7,
+      "ruleId": "race-condition",
+      "suggestedFix": {
+        "description": "Set up event listener before calling start()",
+        "replacement": "const monitor = createTestMonitor(storage, instanceId, 'error');\nconst errorPromise = waitForEvent(monitor, 'error_detected');\nawait monitor.start();\nawait errorPromise;"
+      },
+      "id": "issue_1_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent error handling - some tests catch errors, others don't",
+      "severity": "warning",
+      "line": 1350,
+      "column": 5,
+      "ruleId": "inconsistent-error-handling",
+      "suggestedFix": {
+        "description": "Add consistent error handling to all async test blocks",
+        "replacement": "try {\n  const monitor = createTestMonitor(storage, instanceId, 'startup');\n  // ... test code\n} catch (error) {\n  console.error('Test failed:', error);\n  throw error;\n} finally {\n  await monitor.cleanup();\n  storage.close();\n}"
+      },
+      "id": "issue_2_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Potential memory leak: EventEmitter listeners not always removed",
+      "severity": "warning",
+      "line": 1654,
+      "column": 7,
+      "ruleId": "memory-leak",
+      "suggestedFix": {
+        "description": "Ensure all event listeners are removed in finally blocks",
+        "replacement": "const handler = (event: MonitoringEvent) => { /* ... */ };\ntry {\n  monitor.on('state_changed', handler);\n  // ... test code\n} finally {\n  monitor.removeListener('state_changed', handler);\n  await monitor.cleanup();\n}"
+      },
+      "id": "issue_3_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Hard-coded timeout values may cause flaky tests on slower systems",
+      "severity": "info",
+      "line": 18,
+      "column": 7,
+      "ruleId": "flaky-test",
+      "suggestedFix": {
+        "description": "Make timeouts configurable via environment variables",
+        "replacement": "const TEST_TIMEOUT = parseInt(process.env.TEST_TIMEOUT || '10000', 10);\nconst SHORT_TIMEOUT = parseInt(process.env.SHORT_TIMEOUT || '3000', 10);\nconst STRESS_TIMEOUT = parseInt(process.env.STRESS_TIMEOUT || '15000', 10);"
+      },
+      "id": "issue_4_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Missing cleanup in waitForEvent - timeout may not be cleared if promise rejects",
+      "severity": "error",
+      "line": 165,
+      "column": 10,
+      "ruleId": "resource-leak",
+      "suggestedFix": {
+        "description": "Ensure timeout is cleared in all code paths",
+        "replacement": "function waitForEvent(\n  monitor: ProcessMonitor,\n  eventType: MonitoringEvent['type'],\n  timeout: number = TEST_TIMEOUT\n): Promise<MonitoringEvent> {\n  return new Promise((resolve, reject) => {\n    const timeoutId = setTimeout(() => {\n      monitor.removeListener(eventType, handler);\n      reject(new Error(`Timeout waiting for event: ${eventType}`));\n    }, timeout);\n\n    const handler = (event: MonitoringEvent) => {\n      if (event.type === eventType) {\n        clearTimeout(timeoutId);\n        monitor.removeListener(eventType, handler);\n        resolve(event);\n      }\n    };\n\n    monitor.on(eventType, handler);\n  });\n}"
+      },
+      "id": "issue_5_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Unsafe type assertion - event.type check doesn't guarantee type safety",
+      "severity": "warning",
+      "line": 1012,
+      "column": 11,
+      "ruleId": "unsafe-type-assertion",
+      "suggestedFix": {
+        "description": "Use type guards for safer type narrowing",
+        "replacement": "if (event.type === 'error_detected' && 'error' in event) {\n  expect(event.error.level).toBe(50);\n}"
+      },
+      "id": "issue_6_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Test isolation issue: shared testDataDir may cause conflicts between parallel tests",
+      "severity": "warning",
+      "line": 2394,
+      "column": 1,
+      "ruleId": "test-isolation",
+      "suggestedFix": {
+        "description": "Create unique data directory per test",
+        "replacement": "beforeEach(async () => {\n  testDataDir = await createTempDataDir();\n});\n\nafterEach(async () => {\n  await cleanupTempDir(testDataDir);\n  await sleep(100);\n});"
+      },
+      "id": "issue_7_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Missing await on cleanup operations may cause resource leaks",
+      "severity": "error",
+      "line": 2401,
+      "column": 3,
+      "ruleId": "missing-await",
+      "suggestedFix": {
+        "description": "Ensure cleanup is awaited",
+        "replacement": "afterEach(async () => {\n  await sleep(100);\n});"
+      },
+      "id": "issue_8_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Potential race condition: sleep() used instead of proper event waiting",
+      "severity": "warning",
+      "line": 1773,
+      "column": 7,
+      "ruleId": "race-condition",
+      "suggestedFix": {
+        "description": "Use event-based waiting instead of arbitrary sleep",
+        "replacement": "await waitForEvent(monitor, 'health_check_failed');"
+      },
+      "id": "issue_9_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Global state mutation in tests (globalThis.fetch) not properly restored on error",
+      "severity": "error",
+      "line": 2155,
+      "column": 7,
+      "ruleId": "global-state-mutation",
+      "suggestedFix": {
+        "description": "Use try-finally to ensure global state is restored",
+        "replacement": "const originalFetch = globalThis.fetch;\ntry {\n  globalThis.fetch = mockFetch;\n  // ... test code\n} finally {\n  globalThis.fetch = originalFetch;\n  storage.close();\n}"
+      },
+      "id": "issue_10_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent promise handling - mixing await with .catch()",
+      "severity": "warning",
+      "line": 1933,
+      "column": 7,
+      "ruleId": "inconsistent-async",
+      "suggestedFix": {
+        "description": "Use consistent async/await pattern",
+        "replacement": "try {\n  await startPromise;\n} catch (error) {\n  // Handle error\n}\nawait monitor.cleanup();"
+      },
+      "id": "issue_11_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Test may fail intermittently due to timing assumptions",
+      "severity": "warning",
+      "line": 1305,
+      "column": 7,
+      "ruleId": "timing-assumption",
+      "suggestedFix": {
+        "description": "Add retry logic or increase tolerance",
+        "replacement": "const delay = startTimes[1] - startTimes[0];\n// Allow 200ms tolerance for process overhead\nexpect(delay).toBeGreaterThanOrEqual(restartDelay - 200);"
+      },
+      "id": "issue_12_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Unused import: EventEmitter is imported but never used directly",
+      "severity": "info",
+      "line": 6,
+      "column": 10,
+      "ruleId": "unused-import",
+      "suggestedFix": {
+        "description": "Remove unused import",
+        "replacement": "import { spawn, ChildProcess } from 'child_process';"
+      },
+      "id": "issue_13_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Magic number: 99999 used as fake PID without explanation",
+      "severity": "info",
+      "line": 476,
+      "column": 42,
+      "ruleId": "magic-number",
+      "suggestedFix": {
+        "description": "Use named constant",
+        "replacement": "const FAKE_STALE_PID = 99999;\nawait fs.writeFile(lockFilePath, `${FAKE_STALE_PID}:${staleTime}`);"
+      },
+      "id": "issue_14_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Error swallowing in cleanup - errors are silently ignored",
+      "severity": "warning",
+      "line": 127,
+      "column": 5,
+      "ruleId": "error-swallowing",
+      "suggestedFix": {
+        "description": "Log cleanup errors for debugging",
+        "replacement": "async function cleanupTempDir(dir: string): Promise<void> {\n  try {\n    await fs.rm(dir, { recursive: true, force: true });\n  } catch (error) {\n    console.warn('Cleanup failed:', error);\n  }\n}"
+      },
+      "id": "issue_15_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Potential port conflict: random port selection may still collide",
+      "severity": "info",
+      "line": 2027,
+      "column": 24,
+      "ruleId": "port-conflict",
+      "suggestedFix": {
+        "description": "Use port 0 to let OS assign available port, or implement port availability check",
+        "replacement": "const testPort = await findAvailablePort(19000, 20000);"
+      },
+      "id": "issue_16_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Test timeout may be too short for CI environments",
+      "severity": "info",
+      "line": 1773,
+      "column": 5,
+      "ruleId": "ci-timeout",
+      "suggestedFix": {
+        "description": "Increase timeout or make it configurable",
+        "replacement": "}, process.env.CI ? STRESS_TIMEOUT : TEST_TIMEOUT);"
+      },
+      "id": "issue_17_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Missing type annotation for error parameter",
+      "severity": "info",
+      "line": 1933,
+      "column": 21,
+      "ruleId": "missing-type",
+      "suggestedFix": {
+        "description": "Add explicit type annotation",
+        "replacement": "} catch (error: unknown) {\n  // Handle error\n}"
+      },
+      "id": "issue_18_1775232703563",
+      "source": "ai"
+    },
+    {
+      "message": "Potential deadlock: waiting for state while holding resources",
+      "severity": "warning",
+      "line": 1862,
+      "column": 7,
+      "ruleId": "potential-deadlock",
+      "suggestedFix": {
+        "description": "Add timeout to prevent indefinite waiting",
+        "replacement": "await Promise.race([\n  waitForState(monitor1, 'stopped', SHORT_TIMEOUT),\n  sleep(SHORT_TIMEOUT).then(() => { throw new Error('Timeout'); })\n]);"
+      },
+      "id": "issue_19_1775232703563",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 20,
+    "errors": 4,
+    "warnings": 10,
+    "info": 6
+  },
+  "metadata": {
+    "fileName": "container\\monitor-cli.test.ts",
+    "language": "typescript",
+    "duration": 43486,
+    "cached": false,
+    "timestamp": "2026-04-03T16:11:43.563Z"
+  }
+}

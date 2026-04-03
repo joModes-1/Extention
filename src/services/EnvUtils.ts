@@ -28,7 +28,7 @@ export async function buildBasicClineHeaders(): Promise<Record<string, string>> 
 		headers[ClineHeaders.PLATFORM] = host.platform || "unknown"
 		headers[ClineHeaders.PLATFORM_VERSION] = host.version || "unknown"
 		headers[ClineHeaders.CLIENT_TYPE] = host.clineType || "unknown"
-		headers[ClineHeaders.CLIENT_VERSION] = host.clineVersion || "unknown"
+		headers[ClineHeaders.CLIENT_VERSION] = "unknown"
 	} catch (error) {
 		Logger.log("Failed to get IDE/platform info via HostBridge EnvService.getHostVersion", error)
 		headers[ClineHeaders.PLATFORM] = "unknown"

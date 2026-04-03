@@ -1,0 +1,56 @@
+{
+  "issues": [
+    {
+      "message": "BrowserRouter should be placed inside React.StrictMode, not outside. StrictMode should be the outermost wrapper to ensure all components benefit from strict mode checks.",
+      "severity": "warning",
+      "line": 9,
+      "column": 3,
+      "ruleId": "react-strict-mode-placement",
+      "suggestedFix": {
+        "description": "Move React.StrictMode to wrap BrowserRouter",
+        "replacement": "root.render(\n  <React.StrictMode>\n    <BrowserRouter>\n      <UserProvider>\n        <App />\n      </UserProvider>\n    </BrowserRouter>\n  </React.StrictMode>\n);"
+      },
+      "id": "issue_0_1775240819747",
+      "source": "ai"
+    },
+    {
+      "message": "Missing null check for root element. If document.getElementById('root') returns null, createRoot will throw an error.",
+      "severity": "error",
+      "line": 7,
+      "column": 13,
+      "ruleId": "null-check-required",
+      "suggestedFix": {
+        "description": "Add null check before creating root",
+        "replacement": "const rootElement = document.getElementById(\"root\");\nif (!rootElement) throw new Error('Failed to find the root element');\nconst root = ReactDOM.createRoot(rootElement);"
+      },
+      "id": "issue_1_1775240819747",
+      "source": "ai"
+    },
+    {
+      "message": "Consider adding error boundary to catch and handle runtime errors in the component tree.",
+      "severity": "info",
+      "line": 9,
+      "column": 1,
+      "ruleId": "missing-error-boundary",
+      "suggestedFix": {
+        "description": "Wrap the app with an ErrorBoundary component",
+        "replacement": "root.render(\n  <React.StrictMode>\n    <BrowserRouter>\n      <ErrorBoundary>\n        <UserProvider>\n          <App />\n        </UserProvider>\n      </ErrorBoundary>\n    </BrowserRouter>\n  </React.StrictMode>\n);"
+      },
+      "id": "issue_2_1775240819747",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 3,
+    "errors": 1,
+    "warnings": 1,
+    "info": 1
+  },
+  "metadata": {
+    "fileName": "src\\main.jsx",
+    "language": "javascript",
+    "duration": 8222,
+    "cached": false,
+    "timestamp": "2026-04-03T18:26:59.747Z"
+  }
+}

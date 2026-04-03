@@ -4,10 +4,10 @@ import { nanoid } from "nanoid"
 import { McpHub } from "@/services/mcp/McpHub"
 import { CLINE_MCP_TOOL_IDENTIFIER } from "@/shared/mcp"
 import {
-	ClineAssistantRedactedThinkingBlock,
-	ClineAssistantThinkingBlock,
-	ClineAssistantToolUseBlock,
-	ClineReasoningDetailParam,
+    ClineAssistantRedactedThinkingBlock,
+    ClineAssistantThinkingBlock,
+    ClineAssistantToolUseBlock,
+    ClineReasoningDetailParam,
 } from "@/shared/messages/content"
 import { Session } from "@/shared/services/Session"
 import { ClineDefaultTool } from "@/shared/tools"
@@ -229,13 +229,13 @@ class ToolUseHandler {
 
 	private createPendingToolUse(id: string, name: string, callId?: string): PendingToolUse {
 		const jsonParser = new JSONParser()
-		jsonParser.onValue = (info: any) => {
+		;(jsonParser as any).onValue = (info: any) => {
 			if (info.stack.length === 0 && info.value && typeof info.value === "object") {
 				pending.parsedInput = info.value
 			}
 		}
 
-		jsonParser.onError = () => {}
+		;(jsonParser as any).onError = () => {}
 
 		const pending: PendingToolUse = {
 			id,

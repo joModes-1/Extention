@@ -9,7 +9,7 @@ import { Command } from "commander"
 import { render } from "ink"
 import React from "react"
 import { ClineEndpoint } from "@/config"
-import type { Controller } from "@/core/controller"
+import { Controller } from "@/core/controller"
 import { getHooksEnabledSafe } from "@/core/hooks/hooks-utils"
 import { setRuntimeHooksDir } from "@/core/storage/disk"
 import { StateManager } from "@/core/storage/StateManager"
@@ -542,8 +542,8 @@ async function initializeCli(options: InitOptions): Promise<CliContext> {
 	await StateManager.initialize(storageContext)
 	await ErrorService.initialize()
 
-	const webview = HostProvider.get().createWebviewProvider() as CliWebviewProvider
-	const controller = webview.controller
+	// Create a controller directly instead of using webview provider
+	const controller = new Controller(extensionContext)
 
 	await telemetryService.captureExtensionActivated()
 	await telemetryService.captureHostEvent("cline_cli", "initialized")

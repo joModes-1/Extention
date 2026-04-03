@@ -1,5 +1,21 @@
 import { userInfo } from "os"
-import * as vscode from "vscode"
+
+type VscodeModule = typeof import("vscode")
+
+let vscodeModule: VscodeModule | null | undefined
+
+async function getVscodeModule(): Promise<VscodeModule | null> {
+	if (vscodeModule !== undefined) {
+		return vscodeModule
+	}
+	try {
+		vscodeModule = await import("vscode")
+		return vscodeModule
+	} catch {
+		vscodeModule = null
+		return null
+	}
+}
 
 export const WINDOWS_POWERSHELL_7_PATH = "C:\\Program Files\\PowerShell\\7\\pwsh.exe"
 export const WINDOWS_POWERSHELL_LEGACY_PATH = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
@@ -47,36 +63,28 @@ type LinuxTerminalProfiles = Record<string, LinuxTerminalProfile>
 // 1) VS Code Terminal Configuration Helpers
 // -----------------------------------------------------
 
-function getWindowsTerminalConfig() {
+function getWindowsTerminalConfig(): { defaultProfileName: string | null; profiles: WindowsTerminalProfiles } {
 	try {
-		const config = vscode.workspace.getConfiguration("terminal.integrated")
-		const defaultProfileName = config.get<string>("defaultProfile.windows")
-		const profiles = config.get<WindowsTerminalProfiles>("profiles.windows") || {}
-		return { defaultProfileName, profiles }
+		// In standalone/web builds, vscode may not be available.
+		return { defaultProfileName: null as string | null, profiles: {} as WindowsTerminalProfiles }
 	} catch {
-		return { defaultProfileName: null, profiles: {} as WindowsTerminalProfiles }
+		return { defaultProfileName: null as string | null, profiles: {} as WindowsTerminalProfiles }
 	}
 }
 
-function getMacTerminalConfig() {
+function getMacTerminalConfig(): { defaultProfileName: string | null; profiles: MacTerminalProfiles } {
 	try {
-		const config = vscode.workspace.getConfiguration("terminal.integrated")
-		const defaultProfileName = config.get<string>("defaultProfile.osx")
-		const profiles = config.get<MacTerminalProfiles>("profiles.osx") || {}
-		return { defaultProfileName, profiles }
+		return { defaultProfileName: null as string | null, profiles: {} as MacTerminalProfiles }
 	} catch {
-		return { defaultProfileName: null, profiles: {} as MacTerminalProfiles }
+		return { defaultProfileName: null as string | null, profiles: {} as MacTerminalProfiles }
 	}
 }
 
-function getLinuxTerminalConfig() {
+function getLinuxTerminalConfig(): { defaultProfileName: string | null; profiles: LinuxTerminalProfiles } {
 	try {
-		const config = vscode.workspace.getConfiguration("terminal.integrated")
-		const defaultProfileName = config.get<string>("defaultProfile.linux")
-		const profiles = config.get<LinuxTerminalProfiles>("profiles.linux") || {}
-		return { defaultProfileName, profiles }
+		return { defaultProfileName: null as string | null, profiles: {} as LinuxTerminalProfiles }
 	} catch {
-		return { defaultProfileName: null, profiles: {} as LinuxTerminalProfiles }
+		return { defaultProfileName: null as string | null, profiles: {} as LinuxTerminalProfiles }
 	}
 }
 
@@ -86,62 +94,20 @@ function getLinuxTerminalConfig() {
 
 /** Attempts to retrieve a shell path from VS Code config on Windows. */
 function getWindowsShellFromVSCode(): string | null {
-	const { defaultProfileName, profiles } = getWindowsTerminalConfig()
-	if (!defaultProfileName) {
-		return null
-	}
-
-	const profile = profiles[defaultProfileName]
-
-	// If the profile name indicates PowerShell, do version-based detection.
-	// In testing it was found these typically do not have a path, and this
-	// implementation manages to deductively get the correct version of PowerShell
-	if (defaultProfileName.toLowerCase().includes("powershell")) {
-		if (profile?.path) {
-			// If there's an explicit PowerShell path, return that
-			return profile.path
-		} else if (profile?.source === "PowerShell") {
-			// If the profile is sourced from PowerShell, assume the newest
-			return SHELL_PATHS.POWERSHELL_7
-		}
-		// Otherwise, assume legacy Windows PowerShell
-		return SHELL_PATHS.POWERSHELL_LEGACY
-	}
-
-	// If there's a specific path, return that immediately
-	if (profile?.path) {
-		return profile.path
-	}
-
-	// If the profile indicates WSL
-	if (profile?.source === "WSL" || defaultProfileName.toLowerCase().includes("wsl")) {
-		return SHELL_PATHS.WSL_BASH
-	}
-
-	// If nothing special detected, we assume cmd
-	return SHELL_PATHS.CMD
+	// Standalone/web builds do not have access to VS Code configuration.
+	return null
 }
 
 /** Attempts to retrieve a shell path from VS Code config on macOS. */
 function getMacShellFromVSCode(): string | null {
-	const { defaultProfileName, profiles } = getMacTerminalConfig()
-	if (!defaultProfileName) {
-		return null
-	}
-
-	const profile = profiles[defaultProfileName]
-	return profile?.path || null
+	// Standalone/web builds do not have access to VS Code configuration.
+	return null
 }
 
 /** Attempts to retrieve a shell path from VS Code config on Linux. */
 function getLinuxShellFromVSCode(): string | null {
-	const { defaultProfileName, profiles } = getLinuxTerminalConfig()
-	if (!defaultProfileName) {
-		return null
-	}
-
-	const profile = profiles[defaultProfileName]
-	return profile?.path || null
+	// Standalone/web builds do not have access to VS Code configuration.
+	return null
 }
 
 // -----------------------------------------------------

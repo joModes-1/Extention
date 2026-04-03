@@ -1,0 +1,147 @@
+{
+  "issues": [
+    {
+      "message": "Directory creation is not recursive. If parent directories don't exist, this will fail.",
+      "severity": "warning",
+      "line": 9,
+      "column": 3,
+      "ruleId": "fs-mkdir-recursive",
+      "suggestedFix": {
+        "description": "Use recursive option to ensure parent directories are created",
+        "replacement": "  fs.mkdirSync(uploadDir, { recursive: true });"
+      },
+      "id": "issue_0_1775247678659",
+      "source": "ai"
+    },
+    {
+      "message": "Synchronous file system operations block the event loop. Use async alternatives in production.",
+      "severity": "warning",
+      "line": 8,
+      "column": 6,
+      "ruleId": "no-sync-fs-operations",
+      "suggestedFix": {
+        "description": "Consider using async fs.promises.mkdir() or move this to application startup",
+        "replacement": "// Move to async initialization or use fs.promises.mkdir(uploadDir, { recursive: true })"
+      },
+      "id": "issue_1_1775247678659",
+      "source": "ai"
+    },
+    {
+      "message": "File upload error handling passes Error object to callback, which may expose sensitive information to client.",
+      "severity": "warning",
+      "line": 32,
+      "column": 7,
+      "ruleId": "error-exposure",
+      "suggestedFix": {
+        "description": "Pass false to reject the file without exposing error details, or use a sanitized error message",
+        "replacement": "      cb(null, false); // Or use a custom error handler in the route"
+      },
+      "id": "issue_2_1775247678659",
+      "source": "ai"
+    },
+    {
+      "message": "Missing validation for file.originalname existence before using path.extname().",
+      "severity": "warning",
+      "line": 18,
+      "column": 22,
+      "ruleId": "null-check-missing",
+      "suggestedFix": {
+        "description": "Add validation to ensure file.originalname exists",
+        "replacement": "        const ext = file.originalname ? path.extname(file.originalname) : '';"
+      },
+      "id": "issue_3_1775247678659",
+      "source": "ai"
+    },
+    {
+      "message": "Potential path traversal vulnerability. File extension is not validated before use.",
+      "severity": "error",
+      "line": 18,
+      "column": 22,
+      "ruleId": "path-traversal",
+      "suggestedFix": {
+        "description": "Sanitize the file extension to prevent directory traversal attacks",
+        "replacement": "        const ext = path.extname(file.originalname).replace(/[^a-zA-Z0-9.]/g, '');"
+      },
+      "id": "issue_4_1775247678659",
+      "source": "ai"
+    },
+    {
+      "message": "File size limit (2MB) should be documented or configurable via environment variables.",
+      "severity": "info",
+      "line": 41,
+      "column": 13,
+      "ruleId": "hardcoded-config",
+      "suggestedFix": {
+        "description": "Use environment variable for configurable file size limit",
+        "replacement": "    limits: { fileSize: process.env.MAX_FILE_SIZE || 2 * 1024 * 1024 }  // Default 2MB"
+      },
+      "id": "issue_5_1775247678659",
+      "source": "ai"
+    },
+    {
+      "message": "MIME type validation alone is insufficient. Attackers can spoof MIME types.",
+      "severity": "warning",
+      "line": 29,
+      "column": 5,
+      "ruleId": "mime-type-spoofing",
+      "suggestedFix": {
+        "description": "Consider using a library like 'file-type' to verify actual file content",
+        "replacement": "    // Consider adding: const fileType = await FileType.fromBuffer(buffer);"
+      },
+      "id": "issue_6_1775247678659",
+      "source": "ai"
+    },
+    {
+      "message": "Race condition possible: file name collision if multiple uploads occur at same millisecond.",
+      "severity": "info",
+      "line": 19,
+      "column": 26,
+      "ruleId": "filename-collision",
+      "suggestedFix": {
+        "description": "Add random string or use UUID for guaranteed uniqueness",
+        "replacement": "        const filename = `profile-${Date.now()}-${Math.random().toString(36).substr(2, 9)}${ext}`;"
+      },
+      "id": "issue_7_1775247678659",
+      "source": "ai"
+    },
+    {
+      "message": "Missing error handling for multer storage callbacks.",
+      "severity": "warning",
+      "line": 14,
+      "column": 29,
+      "ruleId": "missing-error-handling",
+      "suggestedFix": {
+        "description": "Add try-catch or error parameter handling in callbacks",
+        "replacement": "    destination: function (req, file, cb) {\n        try {\n            cb(null, uploadDir);\n        } catch (err) {\n            cb(err);\n        }\n    },"
+      },
+      "id": "issue_8_1775247678659",
+      "source": "ai"
+    },
+    {
+      "message": "Upload directory path is relative to __dirname, which may cause issues if the module is required from different locations.",
+      "severity": "info",
+      "line": 6,
+      "column": 20,
+      "ruleId": "relative-path-issue",
+      "suggestedFix": {
+        "description": "Consider using an absolute path or environment variable",
+        "replacement": "const uploadDir = process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads');"
+      },
+      "id": "issue_9_1775247678659",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 10,
+    "errors": 1,
+    "warnings": 6,
+    "info": 3
+  },
+  "metadata": {
+    "fileName": "middlewares\\uploads.js",
+    "language": "javascript",
+    "duration": 19967,
+    "cached": false,
+    "timestamp": "2026-04-03T20:21:18.659Z"
+  }
+}

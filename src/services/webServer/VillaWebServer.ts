@@ -11,7 +11,6 @@ import fileUpload from 'express-fileupload';
 import * as path from 'path';
 import * as http from 'http';
 import { Controller } from '../../core/controller/index';
-import { StateManager } from '../../core/storage/StateManager';
 import { createCodeReviewRouter } from '../../core/controller/codeReviewRoutes';
 import { Logger } from '../../shared/services/Logger';
 
@@ -81,13 +80,14 @@ export class VillaWebServer {
 
     // API key authentication (if configured)
     if (this.config.apiKey) {
-      this.app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+      this.app.use('/api', (req: Request, res: Response, next: NextFunction): void => {
         const key = req.headers['x-api-key'] || req.query.apiKey;
         if (key !== this.config.apiKey) {
-          return res.status(401).json({
+          res.status(401).json({
             success: false,
             error: 'Invalid or missing API key'
           });
+          return;
         }
         next();
       });

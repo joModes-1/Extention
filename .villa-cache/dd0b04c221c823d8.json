@@ -1,0 +1,147 @@
+{
+  "issues": [
+    {
+      "message": "Package name 'b' is not descriptive and violates naming best practices",
+      "severity": "warning",
+      "line": 2,
+      "column": 12,
+      "ruleId": "package-name-descriptive",
+      "suggestedFix": {
+        "description": "Use a descriptive package name that reflects the project's purpose",
+        "replacement": "\"name\": \"my-application-name\""
+      },
+      "id": "issue_0_1775247710974",
+      "source": "ai"
+    },
+    {
+      "message": "Missing description field - package purpose is unclear",
+      "severity": "warning",
+      "line": 4,
+      "column": 19,
+      "ruleId": "package-description-required",
+      "suggestedFix": {
+        "description": "Add a meaningful description of what this package does",
+        "replacement": "\"description\": \"A brief description of your application\""
+      },
+      "id": "issue_1_1775247710974",
+      "source": "ai"
+    },
+    {
+      "message": "Missing author information",
+      "severity": "info",
+      "line": 6,
+      "column": 13,
+      "ruleId": "package-author-required",
+      "suggestedFix": {
+        "description": "Add author information for package attribution",
+        "replacement": "\"author\": \"Your Name <email@example.com>\""
+      },
+      "id": "issue_2_1775247710974",
+      "source": "ai"
+    },
+    {
+      "message": "Default test script should be replaced with actual tests",
+      "severity": "warning",
+      "line": 10,
+      "column": 13,
+      "ruleId": "test-script-placeholder",
+      "suggestedFix": {
+        "description": "Replace placeholder test script with actual test command",
+        "replacement": "\"test\": \"jest\" or \"mocha\" or appropriate test runner"
+      },
+      "id": "issue_3_1775247710974",
+      "source": "ai"
+    },
+    {
+      "message": "Both 'mysql' and 'mysql2' packages are included - this is redundant",
+      "severity": "warning",
+      "line": 18,
+      "column": 5,
+      "ruleId": "duplicate-mysql-packages",
+      "suggestedFix": {
+        "description": "Remove 'mysql' package and use only 'mysql2' which is more modern and maintained",
+        "replacement": "Remove the line: \"mysql\": \"^2.18.1\","
+      },
+      "id": "issue_4_1775247710974",
+      "source": "ai"
+    },
+    {
+      "message": "bcrypt version ^6.0.0 does not exist - latest stable version is 5.x",
+      "severity": "error",
+      "line": 13,
+      "column": 15,
+      "ruleId": "invalid-package-version",
+      "suggestedFix": {
+        "description": "Use a valid bcrypt version",
+        "replacement": "\"bcrypt\": \"^5.1.1\""
+      },
+      "id": "issue_5_1775247710974",
+      "source": "ai"
+    },
+    {
+      "message": "express version ^5.1.0 is beta/unstable - consider using stable 4.x version",
+      "severity": "warning",
+      "line": 16,
+      "column": 16,
+      "ruleId": "unstable-package-version",
+      "suggestedFix": {
+        "description": "Use stable Express 4.x for production applications",
+        "replacement": "\"express\": \"^4.18.2\""
+      },
+      "id": "issue_6_1775247710974",
+      "source": "ai"
+    },
+    {
+      "message": "multer version ^2.0.1 does not exist - latest stable version is 1.x",
+      "severity": "error",
+      "line": 17,
+      "column": 15,
+      "ruleId": "invalid-package-version",
+      "suggestedFix": {
+        "description": "Use a valid multer version",
+        "replacement": "\"multer\": \"^1.4.5-lts.1\""
+      },
+      "id": "issue_7_1775247710974",
+      "source": "ai"
+    },
+    {
+      "message": "Missing repository field for source code location",
+      "severity": "info",
+      "line": 7,
+      "column": 3,
+      "ruleId": "repository-field-missing",
+      "suggestedFix": {
+        "description": "Add repository information after 'type' field",
+        "replacement": "\"repository\": {\n    \"type\": \"git\",\n    \"url\": \"https://github.com/username/repo.git\"\n  },"
+      },
+      "id": "issue_8_1775247710974",
+      "source": "ai"
+    },
+    {
+      "message": "No devDependencies specified - consider adding linting and testing tools",
+      "severity": "info",
+      "line": 21,
+      "column": 3,
+      "ruleId": "missing-dev-dependencies",
+      "suggestedFix": {
+        "description": "Add devDependencies section with development tools",
+        "replacement": "\"devDependencies\": {\n    \"eslint\": \"^8.0.0\",\n    \"jest\": \"^29.0.0\",\n    \"nodemon\": \"^3.0.0\"\n  }"
+      },
+      "id": "issue_9_1775247710974",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 10,
+    "errors": 2,
+    "warnings": 5,
+    "info": 3
+  },
+  "metadata": {
+    "fileName": "package.json",
+    "language": "unknown",
+    "duration": 17998,
+    "cached": false,
+    "timestamp": "2026-04-03T20:21:50.974Z"
+  }
+}

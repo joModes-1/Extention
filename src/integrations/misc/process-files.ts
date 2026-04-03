@@ -21,7 +21,7 @@ export async function selectFiles(imagesAllowed: boolean): Promise<{ images: str
 		},
 	})
 
-	const filePaths = showDialogueResponse.paths
+	const filePaths = showDialogueResponse.selectedPaths
 
 	if (!filePaths || filePaths.length === 0) {
 		return { images: [], files: [] }

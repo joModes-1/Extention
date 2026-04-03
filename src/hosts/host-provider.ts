@@ -1,165 +1,161 @@
-import { WebviewProvider } from "@/core/webview"
-import { CommentReviewController } from "@/integrations/editor/CommentReviewController"
-import { DiffViewProvider } from "@/integrations/editor/DiffViewProvider"
-import { ITerminalManager } from "@/integrations/terminal/types"
-import { HostBridgeClientProvider } from "./host-provider-types"
 /**
- * Singleton class that manages host-specific providers for dependency injection.
- *
- * This system runs on two different platforms (VSCode extension and cline-core),
- * so all the host-specific classes and properties are contained in here. The
- * rest of the codebase can use the host provider interface to access platform-specific
- * implementations in a platform-agnostic way.
- *
- * Usage:
- * - Initialize once: HostProvider.initialize(webviewCreator, diffCreator, hostBridge)
- * - Access HostBridge services: HostProvider.window.showMessage()
- * - Access Host Provider factories: HostProvider.get().createDiffViewProvider()
+ * Minimal stub for HostProvider - Backend only version
+ * Replaces the full VS Code extension host provider
  */
-export class HostProvider {
-	private static instance: HostProvider | null = null
 
-	createWebviewProvider: WebviewProviderCreator
-	createDiffViewProvider: DiffViewProviderCreator
-	createCommentReviewController: CommentReviewControllerCreator
-	createTerminalManager: TerminalManagerCreator
-	hostBridge: HostBridgeClientProvider
+import { ExternalCommentReviewController } from "@/hosts/external/ExternalCommentReviewController"
+import { FileEditProvider } from "@/integrations/editor/FileEditProvider"
+import { StandaloneTerminalManager } from "@/integrations/terminal/standalone/StandaloneTerminalManager"
+import { Setting } from "@/shared/proto/host/env"
 
-	// Logs to a user-visible output channel.
-	logToChannel: LogToChannel
-
-	// Returns a callback URL that will redirect to Cline.
-	// The path parameter specifies the route for the callback (e.g., "/auth", "/openrouter").
-	// The optional preferredPort parameter hints that the provider should try to bind
-	// this specific port first (used to preserve OAuth client registrations across sessions).
-	getCallbackUrl: (path: string, preferredPort?: number) => Promise<string>
-
-	// Returns the location of the binary `name`.
-	// Use `getBinaryLocation()` from utils/ts.ts instead of using
-	// this directly. The helper function correctly handles the file
-	// extension on Windows.
-	getBinaryLocation: (name: string) => Promise<string>
-
-	// The absolute file system path where the extension is installed.
-	// Use to this to get the location of extension assets.
-	extensionFsPath: string
-
-	// The absolute file system path where the extension can store global state.
-	globalStorageFsPath: string
-
-	// Private constructor to enforce singleton pattern
-	private constructor(
-		createWebviewProvider: WebviewProviderCreator,
-		createDiffViewProvider: DiffViewProviderCreator,
-		createCommentReviewController: CommentReviewControllerCreator,
-		createTerminalManager: TerminalManagerCreator,
-		hostBridge: HostBridgeClientProvider,
-		logToChannel: LogToChannel,
-		getCallbackUrl: (path: string, preferredPort?: number) => Promise<string>,
-		getBinaryLocation: (name: string) => Promise<string>,
-		extensionFsPath: string,
-		globalStorageFsPath: string,
-	) {
-		this.createWebviewProvider = createWebviewProvider
-		this.createDiffViewProvider = createDiffViewProvider
-		this.createCommentReviewController = createCommentReviewController
-		this.createTerminalManager = createTerminalManager
-		this.hostBridge = hostBridge
-		this.logToChannel = logToChannel
-		this.getCallbackUrl = getCallbackUrl
-		this.getBinaryLocation = getBinaryLocation
-		this.extensionFsPath = extensionFsPath
-		this.globalStorageFsPath = globalStorageFsPath
-	}
-
-	public static initialize(
-		webviewProviderCreator: WebviewProviderCreator,
-		diffViewProviderCreator: DiffViewProviderCreator,
-		commentReviewControllerCreator: CommentReviewControllerCreator,
-		terminalManagerCreator: TerminalManagerCreator,
-		hostBridgeProvider: HostBridgeClientProvider,
-		logToChannel: LogToChannel,
-		getCallbackUrl: (path: string, preferredPort?: number) => Promise<string>,
-		getBinaryLocation: (name: string) => Promise<string>,
-		extensionFsPath: string,
-		globalStorageFsPath: string,
-	): HostProvider {
-		if (HostProvider.instance) {
-			throw new Error("Host provider has already been initialized.")
-		}
-		HostProvider.instance = new HostProvider(
-			webviewProviderCreator,
-			diffViewProviderCreator,
-			commentReviewControllerCreator,
-			terminalManagerCreator,
-			hostBridgeProvider,
-			logToChannel,
-			getCallbackUrl,
-			getBinaryLocation,
-			extensionFsPath,
-			globalStorageFsPath,
-		)
-		return HostProvider.instance
-	}
-
-	/**
-	 * Gets the singleton instance
-	 */
-	public static get(): HostProvider {
-		if (!HostProvider.instance) {
-			throw new Error("HostProvider not setup. Call HostProvider.initialize() first.")
-		}
-		return HostProvider.instance
-	}
-
-	public static isInitialized(): boolean {
-		return !!HostProvider.instance
-	}
-
-	/**
-	 * Resets the HostProvider instance (primarily for testing)
-	 * This allows tests to reinitialize the HostProvider with different configurations
-	 */
-	public static reset(): void {
-		HostProvider.instance = null
-	}
-
-	public static get workspace() {
-		return HostProvider.get().hostBridge.workspaceClient
-	}
-
-	public static get env() {
-		return HostProvider.get().hostBridge.envClient
-	}
-
-	public static get window() {
-		return HostProvider.get().hostBridge.windowClient
-	}
-
-	public static get diff() {
-		return HostProvider.get().hostBridge.diffClient
-	}
+export interface HostBridgeClientProvider {
+  workspaceClient: any
+  envClient: any
+  windowClient: any
+  diffClient: any
 }
 
-/**
- * A function that creates WebviewProvider instances
- */
-export type WebviewProviderCreator = () => WebviewProvider
+export interface StreamingCallbacks {
+  onMessage: (message: any) => void
+  onError: (error: any) => void
+  onComplete: () => void
+}
 
-/**
- * A function that creates DiffViewProvider instances
- */
-export type DiffViewProviderCreator = () => DiffViewProvider
+export class HostProvider {
+  private static instance: HostProvider | null = null
 
-/**
- * A function that creates CommentReviewController instances
- */
-export type CommentReviewControllerCreator = () => CommentReviewController
+  private static overriddenWorkspacePaths: string[] | null = null
 
+  extensionFsPath: string = process.cwd()
+  globalStorageFsPath: string = `${process.cwd()}/.cline-data`
+
+  static initialize(
+    _createWebview?: any,
+    _createDiff?: any,
+    _createComment?: any,
+    _createTerminal?: any,
+    _hostBridge?: any,
+    _logToChannel?: any,
+    _getCallbackUrl?: any,
+    _getBinary?: any,
+    _extensionPath?: string,
+    _globalPath?: string,
+  ) {
+    if (!HostProvider.instance) {
+      HostProvider.instance = new HostProvider()
+    }
+    return HostProvider.instance
+  }
+
+  static get(): HostProvider {
+    if (!HostProvider.instance) {
+      HostProvider.initialize()
+    }
+    return HostProvider.instance!
+  }
+
+  static isInitialized(): boolean {
+    return !!HostProvider.instance
+  }
+
+  static reset(): void {
+    HostProvider.instance = null
+  }
+
+  // Minimal host bridge stubs
+  static get workspace() {
+    return {
+      getWorkspacePaths: async (_request?: any) => ({
+        paths: HostProvider.overriddenWorkspacePaths ?? [process.cwd()],
+      }),
+      openClineSidebarPanel: async (_request?: any) => ({}),
+      saveOpenDocumentIfDirty: async (_request?: any) => ({}),
+      getDiagnostics: async (_request?: any) => ({ diagnostics: [] }),
+      openProblemsPanel: async (_request?: any) => ({}),
+      openInFileExplorerPanel: async (_request?: any) => ({}),
+      openTerminalPanel: async (_request?: any) => ({}),
+      executeCommandInTerminal: async (_request?: any) => ({ success: true }),
+      openFolder: async (_request?: any) => ({ success: true }),
+    }
+  }
+
+  static overrideWorkspacePaths(paths: string[] | null): void {
+    HostProvider.overriddenWorkspacePaths = paths
+  }
+
+  static get env(): any {
+    return {
+      debugLog: ({ value }: { value: string }) => console.log(value),
+      getHostVersion: async (_request?: any) => ({ version: "1.0.0", platform: "node", clineType: "cli", clineVersion: "unknown" }),
+      clipboardWriteText: async (_request?: any) => ({}),
+      clipboardReadText: async (_request?: any) => ({ value: '' }),
+      getIdeRedirectUri: async (_request?: any) => ({ value: 'http://localhost:3000' }),
+      getTelemetrySettings: async (_request?: any) => ({ isEnabled: Setting.DISABLED, errorLevel: "off" }),
+      subscribeToTelemetrySettings: async (_request?: any, callbacks?: any) => {
+        try {
+          callbacks?.onResponse?.({ isEnabled: Setting.DISABLED, errorLevel: "off" })
+          callbacks?.onMessage?.({ isEnabled: Setting.DISABLED, errorLevel: "off" })
+        } finally {
+          callbacks?.onComplete?.()
+        }
+      },
+      shutdown: async (_request?: any) => ({}),
+      openExternal: async (_request?: any) => ({}),
+    }
+  }
+
+  static get window() {
+    return {
+      showMessage: async ({ type, message }: { type: number; message: string; options?: any }) => {
+        console.log(`[${type}] ${message}`)
+        return { selectedOption: undefined as string | undefined }
+      },
+      openFile: async (_request?: any) => ({}),
+      showTextDocument: async (_request?: any) => ({}),
+      showOpenDialogue: async (_request?: any) => ({ selectedPaths: [] }),
+      showInputBox: async (_request?: any) => ({ value: '' }),
+      showSaveDialog: async (_request?: any) => ({ path: '' }),
+      openSettings: async (_request?: any) => ({}),
+      getOpenTabs: async (_request?: any) => ({ paths: [] }),
+      getVisibleTabs: async (_request?: any) => ({ paths: [] }),
+      getActiveEditor: async (_request?: any) => ({ editor: undefined, filePath: undefined }),
+    }
+  }
+
+  static get diff() {
+    return {
+      showDiff: async () => {},
+      openDiff: async (_request?: any) => ({ diffId: "1" }),
+      replaceText: async (_request?: any) => ({}),
+      truncateDocument: async (_request?: any) => ({}),
+      saveDocument: async (_request?: any) => ({}),
+      scrollDiff: async (_request?: any) => ({}),
+      getDocumentText: async (_request?: any) => ({ content: "" }),
+      closeAllDiffs: async (_request?: any) => ({}),
+      openMultiFileDiff: async (_request?: any) => ({}),
+    }
+  }
+
+  logToChannel = (message: string) => console.log(message)
+  getCallbackUrl = async (path: string) => `http://localhost:3000${path}`
+  getBinaryLocation = async (name: string) => name
+
+  // Factory methods for creating providers
+  createCommentReviewController() {
+    return new ExternalCommentReviewController()
+  }
+
+  createTerminalManager() {
+    return new StandaloneTerminalManager()
+  }
+
+  createDiffViewProvider() {
+    return new FileEditProvider()
+  }
+}
+
+export type WebviewProviderCreator = () => any
+export type DiffViewProviderCreator = () => any
+export type CommentReviewControllerCreator = () => any
+export type TerminalManagerCreator = () => any
 export type LogToChannel = (message: string) => void
-
-/**
- * A function that creates TerminalManager instances
- * Returns the platform-appropriate terminal manager (VSCode TerminalManager or StandaloneTerminalManager)
- */
-export type TerminalManagerCreator = () => ITerminalManager

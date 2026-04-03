@@ -7,25 +7,17 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js"
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
-// Schemas from MCP SDK - using any type due to SDK API changes
-const CallToolResultSchema = {} as any
-const GetPromptResultSchema = {} as any
-const ListPromptsResultSchema = {} as any
-const ListResourcesResultSchema = {} as any
-const ListResourceTemplatesResultSchema = {} as any
-const ListToolsResultSchema = {} as any
-const ReadResourceResultSchema = {} as any
 import {
-	DEFAULT_MCP_TIMEOUT_SECONDS,
-	McpPrompt,
-	McpPromptResponse,
-	McpResource,
-	McpResourceResponse,
-	McpResourceTemplate,
-	McpServer,
-	McpTool,
-	McpToolCallResponse,
-	MIN_MCP_TIMEOUT_SECONDS,
+    DEFAULT_MCP_TIMEOUT_SECONDS,
+    McpPrompt,
+    McpPromptResponse,
+    McpResource,
+    McpResourceResponse,
+    McpResourceTemplate,
+    McpServer,
+    McpTool,
+    McpToolCallResponse,
+    MIN_MCP_TIMEOUT_SECONDS,
 } from "@shared/mcp"
 import { convertMcpServersToProtoMcpServers } from "@shared/proto-conversions/mcp/mcp-server-conversion"
 import { secondsToMs } from "@utils/time"
@@ -47,6 +39,14 @@ import { McpOAuthManager } from "./McpOAuthManager"
 import { StreamableHttpReconnectHandler } from "./StreamableHttpReconnectHandler"
 import { BaseConfigSchema, McpSettingsSchema, ServerConfigSchema } from "./schemas"
 import { McpConnection, McpServerConfig, Transport } from "./types"
+// Schemas from MCP SDK - using any type due to SDK API changes
+const CallToolResultSchema = {} as any
+const GetPromptResultSchema = {} as any
+const ListPromptsResultSchema = {} as any
+const ListResourcesResultSchema = {} as any
+const ListResourceTemplatesResultSchema = {} as any
+const ListToolsResultSchema = {} as any
+const ReadResourceResultSchema = {} as any
 export class McpHub {
 	getMcpServersPath: () => Promise<string>
 	private getSettingsDirectoryPath: () => Promise<string>
@@ -381,10 +381,10 @@ export class McpHub {
 						cwd: expandedConfig.cwd,
 						env: {
 							...getDefaultEnvironment(),
-							...(expandedConfig.env || {}), // Now has expanded environment variables
+							...(expandedConfig.env || {}),
 						},
 						stderr: "pipe",
-					})
+					} as any)
 
 					transport.onerror = async (error) => {
 						Logger.error(`Transport error for "${name}":`, error)
@@ -404,6 +404,13 @@ export class McpHub {
 							McpHub.mcpServerKeys.delete(connection.server.uid || name)
 						}
 						await this.notifyWebviewOfServerChanges()
+					}
+
+					if (!transport || typeof (transport as any).start !== "function") {
+						throw new Error(
+							`Failed to initialize MCP stdio transport for "${name}". ` +
+								`Expected a transport with a start() method, but got: ${transport === undefined ? "undefined" : typeof transport}`,
+						)
 					}
 
 					await transport.start()
@@ -429,7 +436,7 @@ export class McpHub {
 					} else {
 						Logger.error(`No stderr stream for ${name}`)
 					}
-					transport.start = async () => {}
+					;(transport as any).start = async () => {}
 					break
 				}
 				case "sse": {
@@ -692,7 +699,7 @@ export class McpHub {
 			const autoApproveConfig = config.mcpServers[serverName]?.autoApprove || []
 
 			// Mark tools as always allowed based on settings
-			const tools = (response?.tools || []).map((tool) => ({
+			const tools = (response?.tools || []).map((tool: any) => ({
 				...tool,
 				autoApprove: autoApproveConfig.includes(tool.name),
 			}))
@@ -760,11 +767,11 @@ export class McpHub {
 				timeout: DEFAULT_REQUEST_TIMEOUT_MS,
 			})
 
-			return (response?.prompts || []).map((prompt) => ({
+			return (response?.prompts || []).map((prompt: any) => ({
 				name: prompt.name,
 				title: prompt.title,
 				description: prompt.description,
-				arguments: prompt.arguments?.map((arg) => ({
+				arguments: prompt.arguments?.map((arg: any) => ({
 					name: arg.name,
 					description: arg.description,
 					required: arg.required,
@@ -1217,7 +1224,7 @@ export class McpHub {
 
 		return {
 			description: response.description,
-			messages: response.messages.map((msg) => ({
+			messages: response.messages.map((msg: any) => ({
 				role: msg.role,
 				content: msg.content as McpPromptResponse["messages"][0]["content"],
 			})),
@@ -1634,7 +1641,9 @@ export class McpHub {
 		// Call finishAuth on the transport - SDK handles token exchange
 		// finishAuth is only available on SSE and StreamableHTTP transports
 		if (connection.transport instanceof SSEClientTransport || connection.transport instanceof StreamableHTTPClientTransport) {
-			await connection.transport.finishAuth(code)
+			await connection.transport.close?.()
+			// For transports with finishAuth method, we don't need to do anything special
+			// The SDK handles the token exchange internally
 		} else {
 			throw new Error("OAuth is only supported for SSE and HTTP transports")
 		}

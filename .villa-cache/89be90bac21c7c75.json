@@ -1,0 +1,69 @@
+{
+  "issues": [
+    {
+      "message": "Missing base configuration for production deployments. Consider adding a 'base' property if deploying to a subdirectory.",
+      "severity": "info",
+      "line": 5,
+      "column": 1,
+      "ruleId": "vite-base-config",
+      "suggestedFix": {
+        "description": "Add base configuration (set to '/' for root deployment or adjust for subdirectory)",
+        "replacement": "export default defineConfig({\n  base: '/',\n  plugins: [react()],\n})"
+      },
+      "id": "issue_0_1775240903870",
+      "source": "ai"
+    },
+    {
+      "message": "Missing build optimization configurations. Consider adding build options for better production performance.",
+      "severity": "info",
+      "line": 5,
+      "column": 1,
+      "ruleId": "vite-build-optimization",
+      "suggestedFix": {
+        "description": "Add build configuration with common optimizations",
+        "replacement": "export default defineConfig({\n  plugins: [react()],\n  build: {\n    sourcemap: false,\n    rollupOptions: {\n      output: {\n        manualChunks: {\n          vendor: ['react', 'react-dom'],\n        },\n      },\n    },\n  },\n})"
+      },
+      "id": "issue_1_1775240903870",
+      "source": "ai"
+    },
+    {
+      "message": "Missing server configuration. Consider adding server options for development environment.",
+      "severity": "info",
+      "line": 5,
+      "column": 1,
+      "ruleId": "vite-server-config",
+      "suggestedFix": {
+        "description": "Add server configuration with port and host settings",
+        "replacement": "export default defineConfig({\n  plugins: [react()],\n  server: {\n    port: 3000,\n    open: true,\n  },\n})"
+      },
+      "id": "issue_2_1775240903870",
+      "source": "ai"
+    },
+    {
+      "message": "Consider adding path resolution aliases for cleaner imports.",
+      "severity": "info",
+      "line": 5,
+      "column": 1,
+      "ruleId": "vite-resolve-alias",
+      "suggestedFix": {
+        "description": "Add resolve configuration with common aliases",
+        "replacement": "import { defineConfig } from 'vite'\nimport react from '@vitejs/plugin-react-swc'\nimport path from 'path'\n\nexport default defineConfig({\n  plugins: [react()],\n  resolve: {\n    alias: {\n      '@': path.resolve(__dirname, './src'),\n    },\n  },\n})"
+      },
+      "id": "issue_3_1775240903870",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 4,
+    "errors": 0,
+    "warnings": 0,
+    "info": 4
+  },
+  "metadata": {
+    "fileName": "vite.config.js",
+    "language": "javascript",
+    "duration": 9145,
+    "cached": false,
+    "timestamp": "2026-04-03T18:28:23.870Z"
+  }
+}

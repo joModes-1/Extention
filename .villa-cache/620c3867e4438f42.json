@@ -1,0 +1,173 @@
+{
+  "issues": [
+    {
+      "message": "Missing dependency 'user' in useEffect dependency array. This could cause stale data if user changes.",
+      "severity": "warning",
+      "line": 21,
+      "column": 6,
+      "ruleId": "react-hooks/exhaustive-deps",
+      "suggestedFix": {
+        "description": "Add 'user' to the dependency array to re-fetch users when the logged-in user changes",
+        "replacement": "  }, [user]);"
+      },
+      "id": "issue_0_1775240843224",
+      "source": "ai"
+    },
+    {
+      "message": "Unnecessary React Fragment wrapper. The component returns a single div element.",
+      "severity": "info",
+      "line": 26,
+      "column": 5,
+      "ruleId": "react/jsx-no-useless-fragment",
+      "suggestedFix": {
+        "description": "Remove the empty fragment tags and return the div directly",
+        "replacement": "  return (\n    <div"
+      },
+      "id": "issue_1_1775240843224",
+      "source": "ai"
+    },
+    {
+      "message": "Inline styles should be extracted to constants or CSS classes for better performance and maintainability.",
+      "severity": "info",
+      "line": 29,
+      "column": 7,
+      "ruleId": "react/no-inline-styles",
+      "suggestedFix": {
+        "description": "Move inline styles to a CSS module or styled-component",
+        "replacement": "const containerStyle = {\n  height: '87.2vh',\n  overflowY: 'auto',\n  scrollbarWidth: 'none',\n  msOverflowStyle: 'none',\n};"
+      },
+      "id": "issue_2_1775240843224",
+      "source": "ai"
+    },
+    {
+      "message": "Commented-out code should be removed. Use version control instead.",
+      "severity": "info",
+      "line": 45,
+      "column": 13,
+      "ruleId": "no-commented-code",
+      "suggestedFix": {
+        "description": "Remove commented backgroundColor code",
+        "replacement": "          style={{\n            cursor: 'pointer',\n            marginLeft: 20,\n          }}"
+      },
+      "id": "issue_3_1775240843224",
+      "source": "ai"
+    },
+    {
+      "message": "Commented-out code should be removed. Use version control instead.",
+      "severity": "info",
+      "line": 52,
+      "column": 13,
+      "ruleId": "no-commented-code",
+      "suggestedFix": {
+        "description": "Remove commented onSelectUser call",
+        "replacement": "          onClick={() => {\n            setSelectedUser(u);\n          }}"
+      },
+      "id": "issue_4_1775240843224",
+      "source": "ai"
+    },
+    {
+      "message": "Missing alt text is not descriptive. Should describe the user's profile image.",
+      "severity": "warning",
+      "line": 60,
+      "column": 15,
+      "ruleId": "jsx-a11y/alt-text",
+      "suggestedFix": {
+        "description": "Use descriptive alt text with user's name",
+        "replacement": "              alt={`${u.username}'s profile picture`}"
+      },
+      "id": "issue_5_1775240843224",
+      "source": "ai"
+    },
+    {
+      "message": "Inline styles should be extracted to constants for better performance.",
+      "severity": "info",
+      "line": 62,
+      "column": 15,
+      "ruleId": "react/no-inline-styles",
+      "suggestedFix": {
+        "description": "Extract image styles to a constant",
+        "replacement": "const avatarStyle = {\n  width: '60px',\n  height: '60px',\n  objectFit: 'cover',\n  marginRight: '10px',\n};"
+      },
+      "id": "issue_6_1775240843224",
+      "source": "ai"
+    },
+    {
+      "message": "Empty className attribute should be removed.",
+      "severity": "info",
+      "line": 37,
+      "column": 20,
+      "ruleId": "react/jsx-no-useless-attribute",
+      "suggestedFix": {
+        "description": "Remove empty className",
+        "replacement": "      <h5 style={{marginLeft:'10px' , fontSize:'30px'}}>Contacts</h5>"
+      },
+      "id": "issue_7_1775240843224",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent spacing in style object. Should use consistent spacing around colons.",
+      "severity": "info",
+      "line": 37,
+      "column": 35,
+      "ruleId": "object-curly-spacing",
+      "suggestedFix": {
+        "description": "Use consistent spacing in style object",
+        "replacement": "style={{marginLeft: '10px', fontSize: '30px'}}"
+      },
+      "id": "issue_8_1775240843224",
+      "source": "ai"
+    },
+    {
+      "message": "Missing key prop validation. Ensure u.id is unique and stable.",
+      "severity": "warning",
+      "line": 40,
+      "column": 11,
+      "ruleId": "react/jsx-key-validation",
+      "suggestedFix": {
+        "description": "Add a comment documenting that u.id is guaranteed to be unique",
+        "replacement": "      {/* u.id is unique database identifier */}\n      {filteredUsers.map(u => ("
+      },
+      "id": "issue_9_1775240843224",
+      "source": "ai"
+    },
+    {
+      "message": "Accessibility: Interactive div should be a button or have proper ARIA role and keyboard handlers.",
+      "severity": "error",
+      "line": 41,
+      "column": 9,
+      "ruleId": "jsx-a11y/click-events-have-key-events",
+      "suggestedFix": {
+        "description": "Add onKeyDown handler and role='button' for keyboard accessibility",
+        "replacement": "        <div\n          key={u.id}\n          role=\"button\"\n          tabIndex={0}\n          className={`p-3 border-bottom ${darkMode ? 'border-secondary' : ''}`}\n          style={{\n            cursor: 'pointer',\n            marginLeft: 20,\n          }}\n          onClick={() => {\n            setSelectedUser(u);\n          }}\n          onKeyDown={(e) => {\n            if (e.key === 'Enter' || e.key === ' ') {\n              setSelectedUser(u);\n            }\n          }}\n        >"
+      },
+      "id": "issue_10_1775240843224",
+      "source": "ai"
+    },
+    {
+      "message": "No error handling UI for failed user fetch. Users won't know if data failed to load.",
+      "severity": "warning",
+      "line": 12,
+      "column": 3,
+      "ruleId": "error-handling",
+      "suggestedFix": {
+        "description": "Add error state and display error message to users",
+        "replacement": "  const [users, setUsers] = useState([]);\n  const [error, setError] = useState(null);\n\n  // In catch block: setError(error.message);\n  // In JSX: {error && <div className=\"alert alert-danger\">{error}</div>}"
+      },
+      "id": "issue_11_1775240843224",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 12,
+    "errors": 1,
+    "warnings": 4,
+    "info": 7
+  },
+  "metadata": {
+    "fileName": "src\\pages\\Left.jsx",
+    "language": "javascript",
+    "duration": 23475,
+    "cached": false,
+    "timestamp": "2026-04-03T18:27:23.224Z"
+  }
+}

@@ -1,0 +1,147 @@
+{
+  "issues": [
+    {
+      "message": "Hardcoded database credentials expose sensitive information. Password should be stored in environment variables.",
+      "severity": "error",
+      "line": 6,
+      "column": 3,
+      "ruleId": "no-hardcoded-credentials",
+      "suggestedFix": {
+        "description": "Move credentials to environment variables using dotenv or similar",
+        "replacement": "  host: process.env.DB_HOST || 'localhost',\n  user: process.env.DB_USER || 'root',\n  password: process.env.DB_PASSWORD"
+      },
+      "id": "issue_0_1775247780271",
+      "source": "ai"
+    },
+    {
+      "message": "Callback hell detected. Nested callbacks make code difficult to read and maintain.",
+      "severity": "warning",
+      "line": 10,
+      "column": 1,
+      "ruleId": "callback-hell",
+      "suggestedFix": {
+        "description": "Refactor to use Promises or async/await with mysql2/promise",
+        "replacement": "const mysql = require('mysql2/promise');\n\n// Use async/await pattern for better readability"
+      },
+      "id": "issue_1_1775247780271",
+      "source": "ai"
+    },
+    {
+      "message": "Missing username uniqueness constraint. Multiple users could have the same username.",
+      "severity": "warning",
+      "line": 35,
+      "column": 11,
+      "ruleId": "missing-unique-constraint",
+      "suggestedFix": {
+        "description": "Add UNIQUE constraint to username field",
+        "replacement": "          username VARCHAR(50) NOT NULL UNIQUE,"
+      },
+      "id": "issue_2_1775247780271",
+      "source": "ai"
+    },
+    {
+      "message": "Missing mobile uniqueness constraint. Multiple users could register with the same mobile number.",
+      "severity": "warning",
+      "line": 36,
+      "column": 11,
+      "ruleId": "missing-unique-constraint",
+      "suggestedFix": {
+        "description": "Add UNIQUE constraint to mobile field if it should be unique",
+        "replacement": "          mobile VARCHAR(15) NOT NULL UNIQUE,"
+      },
+      "id": "issue_3_1775247780271",
+      "source": "ai"
+    },
+    {
+      "message": "Missing timestamp fields for user records. No created_at or updated_at tracking.",
+      "severity": "info",
+      "line": 34,
+      "column": 9,
+      "ruleId": "missing-timestamps",
+      "suggestedFix": {
+        "description": "Add timestamp fields for audit trail",
+        "replacement": "        CREATE TABLE IF NOT EXISTS users (\n          id INT AUTO_INCREMENT PRIMARY KEY,\n          username VARCHAR(50) NOT NULL,\n          mobile VARCHAR(15) NOT NULL,\n          email VARCHAR(100) NOT NULL UNIQUE,\n          password VARCHAR(255) NOT NULL,\n          profile_url VARCHAR(255) DEFAULT 'default.jpeg',\n          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP\n        )"
+      },
+      "id": "issue_4_1775247780271",
+      "source": "ai"
+    },
+    {
+      "message": "Missing index on foreign keys. Queries filtering by sender_id or receiver_id will be slow.",
+      "severity": "warning",
+      "line": 57,
+      "column": 9,
+      "ruleId": "missing-index",
+      "suggestedFix": {
+        "description": "Add indexes on foreign key columns for better query performance",
+        "replacement": "        CREATE TABLE IF NOT EXISTS messages (\n            id INT AUTO_INCREMENT PRIMARY KEY,\n            sender_id INT NOT NULL,\n            receiver_id INT NOT NULL,\n            message TEXT,\n            timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,\n            INDEX idx_sender (sender_id),\n            INDEX idx_receiver (receiver_id),\n            FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,\n            FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE\n          )"
+      },
+      "id": "issue_5_1775247780271",
+      "source": "ai"
+    },
+    {
+      "message": "No error handling for db.end(). Connection closure errors are not caught.",
+      "severity": "info",
+      "line": 69,
+      "column": 11,
+      "ruleId": "missing-error-handler",
+      "suggestedFix": {
+        "description": "Add error handling for connection closure",
+        "replacement": "          db.end((err) => {\n            if (err) console.error('❌ Error closing connection:', err.message);\n            else console.log('✅ Connection closed.');\n          });"
+      },
+      "id": "issue_6_1775247780271",
+      "source": "ai"
+    },
+    {
+      "message": "Message field allows NULL values. This could lead to empty messages being stored.",
+      "severity": "warning",
+      "line": 61,
+      "column": 13,
+      "ruleId": "nullable-required-field",
+      "suggestedFix": {
+        "description": "Make message field NOT NULL to prevent empty messages",
+        "replacement": "            message TEXT NOT NULL,"
+      },
+      "id": "issue_7_1775247780271",
+      "source": "ai"
+    },
+    {
+      "message": "Using DATETIME instead of TIMESTAMP. TIMESTAMP is better for timezone-aware applications.",
+      "severity": "info",
+      "line": 62,
+      "column": 13,
+      "ruleId": "datetime-vs-timestamp",
+      "suggestedFix": {
+        "description": "Use TIMESTAMP for automatic timezone conversion",
+        "replacement": "            timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,"
+      },
+      "id": "issue_8_1775247780271",
+      "source": "ai"
+    },
+    {
+      "message": "No connection pooling configured. Single connection may become a bottleneck in production.",
+      "severity": "warning",
+      "line": 4,
+      "column": 13,
+      "ruleId": "no-connection-pool",
+      "suggestedFix": {
+        "description": "Use createPool instead of createConnection for better performance",
+        "replacement": "const db = mysql.createPool({\n  host: process.env.DB_HOST || 'localhost',\n  user: process.env.DB_USER || 'root',\n  password: process.env.DB_PASSWORD,\n  waitForConnections: true,\n  connectionLimit: 10,\n  queueLimit: 0\n});"
+      },
+      "id": "issue_9_1775247780271",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 10,
+    "errors": 1,
+    "warnings": 6,
+    "info": 3
+  },
+  "metadata": {
+    "fileName": "test-connection.js",
+    "language": "javascript",
+    "duration": 18683,
+    "cached": false,
+    "timestamp": "2026-04-03T20:23:00.271Z"
+  }
+}

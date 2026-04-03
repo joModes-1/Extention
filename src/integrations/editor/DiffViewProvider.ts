@@ -4,7 +4,7 @@ import { createDirectoriesForFile } from "@utils/fs"
 import { getCwd } from "@utils/path"
 import * as diff from "diff"
 import * as fs from "fs/promises"
-import * as iconv from "iconv-lite"
+import iconv from "iconv-lite"
 import { HostProvider } from "@/hosts/host-provider"
 import { diagnosticsToProblemsString, getNewDiagnostics } from "@/integrations/diagnostics"
 import { DiagnosticSeverity, FileDiagnostics } from "@/shared/proto/index.cline"
@@ -56,7 +56,7 @@ export abstract class DiffViewProvider {
 			await fs.writeFile(this.absolutePath, "")
 		}
 		// get diagnostics before editing the file, we'll compare to diagnostics after editing to see if cline needs to fix anything
-		this.preDiagnostics = (await HostProvider.workspace.getDiagnostics({})).fileDiagnostics
+		this.preDiagnostics = (await HostProvider.workspace.getDiagnostics({})).diagnostics
 		await this.openDiffEditor()
 		await this.scrollEditorToLine(0)
 		this.streamedLines = []
@@ -144,7 +144,7 @@ export abstract class DiffViewProvider {
 	 */
 	private async getNewDiagnosticProblems(): Promise<string> {
 		// Get the diagnostics after changing the document.
-		const postDiagnostics = (await HostProvider.workspace.getDiagnostics({})).fileDiagnostics
+		const postDiagnostics = (await HostProvider.workspace.getDiagnostics({})).diagnostics
 
 		const newProblems = getNewDiagnostics(this.preDiagnostics, postDiagnostics)
 		// Only including errors since warnings can be distracting (if user wants to fix warnings they can use the @problems mention)

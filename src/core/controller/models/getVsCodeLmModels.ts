@@ -1,6 +1,5 @@
 import { EmptyRequest } from "@shared/proto/cline/common"
 import { VsCodeLmModelsArray } from "@shared/proto/cline/models"
-import * as vscode from "vscode"
 import { Logger } from "@/shared/services/Logger"
 import { convertVsCodeNativeModelsToProtoModels } from "../../../shared/proto-conversions/models/vscode-lm-models-conversion"
 import { Controller } from ".."
@@ -13,6 +12,13 @@ import { Controller } from ".."
  */
 export async function getVsCodeLmModels(_controller: Controller, _request: EmptyRequest): Promise<VsCodeLmModelsArray> {
 	try {
+		let vscode: typeof import("vscode")
+		try {
+			vscode = await import("vscode")
+		} catch {
+			return VsCodeLmModelsArray.create({ models: [] })
+		}
+
 		const models = await vscode.lm.selectChatModels({})
 
 		const protoModels = convertVsCodeNativeModelsToProtoModels(models || [])

@@ -398,22 +398,18 @@ export class TelemetryService {
 		if (hostSetting.isEnabled === Setting.DISABLED) {
 			// Only show warning if user has opted in to Cline telemetry but host telemetry is disabled
 			if (didUserOptIn) {
-				void HostProvider.window
-					.showMessage({
-						type: ShowMessageType.WARNING,
-						message:
-							"Anonymous Cline error and usage reporting is enabled, but IDE telemetry is disabled. To enable error and usage reporting for this extension, enable telemetry in IDE settings.",
-						options: {
-							items: ["Open Settings"],
-						},
-					})
-					.then((response: { selectedOption?: string }) => {
-						if (response.selectedOption === "Open Settings") {
-							void HostProvider.window.openSettings({
-								query: "telemetry.telemetryLevel",
-							})
-						}
-					})
+				void HostProvider.window.showMessage({
+					type: ShowMessageType.WARNING,
+					message:
+						"Anonymous Cline error and usage reporting is enabled, but IDE telemetry is disabled. To enable error and usage reporting for this extension, enable telemetry in IDE settings.",
+					options: {
+						items: ["Open Settings"],
+					},
+				})
+				// Web/standalone hosts may not support interactive option selection.
+				void HostProvider.window.openSettings({
+					query: "telemetry.telemetryLevel",
+				})
 			}
 		}
 	}

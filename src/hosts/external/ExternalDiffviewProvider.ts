@@ -14,7 +14,7 @@ export class ExternalDiffViewProvider extends DiffViewProvider {
 			path: this.absolutePath,
 			content: this.originalContent ?? "",
 		})
-		this.activeDiffEditorId = response.diffId
+		this.activeDiffEditorId = (response as any).diffId
 	}
 
 	override async replaceText(

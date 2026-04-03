@@ -9,7 +9,6 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as crypto from 'crypto';
 import { Controller } from '../../core/controller/index';
-import { Task } from '../../core/task';
 import { StateManager } from '../../core/storage/StateManager';
 import { buildApiHandler } from '../../core/api';
 import { Logger } from '../../shared/services/Logger';
@@ -128,10 +127,14 @@ export class VillaCodeReviewService {
     Logger.info(`[VillaCodeReview] Detected language: ${detectedLanguage}`);
     
     Logger.info('[VillaCodeReview] Initializing AI API handler...');
-    const apiHandler = buildApiHandler({
-      apiProvider: 'anthropic',
-      apiModelId: 'claude-3-5-sonnet-20241022',
-    } as any, 'act');
+    // Get API configuration from state manager
+    const apiConfig = this.stateManager.getApiConfiguration();
+    if (!apiConfig.apiKey) {
+      Logger.error('[VillaCodeReview] No API key configured! Please set API key in settings.');
+      throw new Error('No API key configured. Please add your API key in the settings at /api/state.');
+    }
+    Logger.info(`[VillaCodeReview] Using API key: ${apiConfig.apiKey.substring(0, 10)}...`);
+    const apiHandler = buildApiHandler(apiConfig, 'act');
     Logger.info('[VillaCodeReview] ✓ API handler ready');
 
     const systemPrompt = `You are a code reviewer. Analyze the provided code and identify issues.
@@ -152,32 +155,62 @@ Return a JSON array of issues with this structure:
 
     try {
       Logger.info('[VillaCodeReview] Sending request to AI...');
-      const response = await apiHandler.createMessage(
+      Logger.info(`[VillaCodeReview] Provider: ${(apiConfig as any).actModeApiProvider || 'default'}`);
+      
+      const stream = apiHandler.createMessage(
         systemPrompt,
         [{ role: 'user', content: userPrompt }]
       );
-      Logger.info('[VillaCodeReview] ✓ Received AI response');
+      
+      // Collect stream chunks
+      let fullResponse = '';
+      try {
+        for await (const chunk of stream) {
+          if (chunk.type === 'text' && chunk.text) {
+            fullResponse += chunk.text;
+          }
+        }
+      } catch (streamError: any) {
+        Logger.error('[VillaCodeReview] ✗ Stream error:', streamError);
+        
+        let errorMessage = 'AI API request failed';
+        if (streamError.message?.includes('401') || streamError.message?.includes('unauthorized')) {
+          errorMessage = 'Invalid API key. Please check your API key in Settings.';
+        } else if (streamError.message?.includes('429') || streamError.message?.includes('rate limit')) {
+          errorMessage = 'Rate limit exceeded. Please try again later.';
+        } else if (streamError.message?.includes('404') || streamError.message?.includes('not found')) {
+          errorMessage = 'API endpoint not found. Check your provider/model configuration.';
+        } else if (streamError.message?.includes('ENOTFOUND') || streamError.message?.includes('ECONNREFUSED')) {
+          errorMessage = 'Network error. Cannot connect to AI API.';
+        } else if (streamError.message) {
+          errorMessage = `API Error: ${streamError.message}`;
+        }
+        
+        throw new Error(errorMessage);
+      }
+      
+      Logger.info(`[VillaCodeReview] ✓ Received AI response (${fullResponse.length} chars)`);
+      Logger.info(`[VillaCodeReview] Response preview: ${fullResponse.substring(0, 200)}...`);
 
       let issues: CodeReviewIssue[] = [];
       
       // Parse AI response
       Logger.info('[VillaCodeReview] Parsing AI response...');
-      const content_text = (response as any).content?.[0]?.text || (response as any).text || '';
-      Logger.info(`[VillaCodeReview] Response length: ${content_text.length} chars`);
       
       try {
-        const parsed = JSON.parse(content_text);
+        const parsed = JSON.parse(fullResponse);
         issues = Array.isArray(parsed) ? parsed : parsed.issues || [];
         Logger.info(`[VillaCodeReview] ✓ Parsed ${issues.length} issues from JSON`);
       } catch (e) {
         Logger.warn('[VillaCodeReview] Failed to parse JSON directly, trying markdown extraction...');
         // Try to extract JSON from markdown
-        const jsonMatch = content_text.match(/```json\n([\s\S]*?)\n```/);
+        const jsonMatch = fullResponse.match(/```json\n([\s\S]*?)\n```/);
         if (jsonMatch) {
           issues = JSON.parse(jsonMatch[1]);
           Logger.info(`[VillaCodeReview] ✓ Extracted ${issues.length} issues from markdown`);
         } else {
           Logger.warn('[VillaCodeReview] ✗ No JSON found in response');
+          Logger.warn(`[VillaCodeReview] Full response: ${fullResponse}`);
         }
       }
 
@@ -306,6 +339,27 @@ Return a JSON array of issues with this structure:
         Logger.info(`[VillaCodeReview] ✓ Found ${review.summary.total} issues in ${relPath}`);
       } catch (error) {
         Logger.error(`[VillaCodeReview] ✗ Failed to review ${filePath}:`, error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        
+        // Surface API errors immediately - don't silently continue
+        if (errorMessage.includes('API') || 
+            errorMessage.includes('key') || 
+            errorMessage.includes('unauthorized') ||
+            errorMessage.includes('401') ||
+            errorMessage.includes('404') ||
+            errorMessage.includes('429')) {
+          Logger.error('[VillaCodeReview] ✗ API error - stopping scan');
+          throw new Error(`AI Validation Failed: ${errorMessage}`);
+        }
+        
+        // For non-API errors, add empty result and continue
+        Logger.warn(`[VillaCodeReview] Skipping file due to error: ${errorMessage}`);
+        results.push({
+          path: path.relative(repoPath, filePath),
+          language: path.extname(filePath).slice(1) || 'unknown',
+          size: 0,
+          issues: [],
+        });
       }
     }
 
@@ -333,8 +387,15 @@ Return a JSON array of issues with this structure:
       return false;
     }
 
+		const start = (fix as any)?.range?.start
+		const end = (fix as any)?.range?.end
+		if (typeof start !== "number" || typeof end !== "number") {
+			Logger.warn("[VillaCodeReview] Invalid fix provided (missing range.start/range.end)")
+			return false
+		}
+
     Logger.info(`[VillaCodeReview] Applying fix to: ${filePath}`);
-    Logger.info(`[VillaCodeReview] Fix range: ${fix.range.start}-${fix.range.end}`);
+    Logger.info(`[VillaCodeReview] Fix range: ${start}-${end}`);
     Logger.info(`[VillaCodeReview] Fix description: ${fix.description}`);
 
     try {
@@ -342,8 +403,8 @@ Return a JSON array of issues with this structure:
       Logger.info(`[VillaCodeReview] Original file size: ${content.length} chars`);
       
       // Apply fix
-      const before = content.slice(0, fix.range.start);
-      const after = content.slice(fix.range.end);
+      const before = content.slice(0, start);
+      const after = content.slice(end);
       const newContent = before + fix.replacement + after;
       
       Logger.info(`[VillaCodeReview] New file size: ${newContent.length} chars`);
@@ -444,39 +505,102 @@ Return a JSON array of issues with this structure:
     excludePatterns?: string[]
   ): Promise<string[]> {
     const files: string[] = [];
-    const defaultPatterns = ['**/*.ts', '**/*.tsx', '**/*.js', '**/*.jsx'];
-    const searchPatterns = patterns?.length ? patterns : defaultPatterns;
 
-    async function walk(dir: string) {
-      const entries = await fs.readdir(dir, { withFileTypes: true });
-      
+    const defaultExtensions = new Set([
+      ".ts",
+      ".tsx",
+      ".js",
+      ".jsx",
+      ".mjs",
+      ".cjs",
+      ".json",
+      ".yaml",
+      ".yml",
+      ".toml",
+      ".md",
+      ".py",
+      ".go",
+      ".rs",
+      ".java",
+      ".kt",
+      ".cs",
+      ".cpp",
+      ".cc",
+      ".c",
+      ".h",
+      ".hpp",
+      ".sh",
+      ".ps1",
+      ".sql",
+    ])
+
+    const searchPatterns = patterns?.length ? patterns : undefined
+    const normalizedExcludePatterns = excludePatterns?.map((p) => p.replace(/\\/g, "/"))
+
+    const matchesPatterns = (fullPath: string): boolean => {
+      const normalizedFullPath = fullPath.replace(/\\/g, "/")
+
+      if (!searchPatterns) {
+        const ext = path.extname(fullPath).toLowerCase()
+        return defaultExtensions.has(ext) || path.basename(fullPath) === "Dockerfile"
+      }
+
+      return searchPatterns.some((pattern) => {
+        const normalizedPattern = pattern.replace(/\\/g, "/")
+        if (normalizedPattern.includes("*")) {
+          // glob -> regex (works on normalized '/' paths)
+          const regexPattern = normalizedPattern
+            .replace(/\./g, "\\.")
+            .replace(/\*\*/g, "___GLOBSTAR___")
+            .replace(/\*/g, "[^/]*")
+            .replace(/___GLOBSTAR___/g, ".*")
+          const regex = new RegExp(regexPattern + "$", "i")
+          return regex.test(normalizedFullPath)
+        }
+        return normalizedFullPath.includes(normalizedPattern)
+      })
+    }
+
+    const isExcluded = (fullPath: string): boolean => {
+      if (!normalizedExcludePatterns?.length) return false
+      const normalizedFullPath = fullPath.replace(/\\/g, "/")
+      return normalizedExcludePatterns.some((p) => normalizedFullPath.includes(p))
+    }
+
+    const walk = async (dir: string): Promise<void> => {
+      const entries = await fs.readdir(dir, { withFileTypes: true })
+
       for (const entry of entries) {
-        const fullPath = path.join(dir, entry.name);
-        
-        // Check exclude patterns
-        if (excludePatterns?.some(p => fullPath.includes(p))) continue;
-        if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+        if (entry.name.startsWith(".")) continue
+        if (entry.name === "node_modules") continue
+
+        const fullPath = path.join(dir, entry.name)
+        if (isExcluded(fullPath)) continue
 
         if (entry.isDirectory()) {
-          await walk(fullPath);
-        } else if (entry.isFile()) {
-          // Check if matches patterns
-          const ext = path.extname(entry.name);
-          if (searchPatterns.some(p => {
-            if (p.includes('*')) {
-              const regex = new RegExp(p.replace(/\*\*/g, '.*').replace(/\*/g, '[^/]*'));
-              return regex.test(fullPath);
-            }
-            return fullPath.includes(p);
-          })) {
-            files.push(fullPath);
-          }
+          await walk(fullPath)
+          continue
+        }
+
+        if (entry.isFile() && matchesPatterns(fullPath)) {
+          files.push(fullPath)
         }
       }
     }
 
-    await walk(repoPath);
-    return files;
+    await walk(repoPath)
+
+    Logger.info(`[VillaCodeReview] File discovery complete: ${files.length} matched files`)
+    if (files.length > 0) {
+      Logger.info(
+        `[VillaCodeReview] Sample matched files: ${files
+          .slice(0, 10)
+          .map((f) => path.relative(repoPath, f))
+          .join(", ")}`,
+      )
+    }
+
+    return files
   }
 
   /**

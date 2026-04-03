@@ -1,0 +1,22 @@
+{
+  "files_in_context": [],
+  "model_usage": [
+    {
+      "ts": 1775244613293,
+      "model_id": "claude-sonnet-4-5-20250929",
+      "model_provider_id": "anthropic",
+      "mode": "act"
+    }
+  ],
+  "environment_history": [
+    {
+      "ts": 1775244613279,
+      "os_name": "win32",
+      "os_version": "10.0.18362",
+      "os_arch": "x64",
+      "host_name": "node",
+      "host_version": "1.0.0",
+      "cline_version": "3.74.0"
+    }
+  ]
+}

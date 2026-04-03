@@ -1,0 +1,56 @@
+{
+  "issues": [
+    {
+      "message": "README file lacks project-specific information. This appears to be a default Vite template README that should be customized with actual project details.",
+      "severity": "warning",
+      "line": 1,
+      "column": 1,
+      "ruleId": "documentation-completeness",
+      "suggestedFix": {
+        "description": "Replace template README with project-specific documentation including project name, description, installation instructions, and usage examples",
+        "replacement": "# [Your Project Name]\n\n[Brief description of what this project does]\n\n## Installation\n\n```bash\nnpm install\n```\n\n## Development\n\n```bash\nnpm run dev\n```\n\n## Build\n\n```bash\nnpm run build\n```\n\n## Tech Stack\n\n- React + Vite\n- [Other technologies used]\n\n---\n\n### Vite Configuration\n\nThis project uses Vite with HMR and ESLint. Two official plugins are available:\n\n- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh\n- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh"
+      },
+      "id": "issue_0_1775240629768",
+      "source": "ai"
+    },
+    {
+      "message": "Missing essential README sections: no installation instructions, usage guide, or project description.",
+      "severity": "warning",
+      "line": 1,
+      "column": 1,
+      "ruleId": "documentation-structure",
+      "suggestedFix": {
+        "description": "Add standard README sections including Prerequisites, Installation, Usage, and Contributing",
+        "replacement": "Add sections for:\n- Project Description\n- Prerequisites\n- Installation\n- Usage/Getting Started\n- Available Scripts\n- Contributing Guidelines\n- License"
+      },
+      "id": "issue_1_1775240629768",
+      "source": "ai"
+    },
+    {
+      "message": "README contains only boilerplate content from Vite template without customization for the actual project.",
+      "severity": "info",
+      "line": 1,
+      "column": 1,
+      "ruleId": "documentation-customization",
+      "suggestedFix": {
+        "description": "Customize the README to reflect the actual project purpose, features, and setup requirements",
+        "replacement": "Update with project-specific information about what the application does, its features, and how to use it"
+      },
+      "id": "issue_2_1775240629768",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 3,
+    "errors": 0,
+    "warnings": 2,
+    "info": 1
+  },
+  "metadata": {
+    "fileName": "README.md",
+    "language": "unknown",
+    "duration": 11114,
+    "cached": false,
+    "timestamp": "2026-04-03T18:23:49.768Z"
+  }
+}

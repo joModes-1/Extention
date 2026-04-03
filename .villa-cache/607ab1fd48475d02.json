@@ -1,0 +1,160 @@
+{
+  "issues": [
+    {
+      "message": "Variable name should follow camelCase convention. 'UsernameRef' should be 'usernameRef'",
+      "severity": "warning",
+      "line": 8,
+      "column": 9,
+      "ruleId": "naming-convention",
+      "suggestedFix": {
+        "description": "Rename UsernameRef to usernameRef throughout the component",
+        "replacement": "const usernameRef = useRef(null);"
+      },
+      "id": "issue_0_1775240793631",
+      "source": "ai"
+    },
+    {
+      "message": "Missing null check before accessing ref.current. This will throw an error if the ref is not yet attached",
+      "severity": "error",
+      "line": 11,
+      "column": 5,
+      "ruleId": "null-safety",
+      "suggestedFix": {
+        "description": "Add optional chaining to safely access the ref",
+        "replacement": "UsernameRef.current?.focus();"
+      },
+      "id": "issue_1_1775240793631",
+      "source": "ai"
+    },
+    {
+      "message": "File input value cannot be controlled with value prop. Remove value attribute or use a different approach",
+      "severity": "error",
+      "line": 119,
+      "column": 11,
+      "ruleId": "react-file-input",
+      "suggestedFix": {
+        "description": "File inputs should be uncontrolled. Remove the value prop and handle reset separately if needed",
+        "replacement": "<input\n  type=\"file\"\n  id=\"profile_url\"\n  required\n  onChange={handleChange}\n  className=\"form-control\"\n/>"
+      },
+      "id": "issue_2_1775240793631",
+      "source": "ai"
+    },
+    {
+      "message": "Missing error handling for file validation. Should validate file type and size before upload",
+      "severity": "warning",
+      "line": 26,
+      "column": 3,
+      "ruleId": "input-validation",
+      "suggestedFix": {
+        "description": "Add file validation in handleChange",
+        "replacement": "const handleChange = (e) => {\n  const { id, value, files } = e.target;\n  \n  if (files && files[0]) {\n    const file = files[0];\n    const validTypes = ['image/jpeg', 'image/png', 'image/gif'];\n    const maxSize = 5 * 1024 * 1024; // 5MB\n    \n    if (!validTypes.includes(file.type)) {\n      alert('Please upload a valid image file (JPEG, PNG, or GIF)');\n      return;\n    }\n    \n    if (file.size > maxSize) {\n      alert('File size must be less than 5MB');\n      return;\n    }\n  }\n  \n  setFormData((prev) => ({\n    ...prev,\n    [id]: files ? files[0] : value,\n  }));\n};"
+      },
+      "id": "issue_3_1775240793631",
+      "source": "ai"
+    },
+    {
+      "message": "Using alert() for user feedback is not user-friendly. Consider using a toast notification or modal",
+      "severity": "info",
+      "line": 43,
+      "column": 11,
+      "ruleId": "user-experience",
+      "suggestedFix": {
+        "description": "Replace alert with a proper notification system",
+        "replacement": "// Consider using a toast library like react-toastify\n// toast.success('Signup successful!');"
+      },
+      "id": "issue_4_1775240793631",
+      "source": "ai"
+    },
+    {
+      "message": "Missing loading state during form submission. Button should be disabled while request is pending",
+      "severity": "warning",
+      "line": 34,
+      "column": 3,
+      "ruleId": "async-state-management",
+      "suggestedFix": {
+        "description": "Add loading state to prevent multiple submissions",
+        "replacement": "const [isLoading, setIsLoading] = useState(false);\n\nconst handleSubmit = async (e) => {\n  e.preventDefault();\n  setIsLoading(true);\n  \n  const data = new FormData();\n  for(const key in formData) {\n    data.append(key, formData[key]);\n  }\n  \n  try {\n    const response = await axios.post(`${import.meta.env.VITE_API_URL}/register`, data);\n    alert('Signup successful!');\n    navigate('/login');\n  } catch (error) {\n    alert(error.response?.data?.error || 'Signup failed! Please try again.');\n  } finally {\n    setIsLoading(false);\n  }\n};"
+      },
+      "id": "issue_5_1775240793631",
+      "source": "ai"
+    },
+    {
+      "message": "Password field has no minimum length requirement. Should enforce password strength",
+      "severity": "warning",
+      "line": 105,
+      "column": 11,
+      "ruleId": "security",
+      "suggestedFix": {
+        "description": "Add minLength and pattern attributes for password strength",
+        "replacement": "<input\n  type=\"password\"\n  id=\"password\"\n  required\n  minLength=\"8\"\n  pattern=\"(?=.*\\d)(?=.*[a-z])(?=.*[A-Z]).{8,}\"\n  title=\"Password must be at least 8 characters with uppercase, lowercase, and number\"\n  value={formData.password}\n  onChange={handleChange}\n  className=\"form-control\"\n/>"
+      },
+      "id": "issue_6_1775240793631",
+      "source": "ai"
+    },
+    {
+      "message": "Unused variable 'response'. Either use it or remove the assignment",
+      "severity": "info",
+      "line": 42,
+      "column": 17,
+      "ruleId": "no-unused-vars",
+      "suggestedFix": {
+        "description": "Remove unused variable assignment",
+        "replacement": "await axios.post(`${import.meta.env.VITE_API_URL}/register`, data);"
+      },
+      "id": "issue_7_1775240793631",
+      "source": "ai"
+    },
+    {
+      "message": "Missing accept attribute on file input. Should restrict file types at input level",
+      "severity": "warning",
+      "line": 116,
+      "column": 11,
+      "ruleId": "accessibility",
+      "suggestedFix": {
+        "description": "Add accept attribute to restrict file types",
+        "replacement": "<input\n  type=\"file\"\n  id=\"profile_url\"\n  accept=\"image/jpeg,image/png,image/gif\"\n  required\n  onChange={handleChange}\n  className=\"form-control\"\n/>"
+      },
+      "id": "issue_8_1775240793631",
+      "source": "ai"
+    },
+    {
+      "message": "FormData iteration using for...in loop may include inherited properties. Use Object.keys() or Object.entries() instead",
+      "severity": "warning",
+      "line": 38,
+      "column": 7,
+      "ruleId": "best-practice",
+      "suggestedFix": {
+        "description": "Use Object.entries() for safer iteration",
+        "replacement": "Object.entries(formData).forEach(([key, value]) => {\n  data.append(key, value);\n});"
+      },
+      "id": "issue_9_1775240793631",
+      "source": "ai"
+    },
+    {
+      "message": "Missing ARIA labels and error message display for form validation",
+      "severity": "info",
+      "line": 52,
+      "column": 5,
+      "ruleId": "accessibility",
+      "suggestedFix": {
+        "description": "Add error state and display validation messages",
+        "replacement": "const [errors, setErrors] = useState({});\n\n// In JSX:\n{errors.username && <div className=\"text-danger small mt-1\">{errors.username}</div>}"
+      },
+      "id": "issue_10_1775240793631",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 11,
+    "errors": 2,
+    "warnings": 6,
+    "info": 3
+  },
+  "metadata": {
+    "fileName": "src\\components\\Signup.jsx",
+    "language": "javascript",
+    "duration": 24636,
+    "cached": false,
+    "timestamp": "2026-04-03T18:26:33.631Z"
+  }
+}

@@ -1,5 +1,5 @@
 import { Anthropic } from "@anthropic-ai/sdk"
-import * as vscode from "vscode"
+import type * as vscode from "vscode"
 import { Logger } from "@/shared/services/Logger"
 
 /**
@@ -31,7 +31,9 @@ export function asObjectSafe(value: any): object {
 
 export function convertToVsCodeLmMessages(
 	anthropicMessages: Anthropic.Messages.MessageParam[],
+  vscodeModule: typeof import("vscode"),
 ): vscode.LanguageModelChatMessage[] {
+	const vscode = vscodeModule
 	const vsCodeLmMessages: vscode.LanguageModelChatMessage[] = []
 
 	for (const anthropicMessage of anthropicMessages) {
@@ -148,7 +150,9 @@ export function convertToVsCodeLmMessages(
 
 export function convertToAnthropicRole(
 	vsCodeLmMessageRole: vscode.LanguageModelChatMessageRole,
+	vscodeModule: typeof import("vscode"),
 ): Anthropic.Messages.MessageParam["role"] | null {
+	const vscode = vscodeModule
 	switch (vsCodeLmMessageRole) {
 		case vscode.LanguageModelChatMessageRole.Assistant:
 			return "assistant"
@@ -159,8 +163,12 @@ export function convertToAnthropicRole(
 	}
 }
 
-export function convertToAnthropicMessage(vsCodeLmMessage: vscode.LanguageModelChatMessage): Anthropic.Messages.Message {
-	const anthropicRole = convertToAnthropicRole(vsCodeLmMessage.role)
+export function convertToAnthropicMessage(
+	vsCodeLmMessage: vscode.LanguageModelChatMessage,
+	vscodeModule: typeof import("vscode"),
+): Anthropic.Messages.Message {
+	const vscode = vscodeModule
+	const anthropicRole = convertToAnthropicRole(vsCodeLmMessage.role, vscodeModule)
 	if (anthropicRole !== "assistant") {
 		throw new Error("Cline <Language Model API>: Only assistant messages are supported.")
 	}

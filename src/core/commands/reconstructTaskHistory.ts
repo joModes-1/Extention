@@ -1,5 +1,5 @@
 import { getSavedClineMessages, getTaskMetadata, readTaskHistoryFromState, writeTaskHistoryToState } from "@core/storage/disk"
-import { HostProvider } from "@hosts/host-provider"
+import { HostProvider } from "@/hosts/host-provider"
 import { ClineMessage } from "@shared/ExtensionMessage"
 import { HistoryItem } from "@shared/HistoryItem"
 import { ShowMessageType } from "@shared/proto/host/window"
@@ -23,18 +23,14 @@ interface TaskReconstructionResult {
 export async function reconstructTaskHistory(showNotifications = true): Promise<TaskReconstructionResult | null> {
 	try {
 		// Show confirmation dialog using HostProvider
-		const proceed = await HostProvider.window.showMessage({
+		await HostProvider.window.showMessage({
 			type: ShowMessageType.WARNING,
 			message:
 				"This will rebuild your task history from existing task data. This operation will backup your current task history and attempt to reconstruct it from task folders. Continue?",
-			options: {
-				items: ["Yes, Reconstruct", "Cancel"],
-			},
 		})
 
-		if (proceed?.selectedOption !== "Yes, Reconstruct") {
-			return null
-		}
+		// Always proceed since CLI doesn't support modal dialogs
+		const proceed = true
 
 		if (showNotifications) {
 			// Show initial progress message

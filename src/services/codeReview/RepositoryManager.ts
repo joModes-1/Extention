@@ -1,7 +1,7 @@
 /**
  * Repository Manager for Villa Code Review
  * 
- * Handles GitHub repository cloning and zip file extraction
+ * Handles GitHub repository downloading and zip file extraction
  * for web-based code review.
  */
 
@@ -13,6 +13,8 @@ import * as crypto from 'crypto';
 import { Logger } from '../../shared/services/Logger';
 
 const execAsync = promisify(exec);
+
+const REPO_METADATA_FILE = 'repositories.json';
 
 export interface GitHubRepoInfo {
   owner: string;
@@ -35,21 +37,81 @@ export interface Repository {
 export class RepositoryManager {
   private reposDir: string;
   private repositories: Map<string, Repository>;
+  private metadataPath: string;
 
   constructor(baseDir?: string) {
     this.reposDir = baseDir || path.join(process.cwd(), '.villa-repos');
+    this.metadataPath = path.join(this.reposDir, REPO_METADATA_FILE);
     this.repositories = new Map();
+    // Load existing repositories
+    this.loadRepositories().catch(err => {
+      Logger.warn('[RepositoryManager] Failed to load existing repos:', err);
+    });
   }
 
   /**
-   * Clone a GitHub repository
+   * Move directory contents recursively preserving structure
+   */
+  private async moveDirectoryContents(srcDir: string, destDir: string): Promise<void> {
+    const entries = await fs.readdir(srcDir, { withFileTypes: true });
+    
+    for (const entry of entries) {
+      const srcPath = path.join(srcDir, entry.name);
+      const destPath = path.join(destDir, entry.name);
+      
+      if (entry.isDirectory()) {
+        // Create destination directory and recurse
+        await fs.mkdir(destPath, { recursive: true });
+        await this.moveDirectoryContents(srcPath, destPath);
+        await fs.rmdir(srcPath);
+      } else {
+        // Move file
+        await fs.rename(srcPath, destPath);
+      }
+    }
+  }
+
+  /**
+   * Load repositories from disk
+   */
+  private async loadRepositories(): Promise<void> {
+    try {
+      const data = await fs.readFile(this.metadataPath, 'utf-8');
+      const repos = JSON.parse(data) as Repository[];
+      for (const repo of repos) {
+        repo.createdAt = new Date(repo.createdAt);
+        this.repositories.set(repo.id, repo);
+      }
+      Logger.info(`[RepositoryManager] Loaded ${repos.length} repositories from disk`);
+    } catch {
+      // File doesn't exist yet, that's ok
+      Logger.info('[RepositoryManager] No existing repositories found');
+    }
+  }
+
+  /**
+   * Save repositories to disk
+   */
+  private async persistRepositories(): Promise<void> {
+    try {
+      await fs.mkdir(this.reposDir, { recursive: true });
+      const repos = Array.from(this.repositories.values());
+      await fs.writeFile(this.metadataPath, JSON.stringify(repos, null, 2));
+    } catch (err) {
+      Logger.error('[RepositoryManager] Failed to persist repositories:', err);
+    }
+  }
+
+  /**
+   * Download a GitHub repository as zip and extract it
+   * Uses HTTP download instead of git clone for reliability
    */
   async cloneGitHubRepo(repoInfo: GitHubRepoInfo): Promise<Repository> {
     const { owner, repo, branch = 'main', token } = repoInfo;
     const repoId = `${owner}_${repo}_${Date.now()}`;
     const localPath = path.join(this.reposDir, repoId);
 
-    Logger.info(`[RepositoryManager] Starting GitHub clone: ${owner}/${repo} (branch: ${branch})`);
+    Logger.info(`[RepositoryManager] Starting GitHub download: ${owner}/${repo} (branch: ${branch})`);
     Logger.info(`[RepositoryManager] Repo ID: ${repoId}`);
     Logger.info(`[RepositoryManager] Local path: ${localPath}`);
 
@@ -72,35 +134,89 @@ export class RepositoryManager {
       await fs.mkdir(this.reposDir, { recursive: true });
       Logger.info('[RepositoryManager] ✓ Directory ready');
 
-      // Build clone URL
-      let cloneUrl = `https://github.com/${owner}/${repo}.git`;
+      // Download zip from GitHub
+      const zipUrl = `https://github.com/${owner}/${repo}/archive/refs/heads/${branch}.zip`;
+      Logger.info(`[RepositoryManager] Downloading from: ${zipUrl}`);
+      
+      const headers: Record<string, string> = {
+        'User-Agent': 'Villa-Code-Review/1.0'
+      };
+      
       if (token) {
-        cloneUrl = `https://${token}@github.com/${owner}/${repo}.git`;
-        Logger.info('[RepositoryManager] Using authenticated clone URL');
+        Logger.info('[RepositoryManager] Using authenticated download');
+        headers['Authorization'] = `token ${token}`;
       }
 
-      // Clone repository
-      Logger.info(`[RepositoryManager] Executing git clone...`);
-      Logger.info(`[RepositoryManager] Command: git clone --depth 1 --branch ${branch} [URL_HIDDEN] "${localPath}"`);
+      const response = await fetch(zipUrl, { headers });
       
-      const { stderr } = await execAsync(
-        `git clone --depth 1 --branch ${branch} "${cloneUrl}" "${localPath}"`,
-        { timeout: 120000 }
-      );
+      if (!response.ok) {
+        if (response.status === 404) {
+          throw new Error(`Repository not found: ${owner}/${repo} (branch: ${branch}). Check the URL and branch name.`);
+        }
+        throw new Error(`Failed to download: HTTP ${response.status} - ${response.statusText}`);
+      }
 
-      if (stderr && !stderr.includes('Cloning into')) {
-        Logger.warn('[RepositoryManager] Git stderr:', stderr);
+      const zipBuffer = Buffer.from(await response.arrayBuffer());
+      Logger.info(`[RepositoryManager] ✓ Downloaded ${zipBuffer.length} bytes`);
+
+      // Save zip file temporarily
+      const zipPath = path.join(this.reposDir, `${repoId}.zip`);
+      Logger.info(`[RepositoryManager] Saving zip to: ${zipPath}`);
+      await fs.writeFile(zipPath, zipBuffer);
+      Logger.info('[RepositoryManager] ✓ Zip saved');
+
+      // Extract zip
+      Logger.info(`[RepositoryManager] Extracting zip to: ${localPath}`);
+      Logger.info(`[RepositoryManager] Platform: ${process.platform}`);
+      
+      // Use unzip command (Unix) or PowerShell (Windows)
+      if (process.platform === 'win32') {
+        Logger.info('[RepositoryManager] Using PowerShell Expand-Archive...');
+        await execAsync(
+          `powershell -command "Expand-Archive -Path '${zipPath}' -DestinationPath '${localPath}' -Force"`,
+          { timeout: 60000 }
+        );
+      } else {
+        Logger.info('[RepositoryManager] Using unzip command...');
+        await fs.mkdir(localPath, { recursive: true });
+        await execAsync(
+          `unzip -q "${zipPath}" -d "${localPath}"`,
+          { timeout: 60000 }
+        );
+      }
+      Logger.info('[RepositoryManager] ✓ Extraction complete');
+
+      // Clean up zip file
+      Logger.info('[RepositoryManager] Cleaning up zip file...');
+      await fs.unlink(zipPath);
+      Logger.info('[RepositoryManager] ✓ Zip file removed');
+
+      // GitHub zip extracts to a subfolder like "repo-branch/"
+      // Move all files from subfolder to root preserving structure
+      const extractedItems = await fs.readdir(localPath);
+      if (extractedItems.length === 1) {
+        const subDir = path.join(localPath, extractedItems[0]);
+        const stat = await fs.stat(subDir);
+        if (stat.isDirectory()) {
+          Logger.info(`[RepositoryManager] Moving files from subfolder: ${extractedItems[0]}`);
+          await this.moveDirectoryContents(subDir, localPath);
+          await fs.rmdir(subDir);
+          Logger.info('[RepositoryManager] ✓ Files moved to root');
+        }
       }
 
       repository.status = 'ready';
-      Logger.info(`[RepositoryManager] ✓ Repository cloned successfully: ${repoId}`);
-      Logger.info(`[RepositoryManager] Status changed: cloning → ready`);
+      Logger.info(`[RepositoryManager] ✓ Repository downloaded successfully: ${repoId}`);
+      Logger.info('[RepositoryManager] Status changed: cloning → ready');
+      
+      // Persist to disk
+      await this.persistRepositories();
 
       return repository;
     } catch (error) {
       repository.status = 'error';
       repository.error = error instanceof Error ? error.message : 'Unknown error';
-      Logger.error(`[RepositoryManager] ✗ Failed to clone repository: ${repoId}`, error);
+      Logger.error(`[RepositoryManager] ✗ Failed to download repository: ${repoId}`, error);
       throw error;
     }
   }
@@ -168,6 +284,9 @@ export class RepositoryManager {
       repository.status = 'ready';
       Logger.info(`[RepositoryManager] ✓ Zip extracted successfully: ${repoId}`);
       Logger.info('[RepositoryManager] Status changed: cloning → ready');
+      
+      // Persist to disk
+      await this.persistRepositories();
 
       return repository;
     } catch (error) {
@@ -223,6 +342,9 @@ export class RepositoryManager {
       
       // Remove from map
       this.repositories.delete(repoId);
+      
+      // Persist to disk
+      await this.persistRepositories();
       
       Logger.info(`[RepositoryManager] ✓ Repository deleted: ${repoId}`);
       return true;

@@ -4,24 +4,29 @@
  */
 
 import type * as vscode from "vscode"
-import { WebviewProvider } from "@/core/webview"
 
-export class CliWebviewProvider extends WebviewProvider {
+export class CliWebviewProvider {
+	private context: vscode.ExtensionContext
+
 	constructor(context: vscode.ExtensionContext) {
-		super(context)
+		this.context = context
 	}
 
-	override getWebviewUrl(path: string): string {
+	getWebviewUrl(path: string): string {
 		// CLI doesn't have webview URLs
 		return `file://${path}`
 	}
 
-	override getCspSource(): string {
+	getCspSource(): string {
 		return "'self'"
 	}
 
-	override isVisible(): boolean {
+	isVisible(): boolean {
 		// CLI is always "visible"
 		return true
+	}
+
+	dispose(): void {
+		// No-op for CLI
 	}
 }

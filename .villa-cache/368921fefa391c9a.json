@@ -1,0 +1,186 @@
+{
+  "issues": [
+    {
+      "message": "Missing space after comma in import statement",
+      "severity": "warning",
+      "line": 1,
+      "column": 24,
+      "ruleId": "comma-spacing",
+      "suggestedFix": {
+        "description": "Add space after comma for consistency",
+        "replacement": "import React, { useState, useRef, useEffect } from 'react';"
+      },
+      "id": "issue_0_1775240680303",
+      "source": "ai"
+    },
+    {
+      "message": "Variable 'emailRef' should be declared with 'const' instead of 'let' as it's never reassigned",
+      "severity": "warning",
+      "line": 6,
+      "column": 3,
+      "ruleId": "prefer-const",
+      "suggestedFix": {
+        "description": "Change 'let' to 'const'",
+        "replacement": "const emailRef = useRef(null);"
+      },
+      "id": "issue_1_1775240680303",
+      "source": "ai"
+    },
+    {
+      "message": "Missing space after closing parenthesis in useEffect",
+      "severity": "warning",
+      "line": 8,
+      "column": 13,
+      "ruleId": "space-before-blocks",
+      "suggestedFix": {
+        "description": "Add space before opening brace",
+        "replacement": "useEffect(() => {"
+      },
+      "id": "issue_2_1775240680303",
+      "source": "ai"
+    },
+    {
+      "message": "Email input has type='text' instead of type='email', which bypasses browser validation",
+      "severity": "warning",
+      "line": 53,
+      "column": 17,
+      "ruleId": "input-type-validation",
+      "suggestedFix": {
+        "description": "Use type='email' for proper email validation",
+        "replacement": "<input type=\"email\" id=\"email\" ref={emailRef} required value={formData.email} onChange={handleChange} className=\"form-control\"/>"
+      },
+      "id": "issue_3_1775240680303",
+      "source": "ai"
+    },
+    {
+      "message": "Sensitive user data stored in localStorage is vulnerable to XSS attacks",
+      "severity": "error",
+      "line": 35,
+      "column": 7,
+      "ruleId": "security-localstorage",
+      "suggestedFix": {
+        "description": "Consider using httpOnly cookies or sessionStorage for sensitive data, and avoid storing complete user objects",
+        "replacement": "// Store only non-sensitive user identifier\nlocalStorage.setItem('userId', response.data.user.id);"
+      },
+      "id": "issue_4_1775240680303",
+      "source": "ai"
+    },
+    {
+      "message": "Missing error handling for potential null reference on emailRef.current",
+      "severity": "warning",
+      "line": 9,
+      "column": 5,
+      "ruleId": "null-check",
+      "suggestedFix": {
+        "description": "Add null check before calling focus()",
+        "replacement": "emailRef.current?.focus();"
+      },
+      "id": "issue_5_1775240680303",
+      "source": "ai"
+    },
+    {
+      "message": "Excessive comments that explain obvious code behavior",
+      "severity": "info",
+      "line": 26,
+      "column": 5,
+      "ruleId": "comment-quality",
+      "suggestedFix": {
+        "description": "Remove or simplify obvious comments",
+        "replacement": "e.preventDefault();"
+      },
+      "id": "issue_6_1775240680303",
+      "source": "ai"
+    },
+    {
+      "message": "Using alert() for user feedback provides poor UX; consider using a toast notification or inline error message",
+      "severity": "warning",
+      "line": 31,
+      "column": 7,
+      "ruleId": "no-alert",
+      "suggestedFix": {
+        "description": "Replace alert with proper UI feedback component",
+        "replacement": "// Use a toast library or state-based error display\nsetSuccessMessage('Login successful!');"
+      },
+      "id": "issue_7_1775240680303",
+      "source": "ai"
+    },
+    {
+      "message": "Console.log statement left in production code",
+      "severity": "warning",
+      "line": 36,
+      "column": 7,
+      "ruleId": "no-console",
+      "suggestedFix": {
+        "description": "Remove console.log or use proper logging library",
+        "replacement": ""
+      },
+      "id": "issue_8_1775240680303",
+      "source": "ai"
+    },
+    {
+      "message": "Missing loading state during async operation",
+      "severity": "warning",
+      "line": 25,
+      "column": 9,
+      "ruleId": "async-loading-state",
+      "suggestedFix": {
+        "description": "Add loading state to disable button and show loading indicator during login",
+        "replacement": "const [isLoading, setIsLoading] = useState(false);\n// In handleSubmit: setIsLoading(true) before request, setIsLoading(false) in finally block"
+      },
+      "id": "issue_9_1775240680303",
+      "source": "ai"
+    },
+    {
+      "message": "No validation for empty formData before submission",
+      "severity": "warning",
+      "line": 25,
+      "column": 9,
+      "ruleId": "form-validation",
+      "suggestedFix": {
+        "description": "Add client-side validation before making API call",
+        "replacement": "if (!formData.email || !formData.password) {\n  alert('Please fill in all fields');\n  return;\n}"
+      },
+      "id": "issue_10_1775240680303",
+      "source": "ai"
+    },
+    {
+      "message": "Hardcoded alert messages should be extracted to constants or i18n",
+      "severity": "info",
+      "line": 31,
+      "column": 7,
+      "ruleId": "no-hardcoded-strings",
+      "suggestedFix": {
+        "description": "Extract strings to constants for maintainability",
+        "replacement": "const MESSAGES = {\n  LOGIN_SUCCESS: 'Login successful!',\n  LOGIN_FAILED: 'Login failed! Please try again.'\n};"
+      },
+      "id": "issue_11_1775240680303",
+      "source": "ai"
+    },
+    {
+      "message": "Missing CSRF protection for authentication endpoint",
+      "severity": "error",
+      "line": 29,
+      "column": 25,
+      "ruleId": "security-csrf",
+      "suggestedFix": {
+        "description": "Implement CSRF token in request headers",
+        "replacement": "const response = await axios.post(`${import.meta.env.VITE_API_URL}/login`, formData, {\n  headers: { 'X-CSRF-Token': getCsrfToken() }\n});"
+      },
+      "id": "issue_12_1775240680303",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 13,
+    "errors": 2,
+    "warnings": 9,
+    "info": 2
+  },
+  "metadata": {
+    "fileName": "src\\components\\Login.jsx",
+    "language": "javascript",
+    "duration": 21608,
+    "cached": false,
+    "timestamp": "2026-04-03T18:24:40.303Z"
+  }
+}

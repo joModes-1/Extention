@@ -387,7 +387,7 @@ export class BannerService {
 		const url = new URL("/banners/v2/messages", ClineEnv.config().apiBaseUrl)
 		url.searchParams.set("ide", this.getIdeType())
 		url.searchParams.set("extension_version", this.hostInfo.extensionVersion)
-		url.searchParams.set("os", OS_MAP[this.hostInfo.os] || "unknown")
+		url.searchParams.set("os", OS_MAP[this.hostInfo.os ?? "unknown"] || "unknown")
 		return url.toString()
 	}
 

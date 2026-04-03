@@ -9,8 +9,8 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { IncomingMessage } from 'http';
 import { URL } from 'url';
 import { Logger } from '../../../shared/services/Logger';
-import type { TerminalSession as ITerminalSession, TerminalDimensions, TerminalConfig, DEFAULT_TERMINAL_CONFIG, TerminalMessage } from '../../../services/workspace/types/index';
-import { generateTerminalId, isTerminalActive, createOutputMessage } from '../../../services/workspace/types/index';
+import type { TerminalMessage } from '../../../services/workspace/types/index';
+import { generateTerminalId, createOutputMessage } from '../../../services/workspace/types/index';
 import { TerminalSession } from './TerminalSession';
 
 /**

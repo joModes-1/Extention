@@ -153,7 +153,7 @@ class ACPEnvServiceClient implements EnvServiceClientInterface {
 		callbacks: StreamingCallbacks<proto.host.TelemetrySettingsEvent>,
 	): () => void {
 		// Send initial telemetry settings (disabled) and return unsubscribe function.
-		callbacks.onResponse(
+		callbacks.onMessage(
 			proto.host.TelemetrySettingsEvent.create({
 				isEnabled: proto.host.Setting.DISABLED,
 			}),

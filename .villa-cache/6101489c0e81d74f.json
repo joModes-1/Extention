@@ -1,0 +1,212 @@
+{
+  "issues": [
+    {
+      "message": "Unused import 'SimpleError' is never used in the code",
+      "severity": "warning",
+      "line": 17,
+      "column": 3,
+      "ruleId": "no-unused-imports",
+      "suggestedFix": {
+        "description": "Remove unused import",
+        "replacement": "import { \n  ProcessRunnerConfig, \n  ProcessInfo, \n  MonitoringOptions,\n  LogStoreOptions as LogStoreOptionsType,\n  ErrorStoreOptions as ErrorStoreOptionsType,\n  LogFilter,\n  LogCursor,\n  LogLevel,\n  StoredError,\n  StoredLog,\n  Result,\n  DEFAULT_MONITORING_OPTIONS,\n  DEFAULT_STORAGE_OPTIONS,\n  DEFAULT_LOG_STORE_OPTIONS,\n  getDataDirectory,\n  getErrorDbPath,\n  getLogDbPath\n} from './types.js';"
+      },
+      "id": "issue_0_1775232636510",
+      "source": "ai"
+    },
+    {
+      "message": "Unused import 'LogCursor' is never used in the code",
+      "severity": "warning",
+      "line": 14,
+      "column": 3,
+      "ruleId": "no-unused-imports",
+      "suggestedFix": {
+        "description": "Remove unused import",
+        "replacement": "import { \n  ProcessRunnerConfig, \n  ProcessInfo, \n  MonitoringOptions,\n  LogStoreOptions as LogStoreOptionsType,\n  ErrorStoreOptions as ErrorStoreOptionsType,\n  LogFilter,\n  LogLevel,\n  StoredError,\n  StoredLog,\n  SimpleError,\n  Result,\n  DEFAULT_MONITORING_OPTIONS,\n  DEFAULT_STORAGE_OPTIONS,\n  DEFAULT_LOG_STORE_OPTIONS,\n  getDataDirectory,\n  getErrorDbPath,\n  getLogDbPath\n} from './types.js';"
+      },
+      "id": "issue_1_1775232636510",
+      "source": "ai"
+    },
+    {
+      "message": "Infinite promise that never resolves will cause the process to hang indefinitely",
+      "severity": "error",
+      "line": 313,
+      "column": 13,
+      "ruleId": "no-infinite-promise",
+      "suggestedFix": {
+        "description": "Replace with a proper event loop wait mechanism",
+        "replacement": "// Keep process alive until signal handlers trigger exit\n      await new Promise<void>((resolve) => {\n        // This will be interrupted by process.exit() in signal handlers\n      });"
+      },
+      "id": "issue_2_1775232636510",
+      "source": "ai"
+    },
+    {
+      "message": "Race condition: Multiple signal handlers can trigger gracefulShutdown simultaneously despite isShuttingDown flag",
+      "severity": "warning",
+      "line": 289,
+      "column": 7,
+      "ruleId": "race-condition",
+      "suggestedFix": {
+        "description": "Use process.once() instead of process.on() to ensure handlers only fire once",
+        "replacement": "process.once('SIGTERM', () => gracefulShutdown('SIGTERM'));\n      process.once('SIGINT', () => gracefulShutdown('SIGINT'));\n      process.once('SIGHUP', () => gracefulShutdown('SIGHUP'));"
+      },
+      "id": "issue_3_1775232636510",
+      "source": "ai"
+    },
+    {
+      "message": "Potential file descriptor leak: temp file may not be cleaned up if unlink fails",
+      "severity": "warning",
+      "line": 827,
+      "column": 15,
+      "ruleId": "resource-leak",
+      "suggestedFix": {
+        "description": "Ensure temp file cleanup in all error paths",
+        "replacement": "try {\n              logs = await fs.readFile(tempPath, 'utf8');\n            } finally {\n              await fs.unlink(tempPath).catch(() => {}); // Always clean up temp file\n            }"
+      },
+      "id": "issue_4_1775232636510",
+      "source": "ai"
+    },
+    {
+      "message": "Inconsistent error handling: Some catch blocks throw, others return error objects",
+      "severity": "warning",
+      "line": 565,
+      "column": 7,
+      "ruleId": "inconsistent-error-handling",
+      "suggestedFix": {
+        "description": "Standardize error handling to always return Result type",
+        "replacement": "} catch (error) {\n      return { \n        success: false, \n        error: error instanceof Error ? error : new Error(String(error))\n      };\n    }"
+      },
+      "id": "issue_5_1775232636510",
+      "source": "ai"
+    },
+    {
+      "message": "Missing null check: storage.close() called without verifying storage is initialized",
+      "severity": "error",
+      "line": 481,
+      "column": 7,
+      "ruleId": "null-safety",
+      "suggestedFix": {
+        "description": "Add null check before calling close()",
+        "replacement": "if (this.storage) {\n        this.storage.close();\n      }"
+      },
+      "id": "issue_6_1775232636510",
+      "source": "ai"
+    },
+    {
+      "message": "Type assertion without validation: args cast to Record<string, unknown> may contain unexpected types",
+      "severity": "warning",
+      "line": 1134,
+      "column": 11,
+      "ruleId": "unsafe-type-assertion",
+      "suggestedFix": {
+        "description": "Add runtime validation for args object",
+        "replacement": "const command = positionals[0];\n    const subcommand = positionals[1];\n\n    // Validate args is an object\n    if (typeof args !== 'object' || args === null) {\n      throw new Error('Invalid arguments object');\n    }"
+      },
+      "id": "issue_7_1775232636510",
+      "source": "ai"
+    },
+    {
+      "message": "Hardcoded exit codes: Using process.exit(0) and process.exit(1) throughout makes testing difficult",
+      "severity": "info",
+      "line": 653,
+      "column": 7,
+      "ruleId": "testability",
+      "suggestedFix": {
+        "description": "Extract exit logic to allow mocking in tests",
+        "replacement": "const exitProcess = (code: number) => {\n  if (process.env.NODE_ENV !== 'test') {\n    process.exit(code);\n  }\n};\n\n// Then use: exitProcess(0) instead of process.exit(0)"
+      },
+      "id": "issue_8_1775232636510",
+      "source": "ai"
+    },
+    {
+      "message": "Potential command injection: remainingArgs passed directly to ProcessMonitor without sanitization",
+      "severity": "error",
+      "line": 1177,
+      "column": 9,
+      "ruleId": "command-injection",
+      "suggestedFix": {
+        "description": "Validate and sanitize command arguments",
+        "replacement": "// Validate command exists and is safe\n      const command = remainingArgs[0];\n      if (!command || command.includes('..') || command.includes('~')) {\n        OutputFormatter.formatError('Invalid command specified');\n        process.exit(1);\n      }\n\n      await ProcessCommands.start({"
+      },
+      "id": "issue_9_1775232636510",
+      "source": "ai"
+    },
+    {
+      "message": "Missing error handling for require() calls - may throw if modules don't exist",
+      "severity": "warning",
+      "line": 751,
+      "column": 13,
+      "ruleId": "unhandled-require",
+      "suggestedFix": {
+        "description": "Add try-catch around require statements",
+        "replacement": "let fs, join, randomUUID;\n      try {\n        ({ promises: fs } = require('fs'));\n        ({ join } = require('path'));\n        ({ randomUUID } = require('crypto'));\n      } catch (error) {\n        throw new Error('Required Node.js modules not available');\n      }"
+      },
+      "id": "issue_10_1775232636510",
+      "source": "ai"
+    },
+    {
+      "message": "Lock acquisition retry logic may cause excessive CPU usage with tight loop",
+      "severity": "warning",
+      "line": 768,
+      "column": 11,
+      "ruleId": "performance",
+      "suggestedFix": {
+        "description": "Add exponential backoff to reduce CPU usage",
+        "replacement": "for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {\n          try {\n            await fs.writeFile(lockFilePath, `${process.pid}:${Date.now()}`, { flag: 'wx' });\n            return true;\n          } catch (error: unknown) {\n            const fsError = error as { code?: string };\n            if (fsError?.code === 'EEXIST') {\n              // ... existing stale lock check ...\n              // Exponential backoff\n              const backoff = RETRY_DELAY_MS * Math.pow(2, attempt);\n              await new Promise(resolve => setTimeout(resolve, backoff + Math.random() * RETRY_DELAY_MS));\n            }"
+      },
+      "id": "issue_11_1775232636510",
+      "source": "ai"
+    },
+    {
+      "message": "Memory leak: activeRunners Map never cleaned up if process crashes before graceful shutdown",
+      "severity": "warning",
+      "line": 195,
+      "column": 3,
+      "ruleId": "memory-leak",
+      "suggestedFix": {
+        "description": "Add cleanup on uncaughtException and unhandledRejection",
+        "replacement": "private static activeRunners = new Map<string, ProcessRunner>();\n\n  static {\n    // Cleanup on unexpected exits\n    process.on('uncaughtException', () => {\n      this.activeRunners.clear();\n    });\n    process.on('unhandledRejection', () => {\n      this.activeRunners.clear();\n    });\n  }"
+      },
+      "id": "issue_12_1775232636510",
+      "source": "ai"
+    },
+    {
+      "message": "Timestamp parsing in filterLogsByDuration doesn't handle invalid ISO dates",
+      "severity": "warning",
+      "line": 906,
+      "column": 9,
+      "ruleId": "error-handling",
+      "suggestedFix": {
+        "description": "Add validation for parsed timestamp",
+        "replacement": "try {\n        const timestamp = new Date(timestampMatch[1]).getTime();\n        if (isNaN(timestamp)) {\n          return true; // Invalid timestamp, keep line\n        }\n        return timestamp >= cutoffTime;\n      } catch (error) {"
+      },
+      "id": "issue_13_1775232636510",
+      "source": "ai"
+    },
+    {
+      "message": "Missing validation: durationSeconds could be negative or zero, causing incorrect filtering",
+      "severity": "warning",
+      "line": 883,
+      "column": 7,
+      "ruleId": "input-validation",
+      "suggestedFix": {
+        "description": "Validate durationSeconds is positive",
+        "replacement": "if (options.durationSeconds && options.durationSeconds > 0) {\n        if (options.durationSeconds < 0) {\n          throw new Error('Duration must be a positive number');\n        }\n        logs = LogCommands.filterLogsByDuration(logs, options.durationSeconds);\n      }"
+      },
+      "id": "issue_14_1775232636510",
+      "source": "ai"
+    }
+  ],
+  "summary": {
+    "total": 15,
+    "errors": 3,
+    "warnings": 11,
+    "info": 1
+  },
+  "metadata": {
+    "fileName": "container\\cli-tools.ts",
+    "language": "typescript",
+    "duration": 40489,
+    "cached": false,
+    "timestamp": "2026-04-03T16:10:36.510Z"
+  }
+}

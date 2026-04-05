@@ -48,6 +48,8 @@ const errorHandler_1 = require("../middleware/errorHandler");
 const types_1 = require("@ai-validator/shared/types");
 // MVP: ProgressiveValidator removed - no chunked validation with ModelRotator
 const logger_1 = require("../config/logger");
+const FileDiscoveryService_1 = require("../services/FileDiscoveryService");
+const ValidationStreamManager_1 = require("../services/ValidationStreamManager");
 const router = (0, express_1.Router)();
 const execFileAsync = (0, util_1.promisify)(child_process_1.execFile);
 function detectLanguageFromFileName(fileName) {
@@ -185,7 +187,56 @@ async function expandRelatedFiles(workspaceRoot, initialAbsoluteFiles, maxDepth,
     }
     return Array.from(visited);
 }
-router.use((0, rateLimiter_1.createBurstLimiter)());
+// File discovery endpoint - Phase 1 of streaming validation
+// Fast workspace scan with cost estimation before validation starts
+const discoverySchema = zod_1.z.object({
+    workspaceRoot: zod_1.z.string().min(1),
+    includePattern: zod_1.z.string().optional(),
+    maxFiles: zod_1.z.number().int().min(1).max(10000).optional(),
+    aiModel: zod_1.z.string().optional() // AI model for cost estimation
+});
+router.post('/discover', (0, validation_1.validateRequest)(discoverySchema), async (req, res, next) => {
+    try {
+        const { workspaceRoot, includePattern, maxFiles, aiModel } = req.body;
+        logger_1.logger.info('[Discovery] Starting file discovery', { workspaceRoot, aiModel });
+        const result = await FileDiscoveryService_1.fileDiscoveryService.discover(workspaceRoot, {
+            includePattern,
+            maxFiles: maxFiles || 1000,
+            aiModel
+        });
+        // Convert Map to plain object for JSON serialization
+        const languagesObj = {};
+        result.languages.forEach((count, lang) => {
+            languagesObj[lang] = count;
+        });
+        res.json({
+            success: true,
+            data: {
+                fileCount: result.fileCount,
+                totalLines: result.totalLines,
+                totalSizeBytes: result.totalSizeBytes,
+                estimatedCost: result.estimatedCost,
+                estimatedTimeSeconds: result.estimatedTimeSeconds,
+                costBreakdown: result.costBreakdown,
+                files: result.files.map(f => ({
+                    path: f.path,
+                    relativePath: f.relativePath,
+                    size: f.size,
+                    language: f.language,
+                    isEntryPoint: f.isEntryPoint,
+                    lineCount: f.lineCount
+                })),
+                largeFiles: result.largeFiles,
+                entryPoints: result.entryPoints,
+                languages: languagesObj
+            }
+        });
+    }
+    catch (error) {
+        next(error);
+    }
+});
+// Existing routes... 
 router.use((0, rateLimiter_1.createRateLimiter)());
 // Streaming validation endpoint for chunked progressive validation
 const streamingSchema = zod_1.z.object({
@@ -198,7 +249,7 @@ const streamingSchema = zod_1.z.object({
         maxIssues: zod_1.z.number().int().min(1).max(1000).optional()
     }).optional()
 });
-router.post('/stream', (0, validation_1.validateRequest)(streamingSchema), async (req, res, next) => {
+router.post('/stream', auth_1.authenticate, (0, validation_1.validateRequest)(streamingSchema), async (req, res, next) => {
     try {
         const { content, fileName, language, preferences } = req.body;
         // Set headers for SSE
@@ -208,7 +259,8 @@ router.post('/stream', (0, validation_1.validateRequest)(streamingSchema), async
         res.setHeader('X-Accel-Buffering', 'no');
         logger_1.logger.info('Starting streaming validation', {
             fileName,
-            contentLength: content.length
+            contentLength: content.length,
+            userId: req.user.id
         });
         // Send initial status
         const sendEvent = (event, data) => {
@@ -228,8 +280,8 @@ router.post('/stream', (0, validation_1.validateRequest)(streamingSchema), async
             preferences,
             mode: 'sync',
             validatorType: types_1.ValidatorType.CODE,
-            userId: req.user?.id || 'anonymous',
-            userPlan: req.user?.plan || types_1.UserPlan.FREE
+            userId: req.user.id,
+            userPlan: req.user.plan
         });
         // Send completion event with all issues
         sendEvent('complete', {
@@ -283,11 +335,11 @@ router.post('/sync', auth_1.authenticate, (0, validation_1.validateRequest)(type
             // If anything goes wrong, just fall back to the provided content.
         }
         // Execute validation with authenticated user
-        const userPlan = req.user?.plan || types_1.UserPlan.PRO;
-        logger_1.logger.info('Sync validation request', { userId: req.user?.id });
+        const userPlan = req.user.plan;
+        logger_1.logger.info('Sync validation request', { userId: req.user.id });
         const result = await (0, orchestrator_1.orchestrateValidation)({
             ...validationRequest,
-            userId: req.user?.id || 'anonymous',
+            userId: req.user.id,
             // Use user's plan from JWT token
             userPlan: userPlan,
             mode: 'sync'
@@ -311,7 +363,7 @@ const scopedSyncSchema = zod_1.z.object({
     }),
     preferences: types_1.ValidationRequestSchema.shape.preferences.optional()
 });
-router.post('/scoped-sync', (0, validation_1.validateRequest)(scopedSyncSchema), async (req, res, next) => {
+router.post('/scoped-sync', auth_1.authenticate, (0, validation_1.validateRequest)(scopedSyncSchema), async (req, res, next) => {
     try {
         const workspaceRoot = path.resolve(process.cwd(), '..', '..');
         const { scope, preferences } = req.body;
@@ -403,8 +455,8 @@ router.post('/scoped-sync', (0, validation_1.validateRequest)(scopedSyncSchema),
                 content,
                 fileName: relFile,
                 language,
-                userId: 'anonymous',
-                userPlan: types_1.UserPlan.PRO,
+                userId: req.user.id,
+                userPlan: req.user.plan,
                 mode: 'sync',
                 preferences
             });
@@ -591,6 +643,186 @@ router.post('/design', auth_1.authenticate, (0, validation_1.validateRequest)(ty
         res.json({
             success: true,
             data: result
+        });
+    }
+    catch (error) {
+        next(error);
+    }
+});
+// ============================================================================
+// Phase 3: Streaming Validation Endpoints
+// ============================================================================
+// Create a streaming validation session
+const streamSessionSchema = zod_1.z.object({
+    workspaceRoot: zod_1.z.string().min(1),
+    filePaths: zod_1.z.array(zod_1.z.string()).min(1),
+    userPlan: zod_1.z.enum(['free', 'pro', 'team']).optional(),
+    options: zod_1.z.object({
+        maxConcurrency: zod_1.z.number().int().min(1).max(10).optional(),
+        batchSize: zod_1.z.number().int().min(1).max(50).optional(),
+        enablePrioritization: zod_1.z.boolean().optional(),
+        cacheValidations: zod_1.z.boolean().optional(),
+        stopOnError: zod_1.z.boolean().optional()
+    }).optional()
+});
+router.post('/stream-session', auth_1.authenticate, (0, validation_1.validateRequest)(streamSessionSchema), async (req, res, next) => {
+    try {
+        const { workspaceRoot, filePaths, userPlan, options = {} } = req.body;
+        const userId = req.user.id;
+        logger_1.logger.info('[StreamSession] Creating stream session', { userId, fileCount: filePaths.length });
+        // Enrich file metadata using discovery service
+        // Don't limit maxFiles here - we need to find all files then filter to requested ones
+        const discovery = await FileDiscoveryService_1.fileDiscoveryService.discover(workspaceRoot, {
+            maxFiles: 10000 // High limit to ensure we find all requested files
+        });
+        // Filter to only requested files
+        const requestedFiles = discovery.files.filter(f => filePaths.includes(f.path) || filePaths.includes(f.relativePath));
+        // Create stream session
+        const session = ValidationStreamManager_1.validationStreamManager.createSession(userId, workspaceRoot, requestedFiles, userPlan, {
+            maxConcurrency: options.maxConcurrency || 3,
+            batchSize: options.batchSize || 5,
+            enablePrioritization: options.enablePrioritization ?? true,
+            cacheValidations: options.cacheValidations ?? true,
+            stopOnError: options.stopOnError ?? false
+        });
+        res.json({
+            success: true,
+            data: {
+                sessionId: session.sessionId,
+                fileCount: requestedFiles.length,
+                estimatedCost: discovery.estimatedCost,
+                estimatedTimeSeconds: discovery.estimatedTimeSeconds,
+                streamUrl: `/api/v1/validate/stream/${session.sessionId}`
+            }
+        });
+    }
+    catch (error) {
+        next(error);
+    }
+});
+// SSE streaming endpoint for real-time validation progress
+router.get('/stream/:sessionId', auth_1.authenticate, async (req, res, next) => {
+    try {
+        const { sessionId } = req.params;
+        const session = ValidationStreamManager_1.validationStreamManager.getSession(sessionId);
+        if (!session) {
+            return res.status(404).json({ success: false, error: 'Session not found' });
+        }
+        // Set SSE headers
+        res.setHeader('Content-Type', 'text/event-stream');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Connection', 'keep-alive');
+        res.setHeader('X-Accel-Buffering', 'no');
+        // Send initial connection event
+        res.write(`event: connected\n`);
+        res.write(`data: ${JSON.stringify({ sessionId, status: session.status })}\n\n`);
+        // Keepalive ping every 30 seconds to prevent connection timeout
+        const keepaliveInterval = setInterval(() => {
+            try {
+                res.write(`event: ping\n`);
+                res.write(`data: ${JSON.stringify({ timestamp: Date.now() })}\n\n`);
+            }
+            catch {
+                // Client disconnected
+                clearInterval(keepaliveInterval);
+            }
+        }, 30000);
+        // Handle client disconnect
+        req.on('close', () => {
+            clearInterval(keepaliveInterval);
+            logger_1.logger.info('[Stream] Client disconnected', { sessionId });
+            if (session.status === 'running') {
+                ValidationStreamManager_1.validationStreamManager.cancelStream(sessionId);
+            }
+        });
+        // Handle different session states
+        if (session.status === 'idle') {
+            ValidationStreamManager_1.validationStreamManager.startStream(sessionId, (event) => {
+                try {
+                    // Write event directly to SSE response
+                    res.write(`event: ${event.type}\n`);
+                    res.write(`data: ${JSON.stringify(event)}\n\n`);
+                    // Close connection if stream is complete
+                    if (event.type === 'stream-complete' || event.type === 'stream-error') {
+                        clearInterval(keepaliveInterval);
+                        res.end();
+                    }
+                }
+                catch (writeError) {
+                    // Client likely disconnected, log but don't crash
+                    logger_1.logger.debug('[Stream] Write failed, client disconnected?', { sessionId, error: writeError?.message || String(writeError) });
+                }
+            }).catch((error) => {
+                const errorMessage = error?.message || error?.toString() || 'Unknown stream error';
+                logger_1.logger.error('[Stream] Failed to start stream', { sessionId, error: errorMessage });
+                try {
+                    res.write(`event: stream-error\n`);
+                    res.write(`data: ${JSON.stringify({ error: errorMessage })}\n\n`);
+                    clearInterval(keepaliveInterval);
+                    res.end();
+                }
+                catch {
+                    // Response already closed
+                }
+            });
+        }
+        else if (session.status === 'running') {
+            // Stream already running - cannot reattach, send error
+            logger_1.logger.warn('[Stream] Session already running', { sessionId });
+            res.write(`event: stream-error\n`);
+            res.write(`data: ${JSON.stringify({ error: 'Session already running - cannot reattach' })}\n\n`);
+            clearInterval(keepaliveInterval);
+            res.end();
+        }
+        else if (session.status === 'completed') {
+            // Stream already completed - send completion
+            const results = ValidationStreamManager_1.validationStreamManager.getResults(sessionId);
+            res.write(`event: stream-complete\n`);
+            res.write(`data: ${JSON.stringify({ sessionId, progress: ValidationStreamManager_1.validationStreamManager.getSessionStatus(sessionId), results })}\n\n`);
+            clearInterval(keepaliveInterval);
+            res.end();
+        }
+        else if (session.status === 'error' || session.status === 'cancelled') {
+            // Stream in error state
+            res.write(`event: stream-error\n`);
+            res.write(`data: ${JSON.stringify({ error: session.error || `Session ${session.status}` })}\n\n`);
+            clearInterval(keepaliveInterval);
+            res.end();
+        }
+    }
+    catch (error) {
+        next(error);
+    }
+});
+// Get stream status (for polling fallback)
+router.get('/stream/:sessionId/status', async (req, res, next) => {
+    try {
+        const { sessionId } = req.params;
+        const progress = ValidationStreamManager_1.validationStreamManager.getSessionStatus(sessionId);
+        const results = ValidationStreamManager_1.validationStreamManager.getResults(sessionId);
+        if (!progress) {
+            return res.status(404).json({ success: false, error: 'Session not found' });
+        }
+        res.json({
+            success: true,
+            data: {
+                progress,
+                results: results.slice(-10) // Return last 10 results
+            }
+        });
+    }
+    catch (error) {
+        next(error);
+    }
+});
+// Cancel stream endpoint
+router.delete('/stream/:sessionId', async (req, res, next) => {
+    try {
+        const { sessionId } = req.params;
+        const cancelled = ValidationStreamManager_1.validationStreamManager.cancelStream(sessionId);
+        res.json({
+            success: cancelled,
+            data: { cancelled }
         });
     }
     catch (error) {

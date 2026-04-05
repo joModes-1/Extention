@@ -1,6 +1,8 @@
 {
   "/login/page": "app/login/page.js",
+  "/signup/page": "app/signup/page.js",
+  "/page": "app/page.js",
   "/api/auth/me/route": "app/api/auth/me/route.js",
-  "/api/auth/login/route": "app/api/auth/login/route.js",
+  "/model-providers/page": "app/model-providers/page.js",
   "/dashboard/page": "app/dashboard/page.js"
 }

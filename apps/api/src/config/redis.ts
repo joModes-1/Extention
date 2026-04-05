@@ -67,8 +67,19 @@ export async function connectRedis(): Promise<RedisClientType | null> {
 }
 
 export async function getRedisClient(): Promise<RedisClientType | null> {
-  if (redisClient) {
+  // Check if we have an existing client that's still connected
+  if (redisClient?.isReady) {
     return redisClient;
+  }
+  
+  // If client exists but is not ready, clean it up
+  if (redisClient) {
+    try {
+      await redisClient.quit();
+    } catch {
+      // ignore
+    }
+    redisClient = null;
   }
   
   try {

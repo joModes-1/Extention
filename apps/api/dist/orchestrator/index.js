@@ -332,46 +332,83 @@ async function runSlicedValidation(validators, content, options, context, fileNa
         logger_1.logger.info(`Processing slice ${i + 1}/${slices.length}`, {
             lines: `${slice.startLine}-${slice.endLine}`
         });
-        // Build context-rich input
-        const sliceInput = buildSliceContext(slice, fileName || 'unknown', totalLines, imports, previousFindings);
-        const runnerInput = {
-            content: sliceInput,
-            fileName: options.fileName,
-            language: options.language,
-            options: {
-                maxIssues: Math.ceil((options.preferences?.maxIssues || 200) / slices.length)
-            }
-        };
-        // Run validators on this slice
-        const sliceResults = await (0, runner_1.runValidators)(validators, runnerInput, context, {
-            priorityMode: true,
-            layeredMode: false,
-            chunkedMode: false,
-            sequential: false,
-            userPlan: context.userPlan
-        });
-        // Adjust line numbers and tag with slice info
-        for (const result of sliceResults) {
-            for (const issue of result.issues || []) {
-                if (!issue.metadata)
-                    issue.metadata = {};
-                issue.metadata.sliceIndex = i;
-                issue.metadata.sliceRange = `${slice.startLine}-${slice.endLine}`;
-                // Make line numbers absolute
-                if (issue.range?.start?.line !== undefined) {
-                    issue.range.start.line += slice.startLine - 1;
+        try {
+            // Build context-rich input
+            const sliceInput = buildSliceContext(slice, fileName || 'unknown', totalLines, imports, previousFindings);
+            const runnerInput = {
+                content: sliceInput,
+                fileName: options.fileName,
+                language: options.language,
+                options: {
+                    maxIssues: Math.ceil((options.preferences?.maxIssues || 200) / slices.length)
                 }
-                if (issue.range?.end?.line !== undefined) {
-                    issue.range.end.line += slice.startLine - 1;
+            };
+            // Run validators on this slice
+            const sliceResults = await (0, runner_1.runValidators)(validators, runnerInput, context, {
+                priorityMode: true,
+                layeredMode: false,
+                chunkedMode: false,
+                sequential: false,
+                userPlan: context.userPlan
+            });
+            // Adjust line numbers and tag with slice info
+            for (const result of sliceResults) {
+                for (const issue of result.issues || []) {
+                    if (!issue.metadata)
+                        issue.metadata = {};
+                    issue.metadata.sliceIndex = i;
+                    issue.metadata.sliceRange = `${slice.startLine}-${slice.endLine}`;
+                    // Make line numbers absolute
+                    if (issue.range?.start?.line !== undefined) {
+                        issue.range.start.line += slice.startLine - 1;
+                    }
+                    if (issue.range?.end?.line !== undefined) {
+                        issue.range.end.line += slice.startLine - 1;
+                    }
                 }
             }
+            allResults.push(...sliceResults);
+            // Update findings for next slice context
+            previousFindings = extractSliceFindings(sliceResults);
+            logger_1.logger.info(`Slice ${i + 1} complete`, {
+                issues: sliceResults.reduce((sum, r) => sum + (r.issues?.length || 0), 0)
+            });
         }
-        allResults.push(...sliceResults);
-        // Update findings for next slice context
-        previousFindings = extractSliceFindings(sliceResults);
-        logger_1.logger.info(`Slice ${i + 1} complete`, {
-            issues: sliceResults.reduce((sum, r) => sum + (r.issues?.length || 0), 0)
-        });
+        catch (sliceError) {
+            // Log slice failure but continue with other slices
+            logger_1.logger.error(`Slice ${i + 1}/${slices.length} failed for ${fileName || 'unknown'}`, {
+                error: sliceError instanceof Error ? sliceError.message : String(sliceError),
+                lines: `${slice.startLine}-${slice.endLine}`
+            });
+            // Add error result for this slice so it's tracked
+            allResults.push({
+                issues: [{
+                        id: `slice-error-${i}-${Date.now()}`,
+                        severity: 'info',
+                        message: `Validation failed for lines ${slice.startLine}-${slice.endLine}: ${sliceError instanceof Error ? sliceError.message : String(sliceError)}`,
+                        source: 'slicer',
+                        ruleId: 'slice-validation-failed',
+                        range: {
+                            start: { line: slice.startLine - 1, character: 0 },
+                            end: { line: slice.endLine - 1, character: 0 }
+                        },
+                        metadata: {
+                            sliceIndex: i,
+                            sliceRange: `${slice.startLine}-${slice.endLine}`,
+                            isSliceError: true,
+                            error: sliceError instanceof Error ? sliceError.message : String(sliceError)
+                        }
+                    }],
+                metadata: {
+                    validatorId: 'slicer',
+                    validatorName: 'FileSlicer',
+                    error: true,
+                    sliceIndex: i
+                }
+            });
+            // Continue with next slice instead of failing entirely
+            continue;
+        }
     }
     return allResults;
 }
@@ -821,14 +858,26 @@ async function orchestrateValidation(options) {
         const sortedIssues = (0, utils_1.sortIssues)(mergedIssues);
         logger_1.logger.info(`Merged ${mergedIssues.length} issues for UI display`);
         // 8. Normalization and AI Reasoning Layer
-        const { normalizedIssues, graph } = await exports.enhancedOrchestrator.normalizationService.normalizeAndBuildGraph(validatorResults);
-        const curatedActions = await exports.enhancedOrchestrator.aiReasoningService.reason(normalizedIssues, graph);
-        logger_1.logger.info(`AI Reasoner curated ${curatedActions.length} actions`);
+        let normalizedIssues = mergedIssues;
+        let curatedActions = [];
+        try {
+            const { normalizedIssues: ni, graph } = await exports.enhancedOrchestrator.normalizationService.normalizeAndBuildGraph(validatorResults);
+            normalizedIssues = ni;
+            curatedActions = await exports.enhancedOrchestrator.aiReasoningService.reason(normalizedIssues, graph);
+            logger_1.logger.info(`AI Reasoner curated ${curatedActions.length} actions`);
+        }
+        catch (reasoningError) {
+            logger_1.logger.error('Normalization/AI reasoning failed, using merged issues:', reasoningError);
+            // Continue with merged issues instead of crashing
+            normalizedIssues = mergedIssues;
+            curatedActions = [];
+        }
         // 9. Calculate confidence
-        const confidence = (0, utils_1.calculateConfidence)(mergedIssues);
+        const confidence = (0, utils_1.calculateConfidence)(normalizedIssues);
         // 10. Filter by priority if needed
         const maxIssues = options.preferences?.maxIssues || 100;
-        const filteredIssues = (0, utils_1.filterIssuesByPriority)(sortedIssues, maxIssues);
+        const sortedNormalizedIssues = (0, utils_1.sortIssues)(normalizedIssues);
+        const filteredIssues = (0, utils_1.filterIssuesByPriority)(sortedNormalizedIssues, maxIssues);
         logger_1.logger.info('Issue counts', {
             rawIssues: rawIssues.length,
             mergedIssues: mergedIssues.length,

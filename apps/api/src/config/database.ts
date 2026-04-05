@@ -8,13 +8,12 @@ export async function connectDatabase(): Promise<void> {
       dbName: config.database.dbName,
       retryWrites: true,
       w: 'majority',
-      serverSelectionTimeoutMS: 30000, // 30 seconds
-      socketTimeoutMS: 45000, // 45 seconds
-      bufferCommands: false, // Disable mongoose buffering
-      maxPoolSize: 10, // Maintain up to 10 socket connections
-      minPoolSize: 5, // Maintain a minimum of 5 socket connections
-      maxIdleTimeMS: 30000, // Close connections after 30 seconds of inactivity
-      waitQueueTimeoutMS: 5000, // Make the client wait up to 5 seconds for a connection to become available
+      serverSelectionTimeoutMS: 30000,
+      socketTimeoutMS: 45000,
+      maxPoolSize: 10,
+      minPoolSize: 5,
+      maxIdleTimeMS: 30000,
+      waitQueueTimeoutMS: 5000,
     });
     
     mongoose.connection.on('error', (error) => {

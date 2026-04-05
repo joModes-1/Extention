@@ -307,6 +307,49 @@ class ValidationClient {
     async sendFeedback(feedback) {
         await this.axios.post('/feedback', feedback);
     }
+    // ============================================================================
+    // Phase 1-3: Streaming Validation API
+    // ============================================================================
+    async discoverFiles(workspaceRoot) {
+        this.throwIfRateLimited();
+        console.log('[VillaExtension] Discovering files for workspace:', workspaceRoot);
+        const resp = await this.axios.post('/validate/discover', {
+            workspaceRoot,
+            maxFiles: 1000
+        });
+        if (resp.status === 429) {
+            return this.handle429AndThrow(resp);
+        }
+        return resp.data;
+    }
+    async createStreamSession(workspaceRoot, filePaths) {
+        this.throwIfRateLimited();
+        console.log('[VillaExtension] Creating stream session for', filePaths.length, 'files');
+        const resp = await this.axios.post('/validate/stream-session', {
+            workspaceRoot,
+            filePaths,
+            userPlan: 'pro',
+            options: {
+                maxConcurrency: 3,
+                batchSize: 5,
+                enablePrioritization: true,
+                cacheValidations: true,
+                stopOnError: false
+            }
+        });
+        if (resp.status === 429) {
+            return this.handle429AndThrow(resp);
+        }
+        return resp.data;
+    }
+    async cancelStream(sessionId) {
+        try {
+            await this.axios.delete(`/validate/stream/${sessionId}`);
+        }
+        catch (error) {
+            console.error('[VillaExtension] Failed to cancel stream:', error);
+        }
+    }
     connectWebSocket() {
         // Non-blocking WebSocket connection
         setImmediate(() => {

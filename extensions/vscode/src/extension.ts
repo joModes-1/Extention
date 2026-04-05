@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as crypto from 'crypto';
 import * as path from 'path';
 import * as fs from 'fs';
+import EventSource from 'eventsource';
 import { DiagnosticsManager } from './diagnostics/DiagnosticsManager';
 import { StatusBarManager } from './ui/StatusBarManager';
 import { ValidationPanel } from './panel/ValidationPanel';
@@ -27,6 +28,10 @@ let authManager: AuthManager | undefined;
 let sidebarProvider: SidebarViewProvider | undefined;
 let clineIncrementalValidator: ClineIncrementalValidator | undefined;
 let memoryManager: ExtensionMemoryManager | undefined;
+
+// Streaming validation state flags (prevent duplicate clicks)
+let isDiscoveryRunning = false;
+let isValidationRunning = false;
 
 // Timeout utility to prevent hanging
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
@@ -887,7 +892,7 @@ async function validateFile(
 }
 
 async function validateWorkspace() {
-    if (!validationClient || !diagnosticsManager || !statusBar) {
+    if (!validationClient || !diagnosticsManager || !statusBar || !configManager) {
         vscode.window.showErrorMessage('Extension not fully initialized yet');
         return;
     }
@@ -902,106 +907,188 @@ async function validateWorkspace() {
         return;
     }
 
-    const includeGlobs = [
-        '**/*.ts',
-        '**/*.tsx',
-        '**/*.js',
-        '**/*.jsx',
-        '**/*.py',
-        '**/*.java',
-        '**/*.cs',
-        '**/*.cpp',
-        '**/*.c'
-    ];
+    const workspaceRoot = folders[0].uri.fsPath;
 
-    const excludeGlob = '{**/node_modules/**,**/dist/**,**/build/**,**/.next/**,**/.git/**,**/out/**,**/coverage/**}';
+    // Prevent duplicate validation
+    if (isDiscoveryRunning || isValidationRunning) {
+        vscode.window.showWarningMessage('Validation already in progress');
+        return;
+    }
+
+    isDiscoveryRunning = true;
+    sb.update('Scanning...', true);
 
     try {
-        // Find ALL files without limit (like the old version's fixEntireProject)
-        const uris: vscode.Uri[] = [];
-
-        for (const g of includeGlobs) {
-            const found = await vscode.workspace.findFiles(g, excludeGlob);
-            for (const u of found) {
-                if (!uris.find(x => x.fsPath === u.fsPath)) uris.push(u);
-            }
+        // Phase 1: Discovery - Fast workspace scan with cost estimation
+        const discoveryResponse = await vc.discoverFiles(workspaceRoot);
+        
+        if (!discoveryResponse.success) {
+            throw new Error(discoveryResponse.error || 'Discovery failed');
         }
 
-        if (uris.length === 0) {
+        const discovery = discoveryResponse.data;
+        isDiscoveryRunning = false;
+
+        if (discovery.fileCount === 0) {
             vscode.window.showInformationMessage('No supported source files found in workspace');
-            statusBar.update('No files', false);
+            sb.update('No files', false);
             return;
         }
 
-        const aggregatedIssues: Issue[] = [];
+        // Show cost/confirmation dialog
+        const confirmMessage = `Found ${discovery.fileCount} files (${(discovery.totalSizeBytes / 1024).toFixed(1)} KB)\n` +
+            `Estimated cost: $${discovery.estimatedCost.toFixed(2)}` +
+            (discovery.costBreakdown ? ` (${discovery.costBreakdown.description})` : '') +
+            `\nEstimated time: ~${Math.ceil(discovery.estimatedTimeSeconds / 60)} min`;
+
+        const shouldProceed = await vscode.window.showInformationMessage(
+            confirmMessage,
+            { modal: true },
+            'Validate',
+            'Cancel'
+        );
+
+        if (shouldProceed !== 'Validate') {
+            sb.update('Ready', false);
+            return;
+        }
+
+        // Phase 2: Create stream session
+        isValidationRunning = true;
+        sb.update(`Starting validation...`, true);
+
+        const filePaths = discovery.files.map((f: any) => f.path);
+        const sessionResponse = await vc.createStreamSession(workspaceRoot, filePaths);
+
+        if (!sessionResponse.success) {
+            throw new Error(sessionResponse.error || 'Failed to create stream session');
+        }
+
+        const { sessionId, streamUrl } = sessionResponse.data;
+
+        // Build full SSE URL (API returns relative path)
+        const apiUrl = configManager?.get('apiUrl') as string || 'http://localhost:3000';
+        const baseUrl = apiUrl.replace(/\/$/, '');
+        const fullStreamUrl = streamUrl.startsWith('http') ? streamUrl : `${baseUrl}${streamUrl}`;
+
+        // Get auth token for SSE connection (EventSource doesn't support headers)
+        const token = await authManager?.getAccessToken();
+        const authStreamUrl = token ? `${fullStreamUrl}?token=${encodeURIComponent(token)}` : fullStreamUrl;
+
+        console.log('[Stream] Connecting to:', authStreamUrl);
+
+        // Phase 3: Connect to SSE stream and validate
+        const aggregatedIssues: any[] = [];
         let validatedCount = 0;
+        let totalFiles = discovery.fileCount;
 
         await vscode.window.withProgress(
             {
                 location: vscode.ProgressLocation.Notification,
-                title: 'AI Validator: Validate Workspace',
+                title: 'AI Validator: Streaming Validation',
                 cancellable: true
             },
             async (progress, token) => {
-                const total = uris.length;
-                sb.update(`Validating workspace... 0/${total}`, true);
-                progress.report({ message: `Validated 0 / ${total}` });
+                return new Promise<void>((resolve, reject) => {
+                    // Connect to SSE stream with auth token in URL
+                    const eventSource = new EventSource(authStreamUrl);
+                    let cancelled = false;
 
-                for (const uri of uris) {
-                    if (token.isCancellationRequested) {
-                        break;
-                    }
+                    token.onCancellationRequested(() => {
+                        cancelled = true;
+                        eventSource.close();
+                        vc.cancelStream(sessionId);
+                        resolve();
+                    });
 
-                    const doc = await vscode.workspace.openTextDocument(uri);
-                    const content = doc.getText();
-                    const filePath = doc.fileName;
+                    eventSource.addEventListener('connected', (event: MessageEvent) => {
+                        console.log('[Stream] Connected:', event.data);
+                    });
 
-                    let result: ValidationResult | undefined;
-                    try {
-                        result = await vc.validateSync({
-                            content,
-                            fileName: filePath,
-                            language: doc.languageId,
-                            preferences: {
-                                maxIssues: (configManager?.get('maxIssues') as number) || 100,
-                                privacyMode: (configManager?.get('privacyMode') as string) || 'local-first',
-                                skipArchitectural: true
-                            }
+                    eventSource.addEventListener('file-start', (event: MessageEvent) => {
+                        const data = JSON.parse(event.data);
+                        sb.update(`Validating ${data.progress.currentFile}/${data.progress.totalFiles}...`, true);
+                        progress.report({ 
+                            message: `Validating ${data.relativePath || 'file'}...`,
+                            increment: 100 / totalFiles 
                         });
-                    } catch (err) {
-                        console.error('[AI Validator] Workspace validation failed for', filePath, err);
-                        validatedCount += 1;
-                        const msg = `Validated ${validatedCount} / ${total}`;
-                        sb.update(`Validating workspace... ${validatedCount}/${total}`, true);
-                        progress.report({ message: msg, increment: (100 / total) });
-                        continue;
-                    }
+                    });
 
-                    validatedCount += 1;
-                    const issues = (result?.issues || []).map((i: any) => ({
-                        ...i,
-                        fileName: i?.fileName || filePath
-                    }));
-                    aggregatedIssues.push(...(issues as any));
+                    eventSource.addEventListener('file-complete', (event: MessageEvent) => {
+                        const data = JSON.parse(event.data);
+                        validatedCount++;
 
-                    if (result?.issues?.length) {
-                        dm.setDiagnostics(uri, result.issues);
-                    }
+                        // Aggregate issues with file path
+                        const issues = (data.result?.issues || []).map((i: any) => ({
+                            ...i,
+                            fileName: data.relativePath
+                        }));
+                        aggregatedIssues.push(...issues);
 
-                    const msg = `Validated ${validatedCount} / ${total}`;
-                    sb.update(`Validating workspace... ${validatedCount}/${total}`, true);
-                    progress.report({ message: msg, increment: (100 / total) });
-                }
+                        // Update diagnostics in real-time
+                        if (issues.length > 0) {
+                            const uri = vscode.Uri.file(data.filePath);
+                            dm.setDiagnostics(uri, issues);
+                        }
+
+                        // Update sidebar in real-time with accumulated results
+                        const partialResult: ValidationResult = {
+                            issues: aggregatedIssues as any,
+                            rawIssues: [],
+                            metadata: {
+                                validatorVersion: 'streaming',
+                                executionTime: 0,
+                                validatorsUsed: ['streaming'],
+                                fileName: `Workspace (${validatedCount}/${totalFiles} files)`
+                            } as any
+                        };
+                        sidebarProvider?.update(partialResult, { appendToHistory: false });
+
+                        sb.update(`Validated ${validatedCount}/${totalFiles} (${aggregatedIssues.length} issues)`, true);
+                        progress.report({ 
+                            message: `Found ${aggregatedIssues.length} issues in ${validatedCount} files`,
+                            increment: 0 
+                        });
+                    });
+
+                    eventSource.addEventListener('file-error', (event: MessageEvent) => {
+                        const data = JSON.parse(event.data);
+                        console.error('[Stream] File error:', data.error);
+                        validatedCount++;
+                    });
+
+                    eventSource.addEventListener('stream-complete', (event: MessageEvent) => {
+                        eventSource.close();
+                        resolve();
+                    });
+
+                    eventSource.addEventListener('stream-error', (event: MessageEvent) => {
+                        eventSource.close();
+                        const data = JSON.parse(event.data);
+                        reject(new Error(data.error || 'Stream error'));
+                    });
+
+                    eventSource.onerror = (error: Event) => {
+                        if (!cancelled) {
+                            console.error('[Stream] SSE error:', error);
+                            eventSource.close();
+                            reject(new Error('Connection lost'));
+                        }
+                    };
+                });
             }
         );
 
+        isValidationRunning = false;
+
+        // Show final results
         const aggregateResult: ValidationResult = {
             issues: aggregatedIssues as any,
             rawIssues: [],
             metadata: {
-                validatorVersion: 'workspace',
+                validatorVersion: 'streaming',
                 executionTime: 0,
-                validatorsUsed: ['workspace'],
+                validatorsUsed: ['streaming'],
                 fileName: `Workspace (${validatedCount} files)`
             } as any
         };
@@ -1010,16 +1097,23 @@ async function validateWorkspace() {
         sidebarProvider?.update(aggregateResult, { appendToHistory: false });
 
         const count = aggregatedIssues.length;
+        const costInfo = discovery.costBreakdown 
+            ? `Cost: $${discovery.estimatedCost.toFixed(2)} (${discovery.costBreakdown.description})`
+            : `Cost: $${discovery.estimatedCost.toFixed(2)}`;
+        
         if (count === 0) {
             statusBar.update('✓ No issues', false);
-            vscode.window.showInformationMessage(`Workspace validated (${validatedCount} files). No issues found.`);
+            vscode.window.showInformationMessage(`Workspace validated (${validatedCount} files, ${costInfo}). No issues found.`);
         } else {
             statusBar.update(`${count} issues found`, false);
-            vscode.window.showInformationMessage(`Workspace validated (${validatedCount} files). Found ${count} issues.`);
+            vscode.window.showInformationMessage(`Workspace validated (${validatedCount} files, ${costInfo}). Found ${count} issues.`);
         }
-    } catch (error) {
+
+    } catch (error: any) {
+        isDiscoveryRunning = false;
+        isValidationRunning = false;
         console.error('[AI Validator] validateWorkspace failed:', error);
-        vscode.window.showErrorMessage('Workspace validation failed');
+        vscode.window.showErrorMessage(`Validation failed: ${error.message}`);
         statusBar.update('Error', false);
     }
 }

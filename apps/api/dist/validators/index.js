@@ -91,25 +91,12 @@ async function getValidatorInstances() {
     if (!loaderRef)
         return instances;
     const plugins = registry.getAll();
-    // MVP default: deterministic-first + a single primary AI reviewer (Claude).
-    // Keep other validators loadable, but do not instantiate them by default.
+    // AI-only mode: only run the AI validator (Claude), skip all deterministic validators
     const allowedIds = new Set([
-        // Deterministic / local validators
-        'eslint',
-        'typescript-validator',
-        'tree-sitter-validator',
-        'dependency-cruiser-validator',
-        // Primary AI validator (Claude)
+        // Primary AI validator only (Claude)
         'anthropic-claude'
     ]);
     const allowedNames = new Set([
-        'eslint',
-        'typescriptvalidator',
-        'typescript validator',
-        'treesittervalidator',
-        'tree sitter validator',
-        'dependency-cruiser-validator',
-        'dependency cruiser validator',
         'anthropic-claude',
         'claude',
         'anthropic'
@@ -118,9 +105,7 @@ async function getValidatorInstances() {
         const pluginId = String(plugin.id ?? '').toLowerCase();
         const pluginName = String(plugin.name ?? '').toLowerCase();
         const isAllowed = allowedIds.has(pluginId) ||
-            allowedNames.has(pluginName) ||
-            // Allow any non-network validators by default (deterministic foundation)
-            plugin?.manifest?.capabilities?.requiresNetwork !== true;
+            allowedNames.has(pluginName);
         if (!isAllowed) {
             logger_1.logger.info(`Skipping non-MVP validator: ${plugin.name} (${plugin.id})`);
             continue;

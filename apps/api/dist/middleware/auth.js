@@ -15,7 +15,8 @@ async function authenticate(req, res, next) {
         const authHeader = req.headers.authorization;
         const token = authHeader?.startsWith('Bearer ')
             ? authHeader.substring(7)
-            : req.cookies?.accessToken;
+            : req.cookies?.accessToken
+                || req.query?.token; // Support token in query param for SSE
         const apiKey = req.headers['x-api-key'];
         // Try API key authentication first
         if (apiKey) {

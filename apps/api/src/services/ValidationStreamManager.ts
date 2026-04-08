@@ -545,7 +545,8 @@ export class ValidationStreamManager {
         throw new Error('Cancelled');
       }
 
-      const content = await fs.readFile(file.path, 'utf-8');
+      // Use provided content for remote validation, or read from disk for local
+      const content = file.content ?? await fs.readFile(file.path, 'utf-8');
       
       if (session.abortController.signal.aborted) {
         throw new Error('Cancelled');

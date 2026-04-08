@@ -10,6 +10,7 @@ export interface DiscoveredFile {
   isEntryPoint: boolean;
   lineCount: number;
   lastModified: Date;
+  content?: string; // For remote validation - file content sent from extension
 }
 
 export interface DiscoveryResult {

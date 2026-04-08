@@ -6,6 +6,7 @@ export interface DiscoveredFile {
     isEntryPoint: boolean;
     lineCount: number;
     lastModified: Date;
+    content?: string;
 }
 export interface DiscoveryResult {
     fileCount: number;

@@ -1,0 +1,35 @@
+
+> villa-code@1.1.3 build C:\Users\USER\Downloads\New folder\Extention-master\extensions\vscode
+> node build.js
+
+asset [1m[32mextension.js[39m[22m 458 KiB [1m[33m[compared for emit][39m[22m [1m[32m[minimized][39m[22m (name: main) 2 related assets
+orphan modules 411 KiB [1m[33m[orphan][39m[22m 97 modules
+runtime modules 2.06 KiB 5 modules
+built modules 884 KiB [1m[33m[built][39m[22m
+  cacheable modules 422 KiB 84 modules
+  + 18 modules
+
+[1m[33mWARNING[39m[22m in [1m../../node_modules/.pnpm/ws@8.17.1/node_modules/ws/lib/buffer-util.js[39m[22m [1m[32m117:23-44[39m[22m
+[1mModule [1m[31mnot found[39m[22m[1m: [1m[31mError[39m[22m[1m: Can't resolve 'bufferutil' in 'C:\Users\USER\Downloads\New folder\Extention-master\node_modules\.pnpm\ws@8.17.1\node_modules\ws\lib'[39m[22m
+ @ ../../node_modules/.pnpm/ws@8.17.1/node_modules/ws/lib/sender.js 11:38-62
+ @ ../../node_modules/.pnpm/ws@8.17.1/node_modules/ws/wrapper.mjs 3:0-37 7:0-79
+ @ ../../node_modules/.pnpm/engine.io-client@6.6.3/node_modules/engine.io-client/build/esm-debug/transports/websocket.node.js 1:0-25 24:19-31
+ @ ../../node_modules/.pnpm/engine.io-client@6.6.3/node_modules/engine.io-client/build/esm-debug/index.js 13:0-69 13:0-69
+ @ ../../node_modules/.pnpm/socket.io-client@4.8.1/node_modules/socket.io-client/build/esm-debug/index.js 62:0-96 62:0-96 62:0-96 62:0-96 62:0-96 62:0-96 62:0-96
+ @ ./src/client/ValidationClient.ts 2:0-38 504:30-32
+ @ ./src/extension.ts 10:0-61 101:35-51 243:35-51
+
+[1m[33mWARNING[39m[22m in [1m../../node_modules/.pnpm/ws@8.17.1/node_modules/ws/lib/validation.js[39m[22m [1m[32m122:24-49[39m[22m
+[1mModule [1m[31mnot found[39m[22m[1m: [1m[31mError[39m[22m[1m: Can't resolve 'utf-8-validate' in 'C:\Users\USER\Downloads\New folder\Extention-master\node_modules\.pnpm\ws@8.17.1\node_modules\ws\lib'[39m[22m
+ @ ../../node_modules/.pnpm/ws@8.17.1/node_modules/ws/lib/sender.js 10:30-53
+ @ ../../node_modules/.pnpm/ws@8.17.1/node_modules/ws/wrapper.mjs 3:0-37 7:0-79
+ @ ../../node_modules/.pnpm/engine.io-client@6.6.3/node_modules/engine.io-client/build/esm-debug/transports/websocket.node.js 1:0-25 24:19-31
+ @ ../../node_modules/.pnpm/engine.io-client@6.6.3/node_modules/engine.io-client/build/esm-debug/index.js 13:0-69 13:0-69
+ @ ../../node_modules/.pnpm/socket.io-client@4.8.1/node_modules/socket.io-client/build/esm-debug/index.js 62:0-96 62:0-96 62:0-96 62:0-96 62:0-96 62:0-96 62:0-96
+ @ ./src/client/ValidationClient.ts 2:0-38 504:30-32
+ @ ./src/extension.ts 10:0-61 101:35-51 243:35-51
+
+2 warnings have detailed information that is not shown.
+Use 'stats.errorDetails: true' resp. '--stats-error-details' to show it.
+
+webpack 5.105.4 compiled with [1m[33m2 warnings[39m[22m in 28278 ms

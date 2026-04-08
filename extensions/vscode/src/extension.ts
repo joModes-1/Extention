@@ -909,7 +909,12 @@ async function validateWorkspace() {
 
     const workspaceRoot = folders[0].uri.fsPath;
 
-    // Prevent duplicate validation
+    // Check if workspace folder actually exists
+    const fs = require('fs');
+    if (!fs.existsSync(workspaceRoot)) {
+        vscode.window.showErrorMessage(`Workspace folder does not exist: ${workspaceRoot}. Please open a valid workspace.`);
+        return;
+    }
     if (isDiscoveryRunning || isValidationRunning) {
         vscode.window.showWarningMessage('Validation already in progress');
         return;
@@ -919,9 +924,10 @@ async function validateWorkspace() {
     sb.update('Scanning...', true);
 
     try {
-        // Phase 1: Discovery - Fast workspace scan with cost estimation
-        const discoveryResponse = await vc.discoverFiles(workspaceRoot);
-        
+        // Phase 1: Discovery - Fast workspace scan with cost estimation (client-side)
+        // Use local file discovery that reads content, works with both local and remote APIs
+        const discoveryResponse = await vc.discoverFilesLocal(workspaceRoot, 1000);
+
         if (!discoveryResponse.success) {
             throw new Error(discoveryResponse.error || 'Discovery failed');
         }
@@ -953,12 +959,18 @@ async function validateWorkspace() {
             return;
         }
 
-        // Phase 2: Create stream session
+        // Phase 2: Create stream session with file contents
         isValidationRunning = true;
         sb.update(`Starting validation...`, true);
 
-        const filePaths = discovery.files.map((f: any) => f.path);
-        const sessionResponse = await vc.createStreamSession(workspaceRoot, filePaths);
+        // Send files with content to support remote APIs
+        const filesWithContent = discovery.files.map((f: any) => ({
+            path: f.path,
+            relativePath: f.relativePath,
+            content: f.content,
+            language: f.language
+        }));
+        const sessionResponse = await vc.createStreamSessionWithFiles(filesWithContent);
 
         if (!sessionResponse.success) {
             throw new Error(sessionResponse.error || 'Failed to create stream session');

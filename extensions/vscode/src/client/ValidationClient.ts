@@ -332,9 +332,9 @@ export class ValidationClient {
 
     async discoverFiles(workspaceRoot: string): Promise<any> {
         this.throwIfRateLimited();
-        
+
         console.log('[VillaExtension] Discovering files for workspace:', workspaceRoot);
-        
+
         const resp = await this.axios.post('/validate/discover', {
             workspaceRoot,
             maxFiles: 1000
@@ -347,17 +347,198 @@ export class ValidationClient {
         return resp.data;
     }
 
+    // Client-side file discovery for remote API support
+    // Scans files locally and returns file list with metadata
+    async discoverFilesLocal(workspaceRoot: string, maxFiles: number = 1000): Promise<any> {
+        const files: Array<{ path: string; relativePath: string; size: number; language: string; content: string }> = [];
+        const largeFiles: Array<{ path: string; relativePath: string; size: number }> = [];
+        const entryPoints: string[] = [];
+        const languages = new Map<string, number>();
+
+        const SUPPORTED_EXTENSIONS = new Map([
+            ['.ts', 'typescript'], ['.tsx', 'typescript'],
+            ['.js', 'javascript'], ['.jsx', 'javascript'],
+            ['.mjs', 'javascript'], ['.cjs', 'javascript'],
+            ['.py', 'python'], ['.java', 'java'],
+            ['.go', 'go'], ['.rs', 'rust'],
+            ['.cpp', 'cpp'], ['.cc', 'cpp'], ['.cxx', 'cpp'],
+            ['.c', 'c'], ['.cs', 'csharp'],
+            ['.rb', 'ruby'], ['.php', 'php'],
+            ['.swift', 'swift'], ['.kt', 'kotlin'],
+            ['.scala', 'scala'], ['.vue', 'vue'],
+            ['.svelte', 'svelte']
+        ]);
+
+        const EXCLUDE_PATTERNS = [
+            'node_modules', 'dist', 'build', 'out', '.git',
+            'coverage', '__tests__', 'test', 'tests', 'spec',
+            '.vscode', '.idea', '.next', '.nuxt',
+            '*.log', '*.lock', '*.min.js', '*.min.css',
+            '*.png', '*.jpg', '*.jpeg', '*.gif', '*.svg',
+            '*.md', '*.txt', '*.json', '*.yaml', '*.yml'
+        ];
+
+        const ENTRY_PATTERNS = [
+            /index\.(ts|tsx|js|jsx|mjs)$/i,
+            /main\.(ts|tsx|js|jsx|mjs)$/i,
+            /app\.(ts|tsx|js|jsx|mjs)$/i,
+            /server\.(ts|tsx|js|jsx|mjs)$/i,
+            /cli\.(ts|tsx|js|jsx|mjs)$/i
+        ];
+
+        const MAX_FILE_SIZE = 1024 * 1024; // 1MB
+
+        function shouldExclude(name: string, relativePath: string): boolean {
+            const normalizedPath = relativePath.replace(/\\/g, '/');
+            return EXCLUDE_PATTERNS.some(pattern => {
+                if (pattern.includes('*')) {
+                    const regex = new RegExp(pattern.replace(/\*/g, '.*').replace(/\./g, '\\.'));
+                    return regex.test(name) || regex.test(normalizedPath);
+                }
+                return name === pattern ||
+                       normalizedPath.includes(`/${pattern}/`) ||
+                       (pattern.startsWith('.') && name.startsWith(pattern));
+            });
+        }
+
+        function detectLanguage(fileName: string): string | null {
+            const ext = path.extname(fileName).toLowerCase();
+            return SUPPORTED_EXTENSIONS.get(ext) || null;
+        }
+
+        function isEntryPoint(fileName: string, relativePath: string): boolean {
+            const normalizedPath = relativePath.replace(/\\/g, '/');
+            return ENTRY_PATTERNS.some(pattern => pattern.test(normalizedPath));
+        }
+
+        async function scanDirectory(currentDir: string, relativeDir: string): Promise<void> {
+            if (files.length >= maxFiles) return;
+
+            const fullDirPath = path.join(currentDir, relativeDir);
+            const entries = await fs.promises.readdir(fullDirPath, { withFileTypes: true });
+
+            for (const entry of entries) {
+                if (files.length >= maxFiles) break;
+
+                const relativePath = relativeDir
+                    ? path.join(relativeDir, entry.name)
+                    : entry.name;
+
+                if (shouldExclude(entry.name, relativePath)) continue;
+
+                if (entry.isDirectory()) {
+                    await scanDirectory(currentDir, relativePath);
+                } else if (entry.isFile()) {
+                    const fullPath = path.join(currentDir, relativePath);
+                    const stats = await fs.promises.stat(fullPath);
+
+                    if (stats.size > MAX_FILE_SIZE) {
+                        largeFiles.push({
+                            path: fullPath,
+                            relativePath,
+                            size: stats.size
+                        });
+                        continue;
+                    }
+
+                    const language = detectLanguage(entry.name);
+                    if (!language) continue;
+
+                    try {
+                        const content = await fs.promises.readFile(fullPath, 'utf-8');
+                        files.push({
+                            path: fullPath,
+                            relativePath,
+                            size: stats.size,
+                            language,
+                            content
+                        });
+
+                        languages.set(language, (languages.get(language) || 0) + 1);
+
+                        if (isEntryPoint(entry.name, relativePath)) {
+                            entryPoints.push(relativePath);
+                        }
+                    } catch (err) {
+                        console.warn(`[VillaExtension] Failed to read file: ${fullPath}`, err);
+                    }
+                }
+            }
+        }
+
+        try {
+            await scanDirectory(workspaceRoot, '');
+        } catch (err) {
+            console.error('[VillaExtension] Failed to scan workspace:', err);
+            throw new Error(`Failed to scan workspace: ${err}`);
+        }
+
+        // Calculate estimates
+        const totalLines = files.reduce((sum, f) => sum + f.content.split(/\r?\n/).length, 0);
+        const totalSizeBytes = files.reduce((sum, f) => sum + f.size, 0);
+        const estimatedCost = Math.round((totalLines * 0.003 + files.length * 0.5) * 100) / 100;
+        const estimatedTimeSeconds = Math.round(files.length * 2.5);
+
+        return {
+            success: true,
+            data: {
+                fileCount: files.length,
+                totalLines,
+                totalSizeBytes,
+                estimatedCost,
+                estimatedTimeSeconds,
+                files,
+                largeFiles,
+                entryPoints,
+                languages: Object.fromEntries(languages),
+                costBreakdown: {
+                    model: 'default',
+                    inputTokens: Math.round(totalLines * 4.5),
+                    outputTokens: files.length * 500,
+                    inputCost: Math.round(totalLines * 0.003 * 1000) / 1000,
+                    outputCost: Math.round(files.length * 0.5 * 1000) / 1000,
+                    description: 'Default (Sonnet-level)'
+                }
+            }
+        };
+    }
+
     async createStreamSession(workspaceRoot: string, filePaths: string[]): Promise<any> {
         this.throwIfRateLimited();
-        
+
         console.log('[VillaExtension] Creating stream session for', filePaths.length, 'files');
-        
+
         const resp = await this.axios.post('/validate/stream-session', {
             workspaceRoot,
             filePaths,
             userPlan: 'pro',
             options: {
                 maxConcurrency: 3,
+                batchSize: 5,
+                enablePrioritization: true,
+                cacheValidations: true,
+                stopOnError: false
+            }
+        });
+
+        if (resp.status === 429) {
+            return this.handle429AndThrow(resp);
+        }
+
+        return resp.data;
+    }
+
+    // Create stream session with file contents (for remote API support)
+    async createStreamSessionWithFiles(files: Array<{ path: string; relativePath: string; content: string; language: string }>): Promise<any> {
+        this.throwIfRateLimited();
+
+        console.log('[VillaExtension] Creating stream session with', files.length, 'files (with content)');
+
+        const resp = await this.axios.post('/validate/stream-session-files', {
+            files,
+            userPlan: 'pro',
+            options: {
+                maxConcurrency: 10,
                 batchSize: 5,
                 enablePrioritization: true,
                 cacheValidations: true,

@@ -39,9 +39,15 @@ async function initializeQueue() {
         return;
     }
     try {
+        const maxRetriesPerRequest = Number(process.env.REDIS_MAX_RETRIES_PER_REQUEST) || 1;
+        const connectTimeout = Number(process.env.REDIS_CONNECT_TIMEOUT_MS) || 2000;
         // Initialize validation queue
         exports.validationQueue = new bullmq_1.Queue('validation', {
-            connection,
+            connection: {
+                ...connection,
+                maxRetriesPerRequest,
+                connectTimeout
+            },
             defaultJobOptions: {
                 removeOnComplete: 100,
                 removeOnFail: 1000,
@@ -53,7 +59,13 @@ async function initializeQueue() {
             }
         });
         // Initialize queue events for monitoring
-        exports.queueEvents = new bullmq_1.QueueEvents('validation', { connection });
+        exports.queueEvents = new bullmq_1.QueueEvents('validation', {
+            connection: {
+                ...connection,
+                maxRetriesPerRequest,
+                connectTimeout
+            }
+        });
         const onCompleted = ({ jobId, returnvalue }) => {
             logger_1.logger.info(`Job ${jobId} completed`);
         };

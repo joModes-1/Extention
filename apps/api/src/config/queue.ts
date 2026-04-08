@@ -55,9 +55,16 @@ export async function initializeQueue(): Promise<void> {
   }
 
   try {
+    const maxRetriesPerRequest = Number(process.env.REDIS_MAX_RETRIES_PER_REQUEST) || 1;
+    const connectTimeout = Number(process.env.REDIS_CONNECT_TIMEOUT_MS) || 2000;
+
     // Initialize validation queue
     validationQueue = new Queue('validation', {
-      connection,
+      connection: {
+        ...(connection as any),
+        maxRetriesPerRequest,
+        connectTimeout
+      },
       defaultJobOptions: {
         removeOnComplete: 100,
         removeOnFail: 1000,
@@ -70,7 +77,13 @@ export async function initializeQueue(): Promise<void> {
     });
 
     // Initialize queue events for monitoring
-    queueEvents = new QueueEvents('validation', { connection });
+    queueEvents = new QueueEvents('validation', {
+      connection: {
+        ...(connection as any),
+        maxRetriesPerRequest,
+        connectTimeout
+      }
+    });
 
     const onCompleted = ({ jobId, returnvalue }: { jobId: string; returnvalue: unknown }) => {
       logger.info(`Job ${jobId} completed`);

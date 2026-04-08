@@ -35,6 +35,8 @@ async function startServer() {
     const disableRedis = process.env.DISABLE_REDIS === 'true';
     const disableQueue = process.env.DISABLE_QUEUE === 'true';
 
+    let redisReady = false;
+
     // Connect to database
     if (!disableDb) {
       try {
@@ -50,11 +52,8 @@ async function startServer() {
     // Connect to Redis with timeout
     if (!disableRedis) {
       try {
-        const redisConnectPromise = connectRedis();
-        const timeoutPromise = new Promise((_, reject) => 
-          setTimeout(() => reject(new Error('Redis connection timeout')), 5000)
-        );
-        await Promise.race([redisConnectPromise, timeoutPromise]);
+        const client = await connectRedis();
+        redisReady = !!client?.isReady;
       } catch (error: any) {
         logger.warn('⚠️ Redis connection failed, continuing without Redis:', error.message);
       }
@@ -63,7 +62,7 @@ async function startServer() {
     }
 
     // Initialize queue (optional, can continue without it)
-    if (!disableQueue && !disableRedis) {
+    if (!disableQueue && !disableRedis && redisReady) {
       try {
         await initializeQueue();
       } catch (error: any) {

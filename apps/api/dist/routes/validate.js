@@ -815,6 +815,70 @@ router.get('/stream/:sessionId/status', async (req, res, next) => {
         next(error);
     }
 });
+// Create a streaming validation session with file contents (for remote API)
+const streamSessionFilesSchema = zod_1.z.object({
+    files: zod_1.z.array(zod_1.z.object({
+        path: zod_1.z.string(),
+        relativePath: zod_1.z.string(),
+        content: zod_1.z.string(),
+        language: zod_1.z.string()
+    })).min(1),
+    userPlan: zod_1.z.enum(['free', 'pro', 'team']).optional(),
+    options: zod_1.z.object({
+        maxConcurrency: zod_1.z.number().int().min(1).max(10).optional(),
+        batchSize: zod_1.z.number().int().min(1).max(50).optional(),
+        enablePrioritization: zod_1.z.boolean().optional(),
+        cacheValidations: zod_1.z.boolean().optional(),
+        stopOnError: zod_1.z.boolean().optional()
+    }).optional()
+});
+router.post('/stream-session-files', auth_1.authenticate, (0, validation_1.validateRequest)(streamSessionFilesSchema), async (req, res, next) => {
+    try {
+        const { files, userPlan, options = {} } = req.body;
+        const userId = req.user.id;
+        logger_1.logger.info('[StreamSessionFiles] Creating stream session with file contents', { userId, fileCount: files.length });
+        // Convert file contents to discovered file format
+        const discoveredFiles = files.map((f) => ({
+            path: f.path,
+            relativePath: f.relativePath,
+            size: Buffer.byteLength(f.content, 'utf8'),
+            language: f.language,
+            isEntryPoint: /index\.(ts|tsx|js|jsx|mjs)$/i.test(f.relativePath) ||
+                /main\.(ts|tsx|js|jsx|mjs)$/i.test(f.relativePath) ||
+                /app\.(ts|tsx|js|jsx|mjs)$/i.test(f.relativePath),
+            lineCount: f.content.split(/\r?\n/).length,
+            lastModified: new Date(),
+            content: f.content // Include content for validation
+        }));
+        // Calculate estimates
+        const totalLines = discoveredFiles.reduce((sum, f) => sum + f.lineCount, 0);
+        const totalSizeBytes = discoveredFiles.reduce((sum, f) => sum + f.size, 0);
+        const estimatedCost = Math.round((totalLines * 0.003 + discoveredFiles.length * 0.5) * 100) / 100;
+        const estimatedTimeSeconds = Math.round(discoveredFiles.length * 2.5);
+        // Create stream session with workspace root from first file
+        const workspaceRoot = files[0]?.path ? files[0].path.replace(files[0].relativePath, '') : '/tmp/workspace';
+        const session = ValidationStreamManager_1.validationStreamManager.createSession(userId, workspaceRoot, discoveredFiles, userPlan, {
+            maxConcurrency: options.maxConcurrency || 10,
+            batchSize: options.batchSize || 5,
+            enablePrioritization: options.enablePrioritization ?? true,
+            cacheValidations: options.cacheValidations ?? true,
+            stopOnError: options.stopOnError ?? false
+        });
+        res.json({
+            success: true,
+            data: {
+                sessionId: session.sessionId,
+                fileCount: discoveredFiles.length,
+                estimatedCost,
+                estimatedTimeSeconds,
+                streamUrl: `/api/v1/validate/stream/${session.sessionId}`
+            }
+        });
+    }
+    catch (error) {
+        next(error);
+    }
+});
 // Cancel stream endpoint
 router.delete('/stream/:sessionId', async (req, res, next) => {
     try {

@@ -534,23 +534,47 @@ export class ValidationClient {
 
         console.log('[VillaExtension] Creating stream session with', files.length, 'files (with content)');
 
-        const resp = await this.axios.post('/validate/stream-session-files', {
-            files,
-            userPlan: 'pro',
-            options: {
-                maxConcurrency: 10,
-                batchSize: 5,
-                enablePrioritization: true,
-                cacheValidations: true,
-                stopOnError: false
+        try {
+            const resp = await this.axios.post('/validate/stream-session-files', {
+                files,
+                userPlan: 'pro',
+                options: {
+                    maxConcurrency: 10,
+                    batchSize: 5,
+                    enablePrioritization: true,
+                    cacheValidations: true,
+                    stopOnError: false
+                }
+            });
+
+            if (resp.status === 429) {
+                return this.handle429AndThrow(resp);
             }
-        });
 
-        if (resp.status === 429) {
-            return this.handle429AndThrow(resp);
+            // Log response for debugging
+            console.log('[VillaExtension] Stream session response:', {
+                status: resp.status,
+                success: resp.data?.success,
+                hasData: !!resp.data?.data,
+                error: resp.data?.error
+            });
+
+            // Handle non-2xx responses
+            if (resp.status >= 400) {
+                const errorMsg = resp.data?.error?.message || resp.data?.message || `HTTP ${resp.status}`;
+                console.error('[VillaExtension] Stream session failed:', errorMsg);
+                return { success: false, error: errorMsg };
+            }
+
+            return resp.data;
+        } catch (error: any) {
+            console.error('[VillaExtension] Stream session error:', error?.message);
+            // Return structured error so caller can check success field
+            return { 
+                success: false, 
+                error: error?.response?.data?.error?.message || error?.response?.data?.message || error?.message || 'Request failed' 
+            };
         }
-
-        return resp.data;
     }
 
     async cancelStream(sessionId: string): Promise<void> {

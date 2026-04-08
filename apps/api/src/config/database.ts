@@ -4,6 +4,12 @@ import { logger } from './logger';
 
 export async function connectDatabase(): Promise<void> {
   try {
+    mongoose.set('bufferCommands', false);
+
+    mongoose.connection.on('connected', () => {
+      logger.info('MongoDB connected');
+    });
+
     await mongoose.connect(config.database.mongoUri, {
       dbName: config.database.dbName,
       retryWrites: true,
@@ -11,9 +17,8 @@ export async function connectDatabase(): Promise<void> {
       serverSelectionTimeoutMS: 30000,
       socketTimeoutMS: 45000,
       maxPoolSize: 10,
-      minPoolSize: 5,
       maxIdleTimeMS: 30000,
-      waitQueueTimeoutMS: 5000,
+      waitQueueTimeoutMS: 30000,
     });
     
     mongoose.connection.on('error', (error) => {

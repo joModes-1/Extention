@@ -6,7 +6,7 @@ services:
     branch: Dashboard
     rootDir: .
     buildCommand: pnpm install --no-frozen-lockfile && pnpm -r --filter=@ai-validator/shared --filter=@ai-validator/validator-sdk --filter=@ai-validator/api run build
-    startCommand: pnpm --filter=@ai-validator/api start
+    startCommand: node apps/api/dist/server.js
     envVars:
       - key: NODE_ENV
         value: production

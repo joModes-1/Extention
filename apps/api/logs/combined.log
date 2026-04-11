@@ -175733,3 +175733,106 @@
 {"level":"info","message":"[Validators] Directory exists: true","service":"api","timestamp":"2026-04-11T04:13:29.226Z"}
 {"level":"info","message":"[Validators] Found directories: claude, dependency-cruiser-validator, eslint, tree-sitter-validator, typescript-validator","service":"api","timestamp":"2026-04-11T04:13:29.227Z"}
 {"level":"info","message":"[Validators] Total loaded 5 validators","service":"api","timestamp":"2026-04-11T04:13:40.598Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-04-11T04:14:47.450Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator (MVP - validation only)","service":"api","timestamp":"2026-04-11T04:14:47.468Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-04-11T04:14:47.469Z"}
+{"level":"info","message":"MongoDB connected","service":"api","timestamp":"2026-04-11T04:14:53.326Z"}
+{"level":"info","message":"✅ Database connected","service":"api","timestamp":"2026-04-11T04:14:53.341Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-04-11T04:14:53.793Z"}
+{"level":"info","message":"Queue system initialized","service":"api","timestamp":"2026-04-11T04:14:54.199Z"}
+{"level":"info","message":"[Validators] Loading validators from: C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\packages\\validators\\code","service":"api","timestamp":"2026-04-11T04:14:54.205Z"}
+{"level":"info","message":"[Validators] Directory exists: true","service":"api","timestamp":"2026-04-11T04:14:54.229Z"}
+{"level":"info","message":"[Validators] Found directories: claude, dependency-cruiser-validator, eslint, tree-sitter-validator, typescript-validator","service":"api","timestamp":"2026-04-11T04:14:54.242Z"}
+{"level":"info","message":"[Validators] Total loaded 5 validators","service":"api","timestamp":"2026-04-11T04:14:55.475Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-04-11T04:14:55.476Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-04-11T04:14:55.477Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-04-11T04:14:55.477Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-04-11T04:14:55.478Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-04-11T04:14:55.479Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-04-11T04:14:55.479Z"}
+{"level":"info","message":"Skipping non-MVP validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-04-11T04:14:55.481Z"}
+{"level":"info","message":"Skipping non-MVP validator: ESLint (eslint)","service":"api","timestamp":"2026-04-11T04:14:55.484Z"}
+{"level":"info","message":"Skipping non-MVP validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-04-11T04:14:55.485Z"}
+{"level":"info","message":"Skipping non-MVP validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-04-11T04:14:55.487Z"}
+{"level":"info","message":"✅ Validator manager initialized with 1 validators.","service":"api","timestamp":"2026-04-11T04:14:55.487Z"}
+{"level":"info","message":"🚀 Server running on http://localhost:3000","service":"api","timestamp":"2026-04-11T04:14:55.496Z"}
+{"level":"info","message":"📡 WebSocket server ready","service":"api","timestamp":"2026-04-11T04:14:55.497Z"}
+{"level":"info","message":"🔐 Environment: development","service":"api","timestamp":"2026-04-11T04:14:55.497Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:15:57 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:15:57.053Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:15:58 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:15:58.016Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:16:02 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:16:02.584Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:16:03 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:16:03.596Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:16:04 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:16:04.592Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:16:05 +0000] \"GET /api/v1/model-providers HTTP/1.1\" 200 717 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:16:05.533Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:16:05 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:16:05.582Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:16:06 +0000] \"GET /api/v1/model-providers HTTP/1.1\" 200 717 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:16:06.486Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:16:06 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:16:06.525Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:16:07 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:16:07.485Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:16:22 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:16:22.778Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:16:34 +0000] \"POST /api/v1/model-providers/models HTTP/1.1\" 200 - \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:16:34.359Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:17:06 +0000] \"POST /api/v1/model-providers/test HTTP/1.1\" 200 16 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:17:06.469Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:17:07 +0000] \"POST /api/v1/model-providers HTTP/1.1\" 201 337 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:17:07.656Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:17:08 +0000] \"GET /api/v1/model-providers HTTP/1.1\" 200 - \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:17:08.716Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:17:15 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:17:15.768Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:17:29 +0000] \"POST /api/v1/model-providers/test HTTP/1.1\" 200 16 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:17:29.212Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:17:43 +0000] \"PATCH /api/v1/model-providers/69d9c52141ffbfdd63d71ef5 HTTP/1.1\" 200 366 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:17:43.639Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:17:44 +0000] \"GET /api/v1/model-providers HTTP/1.1\" 200 - \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:17:44.770Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:18:04 +0000] \"DELETE /api/v1/model-providers/69d68363818e7742e1a977b3 HTTP/1.1\" 200 16 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:18:04.933Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:18:05 +0000] \"GET /api/v1/model-providers HTTP/1.1\" 200 682 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:18:05.958Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:18:18 +0000] \"DELETE /api/v1/model-providers/69d9c52141ffbfdd63d71ef5 HTTP/1.1\" 200 16 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:18:18.040Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:18:19 +0000] \"GET /api/v1/model-providers HTTP/1.1\" 200 339 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:18:19.072Z"}
+{"ip":"::1","level":"error","message":"Invalid or expired token","method":"GET","path":"/api/v1/auth/me","service":"api","stack":"Error: Invalid or expired token\n    at authenticate (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\apps\\api\\src\\middleware\\auth.ts:79:19)\n    at Layer.handle [as handle_request] (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\express@4.21.2\\node_modules\\express\\lib\\router\\layer.js:95:5)\n    at next (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\express@4.21.2\\node_modules\\express\\lib\\router\\route.js:149:13)\n    at Route.dispatch (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\express@4.21.2\\node_modules\\express\\lib\\router\\route.js:119:3)\n    at Layer.handle [as handle_request] (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\express@4.21.2\\node_modules\\express\\lib\\router\\layer.js:95:5)\n    at C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\express@4.21.2\\node_modules\\express\\lib\\router\\index.js:284:15\n    at router.process_params (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\express@4.21.2\\node_modules\\express\\lib\\router\\index.js:346:12)\n    at next (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\express@4.21.2\\node_modules\\express\\lib\\router\\index.js:280:10)\n    at router.handle (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\express@4.21.2\\node_modules\\express\\lib\\router\\index.js:175:3)\n    at router (C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\node_modules\\.pnpm\\express@4.21.2\\node_modules\\express\\lib\\router\\index.js:47:12)","timestamp":"2026-04-11T04:19:22.209Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:19:22 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 401 - \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:19:22.215Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:19:25 +0000] \"POST /api/v1/auth/refresh HTTP/1.1\" 200 269 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:19:25.529Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:19:26 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:19:26.477Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:22:30 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:22:30.263Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-04-11T04:34:53.425Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator (MVP - validation only)","service":"api","timestamp":"2026-04-11T04:34:53.453Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-04-11T04:34:53.463Z"}
+{"level":"info","message":"MongoDB connected","service":"api","timestamp":"2026-04-11T04:35:00.638Z"}
+{"level":"info","message":"✅ Database connected","service":"api","timestamp":"2026-04-11T04:35:00.694Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-04-11T04:35:01.118Z"}
+{"level":"info","message":"Queue system initialized","service":"api","timestamp":"2026-04-11T04:35:01.360Z"}
+{"level":"info","message":"[Validators] Loading validators from: C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\packages\\validators\\code","service":"api","timestamp":"2026-04-11T04:35:01.361Z"}
+{"level":"info","message":"[Validators] Directory exists: true","service":"api","timestamp":"2026-04-11T04:35:01.363Z"}
+{"level":"info","message":"[Validators] Found directories: claude, dependency-cruiser-validator, eslint, tree-sitter-validator, typescript-validator","service":"api","timestamp":"2026-04-11T04:35:01.365Z"}
+{"level":"info","message":"[Validators] Total loaded 5 validators","service":"api","timestamp":"2026-04-11T04:35:30.526Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-04-11T04:35:30.528Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-04-11T04:35:30.528Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-04-11T04:35:30.529Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-04-11T04:35:30.529Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-04-11T04:35:30.530Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-04-11T04:35:30.531Z"}
+{"level":"info","message":"Skipping non-MVP validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-04-11T04:35:30.532Z"}
+{"level":"info","message":"Skipping non-MVP validator: ESLint (eslint)","service":"api","timestamp":"2026-04-11T04:35:30.533Z"}
+{"level":"info","message":"Skipping non-MVP validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-04-11T04:35:30.536Z"}
+{"level":"info","message":"Skipping non-MVP validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-04-11T04:35:30.537Z"}
+{"level":"info","message":"✅ Validator manager initialized with 1 validators.","service":"api","timestamp":"2026-04-11T04:35:30.538Z"}
+{"level":"info","message":"🚀 Server running on http://localhost:3000","service":"api","timestamp":"2026-04-11T04:35:30.552Z"}
+{"level":"info","message":"📡 WebSocket server ready","service":"api","timestamp":"2026-04-11T04:35:30.553Z"}
+{"level":"info","message":"🔐 Environment: development","service":"api","timestamp":"2026-04-11T04:35:30.554Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-04-11T04:52:50.447Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator (MVP - validation only)","service":"api","timestamp":"2026-04-11T04:52:50.465Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-04-11T04:52:50.466Z"}
+{"level":"info","message":"MongoDB connected","service":"api","timestamp":"2026-04-11T04:52:56.303Z"}
+{"level":"info","message":"✅ Database connected","service":"api","timestamp":"2026-04-11T04:52:56.317Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-04-11T04:52:56.675Z"}
+{"level":"info","message":"Queue system initialized","service":"api","timestamp":"2026-04-11T04:52:56.957Z"}
+{"level":"info","message":"[Validators] Loading validators from: C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\packages\\validators\\code","service":"api","timestamp":"2026-04-11T04:52:56.961Z"}
+{"level":"info","message":"[Validators] Directory exists: true","service":"api","timestamp":"2026-04-11T04:52:56.972Z"}
+{"level":"info","message":"[Validators] Found directories: claude, dependency-cruiser-validator, eslint, tree-sitter-validator, typescript-validator","service":"api","timestamp":"2026-04-11T04:52:56.978Z"}
+{"level":"info","message":"[Validators] Total loaded 5 validators","service":"api","timestamp":"2026-04-11T04:52:58.106Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-04-11T04:52:58.107Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-04-11T04:52:58.107Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-04-11T04:52:58.108Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-04-11T04:52:58.109Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-04-11T04:52:58.109Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-04-11T04:52:58.110Z"}
+{"level":"info","message":"Skipping non-MVP validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-04-11T04:52:58.113Z"}
+{"level":"info","message":"Skipping non-MVP validator: ESLint (eslint)","service":"api","timestamp":"2026-04-11T04:52:58.113Z"}
+{"level":"info","message":"Skipping non-MVP validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-04-11T04:52:58.115Z"}
+{"level":"info","message":"Skipping non-MVP validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-04-11T04:52:58.116Z"}
+{"level":"info","message":"✅ Validator manager initialized with 1 validators.","service":"api","timestamp":"2026-04-11T04:52:58.117Z"}
+{"level":"info","message":"🚀 Server running on http://localhost:3000","service":"api","timestamp":"2026-04-11T04:52:58.126Z"}
+{"level":"info","message":"📡 WebSocket server ready","service":"api","timestamp":"2026-04-11T04:52:58.127Z"}
+{"level":"info","message":"🔐 Environment: development","service":"api","timestamp":"2026-04-11T04:52:58.128Z"}

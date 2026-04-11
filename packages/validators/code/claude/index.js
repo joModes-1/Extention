@@ -1,5 +1,6 @@
 const { Validator } = require('@ai-validator/validator-sdk');
 const Anthropic = require('@anthropic-ai/sdk');
+const OpenAI = require('openai');
 
  const AI_REASONING_SYSTEM_PROMPT = `You are Villa AI, a senior engineering reviewer operating as the reasoning layer of a multi-stage validator system.
 Your job is NOT linting. ESLint/TypeScript/tree-sitter handle lint/style and trivial mistakes.
@@ -131,13 +132,15 @@ class AnthropicClaudeValidator extends Validator {
         supportedLanguages: ['*'], // All languages supported - AI can analyze any code
         supportsRewrite: true
       },
-      description: 'Real Anthropic Claude API-powered code validation'
+      description: 'Real Anthropic Claude API-powered code validation (supports Anthropic, OpenAI, OpenRouter)'
     };
 
     // Use REAL Anthropic API (not Groq)
     // Priority: 1) config.apiKey, 2) process.env.ANTHROPIC_API_KEY
     this.apiKey = config.apiKey || process.env.ANTHROPIC_API_KEY;
-    this.client = null; // Will initialize in validate() if needed
+    this.openaiApiKey = config.openaiApiKey || process.env.OPENAI_API_KEY;
+    this.client = null; // Will initialize in validate() if needed (Anthropic)
+    this.openaiClient = null; // OpenAI-compatible client (for OpenRouter, OpenAI)
 
     // Read model fresh from environment each time to allow hot config changes
     this.getModel = () => process.env.ANTHROPIC_MODEL || 'claude-3-5-sonnet-latest';
@@ -145,29 +148,68 @@ class AnthropicClaudeValidator extends Validator {
   }
 
   async validate(input, context) {
+    // Get provider type from context (anthropic, openai, openrouter, custom)
+    const providerType = context?.provider || 'anthropic';
+    
     // Get API key: priority 1) this.apiKey (env from constructor), 2) context.apiKey (stored provider fallback)
     const apiKey = this.apiKey || context?.apiKey;
     
-    // Initialize client if not already done or if we have a new key
-    if (!this.client || (apiKey && apiKey !== this._lastUsedApiKey)) {
-      if (apiKey) {
-        this.client = new Anthropic({ apiKey });
-        this._lastUsedApiKey = apiKey;
-      }
-    }
-
-    if (!this.client) {
-      return {
-        issues: [],
-        status: 'failed',
-        metadata: {
-          error: 'Anthropic API key not configured. Set ANTHROPIC_API_KEY in .env or add a provider in the web dashboard.',
-          isAiValidator: true,
-          tokensUsed: 0,
-          model: this.getModel(),
-          validatorId: 'anthropic-claude'
+    // Get base URL for custom providers (OpenRouter, etc.)
+    const baseUrl = context?.baseUrl;
+    
+    // Determine if we should use OpenAI-compatible API
+    const useOpenAI = ['openai', 'openrouter', 'custom'].includes(providerType);
+    
+    if (useOpenAI) {
+      // Initialize OpenAI-compatible client
+      if (!this.openaiClient || (apiKey && apiKey !== this._lastUsedOpenAIKey)) {
+        if (apiKey) {
+          const clientConfig = { apiKey };
+          if (baseUrl) {
+            clientConfig.baseURL = baseUrl;
+          }
+          this.openaiClient = new OpenAI(clientConfig);
+          this._lastUsedOpenAIKey = apiKey;
         }
-      };
+      }
+      
+      if (!this.openaiClient) {
+        return {
+          issues: [],
+          status: 'failed',
+          metadata: {
+            error: 'API key not configured. Set API key in .env or add a provider in the web dashboard.',
+            isAiValidator: true,
+            tokensUsed: 0,
+            model: context?.model || 'gpt-4o-mini',
+            provider: providerType,
+            validatorId: 'anthropic-claude'
+          }
+        };
+      }
+    } else {
+      // Initialize Anthropic client
+      if (!this.client || (apiKey && apiKey !== this._lastUsedApiKey)) {
+        if (apiKey) {
+          this.client = new Anthropic({ apiKey });
+          this._lastUsedApiKey = apiKey;
+        }
+      }
+
+      if (!this.client) {
+        return {
+          issues: [],
+          status: 'failed',
+          metadata: {
+            error: 'Anthropic API key not configured. Set ANTHROPIC_API_KEY in .env or add a provider in the web dashboard.',
+            isAiValidator: true,
+            tokensUsed: 0,
+            model: this.getModel(),
+            provider: providerType,
+            validatorId: 'anthropic-claude'
+          }
+        };
+      }
     }
 
     // Check privacy mode
@@ -401,37 +443,82 @@ OUTPUT FORMAT - Return ONLY valid JSON:
 
 If no issues in a category, return empty array for that category.`;
 
-    const createMessage = async (model) => {
-      return this.client.messages.create({
-        model,
-        max_tokens: this.maxTokens,
-        system: AI_REASONING_SYSTEM_PROMPT,
-        messages: [
-          { role: 'user', content: prompt }
-        ]
-      });
-    };
-
-    let message;
+    // Get provider type from context
+    const providerType = context?.provider || 'anthropic';
+    const useOpenAI = ['openai', 'openrouter', 'custom'].includes(providerType);
     const primaryModel = context?.model || this.getModel();
-    try {
-      message = await createMessage(primaryModel);
-    } catch (err) {
-      const status = err?.status;
-      const msg = String(err?.message ?? '');
-      const isModelNotFound = status === 404 && (msg.includes('model:') || msg.toLowerCase().includes('not_found'));
-      if (!isModelNotFound || primaryModel === 'claude-3-5-sonnet-latest') {
-        throw err;
+    
+    let message;
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let responseContent = '';
+    
+    if (useOpenAI && this.openaiClient) {
+      // Use OpenAI-compatible API (OpenRouter, OpenAI, etc.)
+      const createOpenAICompletion = async (model) => {
+        const response = await this.openaiClient.chat.completions.create({
+          model,
+          max_tokens: this.maxTokens,
+          messages: [
+            { role: 'system', content: AI_REASONING_SYSTEM_PROMPT },
+            { role: 'user', content: prompt }
+          ]
+        });
+        return response;
+      };
+      
+      try {
+        const response = await createOpenAICompletion(primaryModel);
+        inputTokens = response.usage?.prompt_tokens || 0;
+        outputTokens = response.usage?.completion_tokens || 0;
+        responseContent = response.choices?.[0]?.message?.content || '';
+      } catch (err) {
+        const status = err?.status || err?.response?.status;
+        const msg = String(err?.message ?? '');
+        const isModelNotFound = status === 404 || msg.toLowerCase().includes('model') || msg.toLowerCase().includes('not found');
+        if (!isModelNotFound) {
+          throw err;
+        }
+        // Fallback to a common model
+        const fallbackModel = 'gpt-4o-mini';
+        const response = await createOpenAICompletion(fallbackModel);
+        inputTokens = response.usage?.prompt_tokens || 0;
+        outputTokens = response.usage?.completion_tokens || 0;
+        responseContent = response.choices?.[0]?.message?.content || '';
       }
-      // Fallback to a stable alias that should exist across accounts.
-      message = await createMessage('claude-3-5-sonnet-latest');
+    } else {
+      // Use Anthropic API
+      const createMessage = async (model) => {
+        return this.client.messages.create({
+          model,
+          max_tokens: this.maxTokens,
+          system: AI_REASONING_SYSTEM_PROMPT,
+          messages: [
+            { role: 'user', content: prompt }
+          ]
+        });
+      };
+      
+      try {
+        message = await createMessage(primaryModel);
+      } catch (err) {
+        const status = err?.status;
+        const msg = String(err?.message ?? '');
+        const isModelNotFound = status === 404 && (msg.includes('model:') || msg.toLowerCase().includes('not_found'));
+        if (!isModelNotFound || primaryModel === 'claude-3-5-sonnet-latest') {
+          throw err;
+        }
+        // Fallback to a stable alias that should exist across accounts.
+        message = await createMessage('claude-3-5-sonnet-latest');
+      }
+      
+      inputTokens = message.usage?.input_tokens || 0;
+      outputTokens = message.usage?.output_tokens || 0;
+      responseContent = message.content?.[0]?.text || '';
     }
-
-    const inputTokens = message.usage?.input_tokens || 0;
-    const outputTokens = message.usage?.output_tokens || 0;
-    const content = message.content?.[0]?.text || '';
-    const tokensUsed = (inputTokens + outputTokens) || this.estimateTokensFromText(prompt) + this.estimateTokensFromText(content);
-    const analysis = this.parseMultiReasonerResponse(content);
+    
+    const tokensUsed = (inputTokens + outputTokens) || this.estimateTokensFromText(prompt) + this.estimateTokensFromText(responseContent);
+    const analysis = this.parseMultiReasonerResponse(responseContent);
     
     // Combine all issues with category tags
     const allIssues = [
@@ -457,11 +544,14 @@ If no issues in a category, return empty array for that category.`;
 
     const executionTime = Date.now() - startTime;
     
+    // Determine validator name based on provider
+    const validatorNamePrefix = useOpenAI ? (providerType === 'openrouter' ? 'openrouter' : 'openai') : 'anthropic';
+    
     return {
       issues,
       status: 'succeeded',
       metadata: {
-        validatorName: `anthropic:${primaryModel}`,
+        validatorName: `${validatorNamePrefix}:${primaryModel}`,
         validatorVersion: this.manifest.version,
         executionTime,
         tokensUsed,
@@ -469,12 +559,13 @@ If no issues in a category, return empty array for that category.`;
         outputTokens,
         costEstimate: this.calculateCost(tokensUsed),
         model: primaryModel,
+        provider: providerType,
         confidence: 0.9,
         mode: 'multi-reasoner',
         securityCount: analysis.securityIssues?.length || 0,
         flowCount: analysis.flowIssues?.length || 0,
         bugCount: analysis.bugIssues?.length || 0,
-        isRealClaude: true,
+        isRealClaude: !useOpenAI,
         isAiValidator: true,
         validatorId: 'anthropic-claude'
       }

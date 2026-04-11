@@ -830,18 +830,37 @@ export async function orchestrateValidation(
     // Fetch stored provider API key to pass as context (validator will use as fallback if .env fails)
     let storedApiKey: string | undefined;
     let storedModel: string | undefined;
+    let storedProvider: string | undefined;
+    let storedBaseUrl: string | undefined;
     const aiValidatorsAll = instancesToRun.filter(v => v.manifest.capabilities?.requiresNetwork);
     logger.info('AI validators requiring network', { count: aiValidatorsAll.length, userId: options.userId });
     if (aiValidatorsAll.length > 0) {
       try {
-        const provider = await ModelProvider.findOne({ userId: options.userId, provider: 'anthropic' }).sort({ updatedAt: -1 });
-        logger.info('ModelProvider query result', { userId: options.userId, found: !!provider, providerId: provider?._id });
+        // Fetch any configured provider (prioritize: openrouter, openai, anthropic, google, azure, custom)
+        const providers = await ModelProvider.find({ userId: options.userId }).sort({ updatedAt: -1 });
+        logger.info('ModelProvider query result', { userId: options.userId, count: providers.length });
+        
+        // Priority order: openrouter (most flexible), openai, anthropic, google, azure, custom
+        const priorityOrder = ['openrouter', 'openai', 'anthropic', 'google', 'azure', 'custom'];
+        let provider = providers.find(p => priorityOrder.includes(p.provider));
+        
+        // If no priority provider found, use the first available
+        if (!provider && providers.length > 0) {
+          provider = providers[0];
+        }
+        
         if (provider) {
           storedApiKey = provider.apiKey;
           storedModel = provider.defaultModel;
-          logger.info('Found stored anthropic provider key for user (will use as fallback)', { userId: options.userId, model: provider.defaultModel });
+          storedProvider = provider.provider;
+          storedBaseUrl = provider.baseUrl;
+          logger.info('Found stored provider key for user', { 
+            userId: options.userId, 
+            provider: provider.provider, 
+            model: provider.defaultModel 
+          });
         } else {
-          logger.warn('No stored anthropic provider found for user', { userId: options.userId });
+          logger.warn('No stored provider found for user', { userId: options.userId });
         }
       } catch (e) {
         logger.error('Failed to fetch stored provider for user', { userId: options.userId, error: e });
@@ -881,7 +900,9 @@ export async function orchestrateValidation(
           multiFileMode: false, // Validators run in single-file mode
           fileList: undefined,
           apiKey: storedApiKey, // Pass stored provider key for fallback
-          model: storedModel // Pass stored provider model selection
+          model: storedModel, // Pass stored provider model selection
+          provider: storedProvider, // Pass provider type (openai, anthropic, openrouter, etc.)
+          baseUrl: storedBaseUrl // Pass custom base URL for OpenRouter/custom providers
         };
         
         logger.info(`Running ${instancesToRun.length} validators on ${file.name}`);
@@ -935,6 +956,8 @@ export async function orchestrateValidation(
         fileList: options.fileList,
         apiKey: storedApiKey, // Pass stored provider key to validators
         model: storedModel, // Pass stored provider model selection
+        provider: storedProvider, // Pass provider type (openai, anthropic, openrouter, etc.)
+        baseUrl: storedBaseUrl, // Pass custom base URL for OpenRouter/custom providers
         workspaceGraphSummary // Pass workspace graph for AI context
       };
 

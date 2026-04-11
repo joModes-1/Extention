@@ -8,19 +8,19 @@ const errorHandler_1 = require("../middleware/errorHandler");
 const ModelProvider_1 = require("../models/ModelProvider");
 const router = (0, express_1.Router)();
 const ProviderSchema = zod_1.z.object({
-    provider: zod_1.z.enum(['openai', 'anthropic', 'google', 'azure', 'custom']),
+    provider: zod_1.z.enum(['openai', 'anthropic', 'google', 'azure', 'openrouter', 'custom']),
     name: zod_1.z.string().min(1).max(80),
     apiKey: zod_1.z.string().min(1),
     defaultModel: zod_1.z.string().min(1).optional(),
     baseUrl: zod_1.z.string().url().optional().or(zod_1.z.literal(''))
 });
 const ListModelsSchema = zod_1.z.object({
-    provider: zod_1.z.enum(['openai', 'anthropic', 'google', 'azure', 'custom']),
+    provider: zod_1.z.enum(['openai', 'anthropic', 'google', 'azure', 'openrouter', 'custom']),
     apiKey: zod_1.z.string().min(1),
     baseUrl: zod_1.z.string().url().optional().or(zod_1.z.literal(''))
 });
 const TestSchema = zod_1.z.object({
-    provider: zod_1.z.enum(['openai', 'anthropic', 'google', 'azure', 'custom']),
+    provider: zod_1.z.enum(['openai', 'anthropic', 'google', 'azure', 'openrouter', 'custom']),
     apiKey: zod_1.z.string().min(1),
     model: zod_1.z.string().min(1),
     baseUrl: zod_1.z.string().url().optional().or(zod_1.z.literal(''))
@@ -74,6 +74,26 @@ async function listModelsBestEffort(input) {
         const ids = Array.isArray(json?.data) ? json.data.map((m) => m.id).filter(Boolean) : [];
         return ids;
     }
+    // OpenRouter: fetch models from API (OpenAI-compatible)
+    if (provider === 'openrouter') {
+        const baseUrl = input.baseUrl?.trim() || 'https://openrouter.ai/api/v1';
+        const res = await fetch(`${baseUrl}/models`, {
+            headers: {
+                'Authorization': `Bearer ${input.apiKey}`,
+                'HTTP-Referer': 'https://dashboard.local',
+                'X-Title': 'AI Validation Dashboard'
+            }
+        });
+        if (!res.ok) {
+            const body = await res.text();
+            console.error('[listModelsBestEffort] OpenRouter error:', res.status, body);
+            throw { status: res.status, body };
+        }
+        const json = await res.json();
+        // OpenRouter returns { data: [{ id, name, ... }] }
+        const ids = Array.isArray(json?.data) ? json.data.map((m) => m.id).filter(Boolean) : [];
+        return ids;
+    }
     return [];
 }
 async function testModelBestEffort(input) {
@@ -115,6 +135,30 @@ async function testModelBestEffort(input) {
         if (!res.ok) {
             const errorBody = await res.text();
             console.error('[testModelBestEffort] Anthropic error:', res.status, errorBody);
+            throw { status: res.status, body: errorBody };
+        }
+        return true;
+    }
+    // OpenRouter: OpenAI-compatible API format
+    if (provider === 'openrouter') {
+        const baseUrl = input.baseUrl?.trim() || 'https://openrouter.ai/api/v1';
+        const res = await fetch(`${baseUrl}/chat/completions`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${input.apiKey}`,
+                'Content-Type': 'application/json',
+                'HTTP-Referer': 'https://dashboard.local',
+                'X-Title': 'AI Validation Dashboard'
+            },
+            body: JSON.stringify({
+                model: input.model,
+                messages: [{ role: 'user', content: 'ping' }],
+                max_tokens: 1
+            })
+        });
+        if (!res.ok) {
+            const errorBody = await res.text();
+            console.error('[testModelBestEffort] OpenRouter error:', res.status, errorBody);
             throw { status: res.status, body: errorBody };
         }
         return true;

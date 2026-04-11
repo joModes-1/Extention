@@ -175653,3 +175653,83 @@
 {"durationMs":28763,"filesCompleted":6,"filesFailed":0,"level":"info","message":"[StreamManager] Stream completed","service":"api","sessionId":"stream_1775686852495_6b5f2bb1-f724-4e83-81d6-d29fec3817e1","timestamp":"2026-04-08T22:21:21.258Z"}
 {"level":"info","message":"::ffff:127.0.0.1 - - [08/Apr/2026:22:21:21 +0000] \"GET /api/v1/validate/stream/stream_1775686852495_6b5f2bb1-f724-4e83-81d6-d29fec3817e1?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2OWQ2ODMyODgxOGU3NzQyZTFhOTc3OWIiLCJlbWFpbCI6Im1vZGVzMUBnbWFpbC5jb20iLCJwbGFuIjoiZnJlZSIsImlhdCI6MTc3NTY4Njc4NiwiZXhwIjoxNzc1Njg4NTg2fQ.SHJw75yfIsy1Q_mqdtl3UEhFpozCWPJjEjsnzyASQkk HTTP/1.1\" 200 - \"-\" \"-\"","service":"api","timestamp":"2026-04-08T22:21:21.260Z"}
 {"level":"info","message":"[Stream] Client disconnected","service":"api","sessionId":"stream_1775686852495_6b5f2bb1-f724-4e83-81d6-d29fec3817e1","timestamp":"2026-04-08T22:21:21.277Z"}
+{"level":"info","message":"::ffff:127.0.0.1 - - [08/Apr/2026:22:45:42 +0000] \"POST /api/v1/auth/refresh HTTP/1.1\" 200 269 \"-\" \"axios/1.12.2\"","service":"api","timestamp":"2026-04-08T22:45:42.155Z"}
+{"level":"info","message":"::ffff:127.0.0.1 - - [08/Apr/2026:22:45:42 +0000] \"POST /api/v1/auth/refresh HTTP/1.1\" 200 269 \"-\" \"axios/1.12.2\"","service":"api","timestamp":"2026-04-08T22:45:42.206Z"}
+{"level":"info","message":"::ffff:127.0.0.1 - - [08/Apr/2026:22:45:44 +0000] \"POST /api/v1/auth/refresh HTTP/1.1\" 200 269 \"-\" \"axios/1.12.2\"","service":"api","timestamp":"2026-04-08T22:45:44.439Z"}
+{"level":"info","message":"::ffff:127.0.0.1 - - [08/Apr/2026:22:45:44 +0000] \"POST /api/v1/auth/refresh HTTP/1.1\" 200 269 \"-\" \"axios/1.12.2\"","service":"api","timestamp":"2026-04-08T22:45:44.453Z"}
+{"level":"info","message":"[StreamManager] Session cleaned up","service":"api","sessionId":"stream_1775686577050_7452b2ef-4213-4484-be41-dcb1e40fbae0","timestamp":"2026-04-08T23:16:48.126Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-04-11T03:47:59.310Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator (MVP - validation only)","service":"api","timestamp":"2026-04-11T03:47:59.430Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-04-11T03:47:59.432Z"}
+{"level":"info","message":"MongoDB connected","service":"api","timestamp":"2026-04-11T03:48:05.150Z"}
+{"level":"info","message":"✅ Database connected","service":"api","timestamp":"2026-04-11T03:48:05.154Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-04-11T03:48:05.518Z"}
+{"level":"info","message":"Queue system initialized","service":"api","timestamp":"2026-04-11T03:48:05.838Z"}
+{"level":"info","message":"[Validators] Loading validators from: C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\packages\\validators\\code","service":"api","timestamp":"2026-04-11T03:48:05.840Z"}
+{"level":"info","message":"[Validators] Directory exists: true","service":"api","timestamp":"2026-04-11T03:48:05.845Z"}
+{"level":"info","message":"[Validators] Found directories: claude, dependency-cruiser-validator, eslint, tree-sitter-validator, typescript-validator","service":"api","timestamp":"2026-04-11T03:48:05.849Z"}
+{"level":"info","message":"[Validators] Total loaded 5 validators","service":"api","timestamp":"2026-04-11T03:48:38.561Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-04-11T03:48:38.562Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-04-11T03:48:38.563Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-04-11T03:48:38.563Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-04-11T03:48:38.564Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-04-11T03:48:38.565Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-04-11T03:48:38.566Z"}
+{"level":"info","message":"Skipping non-MVP validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-04-11T03:48:38.567Z"}
+{"level":"info","message":"Skipping non-MVP validator: ESLint (eslint)","service":"api","timestamp":"2026-04-11T03:48:38.569Z"}
+{"level":"info","message":"Skipping non-MVP validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-04-11T03:48:38.571Z"}
+{"level":"info","message":"Skipping non-MVP validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-04-11T03:48:38.571Z"}
+{"level":"info","message":"✅ Validator manager initialized with 1 validators.","service":"api","timestamp":"2026-04-11T03:48:38.577Z"}
+{"level":"info","message":"🚀 Server running on http://localhost:3000","service":"api","timestamp":"2026-04-11T03:48:38.588Z"}
+{"level":"info","message":"📡 WebSocket server ready","service":"api","timestamp":"2026-04-11T03:48:38.589Z"}
+{"level":"info","message":"🔐 Environment: development","service":"api","timestamp":"2026-04-11T03:48:38.589Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:49:18 +0000] \"POST /api/v1/auth/login HTTP/1.1\" 200 564 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:49:18.502Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:49:21 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:49:21.813Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:49:22 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:49:22.946Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:49:24 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:49:24.001Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:49:25 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:49:25.197Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:49:26 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:49:26.258Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:49:31 +0000] \"GET /api/v1/model-providers HTTP/1.1\" 200 374 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:49:31.424Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:49:32 +0000] \"GET /api/v1/model-providers HTTP/1.1\" 200 374 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:49:32.462Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:49:34 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:49:34.302Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:49:35 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:49:35.454Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:49:36 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:49:36.554Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:49:53 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:49:53.921Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:50:20 +0000] \"POST /api/v1/model-providers/models HTTP/1.1\" 200 263 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:50:20.102Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:50:55 +0000] \"POST /api/v1/model-providers/test HTTP/1.1\" 200 16 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:50:55.919Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:50:57 +0000] \"POST /api/v1/model-providers HTTP/1.1\" 201 366 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:50:57.557Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:50:58 +0000] \"GET /api/v1/model-providers HTTP/1.1\" 200 717 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:50:58.682Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:51:33 +0000] \"POST /api/v1/model-providers/models HTTP/1.1\" 200 102 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:51:33.480Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:52:00 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:52:00.867Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:53:38 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:53:38.849Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:03:58:19 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T03:58:19.807Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:06:41 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:06:41.812Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:07:11 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:07:11.507Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:07:12 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:07:12.630Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:07:13 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:07:13.655Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:07:14 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:07:14.628Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:07:15 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:07:15.703Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:07:16 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:07:16.727Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:07:19 +0000] \"GET /api/v1/model-providers HTTP/1.1\" 200 717 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:07:19.366Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:07:20 +0000] \"GET /api/v1/model-providers HTTP/1.1\" 200 717 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:07:20.334Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:07:22 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:07:22.071Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:07:23 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:07:23.177Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:07:24 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:07:24.117Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:07:34 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:07:34.033Z"}
+{"ip":"::1","level":"error","message":"Validation failed","method":"POST","path":"/api/v1/model-providers/models","service":"api","stack":"Error: Validation failed\n    at C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\apps\\api\\dist\\middleware\\validation.js:20:22\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)","timestamp":"2026-04-11T04:07:42.896Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:07:42 +0000] \"POST /api/v1/model-providers/models HTTP/1.1\" 422 369 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:07:42.903Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:08:48 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:08:48.379Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:09:41 +0000] \"GET /api/v1/auth/me HTTP/1.1\" 200 458 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:09:41.802Z"}
+{"ip":"::1","level":"error","message":"Validation failed","method":"POST","path":"/api/v1/model-providers/models","service":"api","stack":"Error: Validation failed\n    at C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\apps\\api\\dist\\middleware\\validation.js:20:22\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)","timestamp":"2026-04-11T04:09:41.925Z"}
+{"level":"info","message":"::1 - - [11/Apr/2026:04:09:41 +0000] \"POST /api/v1/model-providers/models HTTP/1.1\" 422 369 \"-\" \"node\"","service":"api","timestamp":"2026-04-11T04:09:41.932Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-04-11T04:13:22.391Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator (MVP - validation only)","service":"api","timestamp":"2026-04-11T04:13:22.410Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-04-11T04:13:22.412Z"}
+{"level":"info","message":"MongoDB connected","service":"api","timestamp":"2026-04-11T04:13:28.671Z"}
+{"level":"info","message":"✅ Database connected","service":"api","timestamp":"2026-04-11T04:13:28.673Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-04-11T04:13:28.988Z"}
+{"level":"info","message":"Queue system initialized","service":"api","timestamp":"2026-04-11T04:13:29.223Z"}
+{"level":"info","message":"[Validators] Loading validators from: C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\packages\\validators\\code","service":"api","timestamp":"2026-04-11T04:13:29.224Z"}
+{"level":"info","message":"[Validators] Directory exists: true","service":"api","timestamp":"2026-04-11T04:13:29.226Z"}
+{"level":"info","message":"[Validators] Found directories: claude, dependency-cruiser-validator, eslint, tree-sitter-validator, typescript-validator","service":"api","timestamp":"2026-04-11T04:13:29.227Z"}
+{"level":"info","message":"[Validators] Total loaded 5 validators","service":"api","timestamp":"2026-04-11T04:13:40.598Z"}

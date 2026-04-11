@@ -11,7 +11,7 @@ const modelProviderSchema = new mongoose_1.Schema({
     provider: {
         type: String,
         required: true,
-        enum: ['openai', 'anthropic', 'google', 'azure', 'custom']
+        enum: ['openai', 'anthropic', 'google', 'azure', 'openrouter', 'custom']
     },
     name: {
         type: String,

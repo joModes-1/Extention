@@ -1,6 +1,6 @@
 import { Schema, model, Document } from 'mongoose';
 
-export type ModelProviderType = 'openai' | 'anthropic' | 'google' | 'azure' | 'custom';
+export type ModelProviderType = 'openai' | 'anthropic' | 'google' | 'azure' | 'openrouter' | 'custom';
 
 export interface ModelProviderDocument extends Document {
   userId: string;
@@ -23,7 +23,7 @@ const modelProviderSchema = new Schema<ModelProviderDocument>(
     provider: {
       type: String,
       required: true,
-      enum: ['openai', 'anthropic', 'google', 'azure', 'custom']
+      enum: ['openai', 'anthropic', 'google', 'azure', 'openrouter', 'custom']
     },
     name: {
       type: String,

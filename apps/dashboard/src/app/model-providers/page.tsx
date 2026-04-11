@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 type ProviderKey = {
   id: string;
-  provider: 'openai' | 'anthropic' | 'google' | 'azure' | 'custom';
+  provider: 'openai' | 'anthropic' | 'google' | 'azure' | 'openrouter' | 'custom';
   name: string;
   apiKey: string;
   defaultModel?: string;
@@ -26,6 +26,7 @@ const PROVIDERS: Array<{ value: ProviderKey['provider']; label: string; needsBas
   { value: 'anthropic', label: 'Anthropic' },
   { value: 'google', label: 'Google' },
   { value: 'azure', label: 'Azure' },
+  { value: 'openrouter', label: 'OpenRouter' },
   { value: 'custom', label: 'Custom', needsBaseUrl: true }
 ];
 
@@ -34,6 +35,7 @@ const STATIC_MODELS: Record<ProviderKey['provider'], string[]> = {
   anthropic: [],
   google: [],
   azure: [],
+  openrouter: [],
   custom: []
 };
 
@@ -173,6 +175,9 @@ export default function ModelProvidersPage() {
     if (form.provider === 'azure' && !form.baseUrl.trim()) {
       setError('Base URL is required for Azure');
       return;
+    }
+    if (form.provider === 'openrouter' && !form.baseUrl.trim()) {
+      setForm(p => ({ ...p, baseUrl: 'https://openrouter.ai/api/v1' }));
     }
 
     setLoadingModels(true);

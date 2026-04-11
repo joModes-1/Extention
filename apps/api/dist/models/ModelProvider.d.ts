@@ -1,5 +1,5 @@
 import { Document } from 'mongoose';
-export type ModelProviderType = 'openai' | 'anthropic' | 'google' | 'azure' | 'custom';
+export type ModelProviderType = 'openai' | 'anthropic' | 'google' | 'azure' | 'openrouter' | 'custom';
 export interface ModelProviderDocument extends Document {
     userId: string;
     provider: ModelProviderType;

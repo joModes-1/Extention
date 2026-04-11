@@ -722,11 +722,13 @@ async function orchestrateValidation(options) {
                     storedApiKey = provider.apiKey;
                     storedModel = provider.defaultModel;
                     storedProvider = provider.provider;
-                    storedBaseUrl = provider.baseUrl;
+                    // For OpenRouter, default to their API endpoint if baseUrl not set
+                    storedBaseUrl = provider.baseUrl || (provider.provider === 'openrouter' ? 'https://openrouter.ai/api/v1' : undefined);
                     logger_1.logger.info('Found stored provider key for user', {
                         userId: options.userId,
                         provider: provider.provider,
-                        model: provider.defaultModel
+                        model: provider.defaultModel,
+                        baseUrl: storedBaseUrl
                     });
                 }
                 else {

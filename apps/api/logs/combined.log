@@ -175836,3 +175836,28 @@
 {"level":"info","message":"🚀 Server running on http://localhost:3000","service":"api","timestamp":"2026-04-11T04:52:58.126Z"}
 {"level":"info","message":"📡 WebSocket server ready","service":"api","timestamp":"2026-04-11T04:52:58.127Z"}
 {"level":"info","message":"🔐 Environment: development","service":"api","timestamp":"2026-04-11T04:52:58.128Z"}
+{"level":"info","message":"FileWatcherService initialized","service":"api","timestamp":"2026-04-11T04:57:55.142Z"}
+{"level":"info","message":"Initializing Enhanced Orchestrator (MVP - validation only)","service":"api","timestamp":"2026-04-11T04:57:55.159Z"}
+{"level":"info","message":"Enhanced Orchestrator initialization complete","service":"api","timestamp":"2026-04-11T04:57:55.161Z"}
+{"level":"info","message":"MongoDB connected","service":"api","timestamp":"2026-04-11T04:58:00.956Z"}
+{"level":"info","message":"✅ Database connected","service":"api","timestamp":"2026-04-11T04:58:00.966Z"}
+{"level":"info","message":"Redis connected","service":"api","timestamp":"2026-04-11T04:58:01.457Z"}
+{"level":"info","message":"Queue system initialized","service":"api","timestamp":"2026-04-11T04:58:01.782Z"}
+{"level":"info","message":"[Validators] Loading validators from: C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\packages\\validators\\code","service":"api","timestamp":"2026-04-11T04:58:01.785Z"}
+{"level":"info","message":"[Validators] Directory exists: true","service":"api","timestamp":"2026-04-11T04:58:01.793Z"}
+{"level":"info","message":"[Validators] Found directories: claude, dependency-cruiser-validator, eslint, tree-sitter-validator, typescript-validator","service":"api","timestamp":"2026-04-11T04:58:01.802Z"}
+{"level":"info","message":"[Validators] Total loaded 5 validators","service":"api","timestamp":"2026-04-11T04:58:03.225Z"}
+{"level":"info","message":"🔍 Found validator: Anthropic Claude Validator (anthropic-claude)","service":"api","timestamp":"2026-04-11T04:58:03.226Z"}
+{"level":"info","message":"🔍 Found validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-04-11T04:58:03.227Z"}
+{"level":"info","message":"🔍 Found validator: ESLint (eslint)","service":"api","timestamp":"2026-04-11T04:58:03.227Z"}
+{"level":"info","message":"🔍 Found validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-04-11T04:58:03.228Z"}
+{"level":"info","message":"🔍 Found validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-04-11T04:58:03.229Z"}
+{"level":"info","message":"Initializing validator manager and loading all validators...","service":"api","timestamp":"2026-04-11T04:58:03.230Z"}
+{"level":"info","message":"Skipping non-MVP validator: DependencyCruiserValidator (dependency-cruiser-validator)","service":"api","timestamp":"2026-04-11T04:58:03.231Z"}
+{"level":"info","message":"Skipping non-MVP validator: ESLint (eslint)","service":"api","timestamp":"2026-04-11T04:58:03.232Z"}
+{"level":"info","message":"Skipping non-MVP validator: TreeSitterValidator (tree-sitter-validator)","service":"api","timestamp":"2026-04-11T04:58:03.233Z"}
+{"level":"info","message":"Skipping non-MVP validator: TypeScriptValidator (typescript-validator)","service":"api","timestamp":"2026-04-11T04:58:03.234Z"}
+{"level":"info","message":"✅ Validator manager initialized with 1 validators.","service":"api","timestamp":"2026-04-11T04:58:03.235Z"}
+{"level":"info","message":"🚀 Server running on http://localhost:3000","service":"api","timestamp":"2026-04-11T04:58:03.248Z"}
+{"level":"info","message":"📡 WebSocket server ready","service":"api","timestamp":"2026-04-11T04:58:03.249Z"}
+{"level":"info","message":"🔐 Environment: development","service":"api","timestamp":"2026-04-11T04:58:03.250Z"}

@@ -21,7 +21,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       body: JSON.stringify(body)
     });
 
-    const data = await upstream.json().catch(() => null);
+    const responseText = await upstream.text();
+    console.log('[Dashboard /api/auth/login] API raw response:', { status: upstream.status, body: responseText });
+
+    let data = null;
+    try {
+      data = responseText ? JSON.parse(responseText) : null;
+    } catch (e) {
+      console.error('[Dashboard /api/auth/login] Failed to parse JSON:', e);
+    }
 
     if (!upstream.ok) {
       return NextResponse.json(data ?? { success: false }, { status: upstream.status });
@@ -29,30 +37,20 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     const accessToken: string | undefined = data?.data?.accessToken;
     const refreshToken: string | undefined = data?.data?.refreshToken;
+    console.log('[Dashboard /api/auth/login] Tokens:', { accessToken: !!accessToken, refreshToken: !!refreshToken });
 
-    const res = NextResponse.json(data, { status: 200 });
+    // Build response with cookies
+    const headers = new Headers();
+    headers.set('Content-Type', 'application/json');
 
     if (accessToken) {
-      res.cookies.set('accessToken', accessToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        path: '/',
-        maxAge: 60 * 60
-      });
+      headers.append('Set-Cookie', `accessToken=${accessToken}; HttpOnly; Path=/; Max-Age=3600; SameSite=Lax${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
     }
-
     if (refreshToken) {
-      res.cookies.set('refreshToken', refreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        path: '/',
-        maxAge: 60 * 60 * 24 * 30
-      });
+      headers.append('Set-Cookie', `refreshToken=${refreshToken}; HttpOnly; Path=/; Max-Age=2592000; SameSite=Lax${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
     }
 
-    return res;
+    return new NextResponse(JSON.stringify(data), { status: 200, headers });
   } catch (err: any) {
     const message = typeof err?.message === 'string' ? err.message : 'Login failed';
     return NextResponse.json({ success: false, error: { message } }, { status: 500 });

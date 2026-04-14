@@ -1,10 +1,10 @@
 import { Document } from 'mongoose';
-import { Severity } from '@ai-validator/shared/types';
+import { Severity, ValidatorSource, IssueType } from '@ai-validator/shared/types';
 interface ValidationResultDocument extends Document {
     validationId: string;
     issueId: string;
-    source: string;
-    type: string;
+    source: ValidatorSource;
+    type: IssueType;
     severity: Severity;
     confidence: number;
     message: string;
@@ -18,7 +18,7 @@ interface ValidationResultDocument extends Document {
     suggestedFix?: {
         description: string;
         replacement: string;
-        range: {
+        range?: {
             startLine: number;
             startCol: number;
             endLine: number;
@@ -26,7 +26,7 @@ interface ValidationResultDocument extends Document {
         };
     };
     docsUrl?: string;
-    metadata?: Record<string, any>;
+    metadata?: Record<string, unknown>;
     tags?: string[];
 }
 export declare const ValidationResult: import("mongoose").Model<ValidationResultDocument, {}, {}, {}, Document<unknown, {}, ValidationResultDocument, {}, {}> & ValidationResultDocument & Required<{

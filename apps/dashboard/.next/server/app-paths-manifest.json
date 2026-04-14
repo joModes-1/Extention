@@ -1,11 +1,5 @@
 {
-  "/page": "app/page.js",
-  "/login/page": "app/login/page.js",
   "/api/auth/me/route": "app/api/auth/me/route.js",
-  "/api/model-providers/route": "app/api/model-providers/route.js",
-  "/api/model-providers/models/route": "app/api/model-providers/models/route.js",
-  "/api/model-providers/test/route": "app/api/model-providers/test/route.js",
-  "/api/model-providers/[id]/route": "app/api/model-providers/[id]/route.js",
-  "/dashboard/page": "app/dashboard/page.js",
-  "/model-providers/page": "app/model-providers/page.js"
+  "/login/page": "app/login/page.js",
+  "/api/auth/login/route": "app/api/auth/login/route.js"
 }

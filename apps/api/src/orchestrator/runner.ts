@@ -7,6 +7,8 @@ import { getWorkspaceGraphManager, WorkspaceGraphManager } from '../services/Wor
 // Re-export types
 export { ValidatorResult };
 
+const MAX_TIMEOUT_MS = 300_000;
+
 export interface RunnerOptions {
   maxConcurrency?: number;
   timeout?: number;
@@ -34,10 +36,10 @@ export async function runValidators(
     userPlan = UserPlan.FREE
   } = options;
 
-  // Parse timeout from environment with simple validation
   const envTimeoutRaw = process.env.VALIDATOR_TIMEOUT_MS;
   const envTimeoutMs = envTimeoutRaw ? Number(envTimeoutRaw) : NaN;
-  const effectiveTimeout = !Number.isNaN(envTimeoutMs) && envTimeoutMs > 0 ? envTimeoutMs : timeout;
+  const effectiveTimeout =
+    !Number.isNaN(envTimeoutMs) && envTimeoutMs > 0 && envTimeoutMs <= MAX_TIMEOUT_MS ? envTimeoutMs : timeout;
   const timeoutsEnabled = effectiveTimeout > 0;
   logger.info('Runner timeout config', { timeoutMs: effectiveTimeout, timeoutsEnabled, layeredMode, chunkedMode });
 
@@ -78,6 +80,13 @@ export async function runValidators(
     r.issues.some((i: any) => i.severity === 'critical')
   );
 
+  if (hasCriticalIssues) {
+    logger.warn('Critical issues found by local validators; continuing to remote validators', {
+      localValidators: localValidators.length,
+      remoteValidators: remoteValidators.length
+    });
+  }
+
   // Run remote validators
   const remoteResults = await runBatch(remoteValidators, input, context, {
     maxConcurrency: Math.min(maxConcurrency, 3), // Limit concurrent remote calls
@@ -96,11 +105,9 @@ async function runBatch(
 ): Promise<ValidatorResult[]> {
   const results: ValidatorResult[] = [];
   const queue = [...validators];
-  let activeCount = 0;
-  let resolveNext: (() => void) | null = null;
+  const concurrency = Math.max(1, options.maxConcurrency || 1);
 
-  async function runValidator(validator: Validator): Promise<void> {
-    activeCount++;
+  async function runValidatorSafely(validator: Validator): Promise<void> {
     try {
       const result = await runSingleValidator(validator, input, context, options.timeout);
       results.push(result);
@@ -117,39 +124,18 @@ async function runBatch(
       (failedResult.metadata as any).validatorId = (validator.manifest as any)?.id;
       (failedResult.metadata as any).validatorName = validator.manifest.name;
       results.push(failedResult);
-    } finally {
-      activeCount--;
-      // Wake up waiting loop if anyone is waiting
-      if (resolveNext) {
-        resolveNext();
-        resolveNext = null;
-      }
     }
   }
 
-  // Start initial batch up to concurrency limit
-  while (activeCount < options.maxConcurrency && queue.length > 0) {
-    const validator = queue.shift()!;
-    // Fire and forget - completion handled via activeCount
-    void runValidator(validator);
-  }
-
-  // Wait for validators to complete and start new ones
-  while (queue.length > 0 || activeCount > 0) {
-    if (queue.length === 0 || activeCount >= options.maxConcurrency) {
-      // Wait for at least one to complete
-      await new Promise<void>(resolve => {
-        resolveNext = resolve;
-      });
-    }
-
-    // Start new validators up to concurrency limit
-    while (activeCount < options.maxConcurrency && queue.length > 0) {
-      const validator = queue.shift()!;
-      void runValidator(validator);
+  async function worker(): Promise<void> {
+    while (true) {
+      const validator = queue.shift();
+      if (!validator) return;
+      await runValidatorSafely(validator);
     }
   }
 
+  await Promise.all(Array.from({ length: Math.min(concurrency, queue.length || 1) }, () => worker()));
   return results;
 }
 
@@ -183,6 +169,7 @@ async function runSingleValidator(
       logger.info('Validator timeout disabled', { validator: validator.manifest.name, id: validatorId });
     }
 
+    const validatePromise = validator.validate(input, contextWithSignal);
     const timeoutPromise = timeoutsEnabled
       ? new Promise<never>((_, reject) => {
           timeoutId = setTimeout(() => {
@@ -194,12 +181,17 @@ async function runSingleValidator(
         })
       : undefined;
 
-    const validatePromise = validator.validate(input, contextWithSignal);
-
-    // Run validator (optional hard timeout)
-    const result = (await (timeoutsEnabled
-      ? Promise.race([validatePromise, timeoutPromise as Promise<never>])
-      : validatePromise)) as ValidatorResult;
+    let result: ValidatorResult;
+    try {
+      result = (await (timeoutsEnabled
+        ? Promise.race([validatePromise, timeoutPromise as Promise<never>])
+        : validatePromise)) as ValidatorResult;
+    } finally {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+        timeoutId = undefined;
+      }
+    }
     
     // Add execution time + identify which validator produced this result.
     // (Result metadata type is intentionally narrow; attach extra fields via `any`.)
@@ -290,7 +282,7 @@ async function runLayeredValidation(
       timeout: (() => {
         const envTimeoutRaw = process.env.VALIDATOR_TIMEOUT_MS;
         const envTimeoutMs = envTimeoutRaw ? Number(envTimeoutRaw) : NaN;
-        return !Number.isNaN(envTimeoutMs) && envTimeoutMs > 0 ? envTimeoutMs : 0;
+        return !Number.isNaN(envTimeoutMs) && envTimeoutMs > 0 && envTimeoutMs <= MAX_TIMEOUT_MS ? envTimeoutMs : 0;
       })()
     }
   );

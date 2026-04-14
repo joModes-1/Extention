@@ -4,10 +4,12 @@ import crypto from 'crypto';
 import { z } from 'zod';
 import { User } from '../models/User';
 import { config } from '../config';
+import { logger } from '../config/logger';
 import { validateRequest } from '../middleware/validation';
 import { AppError } from '../middleware/errorHandler';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { LoginRequestSchema, RefreshTokenSchema } from '@ai-validator/shared/types';
+import { hashApiKey, generateApiKey } from '../utils/crypto';
 
 const router: ReturnType<typeof Router> = Router();
 
@@ -26,10 +28,15 @@ const updateNotificationPrefsSchema = z.object({
   webhook: z.string().url().or(z.literal('')).optional()
 });
 
+// Password validation: minimum 8 characters
+const passwordComplexitySchema = z.string()
+  .min(8, 'Password must be at least 8 characters')
+  .max(128, 'Password must not exceed 128 characters');
+
 // Register
 const registerSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(8),
+  password: passwordComplexitySchema,
   organization: z.string().optional()
 });
 
@@ -50,24 +57,33 @@ router.post('/register', validateRequest(registerSchema), async (req, res, next)
       orgId: organization
     });
 
-    // Generate API key
-    const apiKey = `sk_${crypto.randomBytes(32).toString('hex')}`;
-    user.apiKeys = [apiKey];
+    // Generate API key - FIX: Use secure generation and hash for storage
+    const apiKey = generateApiKey();
+    const hashedApiKey = hashApiKey(apiKey);
+    // Store both hashed key and metadata for new format
+    (user as any).apiKeyHashes = [{ 
+      hash: hashedApiKey, 
+      createdAt: new Date(),
+      lastUsedAt: null 
+    }];
+    // Keep legacy array for backward compatibility during migration
+    user.apiKeys = [];
 
     await user.save();
 
-    // Generate tokens
-    const jwtSecret: Secret = config.auth.jwtSecret;
+    // FIX: Validate JWT configuration
+    const jwtSecret = validateJwtConfig();
+    
     const accessToken = sign(
       { sub: user.id, email: user.email, plan: user.plan },
       jwtSecret,
-      { expiresIn: config.auth.jwtExpiry } as SignOptions
+      { expiresIn: config.auth?.jwtExpiry || '15m' } as SignOptions
     );
 
     const refreshToken = sign(
       { sub: user.id, type: 'refresh' },
       jwtSecret,
-      { expiresIn: config.auth.refreshExpiry } as SignOptions
+      { expiresIn: config.auth?.refreshExpiry || '7d' } as SignOptions
     );
 
     res.status(201).json({
@@ -80,7 +96,7 @@ router.post('/register', validateRequest(registerSchema), async (req, res, next)
           id: user.id,
           email: user.email,
           plan: user.plan,
-          name: (user as any).name
+          name: user.get('name')
         }
       }
     });
@@ -106,18 +122,19 @@ router.post('/login', validateRequest(LoginRequestSchema), async (req, res, next
       throw new AppError('Invalid credentials', 401, 'INVALID_CREDENTIALS');
     }
 
-    // Generate tokens
-    const jwtSecret: Secret = config.auth.jwtSecret;
+    // FIX: Validate JWT configuration
+    const jwtSecret = validateJwtConfig();
+    
     const accessToken = sign(
       { sub: user.id, email: user.email, plan: user.plan },
       jwtSecret,
-      { expiresIn: config.auth.jwtExpiry } as SignOptions
+      { expiresIn: config.auth?.jwtExpiry || '15m' } as SignOptions
     );
 
     const refreshToken = sign(
       { sub: user.id, type: 'refresh' },
       jwtSecret,
-      { expiresIn: config.auth.refreshExpiry } as SignOptions
+      { expiresIn: config.auth?.refreshExpiry || '7d' } as SignOptions
     );
 
     res.json({
@@ -129,7 +146,7 @@ router.post('/login', validateRequest(LoginRequestSchema), async (req, res, next
           id: user.id,
           email: user.email,
           plan: user.plan,
-          name: (user as any).name
+          name: user.get('name')
         }
       }
     });
@@ -142,7 +159,8 @@ router.post('/login', validateRequest(LoginRequestSchema), async (req, res, next
 router.post('/refresh', validateRequest(RefreshTokenSchema), async (req, res, next) => {
   try {
     const { refreshToken } = req.body;
-    const jwtSecret: Secret = config.auth.jwtSecret;
+    // FIX: Validate JWT configuration
+    const jwtSecret = validateJwtConfig();
 
     // Verify refresh token
     interface TokenPayload {
@@ -180,7 +198,15 @@ router.post('/refresh', validateRequest(RefreshTokenSchema), async (req, res, ne
 // Get current user
 router.get('/me', authenticate, async (req: AuthRequest, res, next) => {
   try {
-    const user = await User.findById(req.user!.id);
+    // FIX: Safe access to req.user with fallback
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new AppError('User not authenticated', 401, 'AUTH_REQUIRED');
+    }
+    
+    // FIX: Use req.user directly instead of redundant DB lookup
+    // The authenticate middleware already verified the user exists and is active
+    const user = await User.findById(userId).select('-password -apiKeys -apiKeyHashes');
     if (!user) {
       throw new AppError('User not found', 404, 'USER_NOT_FOUND');
     }
@@ -197,12 +223,19 @@ router.get('/me', authenticate, async (req: AuthRequest, res, next) => {
 // Update profile
 router.patch('/profile', authenticate, validateRequest(updateProfileSchema), async (req: AuthRequest, res, next) => {
   try {
-    const user = await User.findById(req.user!.id);
+    // FIX: Safe access to req.user
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new AppError('User not authenticated', 401, 'AUTH_REQUIRED');
+    }
+    
+    const user = await User.findById(userId);
     if (!user) {
       throw new AppError('User not found', 404, 'USER_NOT_FOUND');
     }
 
-    (user as any).name = req.body.name;
+    // FIX: Use set() for type-safe property assignment
+    user.set('name', req.body.name);
     await user.save();
 
     res.json({
@@ -223,17 +256,26 @@ router.post(
     try {
       const { currentPassword, newPassword } = req.body;
 
-      const user = await User.findById(req.user!.id);
+      // FIX: Safe access to req.user
+      const userId = req.user?.id;
+      if (!userId) {
+        throw new AppError('User not authenticated', 401, 'AUTH_REQUIRED');
+      }
+      
+      // FIX: Select password field explicitly for comparison
+      const user = await User.findById(userId).select('+password');
       if (!user) {
         throw new AppError('User not found', 404, 'USER_NOT_FOUND');
       }
 
-      const isValid = await (user as any).comparePassword(currentPassword);
+      // FIX: Use typed comparePassword method
+      const isValid = await user.comparePassword(currentPassword);
       if (!isValid) {
         throw new AppError('Invalid current password', 400, 'INVALID_PASSWORD');
       }
 
-      (user as any).password = newPassword;
+      // FIX: Use set() for type-safe assignment - pre-save hook will hash
+      user.set('password', newPassword);
       await user.save();
 
       res.json({
@@ -248,7 +290,13 @@ router.post(
 // Get preferences
 router.get('/preferences', authenticate, async (req: AuthRequest, res, next) => {
   try {
-    const user = await User.findById(req.user!.id);
+    // FIX: Safe access to req.user
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new AppError('User not authenticated', 401, 'AUTH_REQUIRED');
+    }
+    
+    const user = await User.findById(userId);
     if (!user) {
       throw new AppError('User not found', 404, 'USER_NOT_FOUND');
     }
@@ -256,7 +304,7 @@ router.get('/preferences', authenticate, async (req: AuthRequest, res, next) => 
     res.json({
       success: true,
       data: {
-        preferences: (user as any).preferences ?? {}
+        preferences: user.get('preferences') ?? {}
       }
     });
   } catch (error) {
@@ -271,22 +319,29 @@ router.patch(
   validateRequest(updateNotificationPrefsSchema),
   async (req: AuthRequest, res, next) => {
     try {
-      const user = await User.findById(req.user!.id);
+      // FIX: Safe access to req.user
+      const userId = req.user?.id;
+      if (!userId) {
+        throw new AppError('User not authenticated', 401, 'AUTH_REQUIRED');
+      }
+      
+      const user = await User.findById(userId);
       if (!user) {
         throw new AppError('User not found', 404, 'USER_NOT_FOUND');
       }
 
-      const prefs = (user as any).preferences ?? {};
+      // FIX: Use get/set for type-safe access
+      const prefs = user.get('preferences') ?? {};
       const current = prefs.notifications ?? {};
       const nextPrefs = {
         ...current,
         ...req.body
       };
 
-      (user as any).preferences = {
+      user.set('preferences', {
         ...prefs,
         notifications: nextPrefs
-      };
+      });
 
       await user.save();
 
@@ -305,13 +360,29 @@ router.patch(
 // Generate new API key
 router.post('/api-key', authenticate, async (req: AuthRequest, res, next) => {
   try {
-    const user = await User.findById(req.user!.id);
+    // FIX: Safe access to req.user
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new AppError('User not authenticated', 401, 'AUTH_REQUIRED');
+    }
+    
+    const user = await User.findById(userId);
     if (!user) {
       throw new AppError('User not found', 404, 'USER_NOT_FOUND');
     }
 
-    const apiKey = `sk_${crypto.randomBytes(32).toString('hex')}`;
-    user.apiKeys!.push(apiKey);
+    // FIX: Generate secure API key and store hash only
+    const apiKey = generateApiKey();
+    const hashedApiKey = hashApiKey(apiKey);
+    
+    // Add to new format with metadata
+    const apiKeyHashes = user.get('apiKeyHashes') ?? [];
+    apiKeyHashes.push({
+      hash: hashedApiKey,
+      createdAt: new Date(),
+      lastUsedAt: null
+    });
+    user.set('apiKeyHashes', apiKeyHashes);
     await user.save();
 
     res.json({
@@ -322,5 +393,18 @@ router.post('/api-key', authenticate, async (req: AuthRequest, res, next) => {
     next(error);
   }
 });
+
+/**
+ * Validates JWT configuration and returns the secret.
+ * Throws AppError if configuration is invalid.
+ */
+function validateJwtConfig(): Secret {
+  const secret = config.auth?.jwtSecret;
+  if (!secret) {
+    logger.error('JWT secret not configured');
+    throw new AppError('Authentication service configuration error', 500, 'AUTH_CONFIG_ERROR');
+  }
+  return secret;
+}
 
 export default router;

@@ -3,6 +3,29 @@ import { ValidationClient } from '../client/ValidationClient';
 import { ValidationResult } from '../types/shared';
 import { AuthManager } from '../auth/AuthManager';
 
+// XSS sanitization helper
+function sanitizeString(input: string | undefined): string {
+    if (!input) return '';
+    return input
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#x27;')
+        .replace(/\//g, '&#x2F;');
+}
+
+function sanitizeIssue(issue: any): any {
+    if (!issue || typeof issue !== 'object') return issue;
+    return {
+        ...issue,
+        message: sanitizeString(issue.message),
+        code: sanitizeString(issue.code),
+        fileName: sanitizeString(issue.fileName),
+        severity: sanitizeString(issue.severity)
+    };
+}
+
 export class SidebarViewProvider implements vscode.WebviewViewProvider {
     public static readonly viewType = 'ai-validator-sidebar';
 
@@ -12,6 +35,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     private webviewReady: boolean = false;
     private pendingSendTimer?: NodeJS.Timeout;
     private authManager?: AuthManager;
+    private messageDisposable?: vscode.Disposable;
 
     constructor(
         private readonly _extensionUri: vscode.Uri,
@@ -19,6 +43,16 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         authManager?: AuthManager
     ) {
         this.authManager = authManager;
+    }
+
+    // FIX: Add dispose method for cleanup
+    dispose(): void {
+        if (this.pendingSendTimer) {
+            clearTimeout(this.pendingSendTimer);
+            this.pendingSendTimer = undefined;
+        }
+        this.messageDisposable?.dispose();
+        this.view = undefined;
     }
 
     resolveWebviewView(webviewView: vscode.WebviewView): void {
@@ -100,6 +134,21 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         this.appendToHistory = options?.appendToHistory ?? false;
         this.show();
         this.flush();
+    }
+
+    updateDiscoveryInfo(info: {
+        fileCount: number;
+        totalSizeBytes: number;
+        estimatedCost: number;
+        estimatedTimeSeconds: number;
+        costBreakdown?: any;
+        model: string;
+    }) {
+        if (!this.view) return;
+        this.view.webview.postMessage({
+            command: 'updateDiscoveryInfo',
+            data: info
+        });
     }
 
     private flush() {
@@ -631,6 +680,48 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
         .guide-text { font-size: 12px; line-height: 1.5; }
         .guide-text p { margin: 8px 0; }
+        
+        /* Corner badge for file count and cost info */
+        .corner-badge {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: var(--vscode-badge-background);
+            color: var(--vscode-badge-foreground);
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            z-index: 100;
+            max-width: 200px;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+        }
+        .corner-badge .file-count {
+            background: var(--vscode-button-background);
+            color: var(--vscode-button-foreground);
+            padding: 2px 6px;
+            border-radius: 8px;
+            font-size: 10px;
+        }
+        .corner-badge .cost-info {
+            opacity: 0.9;
+            font-size: 10px;
+        }
+        .corner-badge .model-tag {
+            background: var(--vscode-charts-blue);
+            color: white;
+            padding: 1px 4px;
+            border-radius: 4px;
+            font-size: 9px;
+        }
+        .header {
+            position: relative;
+        }
     </style>
 </head>
 <body>
@@ -640,6 +731,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         <div class="header-icons">
             <button class="icon-btn" onclick="toggleSettings()" title="Settings">⚙️</button>
             <button class="icon-btn" onclick="toggleAccount()" title="Account">👤</button>
+        </div>
+        <!-- Corner badge for file count and cost estimate -->
+        <div id="corner-badge" class="corner-badge" style="display: none;">
+            <span id="badge-file-count" class="file-count">0 files</span>
+            <span id="badge-cost" class="cost-info">$0.00</span>
+            <span id="badge-model" class="model-tag">Default</span>
         </div>
     </div>
     
@@ -796,10 +893,39 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 case 'settingsData':
                     applySettings(msg.settings);
                     break;
+                case 'updateDiscoveryInfo':
+                    updateCornerBadge(msg.data);
+                    break;
             }
         });
         
         vscode.postMessage({ command: 'ready' });
+        
+        // Corner badge update function
+        function updateCornerBadge(info) {
+            const badge = document.getElementById('corner-badge');
+            const fileCountEl = document.getElementById('badge-file-count');
+            const costEl = document.getElementById('badge-cost');
+            const modelEl = document.getElementById('badge-model');
+            
+            if (!badge || !fileCountEl || !costEl || !modelEl) return;
+            
+            fileCountEl.textContent = info.fileCount + ' file' + (info.fileCount !== 1 ? 's' : '');
+            costEl.textContent = '$' + info.estimatedCost.toFixed(2);
+            
+            const modelName = info.costBreakdown?.description || info.model || 'Default';
+            modelEl.textContent = modelName.length > 15 ? modelName.substring(0, 15) + '...' : modelName;
+            
+            badge.style.display = 'flex';
+            
+            // Auto-hide after 30 seconds or keep visible during validation
+            setTimeout(() => {
+                // Only hide if no validation is in progress
+                if (!document.querySelector('.validation-progress')) {
+                    badge.style.display = 'none';
+                }
+            }, 30000);
+        }
         
         // Results functions
         function updateResults(results, appendToHistory) {

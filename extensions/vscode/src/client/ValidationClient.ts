@@ -12,6 +12,7 @@ export class ValidationClient {
     private socket?: Socket;
     private config: ConfigurationManager; 
     private apiUrl: string;
+    private primaryApiUrl: string; // Store original primary URL
     private fallbackUrl?: string;
     private usingFallback: boolean = false;
     private apiKey: string;
@@ -23,18 +24,56 @@ export class ValidationClient {
     private isRefreshing: boolean = false;
     private refreshSubscribers: ((token: string) => void)[] = [];
     private logFilePath: string;
+    private healthCheckTimer?: NodeJS.Timeout;
+
+    private cachedAiModelForEstimation?: { value: string; ts: number };
+
+    // FIX: Add dispose method for proper cleanup
+    dispose(): void {
+        // Clear health check timer
+        if (this.healthCheckTimer) {
+            clearInterval(this.healthCheckTimer);
+            this.healthCheckTimer = undefined;
+        }
+        
+        // Close WebSocket connection
+        if (this.socket) {
+            try {
+                this.socket.close();
+            } catch {
+                // ignore
+            }
+            this.socket = undefined;
+        }
+        
+        // Clear job callbacks to prevent memory leaks
+        this.jobCallbacks.clear();
+        
+        // Clear refresh subscribers
+        this.refreshSubscribers = [];
+        
+        // Clear auth manager reference
+        this.authManager = undefined;
+    }
 
     constructor(config: ConfigurationManager) {
         this.config = config;
         const configuredApiUrl = (config.get('apiUrl') as string | undefined) || '';
         const normalizedApiUrl = configuredApiUrl.trim().replace(/\/+$/, '');
         this.apiUrl = normalizedApiUrl || 'http://localhost:3000';
+        this.primaryApiUrl = this.apiUrl; // Store primary URL for recovery
 
         const enableLocalFallback = Boolean(config.get<boolean>('enableLocalFallback'));
         this.fallbackUrl = enableLocalFallback ? 'http://localhost:3000' : undefined;
 
-        // Use 'test-api-key' in development if no key is configured
-        this.apiKey = config.get('apiKey') as string || 'test-api-key';
+        // Validate API key - optional for local development
+        const apiKeyValue = config.get('apiKey');
+        const isLocalDevelopment = this.apiUrl.includes('localhost') || this.apiUrl.includes('127.0.0.1');
+        if (!isLocalDevelopment && (typeof apiKeyValue !== 'string' || !apiKeyValue.trim())) {
+            throw new Error('API key is required for cloud deployments. Please configure aiValidator.apiKey in VS Code settings.');
+        }
+
+        this.apiKey = (typeof apiKeyValue === 'string' ? apiKeyValue : '') || '';
 
         this.axios = axios.create({
             baseURL: `${this.apiUrl}/api/v1`,
@@ -48,6 +87,13 @@ export class ValidationClient {
         this.axios.interceptors.response.use(
             response => response,
             async (error: AxiosError) => {
+                // Track retry count to prevent infinite loops
+                const retryCount = (error.config as any)?._retryCount || 0;
+                if (retryCount >= 2) {
+                    console.error('[ValidationClient] Max retries exceeded, giving up');
+                    return Promise.reject(error);
+                }
+
                 // If connection failed and not already using fallback, try localhost
                 if (!this.usingFallback && this.fallbackUrl &&
                     (error.code === 'ECONNREFUSED' || 
@@ -62,9 +108,13 @@ export class ValidationClient {
                     // Update axios baseURL to fallback
                     this.axios.defaults.baseURL = `${this.fallbackUrl}/api/v1`;
                     
+                    // Start periodic health check to revert to primary when it recovers
+                    this.startPrimaryHealthCheck();
+                    
                     // Retry the original request with fallback
                     if (error.config) {
                         error.config.baseURL = `${this.fallbackUrl}/api/v1`;
+                        (error.config as any)._retryCount = retryCount + 1;
                         return this.axios.request(error.config);
                     }
                 }
@@ -114,14 +164,25 @@ export class ValidationClient {
                 
                 if (error?.response?.status === 401 && this.authManager && !originalRequest?._retry) {
                     if (this.isRefreshing) {
-                        // Wait for refresh to complete
-                        return new Promise((resolve) => {
-                            this.refreshSubscribers.push((token: string) => {
+                        // Wait for refresh to complete with timeout and cleanup
+                        return new Promise((resolve, reject) => {
+                            const timeoutId = setTimeout(() => {
+                                // Remove subscriber on timeout
+                                const index = this.refreshSubscribers.indexOf(subscriber);
+                                if (index > -1) {
+                                    this.refreshSubscribers.splice(index, 1);
+                                }
+                                reject(new Error('Token refresh timeout'));
+                            }, 30000); // 30 second timeout
+
+                            const subscriber = (token: string) => {
+                                clearTimeout(timeoutId);
                                 if (originalRequest) {
                                     originalRequest.headers['Authorization'] = `Bearer ${token}`;
                                     resolve(this.axios(originalRequest));
                                 }
-                            });
+                            };
+                            this.refreshSubscribers.push(subscriber);
                         });
                     }
                     
@@ -144,6 +205,8 @@ export class ValidationClient {
                         }
                     } catch (refreshError) {
                         console.error('Token refresh failed:', refreshError);
+                        // Clear subscribers on error to prevent hanging
+                        this.refreshSubscribers = [];
                     } finally {
                         this.isRefreshing = false;
                     }
@@ -173,6 +236,10 @@ export class ValidationClient {
 
     setAccessToken(token: string | undefined) {
         this.accessToken = token;
+    }
+
+    getAccessToken(): string | undefined {
+        return this.accessToken;
     }
 
     private throwIfRateLimited(): void {
@@ -212,6 +279,55 @@ export class ValidationClient {
         err.status = 429;
         err.retryAfterMs = retryAfterMs;
         throw err;
+    }
+
+    /**
+     * Start periodic health check to detect when primary API recovers
+     * and automatically revert from fallback
+     */
+    private startPrimaryHealthCheck(): void {
+        // Clear any existing timer
+        if (this.healthCheckTimer) {
+            clearInterval(this.healthCheckTimer);
+        }
+
+        // Check every 30 seconds
+        this.healthCheckTimer = setInterval(async () => {
+            if (!this.usingFallback || !this.fallbackUrl) {
+                // No longer in fallback mode, stop checking
+                if (this.healthCheckTimer) {
+                    clearInterval(this.healthCheckTimer);
+                    this.healthCheckTimer = undefined;
+                }
+                return;
+            }
+
+            try {
+                // Try a lightweight health check on primary API
+                const healthUrl = `${this.primaryApiUrl}/health`;
+                const response = await axios.get(healthUrl, { timeout: 5000 });
+                
+                if (response.status === 200) {
+                    console.log('[ValidationClient] Primary API recovered, reverting from fallback');
+                    
+                    // Revert to primary
+                    this.usingFallback = false;
+                    this.apiUrl = this.primaryApiUrl;
+                    this.axios.defaults.baseURL = `${this.primaryApiUrl}/api/v1`;
+                    
+                    // Stop health check
+                    if (this.healthCheckTimer) {
+                        clearInterval(this.healthCheckTimer);
+                        this.healthCheckTimer = undefined;
+                    }
+                    
+                    vscode.window.showInformationMessage('AI Validator: Connection to primary server restored');
+                }
+            } catch (error) {
+                // Primary still down, continue using fallback
+                console.log('[ValidationClient] Primary API still unavailable, staying on fallback');
+            }
+        }, 30000); // Check every 30 seconds
     }
 
     private writeToLog(level: string, message: string, data?: any): void {
@@ -349,7 +465,7 @@ export class ValidationClient {
 
     // Client-side file discovery for remote API support
     // Scans files locally and returns file list with metadata
-    async discoverFilesLocal(workspaceRoot: string, maxFiles: number = 1000): Promise<any> {
+    async discoverFilesLocal(workspaceRoot: string, maxFiles: number = 1000, aiModel?: string): Promise<any> {
         const files: Array<{ path: string; relativePath: string; size: number; language: string; content: string }> = [];
         const largeFiles: Array<{ path: string; relativePath: string; size: number }> = [];
         const entryPoints: string[] = [];
@@ -370,12 +486,63 @@ export class ValidationClient {
         ]);
 
         const EXCLUDE_PATTERNS = [
-            'node_modules', 'dist', 'build', 'out', '.git',
-            'coverage', '__tests__', 'test', 'tests', 'spec',
-            '.vscode', '.idea', '.next', '.nuxt',
-            '*.log', '*.lock', '*.min.js', '*.min.css',
-            '*.png', '*.jpg', '*.jpeg', '*.gif', '*.svg',
-            '*.md', '*.txt', '*.json', '*.yaml', '*.yml'
+            'node_modules',
+            'bower_components',
+            'jspm_packages',
+            '.pnpm-store',
+            'vendor',
+            'dist',
+            'build',
+            'out',
+            '.output',
+            '.nuxt',
+            '.next',
+            '.vercel',
+            '.serverless',
+            'target',
+            'bin',
+            'obj',
+            'coverage',
+            '.nyc_output',
+            '__pycache__',
+            '.pytest_cache',
+            '.tox',
+            '__tests__',
+            '__mocks__',
+            '__fixtures__',
+            'cypress',
+            'playwright-report',
+            'test-results',
+            'tests',
+            'test',
+            'spec',
+            '*.spec.*',
+            '*.test.*',
+            'e2e',
+            '.git',
+            '.vscode',
+            '.idea',
+            '.cache',
+            '.turbo',
+            '*.log',
+            '*.lock',
+            '*.min.js',
+            '*.min.css',
+            '*.md',
+            '*.markdown',
+            '*.txt',
+            '*.json',
+            '*.yaml',
+            '*.yml',
+            '.env*',
+            '*.png',
+            '*.jpg',
+            '*.jpeg',
+            '*.gif',
+            '*.svg',
+            '*.ico',
+            '*.webp',
+            '*.pdf'
         ];
 
         const ENTRY_PATTERNS = [
@@ -473,10 +640,29 @@ export class ValidationClient {
             throw new Error(`Failed to scan workspace: ${err}`);
         }
 
-        // Calculate estimates
+        const MODEL_PRICING: Record<string, { input: number; output: number; description: string }> = {
+            'claude-3-opus': { input: 0.015, output: 0.075, description: 'Claude 3 Opus' },
+            'claude-3-sonnet': { input: 0.003, output: 0.015, description: 'Claude 3 Sonnet' },
+            'claude-3-haiku': { input: 0.00025, output: 0.00125, description: 'Claude 3 Haiku' },
+            'gpt-4': { input: 0.03, output: 0.06, description: 'GPT-4' },
+            'gpt-4-turbo': { input: 0.01, output: 0.03, description: 'GPT-4 Turbo' },
+            'gpt-3.5-turbo': { input: 0.0005, output: 0.0015, description: 'GPT-3.5 Turbo' },
+            'groq-llama-3-70b': { input: 0.0007, output: 0.0009, description: 'Groq Llama 3 70B' },
+            'groq-llama-3-8b': { input: 0.0002, output: 0.0002, description: 'Groq Llama 3 8B' },
+            'default': { input: 0.003, output: 0.012, description: 'Default (Sonnet-level)' }
+        };
+        const TOKENS_PER_LINE = 4.5;
+
         const totalLines = files.reduce((sum, f) => sum + f.content.split(/\r?\n/).length, 0);
         const totalSizeBytes = files.reduce((sum, f) => sum + f.size, 0);
-        const estimatedCost = Math.round((totalLines * 0.003 + files.length * 0.5) * 100) / 100;
+
+        const normalizedModel = this.normalizeAiModel(aiModel);
+        const pricing = MODEL_PRICING[normalizedModel] || MODEL_PRICING.default;
+        const estimatedInputTokens = totalLines * TOKENS_PER_LINE;
+        const estimatedOutputTokens = files.length * 500;
+        const inputCost = (estimatedInputTokens / 1000) * pricing.input;
+        const outputCost = (estimatedOutputTokens / 1000) * pricing.output;
+        const estimatedCost = Math.round((inputCost + outputCost) * 100) / 100;
         const estimatedTimeSeconds = Math.round(files.length * 2.5);
 
         return {
@@ -492,12 +678,12 @@ export class ValidationClient {
                 entryPoints,
                 languages: Object.fromEntries(languages),
                 costBreakdown: {
-                    model: 'default',
+                    model: normalizedModel,
                     inputTokens: Math.round(totalLines * 4.5),
                     outputTokens: files.length * 500,
-                    inputCost: Math.round(totalLines * 0.003 * 1000) / 1000,
-                    outputCost: Math.round(files.length * 0.5 * 1000) / 1000,
-                    description: 'Default (Sonnet-level)'
+                    inputCost: Math.round(inputCost * 1000) / 1000,
+                    outputCost: Math.round(outputCost * 1000) / 1000,
+                    description: pricing.description
                 }
             }
         };
@@ -631,5 +817,56 @@ export class ValidationClient {
             this.socket?.close();
             this.socket = undefined;
         } catch {}
+    }
+
+    private normalizeAiModel(model: string | undefined): string {
+        const m = (model || '').toLowerCase();
+        if (!m) return 'default';
+        
+        // Claude models (including newer 3.5 variants)
+        if (m.includes('claude-3') && m.includes('opus')) return 'claude-3-opus';
+        if ((m.includes('claude-3') || m.includes('claude3')) && m.includes('sonnet')) return 'claude-3-sonnet';
+        if ((m.includes('claude-3') || m.includes('claude3')) && m.includes('haiku')) return 'claude-3-haiku';
+        
+        // GPT-4 models (including 4o, 4-turbo, 4o-mini)
+        if (m.includes('gpt-4o-mini') || m.includes('4o-mini')) return 'gpt-4-turbo'; // Similar pricing
+        if (m.includes('gpt-4o') || m.includes('4o')) return 'gpt-4-turbo'; // GPT-4o uses similar pricing tier
+        if (m.includes('gpt-4') && (m.includes('turbo') || m.includes('preview'))) return 'gpt-4-turbo';
+        if (m.includes('gpt-4')) return 'gpt-4';
+        
+        // GPT-3.5 models
+        if (m.includes('gpt-3.5') || m.includes('gpt3.5') || m.includes('gpt35')) return 'gpt-3.5-turbo';
+        
+        // Llama models (Groq and others)
+        if (m.includes('llama') && (m.includes('70b') || m.includes('70'))) return 'groq-llama-3-70b';
+        if (m.includes('llama') && (m.includes('8b') || m.includes('8') || m.includes('llama3'))) return 'groq-llama-3-8b';
+        if (m.includes('llama')) return 'groq-llama-3-70b'; // Default to 70B for unspecified Llama
+        
+        // Gemini models
+        if (m.includes('gemini') && m.includes('pro')) return 'gpt-4-turbo'; // Similar pricing tier
+        if (m.includes('gemini')) return 'gpt-3.5-turbo'; // Flash = cheaper tier
+        
+        return 'default';
+    }
+
+    async getAiModelForEstimation(): Promise<string> {
+        const now = Date.now();
+        if (this.cachedAiModelForEstimation && now - this.cachedAiModelForEstimation.ts < 60_000) {
+            return this.cachedAiModelForEstimation.value;
+        }
+
+        try {
+            const resp = await this.axios.get('/model-providers');
+            const items = resp.data?.data;
+            const first = Array.isArray(items) ? items[0] : undefined;
+            const model = first?.defaultModel || first?.model || first?.name;
+            const normalized = this.normalizeAiModel(model);
+            this.cachedAiModelForEstimation = { value: normalized, ts: now };
+            return normalized;
+        } catch {
+            const normalized = 'default';
+            this.cachedAiModelForEstimation = { value: normalized, ts: now };
+            return normalized;
+        }
     }
 }

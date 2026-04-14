@@ -1,11 +1,13 @@
 import { Schema, model, Document } from 'mongoose';
+import crypto from 'crypto';
 import { Issue, Severity, ValidatorType, ValidatorSource, IssueType } from '@ai-validator/shared/types';
 
+// FIX: Use proper enum types from shared package for type safety
 interface ValidationResultDocument extends Document {
   validationId: string;
   issueId: string;
-  source: string; // More flexible to accept any string
-  type: string; // More flexible to accept any string
+  source: ValidatorSource;
+  type: IssueType;
   severity: Severity;
   confidence: number;
   message: string;
@@ -19,7 +21,7 @@ interface ValidationResultDocument extends Document {
   suggestedFix?: {
     description: string;
     replacement: string;
-    range: {
+    range?: {
       startLine: number;
       startCol: number;
       endLine: number;
@@ -27,8 +29,15 @@ interface ValidationResultDocument extends Document {
     };
   };
   docsUrl?: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   tags?: string[];
+}
+
+// FIX: Generate secure unique ID using crypto
+function generateIssueId(): string {
+  const timestamp = Date.now().toString(36);
+  const randomBytes = crypto.randomBytes(12).toString('base64url');
+  return `issue-${timestamp}-${randomBytes}`;
 }
 
 const validationResultSchema = new Schema<ValidationResultDocument>({
@@ -41,17 +50,18 @@ const validationResultSchema = new Schema<ValidationResultDocument>({
     type: String,
     required: true,
     unique: true,
-    // Generate a unique ID if not provided
-    default: () => `issue-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+    // FIX: Use cryptographically secure ID generation
+    default: generateIssueId
   },
+  // FIX: Restore enum validation for type safety
   source: {
     type: String,
-    // Remove strict enum validation to accept any source
+    enum: Object.values(ValidatorSource),
     required: true
   },
   type: {
     type: String,
-    // Remove strict enum validation to accept any type
+    enum: Object.values(IssueType),
     required: true
   },
   severity: {
@@ -80,18 +90,58 @@ const validationResultSchema = new Schema<ValidationResultDocument>({
   suggestedFix: {
     description: String,
     replacement: String,
+    // FIX: Make suggestedFix range optional and validate constraints
     range: {
-      startLine: Number,
-      startCol: Number,
-      endLine: Number,
-      endCol: Number
+      startLine: { type: Number, min: 0 },
+      startCol: { type: Number, min: 0 },
+      endLine: { type: Number, min: 0 },
+      endCol: { type: Number, min: 0 }
     }
   },
   docsUrl: String,
-  metadata: Schema.Types.Mixed,
+  // FIX: Sanitize metadata to prevent prototype pollution
+  metadata: {
+    type: Schema.Types.Mixed,
+    validate: {
+      validator: function(v: any) {
+        if (typeof v !== 'object' || v === null) return true;
+        // Prevent prototype pollution keys
+        const forbiddenKeys = ['__proto__', 'constructor', 'prototype'];
+        const keys = Object.keys(v);
+        return !keys.some(k => forbiddenKeys.includes(k));
+      },
+      message: 'Metadata contains forbidden keys that could cause prototype pollution'
+    }
+  },
   tags: [String]
 }, {
   timestamps: true
+});
+
+// FIX: Pre-save middleware to validate range constraints
+validationResultSchema.pre('save', function(next) {
+  const doc = this as unknown as ValidationResultDocument;
+  
+  // Validate main range
+  if (doc.range && doc.range.endLine < doc.range.startLine) {
+    return next(new Error('range.endLine must be >= range.startLine'));
+  }
+  if (doc.range && doc.range.endLine === doc.range.startLine && doc.range.endCol < doc.range.startCol) {
+    return next(new Error('range.endCol must be >= range.startCol when on same line'));
+  }
+  
+  // Validate suggestedFix range if present
+  if (doc.suggestedFix?.range) {
+    const s = doc.suggestedFix.range;
+    if (s.endLine < s.startLine) {
+      return next(new Error('suggestedFix.range.endLine must be >= suggestedFix.range.startLine'));
+    }
+    if (s.endLine === s.startLine && s.endCol < s.startCol) {
+      return next(new Error('suggestedFix.range.endCol must be >= suggestedFix.range.startCol when on same line'));
+    }
+  }
+  
+  next();
 });
 
 // Indexes for efficient queries

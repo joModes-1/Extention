@@ -2,13 +2,33 @@ import mongoose from 'mongoose';
 import { config } from './index';
 import { logger } from './logger';
 
+// FIX: Track if listeners have been registered to prevent duplicates
+let listenersRegistered = false;
+
 export async function connectDatabase(): Promise<void> {
   try {
     mongoose.set('bufferCommands', false);
 
-    mongoose.connection.on('connected', () => {
-      logger.info('MongoDB connected');
-    });
+    // FIX: Register event listeners BEFORE connecting to catch all errors consistently
+    if (!listenersRegistered) {
+      mongoose.connection.on('connected', () => {
+        logger.info('MongoDB connected');
+      });
+
+      mongoose.connection.on('error', (error) => {
+        logger.error('MongoDB connection error:', error);
+      });
+
+      mongoose.connection.on('disconnected', () => {
+        logger.warn('MongoDB disconnected');
+      });
+
+      mongoose.connection.on('reconnected', () => {
+        logger.info('MongoDB reconnected');
+      });
+
+      listenersRegistered = true;
+    }
 
     await mongoose.connect(config.database.mongoUri, {
       dbName: config.database.dbName,
@@ -20,18 +40,6 @@ export async function connectDatabase(): Promise<void> {
       maxIdleTimeMS: 30000,
       waitQueueTimeoutMS: 30000,
     });
-    
-    mongoose.connection.on('error', (error) => {
-      logger.error('MongoDB connection error:', error);
-    });
-
-    mongoose.connection.on('disconnected', () => {
-      logger.warn('MongoDB disconnected');
-    });
-
-    mongoose.connection.on('reconnected', () => {
-      logger.info('MongoDB reconnected');
-    });
 
   } catch (error) {
     logger.error('Failed to connect to MongoDB:', error);
@@ -40,5 +48,17 @@ export async function connectDatabase(): Promise<void> {
 }
 
 export async function closeDatabase(): Promise<void> {
-  await mongoose.connection.close();
+  try {
+    await mongoose.connection.close();
+    logger.info('Database connection closed');
+  } catch (error) {
+    logger.error('Error closing database connection:', error);
+    // FIX: Force disconnect if close fails
+    try {
+      mongoose.disconnect();
+    } catch {
+      // ignore disconnect errors
+    }
+    throw error; // Re-throw so caller knows close failed
+  }
 }

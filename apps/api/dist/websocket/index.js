@@ -15,11 +15,14 @@ function setupSocketHandlers(io) {
     // Authentication middleware
     io.use(async (socket, next) => {
         try {
-            const token = socket.handshake.auth.token || socket.handshake.query.token;
+            const tokenRaw = socket.handshake.auth?.token ?? socket.handshake.query?.token;
+            const token = typeof tokenRaw === 'string' ? tokenRaw : undefined;
             if (!token) {
                 return next(new Error('No token provided'));
             }
-            const decoded = jsonwebtoken_1.default.verify(token, config_1.config.auth.jwtSecret);
+            const decoded = jsonwebtoken_1.default.verify(token, config_1.config.auth.jwtSecret, {
+                algorithms: ['HS256']
+            });
             socket.userId = decoded.sub;
             socket.userPlan = decoded.plan;
             logger_1.logger.info(`Socket authenticated for user: ${socket.userId}`);

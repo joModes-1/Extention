@@ -26,6 +26,7 @@ export interface CacheEntry {
     timestamp: number;
     size: number;
     hits: number;
+    compressed?: boolean;
   };
 }
 
@@ -56,12 +57,15 @@ export class ProjectCacheService {
   private config: ProjectCacheConfig;
   private stats: Map<string, ProjectStats>;
   private cleanupTimer: NodeJS.Timeout | null = null;
+  private statsCleanupTimer: NodeJS.Timeout | null = null;
   private globalStats: {
     hits: number;
     misses: number;
     totalLatency: number;
     operations: number;
   };
+  // FIX: Maximum number of projects to track stats for to prevent unbounded growth
+  private readonly MAX_TRACKED_PROJECTS = 10000;
 
   constructor(redis: Redis, config?: Partial<ProjectCacheConfig>) {
     this.redis = redis;
@@ -83,6 +87,7 @@ export class ProjectCacheService {
     };
 
     this.initializeCleanupJob();
+    this.initializeStatsCleanupJob();
   }
 
   /**
@@ -93,6 +98,10 @@ export class ProjectCacheService {
       clearInterval(this.cleanupTimer);
       this.cleanupTimer = null;
     }
+    if (this.statsCleanupTimer) {
+      clearInterval(this.statsCleanupTimer);
+      this.statsCleanupTimer = null;
+    }
   }
 
   /**
@@ -100,9 +109,48 @@ export class ProjectCacheService {
    */
   private initializeCleanupJob(): void {
     // Run cleanup every hour
+    // FIX: Add catch block to prevent unhandled promise rejections
     this.cleanupTimer = setInterval(async () => {
-      await this.cleanupExpiredEntries();
+      try {
+        await this.cleanupExpiredEntries();
+      } catch (error) {
+        logger.error('Cleanup job failed:', error);
+        // Don't throw - let the timer continue
+      }
     }, 3600000);
+  }
+
+  private initializeStatsCleanupJob(): void {
+    // Prevent unbounded growth of the in-memory per-project stats map.
+    // This does not affect cached results in Redis.
+    this.statsCleanupTimer = setInterval(() => {
+      try {
+        const now = Date.now();
+        const STATS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+        
+        // FIX: If stats map exceeds max size, clear oldest entries first
+        if (this.stats.size > this.MAX_TRACKED_PROJECTS) {
+          const sortedByAccess = Array.from(this.stats.entries())
+            .sort((a, b) => (a[1].lastAccess?.getTime() ?? 0) - (b[1].lastAccess?.getTime() ?? 0));
+          
+          const toRemove = sortedByAccess.slice(0, this.stats.size - this.MAX_TRACKED_PROJECTS);
+          for (const [projectId] of toRemove) {
+            this.stats.delete(projectId);
+          }
+          logger.warn(`Stats map exceeded limit, removed ${toRemove.length} oldest project stats`);
+        }
+        
+        // Remove stale entries older than 24 hours
+        for (const [projectId, stats] of this.stats.entries()) {
+          const last = stats.lastAccess?.getTime?.() ?? 0;
+          if (last > 0 && now - last > STATS_MAX_AGE_MS) {
+            this.stats.delete(projectId);
+          }
+        }
+      } catch (error) {
+        logger.warn('Stats cleanup error', { error: (error as any)?.message });
+      }
+    }, 60 * 60 * 1000);
   }
 
   /**
@@ -145,8 +193,7 @@ export class ProjectCacheService {
     return crypto
       .createHash('sha256')
       .update(content)
-      .digest('hex')
-      .substring(0, 16);
+      .digest('hex');
   }
 
   /**
@@ -179,14 +226,33 @@ export class ProjectCacheService {
       }
 
       // Parse cached data
-      const entry: CacheEntry = JSON.parse(cached);
+      let entry: CacheEntry;
+      try {
+        entry = JSON.parse(cached);
+      } catch (error) {
+        logger.warn('Cache entry JSON parse failed; treating as miss', {
+          projectId,
+          key,
+          error: (error as any)?.message
+        });
+        return null;
+      }
 
       // Update hit counter
       await this.incrementHitCounter(key, entry);
 
       // Decompress if needed
-      if (this.config.compressionEnabled && entry.validationResults) {
-        entry.validationResults = await this.decompress(entry.validationResults);
+      if (entry?.metadata?.compressed && entry.validationResults) {
+        try {
+          entry.validationResults = await this.decompress(entry.validationResults);
+        } catch (error) {
+          logger.warn('Cache entry decompression failed; treating as miss', {
+            projectId,
+            key,
+            error: (error as any)?.message
+          });
+          return null;
+        }
       }
 
       logger.debug(`Cache hit for project ${projectId}, key: ${key}`);
@@ -220,8 +286,8 @@ export class ProjectCacheService {
 
     try {
       // Check cache size before adding
-      if (await this.isOverSizeLimit(projectId)) {
-        await this.evictOldestEntries(projectId);
+      if (await this.isOverSizeLimit()) {
+        await this.evictOldestEntries();
       }
 
       // Compress if needed
@@ -239,12 +305,17 @@ export class ProjectCacheService {
           rulesVersion: options?.rulesVersion || '1.0.0',
           timestamp: Date.now(),
           size: JSON.stringify(dataToCache).length,
-          hits: 0
+          hits: 0,
+          compressed: this.config.compressionEnabled
         }
       };
 
       // Store in Redis with TTL
-      await this.redis.setex(key, ttl, JSON.stringify(entry));
+      if (ttl > 0) {
+        await this.redis.setex(key, ttl, JSON.stringify(entry));
+      } else {
+        await this.redis.set(key, JSON.stringify(entry));
+      }
 
       // Update project index
       await this.updateProjectIndex(projectId, key);
@@ -359,6 +430,12 @@ export class ProjectCacheService {
 
     // Update project stats
     if (!this.stats.has(projectId)) {
+      // FIX: If at limit, don't track new projects (LRU behavior)
+      if (this.stats.size >= this.MAX_TRACKED_PROJECTS) {
+        // Don't track this project, just update global stats
+        return;
+      }
+      
       this.stats.set(projectId, {
         projectId,
         entries: 0,
@@ -399,20 +476,25 @@ export class ProjectCacheService {
   private async updateProjectIndex(projectId: string, key: string): Promise<void> {
     const indexKey = `index:project:${projectId}`;
     await this.redis.sadd(indexKey, key);
+    await this.redis.sadd('index:all', key);
   }
 
   /**
    * Check if project is over size limit
    */
-  private async isOverSizeLimit(projectId: string): Promise<boolean> {
-    const indexKey = `index:project:${projectId}`;
-    const keys = await this.redis.smembers(indexKey);
-    
+  private async isOverSizeLimit(): Promise<boolean> {
+    const keys = await this.redis.smembers('index:all');
+    if (keys.length === 0) return false;
+
     let totalSize = 0;
     for (const key of keys) {
-      const entry = await this.redis.get(key);
-      if (entry) {
-        totalSize += entry.length;
+      const cached = await this.redis.get(key);
+      if (!cached) continue;
+      try {
+        const entry: CacheEntry = JSON.parse(cached);
+        totalSize += entry?.metadata?.size ?? 0;
+      } catch {
+        // Ignore parse errors here; get() will handle them.
       }
     }
 
@@ -422,35 +504,34 @@ export class ProjectCacheService {
   /**
    * Evict oldest entries for a project
    */
-  private async evictOldestEntries(projectId: string): Promise<void> {
-    const indexKey = `index:project:${projectId}`;
-    const keys = await this.redis.smembers(indexKey);
-    
-    // Get all entries with timestamps
-    const entries: Array<{ key: string; timestamp: number }> = [];
-    
+  private async evictOldestEntries(): Promise<void> {
+    const keys = await this.redis.smembers('index:all');
+    if (keys.length === 0) return;
+
+    const entries: CacheEntry[] = [];
     for (const key of keys) {
-      const entryStr = await this.redis.get(key);
-      if (entryStr) {
-        const entry: CacheEntry = JSON.parse(entryStr);
-        entries.push({ 
-          key, 
-          timestamp: entry.metadata.timestamp 
-        });
+      const cached = await this.redis.get(key);
+      if (!cached) continue;
+      try {
+        const entry: CacheEntry = JSON.parse(cached);
+        entries.push(entry);
+      } catch {
+        // If corrupted, drop from indexes so it stops contributing to size.
+        await this.redis.srem('index:all', key);
       }
     }
 
-    // Sort by timestamp (oldest first)
-    entries.sort((a, b) => a.timestamp - b.timestamp);
+    entries.sort((a, b) => (a?.metadata?.timestamp ?? 0) - (b?.metadata?.timestamp ?? 0));
+    const evictCount = Math.max(1, Math.floor(entries.length * 0.1));
+    const entriesToEvict = entries.slice(0, evictCount);
 
-    // Remove oldest 25% of entries
-    const toRemove = Math.ceil(entries.length * 0.25);
-    for (let i = 0; i < toRemove; i++) {
-      await this.redis.del(entries[i].key);
-      await this.redis.srem(indexKey, entries[i].key);
+    for (const entry of entriesToEvict) {
+      await this.redis.del(entry.key);
+      await this.redis.srem('index:all', entry.key);
+      await this.redis.srem(`index:project:${entry.projectId}`, entry.key);
     }
 
-    logger.info(`Evicted ${toRemove} oldest entries for project ${projectId}`);
+    logger.info(`Evicted ${evictCount} oldest cache entries (global)`);
   }
 
   /**

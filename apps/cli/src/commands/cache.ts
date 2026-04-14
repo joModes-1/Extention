@@ -13,23 +13,27 @@ export function registerCacheCommands(program: Command): void {
     .description('Show cache statistics')
     .action(() => {
       const validationCache = new ValidationCache();
-      const stats = validationCache.getStats();
-      const info = validationCache.getInfo();
+      try {
+        const stats = validationCache.getStats();
+        const info = validationCache.getInfo();
 
-      console.log('\n📊 Cache Statistics\n');
-      console.log(`Entries:     ${info.entries}`);
-      console.log(`Size:        ${info.size}`);
-      console.log(`Hit Rate:    ${info.hitRate}`);
-      console.log(`Hits:        ${stats.hits}`);
-      console.log(`Misses:      ${stats.misses}`);
-      console.log(`Evictions:   ${stats.evictions}`);
-      console.log(`Avg Access:  ${info.avgAccessCount}`);
-      
-      if (Object.keys(info.languages).length > 0) {
-        console.log('\nBy Language:');
-        for (const [lang, count] of Object.entries(info.languages)) {
-          console.log(`  ${lang}: ${count}`);
+        console.log('\n📊 Cache Statistics\n');
+        console.log(`Entries:     ${info.entries}`);
+        console.log(`Size:        ${info.size}`);
+        console.log(`Hit Rate:    ${info.hitRate}`);
+        console.log(`Hits:        ${stats.hits}`);
+        console.log(`Misses:      ${stats.misses}`);
+        console.log(`Evictions:   ${stats.evictions}`);
+        console.log(`Avg Access:  ${info.avgAccessCount}`);
+        
+        if (Object.keys(info.languages).length > 0) {
+          console.log('\nBy Language:');
+          for (const [lang, count] of Object.entries(info.languages)) {
+            console.log(`  ${lang}: ${count}`);
+          }
         }
+      } finally {
+        validationCache.dispose();
       }
     });
 
@@ -39,27 +43,34 @@ export function registerCacheCommands(program: Command): void {
     .option('-l, --limit <number>', 'limit entries', '20')
     .action((options) => {
       const validationCache = new ValidationCache();
-      const entries = validationCache.getLRUEntries(parseInt(options.limit));
+      try {
+        const rawLimit = Number.parseInt(String(options.limit), 10);
+        const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 20;
+        const entries = validationCache.getLRUEntries(limit);
 
-      if (entries.length === 0) {
-        console.log(chalk.gray('\nNo cached entries\n'));
-        return;
-      }
+        if (entries.length === 0) {
+          console.log(chalk.gray('\nNo cached entries\n'));
+          return;
+        }
 
-      console.log('\n📦 Cache Entries (LRU Order)\n');
-      console.log('Hash         File                    Language  Size    Access  Age');
-      console.log('-'.repeat(80));
+        console.log('\n📦 Cache Entries (LRU Order)\n');
+        console.log('Hash         File                    Language  Size    Access  Age');
+        console.log('-'.repeat(80));
 
-      const now = Date.now();
-      for (const entry of entries) {
-        const hash = entry.contentHash.slice(0, 8);
-        const file = entry.filePath.split(/[/\\]/).pop()?.substring(0, 20).padEnd(20);
-        const lang = entry.language.padEnd(9);
-        const size = (entry.fileSize / 1024).toFixed(1).padStart(6) + 'KB';
-        const access = entry.accessCount.toString().padStart(6);
-        const age = formatAge(now - entry.timestamp);
-        
-        console.log(`${hash}  ${file}  ${lang}  ${size}  ${access}  ${age}`);
+        const now = Date.now();
+        for (const entry of entries) {
+          const hash = entry.contentHash.slice(0, 8);
+          const baseName = String(entry.filePath || '').split(/[/\\]/).pop() || '';
+          const file = baseName.substring(0, 20).padEnd(20);
+          const lang = String(entry.language || 'unknown').padEnd(9);
+          const size = (entry.fileSize / 1024).toFixed(1).padStart(6) + 'KB';
+          const access = String(entry.accessCount ?? 0).padStart(6);
+          const age = formatAge(now - entry.timestamp);
+          
+          console.log(`${hash}  ${file}  ${lang}  ${size}  ${access}  ${age}`);
+        }
+      } finally {
+        validationCache.dispose();
       }
     });
 
@@ -70,15 +81,18 @@ export function registerCacheCommands(program: Command): void {
     .option('-m, --memory', 'warm from memory timeline')
     .action((_, options) => {
       const validationCache = new ValidationCache();
-      
-      if (options.memory) {
-        const memory = new MemoryManager();
-        const warmed = validationCache.warmFromMemory(memory);
-        console.log(chalk.green(`✓ Warmed ${warmed} entries from memory`));
-      } else if (options.file) {
-        console.log(chalk.blue(`File warming requires validation. Use 'validate ${options.file}' instead.`));
-      } else {
-        console.log(chalk.gray('Use --memory to warm from memory timeline or --file <path> for specific file'));
+      try {
+        if (options.memory) {
+          const memory = new MemoryManager();
+          const warmed = validationCache.warmFromMemory(memory);
+          console.log(chalk.green(`✓ Warmed ${warmed} entries from memory`));
+        } else if (options.file) {
+          console.log(chalk.blue(`File warming requires validation. Use 'validate ${options.file}' instead.`));
+        } else {
+          console.log(chalk.gray('Use --memory to warm from memory timeline or --file <path> for specific file'));
+        }
+      } finally {
+        validationCache.dispose();
       }
     });
 
@@ -94,8 +108,12 @@ export function registerCacheCommands(program: Command): void {
       }
 
       const validationCache = new ValidationCache();
-      validationCache.clear();
-      console.log(chalk.green('✓ Cache cleared'));
+      try {
+        validationCache.clear();
+        console.log(chalk.green('✓ Cache cleared'));
+      } finally {
+        validationCache.dispose();
+      }
     });
 
   cache
@@ -103,8 +121,12 @@ export function registerCacheCommands(program: Command): void {
     .description('Invalidate cache for specific file path')
     .action((filePath) => {
       const validationCache = new ValidationCache();
-      const count = validationCache.invalidateByPath(filePath);
-      console.log(chalk.green(`✓ Invalidated ${count} entries for ${filePath}`));
+      try {
+        const count = validationCache.invalidateByPath(filePath);
+        console.log(chalk.green(`✓ Invalidated ${count} entries for ${filePath}`));
+      } finally {
+        validationCache.dispose();
+      }
     });
 }
 

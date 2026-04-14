@@ -24,7 +24,7 @@ export function Navigation() {
   const refreshMe = useCallback(() => {
     let cancelled = false;
     setLoadingUser(true);
-    fetch('/api/auth/me')
+    fetch('/api/auth/me', { credentials: 'include' })
       .then((res) => res.json())
       .then((data) => {
         if (cancelled) return;

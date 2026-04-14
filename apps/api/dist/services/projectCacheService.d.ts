@@ -17,6 +17,7 @@ export interface CacheEntry {
         timestamp: number;
         size: number;
         hits: number;
+        compressed?: boolean;
     };
 }
 export interface CacheStats {
@@ -44,7 +45,9 @@ export declare class ProjectCacheService {
     private config;
     private stats;
     private cleanupTimer;
+    private statsCleanupTimer;
     private globalStats;
+    private readonly MAX_TRACKED_PROJECTS;
     constructor(redis: Redis, config?: Partial<ProjectCacheConfig>);
     /**
      * Stop the service and cleanup resources
@@ -54,6 +57,7 @@ export declare class ProjectCacheService {
      * Initialize periodic cleanup job
      */
     private initializeCleanupJob;
+    private initializeStatsCleanupJob;
     /**
      * Generate cache key for content
      */

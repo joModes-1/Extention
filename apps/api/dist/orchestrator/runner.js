@@ -5,12 +5,12 @@ const types_1 = require("@ai-validator/shared/types");
 const logger_1 = require("../config/logger");
 const reasoner_1 = require("../reasoner");
 const WorkspaceGraphManager_1 = require("../services/WorkspaceGraphManager");
+const MAX_TIMEOUT_MS = 300_000;
 async function runValidators(validators, input, context, options = {}) {
     const { maxConcurrency = 5, timeout = 0, priorityMode = false, layeredMode = false, chunkedMode = false, onProgress, userPlan = types_1.UserPlan.FREE } = options;
-    // Parse timeout from environment with simple validation
     const envTimeoutRaw = process.env.VALIDATOR_TIMEOUT_MS;
     const envTimeoutMs = envTimeoutRaw ? Number(envTimeoutRaw) : NaN;
-    const effectiveTimeout = !Number.isNaN(envTimeoutMs) && envTimeoutMs > 0 ? envTimeoutMs : timeout;
+    const effectiveTimeout = !Number.isNaN(envTimeoutMs) && envTimeoutMs > 0 && envTimeoutMs <= MAX_TIMEOUT_MS ? envTimeoutMs : timeout;
     const timeoutsEnabled = effectiveTimeout > 0;
     logger_1.logger.info('Runner timeout config', { timeoutMs: effectiveTimeout, timeoutsEnabled, layeredMode, chunkedMode });
     const results = [];
@@ -42,6 +42,12 @@ async function runValidators(validators, input, context, options = {}) {
     results.push(...localResults);
     // If local validators found critical issues, skip remote validators in some cases
     const hasCriticalIssues = localResults.some(r => r.issues.some((i) => i.severity === 'critical'));
+    if (hasCriticalIssues) {
+        logger_1.logger.warn('Critical issues found by local validators; continuing to remote validators', {
+            localValidators: localValidators.length,
+            remoteValidators: remoteValidators.length
+        });
+    }
     // Run remote validators
     const remoteResults = await runBatch(remoteValidators, input, context, {
         maxConcurrency: Math.min(maxConcurrency, 3), // Limit concurrent remote calls
@@ -53,10 +59,8 @@ async function runValidators(validators, input, context, options = {}) {
 async function runBatch(validators, input, context, options) {
     const results = [];
     const queue = [...validators];
-    let activeCount = 0;
-    let resolveNext = null;
-    async function runValidator(validator) {
-        activeCount++;
+    const concurrency = Math.max(1, options.maxConcurrency || 1);
+    async function runValidatorSafely(validator) {
         try {
             const result = await runSingleValidator(validator, input, context, options.timeout);
             results.push(result);
@@ -75,35 +79,16 @@ async function runBatch(validators, input, context, options) {
             failedResult.metadata.validatorName = validator.manifest.name;
             results.push(failedResult);
         }
-        finally {
-            activeCount--;
-            // Wake up waiting loop if anyone is waiting
-            if (resolveNext) {
-                resolveNext();
-                resolveNext = null;
-            }
-        }
     }
-    // Start initial batch up to concurrency limit
-    while (activeCount < options.maxConcurrency && queue.length > 0) {
-        const validator = queue.shift();
-        // Fire and forget - completion handled via activeCount
-        void runValidator(validator);
-    }
-    // Wait for validators to complete and start new ones
-    while (queue.length > 0 || activeCount > 0) {
-        if (queue.length === 0 || activeCount >= options.maxConcurrency) {
-            // Wait for at least one to complete
-            await new Promise(resolve => {
-                resolveNext = resolve;
-            });
-        }
-        // Start new validators up to concurrency limit
-        while (activeCount < options.maxConcurrency && queue.length > 0) {
+    async function worker() {
+        while (true) {
             const validator = queue.shift();
-            void runValidator(validator);
+            if (!validator)
+                return;
+            await runValidatorSafely(validator);
         }
     }
+    await Promise.all(Array.from({ length: Math.min(concurrency, queue.length || 1) }, () => worker()));
     return results;
 }
 async function runSingleValidator(validator, input, context, timeout) {
@@ -127,6 +112,7 @@ async function runSingleValidator(validator, input, context, timeout) {
         if (!timeoutsEnabled) {
             logger_1.logger.info('Validator timeout disabled', { validator: validator.manifest.name, id: validatorId });
         }
+        const validatePromise = validator.validate(input, contextWithSignal);
         const timeoutPromise = timeoutsEnabled
             ? new Promise((_, reject) => {
                 timeoutId = setTimeout(() => {
@@ -137,11 +123,18 @@ async function runSingleValidator(validator, input, context, timeout) {
                 }, timeout);
             })
             : undefined;
-        const validatePromise = validator.validate(input, contextWithSignal);
-        // Run validator (optional hard timeout)
-        const result = (await (timeoutsEnabled
-            ? Promise.race([validatePromise, timeoutPromise])
-            : validatePromise));
+        let result;
+        try {
+            result = (await (timeoutsEnabled
+                ? Promise.race([validatePromise, timeoutPromise])
+                : validatePromise));
+        }
+        finally {
+            if (timeoutId) {
+                clearTimeout(timeoutId);
+                timeoutId = undefined;
+            }
+        }
         // Add execution time + identify which validator produced this result.
         // (Result metadata type is intentionally narrow; attach extra fields via `any`.)
         const existingMetadata = (result.metadata ?? {});
@@ -216,7 +209,7 @@ async function runLayeredValidation(validators, input, context, options) {
         timeout: (() => {
             const envTimeoutRaw = process.env.VALIDATOR_TIMEOUT_MS;
             const envTimeoutMs = envTimeoutRaw ? Number(envTimeoutRaw) : NaN;
-            return !Number.isNaN(envTimeoutMs) && envTimeoutMs > 0 ? envTimeoutMs : 0;
+            return !Number.isNaN(envTimeoutMs) && envTimeoutMs > 0 && envTimeoutMs <= MAX_TIMEOUT_MS ? envTimeoutMs : 0;
         })()
     });
     results.push(...layer1Results);

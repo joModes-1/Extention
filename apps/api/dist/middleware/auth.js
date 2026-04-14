@@ -1,4 +1,37 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -8,20 +41,43 @@ exports.requirePlan = requirePlan;
 exports.optionalAuth = optionalAuth;
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const config_1 = require("../config");
+const logger_1 = require("../config/logger");
 const errorHandler_1 = require("./errorHandler");
 const User_1 = require("../models/User");
+// Valid JWT algorithms whitelist
+const ALLOWED_ALGORITHMS = ['HS256'];
 async function authenticate(req, res, next) {
     try {
         const authHeader = req.headers.authorization;
+        const queryToken = typeof req.query?.token === 'string' ? req.query.token : undefined;
+        // FIX: Properly extract Bearer token, handling edge cases
         const token = authHeader?.startsWith('Bearer ')
-            ? authHeader.substring(7)
-            : req.cookies?.accessToken
-                || req.query?.token; // Support token in query param for SSE
-        const apiKey = req.headers['x-api-key'];
+            ? authHeader.slice(7).trimStart()
+            : (req.cookies && typeof req.cookies === 'object' ? req.cookies.accessToken : undefined)
+                || queryToken; // Support token in query param for SSE
+        // FIX: Handle x-api-key as string or string[]
+        const rawApiKey = req.headers['x-api-key'];
+        const apiKey = Array.isArray(rawApiKey) ? rawApiKey[0] : rawApiKey;
         // Try API key authentication first
         if (apiKey) {
-            const user = await User_1.User.findOne({ apiKeys: apiKey });
+            // FIX: Hash the provided API key before lookup (keys stored hashed)
+            const { hashApiKey } = await Promise.resolve().then(() => __importStar(require('../utils/crypto')));
+            const hashedKey = hashApiKey(apiKey);
+            // FIX: Handle both legacy string array and new object format with metadata
+            const user = await User_1.User.findOne({
+                $or: [
+                    // Legacy: plaintext in apiKeys array (will be migrated)
+                    { apiKeys: apiKey },
+                    // New format: hashed keys with metadata
+                    { apiKeyHashes: hashedKey },
+                    { apiKeyHashes: { $elemMatch: { hash: hashedKey, revokedAt: { $exists: false } } } }
+                ]
+            });
             if (user) {
+                // FIX: Check user status is active
+                if (user.status === 'disabled' || user.status === 'deleted') {
+                    throw new errorHandler_1.AppError('Account disabled', 403, 'ACCOUNT_DISABLED');
+                }
                 req.user = {
                     id: user.id,
                     email: user.email,
@@ -38,11 +94,22 @@ async function authenticate(req, res, next) {
         if (!token) {
             throw new errorHandler_1.AppError('Authentication required', 401, 'AUTH_REQUIRED');
         }
-        const decoded = jsonwebtoken_1.default.verify(token, config_1.config.auth.jwtSecret);
-        // Get user from database to ensure they exist
+        // FIX: Validate JWT secret is configured
+        if (!config_1.config.auth?.jwtSecret) {
+            logger_1.logger.error('JWT secret not configured');
+            throw new errorHandler_1.AppError('Authentication service unavailable', 500, 'AUTH_CONFIG_ERROR');
+        }
+        const decoded = jsonwebtoken_1.default.verify(token, config_1.config.auth.jwtSecret, {
+            algorithms: ALLOWED_ALGORITHMS
+        });
+        // Get user from database to ensure they exist and check status
         const user = await User_1.User.findById(decoded.sub);
         if (!user) {
             throw new errorHandler_1.AppError('User not found', 401, 'USER_NOT_FOUND');
+        }
+        // FIX: Check user account status
+        if (user.status === 'disabled' || user.status === 'deleted') {
+            throw new errorHandler_1.AppError('Account disabled', 403, 'ACCOUNT_DISABLED');
         }
         req.user = {
             id: user.id,
@@ -72,20 +139,38 @@ function requirePlan(requiredPlans) {
 }
 function optionalAuth(req, res, next) {
     const authHeader = req.headers.authorization;
+    // FIX: Safe Bearer token extraction
     const token = authHeader?.startsWith('Bearer ')
-        ? authHeader.substring(7)
+        ? authHeader.slice(7).trimStart()
         : null;
-    const apiKey = req.headers['x-api-key'];
+    // FIX: Handle x-api-key as string or string[]
+    const rawApiKey = req.headers['x-api-key'];
+    const apiKey = Array.isArray(rawApiKey) ? rawApiKey[0] : rawApiKey;
     if (token || apiKey) {
-        // Try authentication, but don't fail if it doesn't work
-        authenticate(req, res, (err) => {
-            if (err) {
-                // Clear any partial auth data
+        // FIX: Properly await authenticate to catch all errors
+        (async () => {
+            try {
+                await authenticate(req, res, (err) => {
+                    if (err) {
+                        logger_1.logger.warn('optionalAuth: authentication failed', {
+                            error: err instanceof Error ? err.message : String(err)
+                        });
+                        // Clear any partial auth data
+                        delete req.user;
+                        delete req.apiKey;
+                    }
+                    next();
+                });
+            }
+            catch (e) {
+                logger_1.logger.warn('optionalAuth: authenticate() threw', {
+                    error: e instanceof Error ? e.message : String(e)
+                });
                 delete req.user;
                 delete req.apiKey;
+                next();
             }
-            next();
-        });
+        })();
     }
     else {
         next();

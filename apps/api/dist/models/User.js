@@ -35,12 +35,31 @@ const userSchema = new mongoose_1.Schema({
         enum: Object.values(types_1.UserPlan),
         default: types_1.UserPlan.FREE
     },
+    // FIX: Add status field for account lifecycle management
+    status: {
+        type: String,
+        enum: ['active', 'disabled', 'deleted'],
+        default: 'active',
+        index: true
+    },
     orgId: {
         type: String,
-        sparse: true
+        sparse: true,
+        // FIX: Add index for multi-tenant queries
+        index: true
     },
+    // FIX: Legacy API key storage (deprecated, migration in progress)
     apiKeys: [{
             type: String
+        }],
+    // FIX: New API key storage with hashed keys and metadata
+    apiKeyHashes: [{
+            hash: { type: String, required: true },
+            createdAt: { type: Date, default: Date.now },
+            lastUsedAt: { type: Date, default: null },
+            revokedAt: { type: Date },
+            expiresAt: { type: Date },
+            name: { type: String }
         }],
     preferences: {
         privacyMode: {
@@ -81,13 +100,14 @@ const userSchema = new mongoose_1.Schema({
 }, {
     timestamps: true
 });
-// Hash password before saving
+// FIX: Hash password before saving with increased bcrypt rounds (12 instead of 10)
 userSchema.pre('save', async function (next) {
     const doc = this;
     if (!doc.isModified('password'))
         return next();
     try {
-        const salt = await bcryptjs_1.default.genSalt(10);
+        // FIX: Increased from 10 to 12 rounds for better security
+        const salt = await bcryptjs_1.default.genSalt(12);
         doc.password = await bcryptjs_1.default.hash(doc.password, salt);
         next();
     }
@@ -95,8 +115,12 @@ userSchema.pre('save', async function (next) {
         next(error);
     }
 });
-// Compare password method
+// FIX: Compare password method with null check
 userSchema.methods.comparePassword = async function (candidatePassword) {
+    // FIX: Handle case where password field wasn't loaded (projection)
+    if (!this.password) {
+        throw new Error('Password not loaded - ensure password field is selected');
+    }
     return bcryptjs_1.default.compare(candidatePassword, this.password);
 };
 // Remove password from JSON output

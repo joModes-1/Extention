@@ -2,9 +2,20 @@ import { Schema, model, Document } from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { User as IUser, UserRole, UserPlan } from '@ai-validator/shared/types';
 
+interface ApiKeyHash {
+  hash: string;
+  createdAt: Date;
+  lastUsedAt: Date | null;
+  revokedAt?: Date;
+  expiresAt?: Date;
+  name?: string;
+}
+
 interface UserDocument extends Document, Omit<IUser, 'id'> {
   name?: string;
   password: string;
+  status: 'active' | 'disabled' | 'deleted';
+  apiKeyHashes: ApiKeyHash[];
   comparePassword(candidatePassword: string): Promise<boolean>;
 }
 
@@ -36,12 +47,31 @@ const userSchema = new Schema<UserDocument>({
     enum: Object.values(UserPlan),
     default: UserPlan.FREE
   },
+  // FIX: Add status field for account lifecycle management
+  status: {
+    type: String,
+    enum: ['active', 'disabled', 'deleted'],
+    default: 'active',
+    index: true
+  },
   orgId: {
     type: String,
-    sparse: true
+    sparse: true,
+    // FIX: Add index for multi-tenant queries
+    index: true
   },
+  // FIX: Legacy API key storage (deprecated, migration in progress)
   apiKeys: [{
     type: String
+  }],
+  // FIX: New API key storage with hashed keys and metadata
+  apiKeyHashes: [{
+    hash: { type: String, required: true },
+    createdAt: { type: Date, default: Date.now },
+    lastUsedAt: { type: Date, default: null },
+    revokedAt: { type: Date },
+    expiresAt: { type: Date },
+    name: { type: String }
   }],
   preferences: {
     privacyMode: {
@@ -83,13 +113,14 @@ const userSchema = new Schema<UserDocument>({
   timestamps: true
 });
 
-// Hash password before saving
+// FIX: Hash password before saving with increased bcrypt rounds (12 instead of 10)
 userSchema.pre('save', async function(next) {
   const doc = this as unknown as UserDocument;
   if (!doc.isModified('password')) return next();
   
   try {
-    const salt = await bcrypt.genSalt(10);
+    // FIX: Increased from 10 to 12 rounds for better security
+    const salt = await bcrypt.genSalt(12);
     doc.password = await bcrypt.hash(doc.password, salt);
     next();
   } catch (error: any) {
@@ -97,8 +128,12 @@ userSchema.pre('save', async function(next) {
   }
 });
 
-// Compare password method
+// FIX: Compare password method with null check
 userSchema.methods.comparePassword = async function(candidatePassword: string): Promise<boolean> {
+  // FIX: Handle case where password field wasn't loaded (projection)
+  if (!this.password) {
+    throw new Error('Password not loaded - ensure password field is selected');
+  }
   return bcrypt.compare(candidatePassword, this.password);
 };
 

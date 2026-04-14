@@ -54,6 +54,11 @@ export class AuthManager {
 
     private refreshTimer?: NodeJS.Timeout;
 
+    // FIX: Add lock for concurrent refresh prevention
+    private refreshInProgress: Promise<string | null> | null = null;
+
+    // FIX: Static map to prevent duplicate timers across multiple instances
+    private static activeTimers = new Map<string, NodeJS.Timeout>();
 
 
     constructor(context: vscode.ExtensionContext, apiUrl: string) {
@@ -62,10 +67,23 @@ export class AuthManager {
 
         this.apiUrl = apiUrl;
 
+        // FIX: Clear any existing timer for this context to prevent duplicates
+        this.clearExistingTimer();
+
         // Check token expiration periodically
 
         this.startRefreshTimer();
 
+    }
+
+    // FIX: Clear existing timer for this context
+    private clearExistingTimer(): void {
+        const key = this.context.extensionUri.toString();
+        const existing = AuthManager.activeTimers.get(key);
+        if (existing) {
+            clearInterval(existing);
+            AuthManager.activeTimers.delete(key);
+        }
     }
 
 
@@ -75,23 +93,40 @@ export class AuthManager {
         // Check every 5 minutes if token needs refresh
 
         this.refreshTimer = setInterval(async () => {
-
-            await this.ensureValidToken();
-
+            try {
+                const result = await this.ensureValidToken();
+                // FIX: Log refresh failures - don't silently ignore
+                if (!result) {
+                    console.log('[AuthManager] Periodic token refresh returned null');
+                }
+            } catch (e) {
+                console.error('[AuthManager] Token refresh failed:', e);
+                // FIX: Stop timer on persistent failures to prevent console spam
+                if (this.refreshTimer) {
+                    const key = this.context.extensionUri.toString();
+                    AuthManager.activeTimers.delete(key);
+                    clearInterval(this.refreshTimer);
+                    this.refreshTimer = undefined;
+                }
+            }
         }, 5 * 60 * 1000);
+
+        // FIX: Register timer in static map for cleanup tracking
+        const key = this.context.extensionUri.toString();
+        AuthManager.activeTimers.set(key, this.refreshTimer);
 
     }
 
 
 
     dispose(): void {
-
+        // FIX: Properly clean up timer and static registry
         if (this.refreshTimer) {
-
             clearInterval(this.refreshTimer);
-
+            this.refreshTimer = undefined;
         }
-
+        const key = this.context.extensionUri.toString();
+        AuthManager.activeTimers.delete(key);
     }
 
 
@@ -165,13 +200,11 @@ export class AuthManager {
 
 
     async logout(): Promise<void> {
-
+        // FIX: Stop refresh timer before clearing tokens
+        this.dispose();
         await this.clearTokens();
-
         this.currentUser = null;
-
         vscode.window.showInformationMessage('Logged out successfully');
-
     }
 
 
@@ -237,77 +270,81 @@ export class AuthManager {
 
 
     private decodeToken(token: string): TokenPayload | null {
-
         try {
-
             const parts = token.split('.');
-
             if (parts.length !== 3) return null;
 
-            
+            // FIX: Handle URL-safe base64 encoding used in JWT
+            const base64Payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+            // Add padding if needed
+            const padding = 4 - (base64Payload.length % 4);
+            const paddedPayload = padding !== 4 ? base64Payload + '='.repeat(padding) : base64Payload;
 
-            const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString());
-
+            const payload = JSON.parse(Buffer.from(paddedPayload, 'base64').toString());
             return payload as TokenPayload;
-
-        } catch {
-
+        } catch (e) {
+            console.error('[AuthManager] Token decode failed:', e);
             return null;
-
         }
-
     }
+
+    /**
+     * SECURITY NOTICE: decodeToken performs client-side decoding only.
+     * It does NOT verify the JWT signature. An attacker could tamper with the token.
+     * Always verify tokens on the server-side before trusting any claims.
+     * This client-side decoding is used only for UI decisions (showing expiry warnings).
+     */
 
 
 
     async ensureValidToken(): Promise<string | null> {
-
         const token = await this.getAccessToken();
 
         console.log(`[AuthManager] ensureValidToken - token exists: ${!!token}`);
 
         if (!token) return null;
 
-
-
         const payload = this.decodeToken(token);
 
         console.log(`[AuthManager] Decoded payload: ${payload ? 'valid' : 'invalid'}`);
 
         if (!payload) {
-
             // Token is malformed, try to refresh
-
             console.log('[AuthManager] Token malformed, attempting refresh...');
-
-            return await this.refreshAccessToken();
-
+            return await this.refreshWithLock();
         }
 
-
-
         const now = Math.floor(Date.now() / 1000);
-
         const timeUntilExpiry = payload.exp - now;
 
         console.log(`[AuthManager] Token expires in ${timeUntilExpiry}s (exp: ${payload.exp}, now: ${now})`);
 
-        
-
         // Refresh if token expires in less than 5 minutes
-
         if (timeUntilExpiry < 5 * 60) {
-
             console.log(`[AuthManager] Token expires in ${timeUntilExpiry}s, refreshing...`);
-
-            return await this.refreshAccessToken();
-
+            return await this.refreshWithLock();
         }
 
-        
-
         return token;
+    }
 
+    // FIX: Prevent concurrent refresh attempts with locking
+    private async refreshWithLock(): Promise<string | null> {
+        // If a refresh is already in progress, wait for it
+        if (this.refreshInProgress) {
+            console.log('[AuthManager] Refresh already in progress, waiting...');
+            return this.refreshInProgress;
+        }
+
+        // Start new refresh and store promise
+        this.refreshInProgress = this.refreshAccessToken();
+
+        try {
+            const result = await this.refreshInProgress;
+            return result;
+        } finally {
+            this.refreshInProgress = null;
+        }
     }
 
 

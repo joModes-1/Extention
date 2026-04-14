@@ -168,6 +168,7 @@ class AnthropicClaudeValidator extends Validator {
           if (baseUrl) {
             clientConfig.baseURL = baseUrl;
           }
+          console.log(`[ClaudeValidator] Initializing OpenAI client with baseURL: ${clientConfig.baseURL || 'default (api.openai.com)'}`);
           this.openaiClient = new OpenAI(clientConfig);
           this._lastUsedOpenAIKey = apiKey;
         }

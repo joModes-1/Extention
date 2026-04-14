@@ -14,13 +14,16 @@ export function setupSocketHandlers(io: SocketServer): void {
   // Authentication middleware
   io.use(async (socket: AuthenticatedSocket, next) => {
     try {
-      const token = socket.handshake.auth.token || socket.handshake.query.token;
+      const tokenRaw = (socket.handshake.auth as any)?.token ?? (socket.handshake.query as any)?.token;
+      const token = typeof tokenRaw === 'string' ? tokenRaw : undefined;
       
       if (!token) {
         return next(new Error('No token provided'));
       }
 
-      const decoded = jwt.verify(token, config.auth.jwtSecret) as any;
+      const decoded = jwt.verify(token, config.auth.jwtSecret, {
+        algorithms: ['HS256']
+      }) as any;
       socket.userId = decoded.sub;
       socket.userPlan = decoded.plan;
       

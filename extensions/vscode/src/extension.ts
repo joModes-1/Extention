@@ -28,6 +28,7 @@ let authManager: AuthManager | undefined;
 let sidebarProvider: SidebarViewProvider | undefined;
 let clineIncrementalValidator: ClineIncrementalValidator | undefined;
 let memoryManager: ExtensionMemoryManager | undefined;
+let extensionContext: vscode.ExtensionContext | undefined;
 
 // Streaming validation state flags (prevent duplicate clicks)
 let isDiscoveryRunning = false;
@@ -44,7 +45,8 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 }
 let lastValidatedHash: Map<string, string> = new Map();
 let validationInProgress = false;
-let queuedValidation: (() => Promise<void>) | null = null;
+let queuedValidations: Array<() => Promise<void>> = [];
+const MAX_QUEUE_SIZE = 10;
 
 function hashText(text: string): string {
     return crypto.createHash('sha256').update(text).digest('hex');
@@ -52,18 +54,23 @@ function hashText(text: string): string {
 
 async function runSingleFlight(task: () => Promise<void>): Promise<void> {
     if (validationInProgress) {
-        queuedValidation = task;
+        if (queuedValidations.length < MAX_QUEUE_SIZE) {
+            queuedValidations.push(task);
+        } else {
+            // FIX: Notify user when queue is full
+            vscode.window.showWarningMessage('Validation queue is full. Please wait for current validation to complete.');
+        }
         return;
     }
     validationInProgress = true;
     try {
         await task();
     } finally {
-        validationInProgress = false;
-        const nextTask = queuedValidation;
-        queuedValidation = null;
+        const nextTask = queuedValidations.shift();
         if (nextTask) {
             void runSingleFlight(nextTask);
+        } else {
+            validationInProgress = false;
         }
     }
 }
@@ -76,27 +83,41 @@ async function ensureInitialized(context: vscode.ExtensionContext): Promise<void
         return;
     }
     
-    // Return existing promise if initialization is in progress
+    // FIX: Atomic check - prevent race condition on initPromise
     if (initPromise) {
-        return initPromise;
+        await initPromise;
+        return;
     }
     
-    // Wrap initialization with timeout to prevent hanging
-    initPromise = withTimeout(
-        doInitialize(context),
-        30000, // 30 second timeout
-        'Extension initialization'
-    ).catch((error) => {
-        console.error('AI Validator: Initialization timed out or failed:', error);
-        // Mark as initialized anyway to prevent repeated attempts
-        isInitialized = true;
-        // Show error in status bar if available
-        if (!statusBar) {
-            statusBar = new StatusBarManager();
+    // Create initialization promise with proper error handling
+    const initExecution = async () => {
+        try {
+            await doInitialize(context);
+            isInitialized = true;
+        } catch (error: any) {
+            console.error('AI Validator: Initialization failed:', error);
+            // FIX: Don't mark as initialized on failure, allow retry
+            isInitialized = false;
+            if (!statusBar) {
+                statusBar = new StatusBarManager();
+            }
+            const apiUrl = (configManager?.get('apiUrl') as string) || 'http://localhost:3000';
+            statusBar.showLoginPrompt(apiUrl);
+            throw error; // Re-throw so callers know init failed
+        } finally {
+            // Clear promise after completion (success or failure)
+            initPromise = undefined;
         }
-        statusBar.showLoginPrompt(configManager?.get('apiUrl') as string);
-    });
-    return initPromise;
+    };
+    
+    // Wrap with timeout
+    initPromise = withTimeout(
+        initExecution(),
+        30000,
+        'Extension initialization'
+    );
+    
+    await initPromise;
 }
 
 async function doInitialize(context: vscode.ExtensionContext): Promise<void> {
@@ -168,8 +189,12 @@ async function doInitialize(context: vscode.ExtensionContext): Promise<void> {
         
         // Connect to WebSocket in background (non-blocking) only if authenticated
         if (isAuthenticated) {
-            setTimeout(() => {
-                validationClient?.connectWebSocket();
+            setTimeout(async () => {
+                try {
+                    await validationClient?.connectWebSocket();
+                } catch (e) {
+                    console.error('[AI Validator] WebSocket connection failed:', e);
+                }
             }, 500);
         }
         
@@ -218,21 +243,36 @@ async function validateCustomFiles(filePaths: string) {
                 if (token.isCancellationRequested) break;
 
                 let fullPath = filePath;
-                if (!path.isAbsolute(filePath) && vscode.workspace.workspaceFolders?.[0]) {
-                    fullPath = path.join(vscode.workspace.workspaceFolders[0].uri.fsPath, filePath);
+                // FIX: Validate file path for traversal attacks
+                const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+                if (workspaceRoot) {
+                    if (!path.isAbsolute(filePath)) {
+                        fullPath = path.join(workspaceRoot, filePath);
+                    }
+                    // Normalize and check if path stays within workspace
+                    const resolvedPath = path.resolve(fullPath);
+                    const resolvedWorkspace = path.resolve(workspaceRoot);
+                    if (!resolvedPath.startsWith(resolvedWorkspace)) {
+                        console.warn(`[AI Validator] Path traversal detected: ${filePath}`);
+                        validatedCount += 1;
+                        continue;
+                    }
                 }
 
-                if (!fs.existsSync(fullPath)) {
-                    console.warn('[AI Validator] File not found:', fullPath);
+                // FIX: Use try-catch for file operations instead of separate existence check
+                let content: string;
+                try {
+                    content = fs.readFileSync(fullPath, 'utf-8');
+                } catch (fileError) {
+                    console.warn('[AI Validator] Failed to read file:', fullPath, fileError);
                     validatedCount += 1;
                     continue;
                 }
 
-                try {
-                    const content = fs.readFileSync(fullPath, 'utf-8');
-                    const ext = path.extname(fullPath).slice(1);
-                    const languageId = ext === 'ts' ? 'typescript' : ext === 'tsx' ? 'typescriptreact' : ext === 'js' ? 'javascript' : ext === 'jsx' ? 'javascriptreact' : ext === 'py' ? 'python' : ext;
+                const ext = path.extname(fullPath).slice(1);
+                const languageId = ext === 'ts' ? 'typescript' : ext === 'tsx' ? 'typescriptreact' : ext === 'js' ? 'javascript' : ext === 'jsx' ? 'javascriptreact' : ext === 'py' ? 'python' : ext;
 
+                try {
                     const result = await vc.validateSync({
                         content,
                         fileName: fullPath,
@@ -278,6 +318,7 @@ async function validateCustomFiles(filePaths: string) {
 
 export function activate(context: vscode.ExtensionContext) {
     try {
+        extensionContext = context;
         console.log('AI Validator extension activating (fast mode)');
         
         extensionUriForPanel = context.extensionUri;
@@ -308,7 +349,7 @@ export function activate(context: vscode.ExtensionContext) {
         // Register URI handler for OAuth callback
         context.subscriptions.push(
             vscode.window.registerUriHandler({
-                handleUri(uri: vscode.Uri) {
+                async handleUri(uri: vscode.Uri) {
                     console.log('[AI Validator] Received URI:', uri.toString());
                     
                     if (uri.authority === 'ai-validator.villa-code' && uri.path === '/login') {
@@ -319,9 +360,55 @@ export function activate(context: vscode.ExtensionContext) {
                         const userId = query.get('userId');
                         
                         if (accessToken && refreshToken) {
-                            // Store tokens
-                            context.secrets.store('aiValidator.accessToken', accessToken);
-                            context.secrets.store('aiValidator.refreshToken', refreshToken);
+                            // SECURITY: Validate JWT format and structure before storing
+                            const isValidJWT = (token: string): boolean => {
+                                // Check JWT structure: header.payload.signature
+                                const parts = token.split('.');
+                                if (parts.length !== 3) return false;
+                                
+                                const [header, payload, signature] = parts;
+                                
+                                // Check each part is non-empty Base64URL encoded
+                                const base64UrlPattern = /^[A-Za-z0-9_-]+$/;
+                                if (!header || !payload || !signature) return false;
+                                if (!base64UrlPattern.test(header) || !base64UrlPattern.test(payload)) return false;
+                                
+                                // Try to decode and validate header structure
+                                try {
+                                    const decodedHeader = JSON.parse(Buffer.from(header, 'base64url').toString());
+                                    // Validate header has required JWT fields
+                                    if (!decodedHeader.alg || typeof decodedHeader.alg !== 'string') return false;
+                                    if (!decodedHeader.typ || decodedHeader.typ !== 'JWT') return false;
+                                } catch {
+                                    return false; // Invalid Base64 or JSON
+                                }
+                                
+                                // Try to decode payload to check expiration
+                                try {
+                                    const decodedPayload = JSON.parse(Buffer.from(payload, 'base64url').toString());
+                                    // Check if token is expired
+                                    if (decodedPayload.exp && typeof decodedPayload.exp === 'number') {
+                                        const now = Math.floor(Date.now() / 1000);
+                                        if (decodedPayload.exp < now) {
+                                            console.log('[AI Validator] Token expired');
+                                            return false;
+                                        }
+                                    }
+                                } catch {
+                                    return false; // Invalid Base64 or JSON
+                                }
+                                
+                                return true;
+                            };
+                            
+                            if (!isValidJWT(accessToken) || !isValidJWT(refreshToken)) {
+                                vscode.window.showErrorMessage('Login failed: Invalid or expired token');
+                                return;
+                            }
+                            
+                            // Store tokens securely
+                            await context.secrets.store('aiValidator.accessToken', accessToken);
+                            await context.secrets.store('aiValidator.refreshToken', refreshToken);
                             
                             // Update validation client if initialized
                             if (validationClient && authManager) {
@@ -718,7 +805,7 @@ async function validateSelection() {
         
         vscode.window.showErrorMessage(errorMessage);
         console.error('[AI Validator] Validation error:', error);
-        statusBar.update('Error', false);
+        statusBar?.update('Error', false);
     }
 }
 
@@ -848,7 +935,7 @@ async function validateFile(
                 });
             }
             
-            statusBar!.update(`${result.issues.length} issues found`);
+            statusBar?.update(`${result.issues.length} issues found`, false);
         });
     } catch (error: any) {
         console.error('[VillaExtension] Validation error:', error);
@@ -925,8 +1012,11 @@ async function validateWorkspace() {
 
     try {
         // Phase 1: Discovery - Fast workspace scan with cost estimation (client-side)
+        // Get AI model for provider-aware cost estimation
+        const aiModel = await vc.getAiModelForEstimation();
+        
         // Use local file discovery that reads content, works with both local and remote APIs
-        const discoveryResponse = await vc.discoverFilesLocal(workspaceRoot, 1000);
+        const discoveryResponse = await vc.discoverFilesLocal(workspaceRoot, 1000, aiModel);
 
         if (!discoveryResponse.success) {
             throw new Error(discoveryResponse.error || 'Discovery failed');
@@ -941,21 +1031,30 @@ async function validateWorkspace() {
             return;
         }
 
-        // Show cost/confirmation dialog
-        const confirmMessage = `Found ${discovery.fileCount} files (${(discovery.totalSizeBytes / 1024).toFixed(1)} KB)\n` +
-            `Estimated cost: $${discovery.estimatedCost.toFixed(2)}` +
-            (discovery.costBreakdown ? ` (${discovery.costBreakdown.description})` : '') +
-            `\nEstimated time: ~${Math.ceil(discovery.estimatedTimeSeconds / 60)} min`;
+        // Send discovery info to sidebar for corner badge display
+        sidebarProvider?.updateDiscoveryInfo({
+            fileCount: discovery.fileCount,
+            totalSizeBytes: discovery.totalSizeBytes,
+            estimatedCost: discovery.estimatedCost,
+            estimatedTimeSeconds: discovery.estimatedTimeSeconds,
+            costBreakdown: discovery.costBreakdown,
+            model: aiModel
+        });
 
-        const shouldProceed = await vscode.window.showInformationMessage(
-            confirmMessage,
-            { modal: true },
-            'Validate',
-            'Cancel'
+        // Show confirmation toast with Accept/Decline buttons
+        const modelDesc = discovery.costBreakdown?.description || aiModel || 'Default';
+        const confirmMsg = `Validate ${discovery.fileCount} files? Est. cost: $${discovery.estimatedCost.toFixed(2)} (${modelDesc})`;
+        
+        const userChoice = await vscode.window.showInformationMessage(
+            confirmMsg,
+            { modal: false },
+            'Accept',
+            'Decline'
         );
-
-        if (shouldProceed !== 'Validate') {
-            sb.update('Ready', false);
+        
+        if (userChoice !== 'Accept') {
+            isDiscoveryRunning = false;
+            sb.update('Validation cancelled', false);
             return;
         }
 
@@ -983,9 +1082,11 @@ async function validateWorkspace() {
         const baseUrl = apiUrl.replace(/\/$/, '');
         const fullStreamUrl = streamUrl.startsWith('http') ? streamUrl : `${baseUrl}${streamUrl}`;
 
-        // Get auth token for SSE connection (EventSource doesn't support headers)
-        const token = await authManager?.getAccessToken();
-        const authStreamUrl = token ? `${fullStreamUrl}?token=${encodeURIComponent(token)}` : fullStreamUrl;
+        // SSE requires token in URL since EventSource doesn't support custom headers
+        const accessToken = validationClient?.getAccessToken?.();
+        const authStreamUrl = accessToken
+            ? `${fullStreamUrl}?token=${encodeURIComponent(accessToken)}`
+            : fullStreamUrl;
 
         console.log('[Stream] Connecting to:', authStreamUrl);
 
@@ -1003,31 +1104,49 @@ async function validateWorkspace() {
             async (progress, token) => {
                 return new Promise<void>((resolve, reject) => {
                     // Connect to SSE stream with auth token in URL
-                    const eventSource = new EventSource(authStreamUrl);
+                    let eventSource = new EventSource(authStreamUrl);
                     let cancelled = false;
+                    let settled = false;
 
-                    token.onCancellationRequested(() => {
-                        cancelled = true;
-                        eventSource.close();
-                        vc.cancelStream(sessionId);
+                    const settleResolve = () => {
+                        if (settled) return;
+                        settled = true;
                         resolve();
-                    });
+                    };
 
-                    eventSource.addEventListener('connected', (event: MessageEvent) => {
+                    const settleReject = (err: Error) => {
+                        if (settled) return;
+                        settled = true;
+                        reject(err);
+                    };
+
+                    const safeJsonParse = (event: MessageEvent): any | null => {
+                        try {
+                            return JSON.parse(event.data);
+                        } catch (parseError) {
+                            console.error('[Stream] Failed to parse event data:', parseError);
+                            return null;
+                        }
+                    };
+
+                    const onConnected = (event: MessageEvent) => {
                         console.log('[Stream] Connected:', event.data);
-                    });
+                    };
 
-                    eventSource.addEventListener('file-start', (event: MessageEvent) => {
-                        const data = JSON.parse(event.data);
-                        sb.update(`Validating ${data.progress.currentFile}/${data.progress.totalFiles}...`, true);
-                        progress.report({ 
+                    const onFileStart = (event: MessageEvent) => {
+                        const data = safeJsonParse(event);
+                        if (!data) return;
+                        sb.update(`Validating ${data.progress?.currentFile}/${data.progress?.totalFiles}...`, true);
+                        const denom = Number(data.progress?.totalFiles ?? totalFiles) || 0;
+                        progress.report({
                             message: `Validating ${data.relativePath || 'file'}...`,
-                            increment: 100 / totalFiles 
+                            increment: denom > 0 ? 100 / denom : 0
                         });
-                    });
+                    };
 
-                    eventSource.addEventListener('file-complete', (event: MessageEvent) => {
-                        const data = JSON.parse(event.data);
+                    const onFileComplete = (event: MessageEvent) => {
+                        const data = safeJsonParse(event);
+                        if (!data) return;
                         validatedCount++;
 
                         // Aggregate issues with file path
@@ -1039,8 +1158,10 @@ async function validateWorkspace() {
 
                         // Update diagnostics in real-time
                         if (issues.length > 0) {
-                            const uri = vscode.Uri.file(data.filePath);
-                            dm.setDiagnostics(uri, issues);
+                            if (data.filePath && typeof data.filePath === 'string') {
+                                const uri = vscode.Uri.file(data.filePath);
+                                dm.setDiagnostics(uri, issues);
+                            }
                         }
 
                         // Update sidebar in real-time with accumulated results
@@ -1061,32 +1182,117 @@ async function validateWorkspace() {
                             message: `Found ${aggregatedIssues.length} issues in ${validatedCount} files`,
                             increment: 0 
                         });
-                    });
+                    };
 
-                    eventSource.addEventListener('file-error', (event: MessageEvent) => {
-                        const data = JSON.parse(event.data);
-                        console.error('[Stream] File error:', data.error);
+                    const onFileError = (event: MessageEvent) => {
+                        const data = safeJsonParse(event);
+                        if (!data) return;
+                        console.error('[Stream] File error:', data?.error);
                         validatedCount++;
-                    });
+                    };
 
-                    eventSource.addEventListener('stream-complete', (event: MessageEvent) => {
-                        eventSource.close();
-                        resolve();
-                    });
-
-                    eventSource.addEventListener('stream-error', (event: MessageEvent) => {
-                        eventSource.close();
-                        const data = JSON.parse(event.data);
-                        reject(new Error(data.error || 'Stream error'));
-                    });
-
-                    eventSource.onerror = (error: Event) => {
-                        if (!cancelled) {
-                            console.error('[Stream] SSE error:', error);
+                    const cleanup = () => {
+                        // FIX: Properly remove all event listeners and close connection
+                        try {
+                            eventSource.removeEventListener('connected', onConnected as any);
+                            eventSource.removeEventListener('file-start', onFileStart as any);
+                            eventSource.removeEventListener('file-complete', onFileComplete as any);
+                            eventSource.removeEventListener('file-error', onFileError as any);
+                            eventSource.removeEventListener('stream-complete', onStreamComplete as any);
+                            eventSource.removeEventListener('stream-error', onStreamError as any);
+                            // FIX: Also clear the onerror handler
+                            eventSource.onerror = null;
+                        } catch (err) {
+                            console.error('[Stream] Error during cleanup:', err);
+                        }
+                        // FIX: Always close the EventSource to free resources
+                        try {
                             eventSource.close();
-                            reject(new Error('Connection lost'));
+                            console.log('[Stream] EventSource closed successfully');
+                        } catch (err) {
+                            console.error('[Stream] Error closing EventSource:', err);
                         }
                     };
+
+                    const onStreamComplete = (_event: MessageEvent) => {
+                        cleanup();
+                        settleResolve();
+                    };
+
+                    const onStreamError = (event: MessageEvent) => {
+                        const data = safeJsonParse(event);
+                        cleanup();
+                        settleReject(new Error(data?.error || 'Stream error'));
+                    };
+
+                    eventSource.addEventListener('connected', onConnected);
+                    eventSource.addEventListener('file-start', onFileStart);
+                    eventSource.addEventListener('file-complete', onFileComplete);
+                    eventSource.addEventListener('file-error', onFileError);
+                    eventSource.addEventListener('stream-complete', onStreamComplete);
+                    eventSource.addEventListener('stream-error', onStreamError);
+
+                    // FIX: Add exponential backoff retry logic for transient errors
+                    let retryCount = 0;
+                    const MAX_RETRIES = 3;
+                    const RETRY_DELAYS = [1000, 2000, 4000]; // Exponential backoff: 1s, 2s, 4s
+                    
+                    eventSource.onerror = (error: Event) => {
+                        if (cancelled || settled) {
+                            return; // Don't retry if already cancelled or settled
+                        }
+                        
+                        console.error(`[Stream] SSE error (retry ${retryCount}/${MAX_RETRIES}):`, error);
+                        
+                        if (retryCount < MAX_RETRIES) {
+                            const delay = RETRY_DELAYS[retryCount] || 4000;
+                            retryCount++;
+                            console.log(`[Stream] Retrying connection in ${delay}ms...`);
+                            
+                            // Close current connection and retry
+                            eventSource.close();
+                            
+                            setTimeout(() => {
+                                if (!cancelled && !settled) {
+                                    // Reconnect - create new EventSource
+                                    try {
+                                        const newEventSource = new EventSource(authStreamUrl);
+                                        // Copy all handlers to new connection
+                                        newEventSource.addEventListener('connected', onConnected);
+                                        newEventSource.addEventListener('file-start', onFileStart);
+                                        newEventSource.addEventListener('file-complete', onFileComplete);
+                                        newEventSource.addEventListener('file-error', onFileError);
+                                        newEventSource.addEventListener('stream-complete', onStreamComplete);
+                                        newEventSource.addEventListener('stream-error', onStreamError);
+                                        newEventSource.onerror = eventSource.onerror;
+                                        // Replace reference
+                                        (eventSource as any) = newEventSource;
+                                    } catch (err) {
+                                        console.error('[Stream] Failed to reconnect:', err);
+                                        cleanup();
+                                        settleReject(new Error('Failed to reconnect to stream'));
+                                    }
+                                }
+                            }, delay);
+                        } else {
+                            // Max retries exceeded
+                            console.error('[Stream] Max retries exceeded, giving up');
+                            cleanup();
+                            settleReject(new Error('Connection lost after multiple retries'));
+                        }
+                    };
+
+                    token.onCancellationRequested(async () => {
+                        if (cancelled) return;
+                        cancelled = true;
+                        cleanup();
+                        try {
+                            await vc.cancelStream(sessionId);
+                        } catch (cancelError) {
+                            console.error('[Stream] Failed to cancel stream:', cancelError);
+                        }
+                        settleResolve();
+                    });
                 });
             }
         );
@@ -1126,7 +1332,7 @@ async function validateWorkspace() {
         isValidationRunning = false;
         console.error('[AI Validator] validateWorkspace failed:', error);
         vscode.window.showErrorMessage(`Validation failed: ${error.message}`);
-        statusBar.update('Error', false);
+        statusBar?.update('Error', false);
     }
 }
 
@@ -1144,9 +1350,9 @@ async function configure() {
                     value: config.get('apiKey') as string
                 });
                 
-                if (apiKey) {
-                    await config.update('apiKey', apiKey, vscode.ConfigurationTarget.Global);
-                    vscode.window.showInformationMessage('API key updated');
+                if (apiKey && extensionContext) {
+                    await extensionContext.secrets.store('aiValidator.apiKey', apiKey);
+                    vscode.window.showInformationMessage('API key updated securely');
                 }
             }
         },

@@ -46,9 +46,15 @@ declare class EnhancedOrchestrator extends EventEmitter implements ValidationOrc
     isAutoMode: boolean;
     private rateLimits;
     private requestCounts;
+    private lastRateLimitCleanupMinute;
+    private pendingValidations;
+    private validationChains;
+    private validationChainSeq;
+    private readonly VALIDATION_DEBOUNCE_MS;
     constructor();
     initializeAutoMode(watchPaths: string[]): Promise<void>;
     disableAutoMode(): Promise<void>;
+    private debouncedAutoValidation;
     private handleAutoValidation;
     private detectLanguage;
     private setupEventHandlers;

@@ -52,6 +52,8 @@ export class ValidationCache {
   private stats: CacheStats;
   private options: Required<CacheOptions>;
   private dirty: boolean = false;
+  private saveIntervalId: NodeJS.Timeout | null = null;
+  private cleanupIntervalId: NodeJS.Timeout | null = null;
 
   constructor(baseDir?: string, options: CacheOptions = {}) {
     this.cacheDir = baseDir || path.join(process.env.HOME || process.env.USERPROFILE || '.', '.ai-validator', 'cache');
@@ -61,9 +63,10 @@ export class ValidationCache {
     this.stats = { hits: 0, misses: 0, evictions: 0, totalEntries: 0, totalSize: 0, hitRate: 0 };
     
     this.options = {
-      ttl: options.ttl || 60 * 60 * 1000, // 1 hour default
-      maxEntries: options.maxEntries || 1000,
-      maxSize: options.maxSize || 100 * 1024 * 1024, // 100MB default
+      // Unlimited by default (user preference: no time/file/project limits)
+      ttl: options.ttl ?? 0,
+      maxEntries: options.maxEntries ?? Number.POSITIVE_INFINITY,
+      maxSize: options.maxSize ?? Number.POSITIVE_INFINITY,
       compression: options.compression !== false, // true by default
     };
 
@@ -71,6 +74,18 @@ export class ValidationCache {
     this.loadIndex();
     this.loadStats();
     this.startPeriodicSave();
+  }
+
+  public dispose(): void {
+    if (this.saveIntervalId) {
+      clearInterval(this.saveIntervalId);
+      this.saveIntervalId = null;
+    }
+    if (this.cleanupIntervalId) {
+      clearInterval(this.cleanupIntervalId);
+      this.cleanupIntervalId = null;
+    }
+    this.saveIndex();
   }
 
   private ensureDirectory(): void {
@@ -84,10 +99,10 @@ export class ValidationCache {
       try {
         const data = fs.readFileSync(this.indexFile, 'utf-8');
         const entries: CacheEntry[] = JSON.parse(data);
-        // Filter out expired entries on load
+        // Filter out expired entries on load (only if TTL is enabled)
         const now = Date.now();
         for (const entry of entries) {
-          if (!entry.ttl || now - entry.timestamp < entry.ttl) {
+          if (!entry.ttl || entry.ttl <= 0 || now - entry.timestamp < entry.ttl) {
             this.index.set(entry.contentHash, entry);
           }
         }
@@ -124,16 +139,19 @@ export class ValidationCache {
 
   private startPeriodicSave(): void {
     // Save every 30 seconds if dirty
-    setInterval(() => {
+    this.saveIntervalId = setInterval(() => {
       if (this.dirty) {
         this.saveIndex();
       }
     }, 30000);
 
     // Cleanup expired entries every 5 minutes
-    setInterval(() => {
-      this.cleanupExpired();
-    }, 5 * 60 * 1000);
+    // Only run cleanup if TTL is enabled.
+    if (this.options.ttl > 0) {
+      this.cleanupIntervalId = setInterval(() => {
+        this.cleanupExpired();
+      }, 5 * 60 * 1000);
+    }
   }
 
   private computeHash(content: string): string {
@@ -141,12 +159,20 @@ export class ValidationCache {
   }
 
   private getCacheFilePath(hash: string): string {
-    // Shard by first 2 chars of hash for better filesystem performance
-    const shard = hash.slice(0, 2);
-    const shardDir = path.join(this.cacheDir, 'data', shard);
+    // 2-level shard by first 4 chars (ab/cd/<rest>.json) for better filesystem performance
+    const shardA = hash.slice(0, 2);
+    const shardB = hash.slice(2, 4);
+    const shardDir = path.join(this.cacheDir, 'data', shardA, shardB);
     if (!fs.existsSync(shardDir)) {
       fs.mkdirSync(shardDir, { recursive: true });
     }
+    return path.join(shardDir, `${hash.slice(4)}.json`);
+  }
+
+  private getLegacyCacheFilePath(hash: string): string {
+    // Legacy 1-level shard layout used by older versions: data/ab/<rest>.json
+    const shard = hash.slice(0, 2);
+    const shardDir = path.join(this.cacheDir, 'data', shard);
     return path.join(shardDir, `${hash.slice(2)}.json`);
   }
 
@@ -163,26 +189,35 @@ export class ValidationCache {
       return null;
     }
 
-    // Check TTL
-    if (entry.ttl && Date.now() - entry.timestamp > entry.ttl) {
+    // Check TTL (only if enabled)
+    if (entry.ttl && entry.ttl > 0 && Date.now() - entry.timestamp > entry.ttl) {
       this.delete(hash);
       this.stats.misses++;
       this.updateHitRate();
       return null;
     }
 
-    // Load from file
-    const cacheFile = this.getCacheFilePath(hash);
-    if (!fs.existsSync(cacheFile)) {
-      this.index.delete(hash);
-      this.stats.misses++;
-      this.updateHitRate();
-      return null;
-    }
-
     try {
-      const data = fs.readFileSync(cacheFile, 'utf-8');
-      const result: ValidationResult = JSON.parse(data);
+      // Load from file (avoid existsSync race by reading directly)
+      const cacheFile = this.getCacheFilePath(hash);
+      let data: string;
+      try {
+        data = fs.readFileSync(cacheFile, 'utf-8');
+      } catch {
+        // Backward compatibility: try legacy path
+        const legacy = this.getLegacyCacheFilePath(hash);
+        data = fs.readFileSync(legacy, 'utf-8');
+      }
+      let result: ValidationResult;
+      try {
+        result = JSON.parse(data);
+      } catch (error) {
+        console.error('Failed to parse cache file JSON:', error);
+        this.delete(hash);
+        this.stats.misses++;
+        this.updateHitRate();
+        return null;
+      }
       
       // Update access stats
       entry.accessCount++;
@@ -209,8 +244,8 @@ export class ValidationCache {
     const hash = this.computeHash(content);
     const now = Date.now();
 
-    // Check if we need to evict
-    if (this.index.size >= this.options.maxEntries) {
+    // Unlimited mode by default; only enforce eviction if a finite maxEntries is configured.
+    if (Number.isFinite(this.options.maxEntries) && this.index.size >= this.options.maxEntries) {
       this.evictLRU();
     }
 
@@ -220,7 +255,7 @@ export class ValidationCache {
       contentHash: hash,
       result: result, // Store reference in index
       timestamp: now,
-      ttl: options?.ttl || this.options.ttl,
+      ttl: options?.ttl ?? this.options.ttl,
       accessCount: 0,
       lastAccessed: now,
       fileSize: content.length,
@@ -248,8 +283,8 @@ export class ValidationCache {
     
     if (!entry) return false;
     
-    // Check TTL
-    if (entry.ttl && Date.now() - entry.timestamp > entry.ttl) {
+    // Check TTL (only if enabled)
+    if (entry.ttl && entry.ttl > 0 && Date.now() - entry.timestamp > entry.ttl) {
       this.delete(hash);
       return false;
     }
@@ -267,9 +302,13 @@ export class ValidationCache {
     if (!entry) return false;
 
     const cacheFile = this.getCacheFilePath(hash);
+    const legacyCacheFile = this.getLegacyCacheFilePath(hash);
     try {
       if (fs.existsSync(cacheFile)) {
         fs.unlinkSync(cacheFile);
+      }
+      if (fs.existsSync(legacyCacheFile)) {
+        fs.unlinkSync(legacyCacheFile);
       }
     } catch (error) {
       console.error('Failed to delete cache file:', error);
@@ -376,11 +415,12 @@ export class ValidationCache {
   }
 
   private cleanupExpired(): void {
+    if (this.options.ttl <= 0) return;
     const now = Date.now();
     let cleaned = 0;
     
     for (const [hash, entry] of this.index.entries()) {
-      if (entry.ttl && now - entry.timestamp > entry.ttl) {
+      if (entry.ttl && entry.ttl > 0 && now - entry.timestamp > entry.ttl) {
         this.delete(hash);
         cleaned++;
       }

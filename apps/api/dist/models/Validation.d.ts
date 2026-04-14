@@ -14,6 +14,7 @@ interface ValidationDocument extends Document {
     completedAt?: Date;
     latencyMs?: number;
     cacheHit: boolean;
+    expiresAt?: Date;
     costEstimate?: number;
     summary: {
         issuesBySeverity: {

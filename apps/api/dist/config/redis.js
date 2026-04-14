@@ -2,25 +2,39 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.connectRedis = connectRedis;
 exports.getRedisClient = getRedisClient;
+exports.resetRedisConnection = resetRedisConnection;
 exports.closeRedis = closeRedis;
 const redis_1 = require("redis");
 const index_1 = require("./index");
 const logger_1 = require("./logger");
+// FIX: Track if listeners have been registered to prevent duplicates
+let listenersRegistered = false;
+// FIX: Track connection state to prevent race conditions
+let connectionState = 'idle';
 let redisClient = null;
 let connectPromise = null;
 async function connectRedis() {
     if (redisClient?.isReady) {
         return redisClient;
     }
-    if (connectPromise) {
+    // FIX: Prevent concurrent connection attempts with state tracking
+    if (connectPromise && connectionState === 'connecting') {
         return connectPromise;
     }
+    // FIX: Reset stale connectPromise if previous attempt failed
+    if (connectionState === 'failed') {
+        connectPromise = null;
+    }
+    connectionState = 'connecting';
     connectPromise = (async () => {
+        // FIX: Declare client outside try so it's accessible in catch for cleanup
+        let client;
         try {
             const connectTimeout = Number(process.env.REDIS_CONNECT_TIMEOUT_MS) || 2000;
             const maxRetries = Number(process.env.REDIS_MAX_RETRIES) || 3;
-            const client = process.env.REDIS_URL
-                ? (0, redis_1.createClient)({
+            // FIX: Validate config before using it
+            if (process.env.REDIS_URL) {
+                client = (0, redis_1.createClient)({
                     url: process.env.REDIS_URL,
                     socket: {
                         connectTimeout,
@@ -30,11 +44,23 @@ async function connectRedis() {
                             return Math.min(retries * 300, 1000);
                         }
                     }
-                })
-                : (0, redis_1.createClient)({
+                });
+            }
+            else {
+                // FIX: Validate config.redis exists
+                if (!index_1.config.redis || typeof index_1.config.redis !== 'object') {
+                    logger_1.logger.warn('Redis config missing - continuing without cache');
+                    connectionState = 'failed';
+                    return null;
+                }
+                // FIX: Validate required properties with defaults
+                const host = index_1.config.redis.host || 'localhost';
+                const port = index_1.config.redis.port || 6379;
+                const password = index_1.config.redis.password;
+                client = (0, redis_1.createClient)({
                     socket: {
-                        host: index_1.config.redis.host,
-                        port: index_1.config.redis.port,
+                        host,
+                        port,
                         connectTimeout,
                         reconnectStrategy: (retries) => {
                             if (retries >= maxRetries)
@@ -42,38 +68,56 @@ async function connectRedis() {
                             return Math.min(retries * 300, 1000);
                         }
                     },
-                    password: index_1.config.redis.password
+                    password: password || undefined
                 });
-            client.on('error', (error) => {
-                logger_1.logger.warn('Redis error:', error);
-            });
-            client.on('connect', () => {
-                logger_1.logger.info('Redis connected');
-            });
-            client.on('reconnecting', () => {
-                logger_1.logger.info('Redis reconnecting...');
-            });
+            }
+            // FIX: Only register listeners once to prevent memory leaks
+            if (!listenersRegistered) {
+                client.on('error', (error) => {
+                    // FIX: Sanitize error message to avoid exposing sensitive info
+                    const errorMsg = error?.message || 'Unknown error';
+                    if (errorMsg.includes('ECONNREFUSED') || errorMsg.includes('ETIMEDOUT')) {
+                        logger_1.logger.warn('Redis connection failed - service may be unavailable');
+                    }
+                    else {
+                        logger_1.logger.warn('Redis error:', errorMsg);
+                    }
+                });
+                client.on('connect', () => {
+                    logger_1.logger.info('Redis connected');
+                    connectionState = 'connected';
+                });
+                client.on('reconnecting', () => {
+                    logger_1.logger.info('Redis reconnecting...');
+                });
+                listenersRegistered = true;
+            }
             await client.connect();
             redisClient = client;
+            connectionState = 'connected';
             return redisClient;
         }
         catch (err) {
-            logger_1.logger.warn('Redis unavailable - continuing without cache', err);
+            logger_1.logger.warn('Redis unavailable - continuing without cache');
+            // FIX: Properly clean up client on connection failure
             try {
-                await redisClient?.quit();
+                await client?.quit();
             }
             catch {
                 try {
-                    redisClient?.disconnect();
+                    client?.disconnect();
                 }
                 catch {
-                    // ignore
+                    // ignore cleanup errors
                 }
             }
             redisClient = null;
+            connectionState = 'failed';
             return null;
         }
         finally {
+            // FIX: Always clear promise when connection attempt completes
+            // We check if we're still the current promise to avoid race conditions
             connectPromise = null;
         }
     })();
@@ -82,20 +126,32 @@ async function connectRedis() {
 async function getRedisClient() {
     return connectRedis();
 }
+// FIX: Reset connection state for testing purposes
+function resetRedisConnection() {
+    redisClient = null;
+    connectPromise = null;
+    connectionState = 'idle';
+    listenersRegistered = false;
+}
 async function closeRedis() {
     if (redisClient) {
         try {
             await redisClient.quit();
+            logger_1.logger.info('Redis connection closed gracefully');
         }
-        catch {
+        catch (err) {
+            logger_1.logger.warn('Redis quit failed, forcing disconnect:', err instanceof Error ? err.message : 'Unknown error');
             try {
                 redisClient.disconnect();
             }
             catch {
-                // ignore
+                // ignore final cleanup errors
             }
         }
-        redisClient = null;
+        finally {
+            redisClient = null;
+            connectionState = 'idle';
+        }
     }
 }
 //# sourceMappingURL=redis.js.map

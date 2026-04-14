@@ -104,9 +104,11 @@ export class DiffAnalyzer {
           });
         }
         
+        // Use original file positions for removed lines - marks where lines were removed from
+        // startLine <= endLine ensures valid range
         affectedRanges.push({
-          startLine: currentLineNew,
-          endLine: currentLineNew,
+          startLine: currentLineOriginal,
+          endLine: Math.max(currentLineOriginal, currentLineOriginal + removedCount - 1),
           type: 'removed'
         });
         

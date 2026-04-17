@@ -358,12 +358,11 @@ export class ClineIncrementalValidator {
     if (snapshot.hash === currentHash) {
       console.log('[ClineIncremental] File UNCHANGED - checking disk cache');
       const cached = this.getCachedResults(uri, currentHash);
-      const issues = cached?.issues ?? [];
-      if (issues.length > 0 || cached?.metadata?.validatorVersion === 'cached') {
-        console.log(`[ClineIncremental] DISK CACHE HIT: Returning ${issues.length} cached issues (no API call!)`);
+      if (cached.issues.length > 0 || cached.metadata.validatorVersion === 'cached') {
+        console.log(`[ClineIncremental] DISK CACHE HIT: Returning ${cached.issues.length} cached issues (no API call!)`);
         // Keep diagnostics in sync with returned cached results (important after extension restart)
-        this.updateDiagnostics(uri, issues);
-        return { ...cached, issues };
+        this.updateDiagnostics(uri, cached.issues);
+        return cached;
       }
       console.log('[ClineIncremental] Cache not available, running full validation');
       return this.runFullValidation(uri, filePath, currentContent, currentHash, fullValidator);
@@ -648,10 +647,6 @@ export class ClineIncrementalValidator {
       let loaded = 0;
       for (const {uri, entry} of entries) {
         if (!entry.ttl || now - entry.validatedAt < entry.ttl) {
-          // Ensure issues array exists
-          if (!entry.issues) {
-            entry.issues = [];
-          }
           this.resultsCache.set(uri, entry);
           loaded++;
         }

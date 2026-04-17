@@ -4,10 +4,6 @@ const API_URL = process.env.API_URL;
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const accessToken = req.cookies.get('accessToken')?.value;
-  const allCookies = req.cookies.getAll();
-  console.log('[Dashboard /api/auth/me] Cookies received:', allCookies.map(c => c.name));
-  console.log('[Dashboard /api/auth/me] accessToken exists:', !!accessToken);
-
   if (!accessToken) {
     return NextResponse.json({ success: false, error: { message: 'Not authenticated' } }, { status: 401 });
   }

@@ -29,7 +29,7 @@ export default function ProfilePage() {
     setError(null);
     setSuccess(null);
 
-    fetch('/api/auth/me', { credentials: 'include' })
+    fetch('/api/auth/me')
       .then((res) => res.json())
       .then((data) => {
         if (cancelled) return;

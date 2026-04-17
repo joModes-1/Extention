@@ -60,7 +60,7 @@ export default function DashboardPage() {
   const [user, setUser] = useState<{ name: string; email: string } | null>(null);
 
   useEffect(() => {
-    fetch('/api/auth/me', { credentials: 'include' })
+    fetch('/api/auth/me')
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.data) {

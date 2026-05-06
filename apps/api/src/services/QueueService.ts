@@ -1,5 +1,4 @@
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const Bull = require('bull');
+import * as Bull from 'bull';
 import { CreditService } from './CreditService';
 import { ValidationCache } from './ValidationCache';
 import { TokenOptimizer } from './TokenOptimizer';

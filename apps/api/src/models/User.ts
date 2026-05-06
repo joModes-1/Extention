@@ -16,6 +16,10 @@ interface UserDocument extends Document, Omit<IUser, 'id'> {
   password: string;
   status: 'active' | 'disabled' | 'deleted';
   apiKeyHashes: ApiKeyHash[];
+  emailVerified: boolean;
+  emailVerificationCode: string | null;
+  emailVerificationExpiry: Date | null;
+  registeredMachineId: string | null;
   comparePassword(candidatePassword: string): Promise<boolean>;
 }
 
@@ -73,6 +77,12 @@ const userSchema = new Schema<UserDocument>({
     expiresAt: { type: Date },
     name: { type: String }
   }],
+  emailVerified: { type: Boolean, default: false },
+  emailVerificationCode: { type: String, default: null },
+  emailVerificationExpiry: { type: Date, default: null },
+  // Locked to the first machine that registers this account
+  registeredMachineId: { type: String, default: null, index: true, sparse: true },
+
   preferences: {
     privacyMode: {
       type: String,

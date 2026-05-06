@@ -5,6 +5,7 @@ const auth_1 = require("../middleware/auth");
 const Validation_1 = require("../models/Validation");
 const redis_1 = require("../config/redis");
 const config_1 = require("../config");
+const CreditService_1 = require("../services/CreditService");
 const router = (0, express_1.Router)();
 // Get current usage
 router.get('/', auth_1.authenticate, async (req, res, next) => {
@@ -28,14 +29,13 @@ router.get('/', auth_1.authenticate, async (req, res, next) => {
         const redis = await (0, redis_1.getRedisClient)();
         const rateLimitKey = `ratelimit:user:${userId}`;
         const currentCount = redis ? await redis.get(rateLimitKey) : null;
-        // Calculate quotas based on plan
-        const quotas = {
-            free: { total: 100, ai: 10 },
-            pro: { total: 2000, ai: 500 },
-            team: { total: 10000, ai: 2000 },
-            enterprise: { total: -1, ai: -1 } // Unlimited
+        // Pull quota from the central plan config so it stays in sync with enforcement
+        const { getPlanLimits } = require('../config/plans');
+        const planLimits = getPlanLimits(plan);
+        const quota = {
+            total: planLimits.validationsPerMonth,
+            ai: planLimits.validationsPerMonth === -1 ? -1 : Math.floor(planLimits.validationsPerMonth / 4)
         };
-        const quota = quotas[plan] || quotas.free;
         res.json({
             success: true,
             data: {
@@ -78,6 +78,7 @@ router.get('/history', auth_1.authenticate, async (req, res, next) => {
                         day: { $dayOfMonth: '$startedAt' }
                     },
                     total: { $sum: 1 },
+                    linesReviewed: { $sum: '$linesReviewed' },
                     cacheHits: {
                         $sum: { $cond: ['$cacheHit', 1, 0] }
                     },
@@ -103,6 +104,7 @@ router.get('/history', auth_1.authenticate, async (req, res, next) => {
                         }
                     },
                     total: 1,
+                    linesReviewed: 1,
                     cacheHits: 1,
                     avgLatency: 1,
                     errors: 1,
@@ -174,6 +176,26 @@ router.get('/stats', auth_1.authenticate, async (req, res, next) => {
                     minor: 0,
                     info: 0
                 }
+            }
+        });
+    }
+    catch (error) {
+        next(error);
+    }
+});
+// Get credit balance
+router.get('/credits', auth_1.authenticate, async (req, res, next) => {
+    try {
+        const userId = req.user.id;
+        const credit = await CreditService_1.CreditService.getCreditInfo(userId);
+        const rawBalance = credit?.creditBalance ?? 0;
+        const rawUsed = credit?.totalUsed ?? 0;
+        res.json({
+            success: true,
+            data: {
+                creditBalance: CreditService_1.CreditService.tokensToCredits(rawBalance),
+                totalUsed: CreditService_1.CreditService.tokensToCredits(rawUsed),
+                plan: req.user.plan
             }
         });
     }

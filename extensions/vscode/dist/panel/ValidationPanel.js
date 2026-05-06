@@ -41,6 +41,11 @@ class ValidationPanel {
         this.webviewReady = false;
         this.extensionUri = extensionUri;
     }
+    updateTokenBalance(balance) {
+        if (!this.panel)
+            return;
+        this.panel.webview.postMessage({ command: 'updateTokenBalance', balance });
+    }
     show() {
         if (this.panel) {
             this.panel.reveal();
@@ -336,6 +341,8 @@ class ValidationPanel {
                 .major { color: var(--vscode-editorError-foreground); }
                 .minor { color: var(--vscode-editorWarning-foreground); }
                 .info { color: var(--vscode-editorInfo-foreground); }
+                .token-balance { color: var(--vscode-terminal-ansiGreen); }
+                .token-balance.low { color: var(--vscode-errorForeground); }
                 .issues-list {
                     margin-top: 20px;
                 }
@@ -486,6 +493,10 @@ class ValidationPanel {
                     <div class="stat-value info" id="info-count">0</div>
                     <div class="stat-label">Info</div>
                 </div>
+                <div class="stat-card" id="token-card" style="border-color: var(--vscode-focusBorder);">
+                    <div class="stat-value token-balance" id="token-balance">—</div>
+                    <div class="stat-label">Tokens Left</div>
+                </div>
             </div>
 
             <div class="toolbar" id="toolbar" style="display: none;">
@@ -512,6 +523,17 @@ class ValidationPanel {
                         .replaceAll('>', '&gt;');
                 }
 
+                // MAJOR FIX #66: XSS prevention - escape HTML content
+                function escapeHtml(value) {
+                    return String(value || '')
+                        .replaceAll('&', '&amp;')
+                        .replaceAll('<', '&lt;')
+                        .replaceAll('>', '&gt;')
+                        .replaceAll('"', '&quot;')
+                        .replaceAll("'", '&#x27;')
+                        .replaceAll('/', '&#x2F;');
+                }
+
                 window.addEventListener('message', event => {
                     const message = event.data;
                     if (!message) return;
@@ -529,6 +551,19 @@ class ValidationPanel {
                     }
                     if (message.command === 'copyError') {
                         setToolbarStatus(String(message.message || 'Copy failed'));
+                        return;
+                    }
+                    if (message.command === 'updateTokenBalance') {
+                        const el = document.getElementById('token-balance');
+                        if (!el) return;
+                        const bal = message.balance;
+                        if (bal === null || bal === undefined) { el.textContent = '—'; return; }
+                        el.textContent = bal >= 1000000
+                            ? (bal / 1000000).toFixed(1) + 'M'
+                            : bal >= 1000
+                            ? (bal / 1000).toFixed(1) + 'K'
+                            : String(bal);
+                        el.className = 'stat-value token-balance' + (bal < 1000 ? ' low' : '');
                         return;
                     }
                 });
@@ -684,15 +719,20 @@ class ValidationPanel {
                     const issueId = String(issue.id || '');
                     const toastId = String(run?.id || '') + ':' + issueId;
                     
+                    // MAJOR FIX #66: XSS prevention - escape all user-controlled content
+                    const safeSource = escapeHtml(source);
+                    const safeMessage = escapeHtml(issue.message);
+                    const safeFileName = escapeHtml(fileName);
+                    
                     // Build HTML - note: data-issue-idx is used for event delegation
                     let html = '<div class="issue-header">';
-                    html += '<span class="issue-severity ' + safeSeverity + '" style="background-color: ' + severityColor + '20; color: ' + severityColor + '">';
-                    html += safeSeverity;
+                    html += '<span class="issue-severity ' + escapeAttr(safeSeverity) + '" style="background-color: ' + severityColor + '20; color: ' + severityColor + '">';
+                    html += escapeHtml(safeSeverity);
                     html += '</span>';
-                    html += '<span class="issue-source">' + source + '</span>';
+                    html += '<span class="issue-source">' + safeSource + '</span>';
                     html += '</div>';
-                    html += '<div class="issue-message">' + issue.message + '</div>';
-                    html += '<div class="issue-location">' + (fileName ? (fileName + ' — ') : '') + 'Line ' + line + ', Column ' + column + '</div>';
+                    html += '<div class="issue-message">' + safeMessage + '</div>';
+                    html += '<div class="issue-location">' + (safeFileName ? (safeFileName + ' — ') : '') + 'Line ' + line + ', Column ' + column + '</div>';
                     html += '<div class="issue-actions">';
                     html += '<button type="button" class="action-btn primary" data-action="copy" data-issue-id="' + escapeAttr(toastId) + '" data-issue-idx="' + idx + '">📋 Copy to AI</button>';
                     html += '</div>';

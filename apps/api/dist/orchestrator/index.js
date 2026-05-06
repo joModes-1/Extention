@@ -39,7 +39,6 @@ const types_1 = require("@ai-validator/shared/types");
 const utils_1 = require("@ai-validator/shared/utils");
 const validators_1 = require("../validators");
 const manager_1 = require("../validators/manager");
-const redis_1 = require("../config/redis");
 const config_1 = require("../config");
 const logger_1 = require("../config/logger");
 const Validation_1 = require("../models/Validation");
@@ -47,6 +46,9 @@ const ValidationResult_1 = require("../models/ValidationResult");
 const merger_1 = require("./merger");
 const runner_1 = require("./runner");
 const fileWatcher_1 = require("../services/fileWatcher");
+const DiskCache_1 = require("../services/DiskCache");
+// Module-level counter for timeout tracking (Fix #30/53)
+let timeoutCount = 0;
 const reasoner_1 = require("../reasoner");
 const events_1 = require("events");
 const path = __importStar(require("path"));
@@ -54,13 +56,52 @@ const fs = __importStar(require("fs/promises"));
 const crypto = __importStar(require("crypto"));
 const ModelProvider_1 = require("../models/ModelProvider");
 const WorkspaceGraphManager_1 = require("../services/WorkspaceGraphManager");
-const VILLA_FULL_FILE_MAX_CHARS = 8_000;
-const VILLA_MAX_CHUNK_CHARS = 6_000;
+const VILLA_MAX_CHUNK_CHARS = 40_000; // used only for selection-range (partial) validation
 const VILLA_TRUTH_PACK_MAX_CHARS = 4_000;
 function clampText(s, maxChars) {
     if (s.length <= maxChars)
         return s;
     return s.slice(0, Math.max(0, maxChars - 20)) + '\n/* …truncated… */\n';
+}
+// Collapse 3+ consecutive blank lines to 2 — preserves all code and comments, just trims excess whitespace
+function normalizeBlankLines(code) {
+    return code.replace(/\n{3,}/g, '\n\n');
+}
+// Build a compact structural map of the file (functions, classes, methods) to prepend as AI context
+function buildStructuralSummary(code) {
+    const lines = code.split('\n');
+    const entries = [];
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const n = i + 1;
+        if (/^(?:export\s+)?(?:abstract\s+)?class\s+(\w+)/.test(line)) {
+            const m = line.match(/^(?:export\s+)?(?:abstract\s+)?class\s+(\w+)/);
+            if (m)
+                entries.push(`class ${m[1]} (line ${n})`);
+        }
+        else if (/^(?:export\s+)?(?:default\s+)?(?:async\s+)?function[\s*]+(\w+)/.test(line)) {
+            const m = line.match(/^(?:export\s+)?(?:default\s+)?(?:async\s+)?function[\s*]+(\w+)/);
+            if (m)
+                entries.push(`function ${m[1]} (line ${n})`);
+        }
+        else if (/^(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s*)?\(/.test(line)) {
+            const m = line.match(/^(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=/);
+            if (m)
+                entries.push(`const ${m[1]} (line ${n})`);
+        }
+        else if (/^\s{2,}(?:async\s+)?(\w+)\s*\([^)]*\)\s*(?::\s*\S+\s*)?\{/.test(line)) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith('//') && !trimmed.startsWith('*') && !trimmed.startsWith('if') && !trimmed.startsWith('for') && !trimmed.startsWith('while')) {
+                const m = line.match(/(?:async\s+)?(\w+)\s*\(/);
+                if (m && m[1] !== 'if' && m[1] !== 'for' && m[1] !== 'while' && m[1] !== 'switch') {
+                    entries.push(`  .${m[1]} (line ${n})`);
+                }
+            }
+        }
+    }
+    if (entries.length === 0)
+        return '';
+    return `VILLA_STRUCTURE:\n${entries.join('\n')}\n`;
 }
 function extractChunk(content, selectionRanges) {
     if (!selectionRanges || selectionRanges.length === 0) {
@@ -216,15 +257,22 @@ async function buildVillaAiInput(workspaceRoot, options, redactedContent) {
         }
         let endChar = startChar;
         for (let i = startLine; i < endLine; i++) {
-            endChar += lines[i].length + (i < lines.length - 1 ? 1 : 0);
+            // Fix: Only add newline up to the line BEFORE the end of selection, not end of file
+            endChar += lines[i].length + (i < endLine - 1 ? 1 : 0);
         }
         // Clamp to content bounds (important when selection ends on last line without trailing newline)
         startChar = Math.max(0, Math.min(redactedContent.length, startChar));
         endChar = Math.max(0, Math.min(redactedContent.length, endChar));
-        // Validate range - start must be before end
-        if (startChar >= endChar) {
-            logger_1.logger.warn('Invalid selection range - start >= end, using full file', { startChar, endChar });
+        // Validate range - start must be strictly before end (allow empty selection edge case)
+        // Fix: Use > instead of >= to handle single-character selections properly
+        if (startChar > endChar) {
+            logger_1.logger.warn('Invalid selection range - start > end, using full file', { startChar, endChar });
             effectiveSelectionRanges = undefined;
+        }
+        else if (startChar === endChar) {
+            // Empty selection - this is valid (cursor position), use minimal range
+            // MINOR FIX #8: Removed unnecessary warning for valid cursor position
+            effectiveSelectionRanges = [{ start: startChar, end: Math.min(startChar + 1, redactedContent.length) }];
         }
         else {
             effectiveSelectionRanges = [{ start: startChar, end: endChar }];
@@ -253,21 +301,17 @@ async function buildVillaAiInput(workspaceRoot, options, redactedContent) {
             content: `${truthPack}\nVILLA_TARGET_MODE: partial\nVILLA_PARTIAL_CONTEXT: Validating only changed lines. Full file cached.\n${rangeLine}\nVILLA_TARGET_CHUNK:\n${chunk}`
         };
     }
-    // No selection range - use standard full file or chunk based on size
-    const isSmall = redactedContent.length <= VILLA_FULL_FILE_MAX_CHARS;
+    // No limit — always send the full file. For repo-wide validation the orchestrator
+    // slices at the file level, so individual file content is always sent complete.
     const truthPack = await buildTruthPack(workspaceRoot, options.fileName, redactedContent);
-    if (isSmall) {
-        return {
-            mode: 'full',
-            content: `${truthPack}\nVILLA_TARGET_MODE: full-file\n\n${redactedContent}`
-        };
-    }
-    const { chunk, range } = extractChunk(redactedContent, effectiveSelectionRanges);
-    const rangeLine = range ? `VILLA_TARGET_RANGE_CHARS: ${range.start}-${range.end}\n` : '';
-    return {
-        mode: 'chunk',
-        content: `${truthPack}\nVILLA_TARGET_MODE: chunk\n${rangeLine}\nVILLA_TARGET_CHUNK:\n${chunk}`
-    };
+    const structureSummary = buildStructuralSummary(redactedContent);
+    const fullContent = `${truthPack}\nVILLA_TARGET_MODE: full-file\n${structureSummary}\n${redactedContent}`;
+    logger_1.logger.info('[AI Input] full-file (no limit)', {
+        fileChars: redactedContent.length,
+        promptChars: fullContent.length,
+        estimatedInputTokens: Math.ceil(fullContent.length / 4)
+    });
+    return { mode: 'full', content: fullContent };
 }
 // ============================================================================
 // FILE SLICING FOR LARGE FILES (>1100 lines)
@@ -291,23 +335,46 @@ function sliceFileByLines(content, fileName) {
                 content
             }];
     }
-    const effectiveOverlap = SLICE_OVERLAP_LINES >= SLICE_SIZE_LINES ? Math.max(0, SLICE_SIZE_LINES - 1) : SLICE_OVERLAP_LINES;
+    // MAJOR FIX #1: Ensure effectiveOverlap doesn't cause 1-line increments (performance issue)
+    // Minimum forward progress should be at least 10% of slice size or 10 lines
+    // CRITICAL: Must be at least 1 to guarantee forward progress and prevent infinite loop
+    const MIN_PROGRESS = Math.max(1, Math.max(10, Math.floor(SLICE_SIZE_LINES * 0.1)));
+    // MAJOR FIX #14/46/64: Hard upper bound to prevent infinite loop
+    const MAX_SAFE_OVERLAP = SLICE_SIZE_LINES - MIN_PROGRESS;
+    const effectiveOverlap = Math.max(0, Math.min(SLICE_OVERLAP_LINES >= SLICE_SIZE_LINES
+        ? Math.max(0, SLICE_SIZE_LINES - MIN_PROGRESS)
+        : Math.min(SLICE_OVERLAP_LINES, SLICE_SIZE_LINES - MIN_PROGRESS), MAX_SAFE_OVERLAP));
     if (effectiveOverlap !== SLICE_OVERLAP_LINES) {
-        logger_1.logger.warn('Invalid slice overlap configuration; clamping overlap to avoid infinite loop', {
+        logger_1.logger.warn('Invalid slice overlap configuration; clamping overlap to ensure progress', {
             fileName,
             SLICE_SIZE_LINES,
             SLICE_OVERLAP_LINES,
-            effectiveOverlap
+            effectiveOverlap,
+            minProgress: MIN_PROGRESS
         });
     }
     const sliceRanges = [];
     let start0 = 0;
+    let iterations = 0;
+    const MAX_ITERATIONS = 10000; // MAJOR FIX #14/46/64: Hard limit to prevent infinite loop
     while (start0 < totalLines) {
+        iterations++;
+        if (iterations > MAX_ITERATIONS) {
+            throw new Error(`Slice iteration limit exceeded for ${fileName}. Check SLICE configuration.`);
+        }
         const end0 = Math.min(start0 + SLICE_SIZE_LINES, totalLines);
         sliceRanges.push({ start0, end0 });
         if (end0 >= totalLines)
             break;
-        start0 = Math.max(0, end0 - effectiveOverlap);
+        const nextStart = Math.max(0, end0 - effectiveOverlap);
+        // MAJOR FIX #14/46/64: Ensure forward progress
+        if (nextStart <= start0) {
+            logger_1.logger.error(`Slice algorithm not making progress at line ${start0}, forcing advance`);
+            start0 = end0; // Force progress
+        }
+        else {
+            start0 = nextStart;
+        }
     }
     const totalSlices = sliceRanges.length;
     const slices = [];
@@ -482,7 +549,8 @@ class EnhancedOrchestrator extends events_1.EventEmitter {
         free: { rpm: 10, burst: 20 },
         pro: { rpm: 60, burst: 120 },
         team: { rpm: 120, burst: 240 },
-        enterprise: { rpm: 500, burst: 1000 }
+        enterprise: { rpm: 500, burst: 1000 },
+        byok: { rpm: 60, burst: 120 } // BYOK users get pro-level throughput
     };
     requestCounts = new Map();
     lastRateLimitCleanupMinute = 0;
@@ -527,8 +595,29 @@ class EnhancedOrchestrator extends events_1.EventEmitter {
             const secret = process.env.AI_CHANGE_SECRET;
             if (secret && typeof change?.signature === 'string') {
                 try {
-                    const expected = crypto.createHmac('sha256', secret).update(`${file}\n${aiTool}\n${content}`).digest('hex');
-                    if (expected !== change.signature) {
+                    // MAJOR FIX #2: HMAC with domain separation and length-prefixing to prevent length extension
+                    // Format: HMAC(key, domain || length || '\0' || data || length || '\0' || data...)
+                    // The null byte (\0) ensures the boundary cannot be spoofed by appending data
+                    const fileLen = Buffer.byteLength(file, 'utf8');
+                    const aiToolLen = Buffer.byteLength(aiTool, 'utf8');
+                    const contentLen = Buffer.byteLength(content, 'utf8');
+                    // Domain separation prefix prevents cross-protocol attacks
+                    const domain = Buffer.from('ai-change-v1');
+                    // Build payload with explicit length-prefixing and null delimiters
+                    const payload = Buffer.concat([
+                        domain,
+                        Buffer.from(`file:${fileLen}\0`),
+                        Buffer.from(file, 'utf8'),
+                        Buffer.from(`tool:${aiToolLen}\0`),
+                        Buffer.from(aiTool, 'utf8'),
+                        Buffer.from(`content:${contentLen}\0`),
+                        Buffer.from(content, 'utf8')
+                    ]);
+                    const expected = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+                    // MINOR FIX #10: Use timing-safe comparison to prevent timing attacks
+                    const providedSig = Buffer.from(change.signature || '', 'hex');
+                    const expectedSig = Buffer.from(expected, 'hex');
+                    if (providedSig.length !== expectedSig.length || !crypto.timingSafeEqual(providedSig, expectedSig)) {
                         logger_1.logger.warn('Ignoring ai:change event with invalid signature', { file, aiTool });
                         return;
                     }
@@ -577,18 +666,43 @@ class EnhancedOrchestrator extends events_1.EventEmitter {
             this.pendingValidations.delete(filePath);
             const previous = this.validationChains.get(filePath) || Promise.resolve();
             const next = previous
-                .catch(() => undefined)
+                .catch((err) => {
+                // Log chain errors instead of silently swallowing
+                if (err)
+                    logger_1.logger.warn('Previous validation in chain failed', { filePath, error: err.message });
+                return undefined;
+            })
                 .then(() => this.handleAutoValidation(change, source))
-                .catch(() => undefined);
+                .catch((err) => {
+                // Log validation errors for debugging
+                logger_1.logger.error('Auto-validation failed', { filePath, source, error: err.message });
+                // Fix #17/40: Don't re-throw - handle error locally to prevent unhandled rejection
+                // The error is already logged, and cleanup will happen in finally
+                return undefined; // Return undefined to allow chain to continue
+            });
+            // Atomically increment seq to prevent race conditions
             const seq = (this.validationChainSeq.get(filePath) || 0) + 1;
             this.validationChainSeq.set(filePath, seq);
             this.validationChains.set(filePath, next);
-            next.finally(() => {
-                if (this.validationChainSeq.get(filePath) === seq && this.validationChains.get(filePath) === next) {
+            // Fix: Use seq capture in closure to ensure cleanup happens for correct entry
+            const capturedSeq = seq;
+            // Fix #18/41: Improve cleanup race condition handling with double-check pattern
+            const cleanup = () => {
+                // Double-check pattern: verify both seq and chain match
+                const currentSeq = this.validationChainSeq.get(filePath);
+                const currentChain = this.validationChains.get(filePath);
+                if (currentSeq === capturedSeq && currentChain === next) {
                     this.validationChains.delete(filePath);
                     this.validationChainSeq.delete(filePath);
+                    logger_1.logger.debug('Cleaned up validation chain', { filePath, seq: capturedSeq });
                 }
-            });
+                else if (currentSeq !== capturedSeq && currentSeq !== undefined) {
+                    // A newer validation has started, don't cleanup (it will cleanup itself)
+                    logger_1.logger.debug('Skipping cleanup - newer validation exists', { filePath, capturedSeq, currentSeq });
+                }
+                // If currentSeq is undefined, chain was already cleaned up - no action needed
+            };
+            next.then(cleanup, cleanup); // Cleanup on both success and error
             await next;
         }, this.VALIDATION_DEBOUNCE_MS);
         this.pendingValidations.set(filePath, { timeout, timestamp: now });
@@ -678,6 +792,7 @@ class EnhancedOrchestrator extends events_1.EventEmitter {
     setupEventHandlers() {
     }
     checkRateLimit(userPlan) {
+        this._cleanupRateLimitIfNeeded();
         const plan = this.rateLimits[userPlan] ? userPlan : types_1.UserPlan.FREE;
         const limit = this.rateLimits[plan].rpm;
         const now = Date.now();
@@ -689,28 +804,45 @@ class EnhancedOrchestrator extends events_1.EventEmitter {
         }
         minuteMap.set(plan, count + 1);
         this.requestCounts.set(minute, minuteMap);
-        // Cleanup at most once per minute
-        if (this.lastRateLimitCleanupMinute !== minute) {
-            this.lastRateLimitCleanupMinute = minute;
-            for (const [m, _] of this.requestCounts.entries()) {
-                if (minute - m > 5) {
-                    this.requestCounts.delete(m);
-                }
-            }
-            if (this.requestCounts.size > 20) {
-                const sortedMinutes = Array.from(this.requestCounts.keys()).sort((a, b) => a - b);
-                const toRemove = this.requestCounts.size - 20;
-                let removed = 0;
-                for (let i = 0; i < sortedMinutes.length && removed < toRemove; i++) {
-                    const m = sortedMinutes[i];
-                    if (m === minute || m === minute - 1)
-                        continue;
-                    this.requestCounts.delete(m);
-                    removed++;
-                }
+        return true;
+    }
+    // Fix #19/42: Safer cleanup pattern - collect keys first, then delete
+    // Fix #20/43: Periodic cleanup to prevent unbounded growth during idle periods
+    lastRateLimitCleanupTime = 0;
+    RATE_LIMIT_CLEANUP_INTERVAL_MS = 60000; // 1 minute
+    _cleanupRateLimitIfNeeded() {
+        const now = Date.now();
+        if (now - this.lastRateLimitCleanupTime < this.RATE_LIMIT_CLEANUP_INTERVAL_MS) {
+            return; // Not time for cleanup yet
+        }
+        this.lastRateLimitCleanupTime = now;
+        const currentMinute = Math.floor(now / 60000);
+        const keysToDelete = [];
+        // Collect keys to delete first (safer than deleting during iteration)
+        for (const [m, _] of this.requestCounts.entries()) {
+            if (currentMinute - m > 5) {
+                keysToDelete.push(m);
             }
         }
-        return true;
+        // Now delete the collected keys
+        for (const m of keysToDelete) {
+            this.requestCounts.delete(m);
+        }
+        // Dynamic size limit: keep at most 50 entries
+        const MAX_RATE_LIMIT_ENTRIES = 50;
+        if (this.requestCounts.size > MAX_RATE_LIMIT_ENTRIES) {
+            const sortedMinutes = Array.from(this.requestCounts.keys()).sort((a, b) => a - b);
+            const toRemove = this.requestCounts.size - MAX_RATE_LIMIT_ENTRIES;
+            let removed = 0;
+            for (let i = 0; i < sortedMinutes.length && removed < toRemove; i++) {
+                const m = sortedMinutes[i];
+                // Keep current and previous minute for rate calculations
+                if (m === currentMinute || m === currentMinute - 1)
+                    continue;
+                this.requestCounts.delete(m);
+                removed++;
+            }
+        }
     }
     getStats() {
         return {
@@ -734,7 +866,6 @@ async function orchestrateValidation(options) {
         fileListCount: options.fileList?.length
     });
     const startTime = Date.now();
-    const redis = await (0, redis_1.getRedisClient)();
     // BUILD WORKSPACE GRAPH for multi-file validation
     let workspaceGraphSummary = null;
     if (options.multiFileMode && options.fileList && options.fileList.length > 0) {
@@ -759,8 +890,9 @@ async function orchestrateValidation(options) {
     }
     try {
         const effectivePrivacyMode = 'third-party-allowed';
-        // 1. Redact sensitive data
-        const { content: redactedContent, redactionCount } = (0, utils_1.redactSensitiveData)(options.content, { redactEmails: false, redactPhones: true });
+        // 1. Redact sensitive data, then normalize whitespace
+        const { content: rawRedacted, redactionCount } = (0, utils_1.redactSensitiveData)(options.content, { redactEmails: false, redactPhones: true });
+        const redactedContent = normalizeBlankLines(rawRedacted);
         if (redactionCount > 0) {
             logger_1.logger.info(`Redacted ${redactionCount} sensitive items from content`);
         }
@@ -797,6 +929,13 @@ async function orchestrateValidation(options) {
                 logger_1.logger.error('Failed to fetch stored provider', { userId: options.userId, error: e });
             }
         }
+        // Fall back to platform-level provider env vars for non-BYOK users
+        if (!storedApiKey && process.env.PLATFORM_API_KEY) {
+            storedApiKey = process.env.PLATFORM_API_KEY;
+            storedProvider = process.env.PLATFORM_PROVIDER || 'openrouter';
+            storedBaseUrl = process.env.PLATFORM_BASE_URL || 'https://openrouter.ai/api/v1';
+            storedModel = storedModel || process.env.PLATFORM_MODEL || 'anthropic/claude-3.5-sonnet';
+        }
         // 4. Check cache (after variables are defined)
         const skipCache = Boolean(options.skipCache);
         // FIX: Add cache versioning to invalidate stale results when AI models or validators change
@@ -807,24 +946,27 @@ async function orchestrateValidation(options) {
             preferences: options.preferences,
             model: storedModel,
             baseUrl: storedBaseUrl,
-            privacyMode: effectivePrivacyMode
+            privacyMode: effectivePrivacyMode,
+            // Fix: Include user plan to prevent cache poisoning (free vs pro results)
+            userPlan: options.userPlan || 'free',
+            // Include validation scope to prevent selection vs full-file cache mismatch
+            scope: options.validationScope || 'full'
         }));
         const saltedCacheKey = (0, utils_1.generateCacheKey)(`${contentHash}:${cacheSalt}`);
-        const cached = (!skipCache && redis)
-            ? await redis.get(saltedCacheKey)
-            : null;
-        if (cached && !skipCache) {
-            logger_1.logger.info(`Cache hit for key: ${saltedCacheKey}`, {
-                scope: options.validationScope || (options.selectionRanges?.length ? 'selection' : 'full_file'),
-                contentLength: options.content?.length,
-                selectionLineRange: options.selectionLineRange
-            });
-            const cachedResult = JSON.parse(cached);
-            cachedResult.stats.cacheHit = true;
-            cachedResult.stats.latencyMs = Date.now() - startTime;
-            // Log to database
-            await logValidation(options, cachedResult, contentHash, true);
-            return cachedResult;
+        // Check disk cache — IDE-agnostic, persists across restarts and Redis downtime
+        let cachedResult = null;
+        if (!skipCache) {
+            cachedResult = await DiskCache_1.DiskCache.get(saltedCacheKey);
+            if (cachedResult) {
+                logger_1.logger.info(`Disk cache hit for key: ${saltedCacheKey}`, {
+                    scope: options.validationScope || (options.selectionRanges?.length ? 'selection' : 'full_file'),
+                    contentLength: options.content?.length
+                });
+                cachedResult.stats.cacheHit = true;
+                cachedResult.stats.latencyMs = Date.now() - startTime;
+                await logValidation(options, cachedResult, contentHash, true);
+                return cachedResult;
+            }
         }
         // 5. Filter validators to run
         const requestedLanguageRaw = options.language || 'javascript';
@@ -880,50 +1022,67 @@ async function orchestrateValidation(options) {
             const localValidators = instancesToRun.filter(v => !v.manifest.capabilities?.requiresNetwork);
             const aiValidators = instancesToRun.filter(v => v.manifest.capabilities?.requiresNetwork);
             logger_1.logger.info(`Validator split: ${localValidators.length} local, ${aiValidators.length} AI`);
-            // 5a. Run validators on each individual file
+            // 5a. Run validators on each individual file with concurrency limit
+            // Fix #21/44: Use iterative processing instead of recursion to prevent stack overflow
             const perFileResults = [];
-            for (const file of options.fileList) {
-                if (!file.content)
-                    continue;
-                const fileInput = {
-                    content: file.content,
-                    fileName: file.name,
-                    language: options.language,
-                    options: { maxIssues: options.preferences?.maxIssues || 200 }
-                };
-                const fileContext = {
-                    userId: options.userId,
-                    privacyMode: effectivePrivacyMode,
-                    preferences: options.preferences,
-                    workspaceRoot: path.resolve(process.cwd(), '..', '..'),
-                    multiFileMode: false, // Validators run in single-file mode
-                    fileList: undefined,
-                    model: storedModel, // Pass stored provider model selection
-                    provider: storedProvider, // Pass provider type (openai, anthropic, openrouter, etc.)
-                    baseUrl: storedBaseUrl // Pass custom base URL for OpenRouter/custom providers
-                };
-                logger_1.logger.info(`Running ${instancesToRun.length} validators on ${file.name}`);
-                const fileResults = await (0, runner_1.runValidators)(instancesToRun, fileInput, fileContext, {
-                    priorityMode: true,
-                    layeredMode: false,
-                    chunkedMode: false,
-                    userPlan: options.userPlan
-                });
-                // Tag issues with file attribution
-                for (const result of fileResults) {
-                    for (const issue of result.issues) {
-                        if (!issue.metadata)
-                            issue.metadata = {};
-                        issue.metadata.fileName = file.name;
-                        issue.metadata.filePath = file.path;
-                    }
-                    result.metadata = {
-                        ...(result.metadata || {}),
+            const MAX_CONCURRENT_FILES = 5; // Prevent resource exhaustion
+            const fileQueue = [...options.fileList];
+            while (fileQueue.length > 0) {
+                const batch = fileQueue.splice(0, MAX_CONCURRENT_FILES);
+                if (batch.length === 0)
+                    break;
+                // Fix #27/50: Proper queue processing with controlled concurrency
+                await Promise.all(batch.map(async (file) => {
+                    if (!file.content)
+                        return;
+                    const fileInput = {
+                        content: normalizeBlankLines(file.content),
                         fileName: file.name,
-                        filePath: file.path
+                        language: options.language,
+                        options: { maxIssues: options.preferences?.maxIssues || 200 }
                     };
-                }
-                perFileResults.push(...fileResults);
+                    const fileContext = {
+                        userId: options.userId,
+                        privacyMode: effectivePrivacyMode,
+                        preferences: options.preferences,
+                        workspaceRoot: path.resolve(process.cwd(), '..', '..'),
+                        multiFileMode: false, // Validators run in single-file mode
+                        fileList: undefined,
+                        model: storedModel,
+                        provider: storedProvider,
+                        baseUrl: storedBaseUrl,
+                        apiKey: storedApiKey
+                    };
+                    logger_1.logger.info(`Running ${instancesToRun.length} validators on ${file.name}`);
+                    try {
+                        const fileResults = await (0, runner_1.runValidators)(instancesToRun, fileInput, fileContext, {
+                            priorityMode: true,
+                            layeredMode: false,
+                            chunkedMode: false,
+                            userPlan: options.userPlan
+                        });
+                        // Tag issues with file attribution
+                        for (const result of fileResults) {
+                            for (const issue of result.issues) {
+                                if (!issue.metadata)
+                                    issue.metadata = {};
+                                issue.metadata.fileName = file.name;
+                                issue.metadata.filePath = file.path;
+                            }
+                            result.metadata = {
+                                ...(result.metadata || {}),
+                                fileName: file.name,
+                                filePath: file.path
+                            };
+                        }
+                        perFileResults.push(...fileResults);
+                    }
+                    catch (fileError) {
+                        logger_1.logger.error(`Failed to validate file ${file.name}`, { error: fileError?.message });
+                        // Continue processing other files
+                    }
+                }));
+                // Next batch will be processed in the while loop iteration
             }
             validatorResults = [...perFileResults];
         }
@@ -953,10 +1112,12 @@ async function orchestrateValidation(options) {
                 preferences: options.preferences,
                 privacyMode: effectivePrivacyMode
             };
+            const isByok = !!storedApiKey;
             logger_1.logger.info('Orchestration options', {
                 chunkedMode: options.chunkedMode,
                 layeredMode: false,
                 userPlan: options.userPlan,
+                isByok,
                 fileName: options.fileName
             });
             // Run local validators on full content (they don't need slicing)
@@ -977,7 +1138,6 @@ async function orchestrateValidation(options) {
                 aiResults = await runSlicedValidation(aiValidators, redactedContent, options, runnerContext, options.fileName);
             }
             else {
-                // Small file - use Villa AI input
                 const villaAi = await buildVillaAiInput(workspaceRoot, options, redactedContent);
                 const aiInput = {
                     ...runnerInput,
@@ -1014,9 +1174,18 @@ async function orchestrateValidation(options) {
         let normalizedIssues = mergedIssues;
         let curatedActions = [];
         try {
-            const { normalizedIssues: ni, graph } = await exports.enhancedOrchestrator.normalizationService.normalizeAndBuildGraph(validatorResults);
+            // Fix: Destructure safely with defaults to prevent undefined issues on partial failure
+            const normalizationResult = await exports.enhancedOrchestrator.normalizationService.normalizeAndBuildGraph(validatorResults);
+            const ni = normalizationResult?.normalizedIssues ?? mergedIssues;
+            const graph = normalizationResult?.graph ?? { nodes: [], edges: [] };
             normalizedIssues = ni;
-            curatedActions = await exports.enhancedOrchestrator.aiReasoningService.reason(normalizedIssues, graph);
+            // Only run reasoning if we have valid normalized issues
+            if (graph && normalizedIssues.length > 0) {
+                curatedActions = await exports.enhancedOrchestrator.aiReasoningService.reason(normalizedIssues, graph);
+            }
+            else {
+                curatedActions = [];
+            }
             logger_1.logger.info(`AI Reasoner curated ${curatedActions.length} actions`);
         }
         catch (reasoningError) {
@@ -1058,7 +1227,7 @@ async function orchestrateValidation(options) {
             latencyMs: Date.now() - startTime,
             validatorsRun: instancesToRun.map(v => v.manifest?.name || 'unknown'),
             aiCalls: validatorResults.filter(r => r.metadata?.tokensUsed).length,
-            costEstimate: calculateCostEstimate(validatorResults),
+            creditsUsed: calculateCreditsUsed(validatorResults),
             totalTokensUsed: calculateTokensUsed(validatorResults)
         };
         const result = {
@@ -1073,11 +1242,11 @@ async function orchestrateValidation(options) {
             validationComplete: true, // All layers have completed at this point
             layersCompleted: 'all' // Could be more specific if layered mode was used
         };
-        // 13. Cache result (if Redis is available)
-        if (redis) {
-            const ttl = getCacheTTL(validatorType);
-            await redis.setEx(saltedCacheKey, ttl, JSON.stringify(result));
-            logger_1.logger.info(`Cached result with key: ${saltedCacheKey}, TTL: ${ttl}s`);
+        // 13. Credits already deducted atomically by middleware - no double deduction
+        // The CreditService.reserveAndDeduct() in checkCreditsMiddleware ensures
+        // TOCTOU-safe credit handling. Log the usage for tracking only.
+        if (options.userId && stats.totalTokensUsed) {
+            logger_1.logger.info(`Validation completed for user ${options.userId}. Tokens used: ${stats.totalTokensUsed}`);
         }
         // 14. Log to database
         try {
@@ -1086,6 +1255,18 @@ async function orchestrateValidation(options) {
         catch (logError) {
             logger_1.logger.error('Failed to log validation to database:', logError);
             // Continue without failing the entire request
+        }
+        // 15. Write to disk cache — shared across all IDEs, persists across restarts
+        try {
+            const baseTtl = getCacheTTL(validatorType);
+            // Use a short TTL for 0-issue AI results: if parsing silently failed, we don't
+            // want to serve the empty result for 2 hours. Re-validate after 10 minutes.
+            const ttl = (filteredIssues.length === 0 && (stats.aiCalls ?? 0) > 0) ? 600 : baseTtl;
+            await DiskCache_1.DiskCache.set(saltedCacheKey, result, ttl);
+            logger_1.logger.info(`Disk cache written for key: ${saltedCacheKey}, TTL: ${ttl}s`);
+        }
+        catch (cacheError) {
+            logger_1.logger.error('Failed to write disk cache:', cacheError);
         }
         return result;
     }
@@ -1109,7 +1290,10 @@ function detectValidatorType(options) {
             return types_1.ValidatorType.DESIGN;
     }
     // Check content patterns
-    const content = options.content.slice(0, 1000); // Check first 1000 chars
+    // Fix #29/52: Add null/type check before accessing content
+    const content = typeof options.content === 'string'
+        ? options.content.slice(0, 1000)
+        : ''; // Check first 1000 chars
     if (/^<!DOCTYPE|<html|<head|<body/i.test(content))
         return types_1.ValidatorType.DESIGN;
     if (/function|class|const|let|var|import|export|def|if|for|while/i.test(content))
@@ -1127,15 +1311,18 @@ function generateSummary(issues, confidence) {
     let securityCount = 0;
     let accessibilityCount = 0;
     let performanceCount = 0;
-    for (const issue of issues) {
-        countsBySeverity[issue.severity]++;
-        sources.add(issue.source);
-        if (issue.tags?.includes('security'))
-            securityCount++;
-        if (issue.tags?.includes('accessibility'))
-            accessibilityCount++;
-        if (issue.tags?.includes('performance'))
-            performanceCount++;
+    // MINOR FIX #12: Add null-safety check for issues array
+    if (issues && Array.isArray(issues)) {
+        for (const issue of issues) {
+            countsBySeverity[issue.severity]++;
+            sources.add(issue.source);
+            if (issue.tags?.includes('security'))
+                securityCount++;
+            if (issue.tags?.includes('accessibility'))
+                accessibilityCount++;
+            if (issue.tags?.includes('performance'))
+                performanceCount++;
+        }
     }
     return {
         countsBySeverity,
@@ -1157,16 +1344,16 @@ function getCacheTTL(validatorType) {
             return config_1.config.cache.ttl.default;
     }
 }
-function calculateCostEstimate(results) {
-    // Backwards-compatible field for billing/analytics.
-    // UI/logging should prefer tokensUsed.
-    let cost = 0;
+function calculateCreditsUsed(results) {
+    // Fractional credits from actual AI token counts (2000 tokens = 1 credit).
+    // Display should floor() this value so balance only decreases.
+    let tokens = 0;
     for (const result of results) {
-        if (result.metadata?.tokensUsed) {
-            cost += (result.metadata.tokensUsed / 1000) * 0.01;
-        }
+        const t = result.metadata?.tokensUsed;
+        const n = t !== undefined ? Number(t) : 0;
+        tokens += Number.isFinite(n) ? n : 0;
     }
-    return cost;
+    return tokens / 2000;
 }
 function calculateTokensUsed(results) {
     let tokens = 0;
@@ -1192,19 +1379,21 @@ async function logValidation(options, result, hash, cacheHit) {
         }
         const validation = new Validation_1.Validation({
             userId: options.userId,
+            userPlan: options.userPlan,
             fileName: options.fileName,
             fileType: options.fileType,
             language: options.language,
             hash,
             validatorVersion: result.meta?.validatorVersion || '1.0.0',
             rulesHash: result.meta?.rulesHash,
+            linesReviewed: options.content ? options.content.split('\n').length : 0,
             mode: options.mode,
             status: 'succeeded',
             startedAt: new Date(Date.now() - (result.stats.latencyMs || 0)),
             completedAt: new Date(),
             latencyMs: result.stats.latencyMs,
             cacheHit,
-            costEstimate: result.stats.costEstimate,
+            costEstimate: result.stats.creditsUsed,
             summary: {
                 issuesBySeverity: result.summary.countsBySeverity,
                 confidenceAvg: result.summary.confidenceAvg,
@@ -1212,36 +1401,53 @@ async function logValidation(options, result, hash, cacheHit) {
             }
         });
         // Race with timeout to prevent Mongo buffering from blocking validation
-        let saveTimeoutId = null;
+        // MAJOR FIX #6: Use strong reference with cleanup instead of WeakRef
+        // WeakRef creates race condition where GC could collect between deref() and use
+        const saveState = { completed: false, timeoutId: null };
+        const clearSaveTimeout = () => {
+            if (saveState.timeoutId) {
+                clearTimeout(saveState.timeoutId);
+                saveState.timeoutId = null;
+            }
+        };
         const saveWithTimeout = Promise.race([
             validation
                 .save()
-                .catch((err) => {
-                throw err;
+                .then((doc) => {
+                saveState.completed = true;
+                clearSaveTimeout();
+                return doc;
             })
-                .finally(() => {
-                if (saveTimeoutId)
-                    clearTimeout(saveTimeoutId);
+                .catch((err) => {
+                saveState.completed = true;
+                clearSaveTimeout();
+                throw err;
             }),
             new Promise((_, reject) => {
-                saveTimeoutId = setTimeout(() => reject(new Error('DB validation.save() timeout after 2000ms')), 2000);
+                saveState.timeoutId = setTimeout(() => {
+                    if (!saveState.completed) {
+                        // MAJOR FIX #19/51/69: Clear timeout before rejecting to prevent race
+                        clearSaveTimeout();
+                        reject(new Error('DB validation.save() timeout after 10000ms'));
+                    }
+                }, 10000);
             })
         ]);
         try {
             await saveWithTimeout;
         }
         catch (saveError) {
-            if (saveTimeoutId) {
-                clearTimeout(saveTimeoutId);
-                saveTimeoutId = null;
-            }
+            clearSaveTimeout();
             // Distinguish timeout from other failures for better debugging
             if (saveError.message?.includes('timeout')) {
-                // Escalate repeated timeouts (operational visibility)
-                const prev = logValidation._timeoutCount || 0;
-                logValidation._timeoutCount = Math.min(1_000_000, prev + 1);
-                const count = logValidation._timeoutCount;
+                // Fix #30/53: Use module-level counter with periodic reset instead of function property
+                timeoutCount = Math.min(1000, timeoutCount + 1);
+                const count = timeoutCount;
                 logger_1.logger.warn('Validation document save timed out - continuing without logging', { count });
+                // Reset counter periodically to prevent unbounded growth
+                if (timeoutCount >= 1000) {
+                    timeoutCount = 0;
+                }
                 if (count % 10 === 0) {
                     logger_1.logger.error('DB logging is repeatedly timing out (every 10th timeout)', { count });
                 }
@@ -1263,15 +1469,36 @@ async function logValidation(options, result, hash, cacheHit) {
                 ...issue
             }));
             // Use bulk write with upsert to handle duplicates, also with timeout
+            // Bug fix: Proper timeout cleanup to prevent memory leaks
             try {
                 let insertTimeoutId = null;
+                let insertCompleted = false;
+                const clearInsertTimeout = () => {
+                    if (insertTimeoutId) {
+                        clearTimeout(insertTimeoutId);
+                        insertTimeoutId = null;
+                    }
+                };
+                // MAJOR FIX #27: Clear timeout in both race participants
                 const insertWithTimeout = Promise.race([
-                    ValidationResult_1.ValidationResult.insertMany(resultDocs, { ordered: false }).finally(() => {
-                        if (insertTimeoutId)
-                            clearTimeout(insertTimeoutId);
+                    ValidationResult_1.ValidationResult.insertMany(resultDocs, { ordered: false })
+                        .then((docs) => {
+                        insertCompleted = true;
+                        clearInsertTimeout();
+                        return docs;
+                    })
+                        .catch((err) => {
+                        insertCompleted = true;
+                        clearInsertTimeout();
+                        throw err;
                     }),
                     new Promise((_, reject) => {
-                        insertTimeoutId = setTimeout(() => reject(new Error('DB insertMany timeout')), 2000);
+                        insertTimeoutId = setTimeout(() => {
+                            if (!insertCompleted) {
+                                clearInsertTimeout(); // MAJOR FIX #27: Clear timeout on timeout path too
+                                reject(new Error('DB insertMany timeout'));
+                            }
+                        }, 2000);
                     })
                 ]);
                 await insertWithTimeout;
@@ -1280,7 +1507,10 @@ async function logValidation(options, result, hash, cacheHit) {
                 if (error.code === 11000) {
                     logger_1.logger.warn('Duplicate key error inserting validation results (ignored)', { validationId: validation.id });
                 }
-                else if (!error.message?.includes('timeout')) {
+                else if (error.message?.includes('timeout')) {
+                    logger_1.logger.warn('InsertMany timed out, continuing without saving individual results');
+                }
+                else {
                     throw error;
                 }
             }

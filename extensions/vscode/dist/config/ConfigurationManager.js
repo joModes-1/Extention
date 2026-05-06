@@ -64,7 +64,8 @@ class ConfigurationManager {
     }
     isConfigured() {
         const apiKey = this.get('apiKey');
-        return !!apiKey && apiKey.length > 0;
+        const hasApiKey = !!apiKey && apiKey.length > 0;
+        return hasApiKey;
     }
 }
 exports.ConfigurationManager = ConfigurationManager;

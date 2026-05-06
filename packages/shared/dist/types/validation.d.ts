@@ -80,7 +80,9 @@ export interface ValidationStats {
     latencyMs: number;
     validatorsRun: string[];
     aiCalls?: number;
+    /** @deprecated use creditsUsed */
     costEstimate?: number;
+    creditsUsed?: number;
     tokensUsed?: number;
     totalTokensUsed?: number;
     validatorId?: string;

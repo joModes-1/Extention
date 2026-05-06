@@ -1,0 +1,315 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+
+interface AdminStats {
+  totalValidations: number;
+  todayValidations: number;
+  activeUsers: number;
+  cacheHitRate: number;
+  avgLatency: number;
+  errorRate: number;
+}
+
+interface RecentValidation {
+  id: string;
+  userId: string;
+  fileName: string;
+  language: string;
+  status: string;
+  issueCount: number;
+  cacheHit: boolean;
+  latencyMs: number;
+  createdAt: string;
+}
+
+interface AdminUser {
+  id: string;
+  email: string;
+  plan: string;
+  role: string;
+  creditBalance: number;
+  validationsThisMonth: number;
+  createdAt: string;
+  hasByok: boolean;
+}
+
+function StatCard({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
+  return (
+    <div className="rounded-2xl border border-border bg-background p-5">
+      <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className="mt-2 text-2xl font-semibold text-foreground">{value}</div>
+      {sub && <div className="mt-1 text-xs text-muted-foreground">{sub}</div>}
+    </div>
+  );
+}
+
+export default function AdminPage() {
+  const router = useRouter();
+  const [stats, setStats] = useState<AdminStats | null>(null);
+  const [validations, setValidations] = useState<RecentValidation[]>([]);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [planEdit, setPlanEdit] = useState<Record<string, string>>({});
+  const [actionMsg, setActionMsg] = useState<Record<string, string>>({});
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+
+  const load = () => {
+    setLoading(true);
+    Promise.all([
+      fetch('/api/v1/admin/stats').then((r) => r.json()),
+      fetch('/api/v1/admin/validations/recent?limit=20').then((r) => r.json()),
+      fetch('/api/v1/admin/users?limit=50').then((r) => r.json())
+    ])
+      .then(([statsRes, valRes, usersRes]) => {
+        if (statsRes?.success) setStats(statsRes.data);
+        if (valRes?.success) setValidations(valRes.data);
+        if (usersRes?.success) {
+          setUsers(usersRes.data);
+          const init: Record<string, string> = {};
+          usersRes.data.forEach((u: AdminUser) => { init[u.id] = u.plan; });
+          setPlanEdit(init);
+        }
+        if (!statsRes?.success && statsRes?.error === 'Forbidden') {
+          router.push('/dashboard');
+        }
+      })
+      .catch(() => setError('Failed to load admin data'))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const updatePlan = async (userId: string) => {
+    const plan = planEdit[userId];
+    try {
+      const res = await fetch(`/api/v1/admin/users/${userId}/plan`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan })
+      });
+      const data = await res.json();
+      setActionMsg((prev) => ({
+        ...prev,
+        [userId]: data.success ? `Updated to ${plan}` : (data.error || 'Failed')
+      }));
+      if (data.success) load();
+    } catch {
+      setActionMsg((prev) => ({ ...prev, [userId]: 'Request failed' }));
+    }
+  };
+
+  const deleteUser = async (userId: string) => {
+    try {
+      const res = await fetch(`/api/v1/admin/users/${userId}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.success) {
+        setConfirmDelete(null);
+        load();
+      } else {
+        setActionMsg((prev) => ({ ...prev, [userId]: data.error || 'Delete failed' }));
+        setConfirmDelete(null);
+      }
+    } catch {
+      setActionMsg((prev) => ({ ...prev, [userId]: 'Request failed' }));
+      setConfirmDelete(null);
+    }
+  };
+
+  const updateRole = async (userId: string, role: string) => {
+    try {
+      const res = await fetch(`/api/v1/admin/users/${userId}/role`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role })
+      });
+      const data = await res.json();
+      setActionMsg((prev) => ({
+        ...prev,
+        [userId]: data.success ? `Role → ${role}` : (data.error || 'Failed')
+      }));
+      if (data.success) load();
+    } catch {
+      setActionMsg((prev) => ({ ...prev, [userId]: 'Request failed' }));
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-6xl px-6 py-10 text-sm text-muted-foreground">Loading admin data…</div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="mx-auto max-w-6xl px-6 py-10 text-sm text-red-500">{error}</div>
+    );
+  }
+
+  return (
+    <>
+    <div className="mx-auto max-w-6xl px-6 py-10">
+      <h1 className="text-2xl font-semibold text-foreground">Admin Panel</h1>
+      <p className="mt-1 text-sm text-muted-foreground">System stats, recent validations, and user management.</p>
+
+      {/* Stats */}
+      {stats && (
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <StatCard label="Total Validations" value={stats.totalValidations.toLocaleString()} />
+          <StatCard label="Today's Validations" value={stats.todayValidations.toLocaleString()} />
+          <StatCard label="Active Users (24h)" value={stats.activeUsers.toLocaleString()} />
+          <StatCard label="Cache Hit Rate" value={`${(stats.cacheHitRate * 100).toFixed(1)}%`} sub="last 24 hours" />
+          <StatCard label="Avg Latency" value={`${stats.avgLatency}ms`} sub="last 100 validations" />
+          <StatCard label="Error Rate" value={`${(stats.errorRate * 100).toFixed(1)}%`} sub="last 24 hours" />
+        </div>
+      )}
+
+      {/* Recent Validations */}
+      <div className="mt-10">
+        <h2 className="text-lg font-semibold text-foreground">Recent Validations</h2>
+        <div className="mt-4 overflow-x-auto rounded-2xl border border-border">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border bg-secondary/40 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                <th className="px-4 py-3">File</th>
+                <th className="px-4 py-3">Lang</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Issues</th>
+                <th className="px-4 py-3">Cache</th>
+                <th className="px-4 py-3">Latency</th>
+                <th className="px-4 py-3">Time</th>
+              </tr>
+            </thead>
+            <tbody>
+              {validations.map((v) => (
+                <tr key={v.id} className="border-b border-border last:border-0 hover:bg-secondary/20">
+                  <td className="max-w-[180px] truncate px-4 py-2 font-mono text-xs text-foreground">{v.fileName}</td>
+                  <td className="px-4 py-2 text-muted-foreground">{v.language}</td>
+                  <td className="px-4 py-2">
+                    <span className={v.status === 'failed' ? 'text-red-500' : 'text-green-600'}>{v.status}</span>
+                  </td>
+                  <td className="px-4 py-2 text-foreground">{v.issueCount}</td>
+                  <td className="px-4 py-2 text-muted-foreground">{v.cacheHit ? 'yes' : 'no'}</td>
+                  <td className="px-4 py-2 text-muted-foreground">{v.latencyMs}ms</td>
+                  <td className="px-4 py-2 text-muted-foreground">{new Date(v.createdAt).toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Users */}
+      <div className="mt-10">
+        <h2 className="text-lg font-semibold text-foreground">Users</h2>
+        <div className="mt-4 overflow-x-auto rounded-2xl border border-border">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border bg-secondary/40 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                <th className="px-4 py-3">Email</th>
+                <th className="px-4 py-3">Plan</th>
+                <th className="px-4 py-3">Role</th>
+                <th className="px-4 py-3">Credits</th>
+                <th className="px-4 py-3">Val/Mo</th>
+                <th className="px-4 py-3">Key</th>
+                <th className="px-4 py-3">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.id} className="border-b border-border last:border-0 hover:bg-secondary/20">
+                  <td className="max-w-[200px] truncate px-4 py-2 text-foreground">{u.email}</td>
+                  <td className="px-4 py-2">
+                    <select
+                      value={planEdit[u.id] ?? u.plan}
+                      onChange={(e) => setPlanEdit((prev) => ({ ...prev, [u.id]: e.target.value }))}
+                      className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground"
+                    >
+                      {['free', 'pro', 'team', 'enterprise'].map((p) => (
+                        <option key={p} value={p}>{p}</option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="px-4 py-2 text-muted-foreground">{u.role}</td>
+                  <td className="px-4 py-2 text-muted-foreground">{u.creditBalance.toLocaleString()}</td>
+                  <td className="px-4 py-2 text-muted-foreground">{u.validationsThisMonth}</td>
+                  <td className="px-4 py-2">
+                    {u.hasByok ? (
+                      <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-xs font-medium text-blue-500">BYOK</span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    )}
+                  </td>
+                  <td className="flex flex-wrap gap-2 px-4 py-2">
+                    <button
+                      onClick={() => updatePlan(u.id)}
+                      className="rounded-md bg-foreground px-2 py-1 text-xs font-medium text-background hover:bg-foreground/80"
+                    >
+                      Set plan
+                    </button>
+                    {u.role !== 'admin' ? (
+                      <button
+                        onClick={() => updateRole(u.id, 'admin')}
+                        className="rounded-md border border-border px-2 py-1 text-xs text-foreground hover:bg-secondary"
+                      >
+                        Make admin
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => updateRole(u.id, 'user')}
+                        className="rounded-md border border-border px-2 py-1 text-xs text-red-500 hover:bg-secondary"
+                      >
+                        Revoke admin
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setConfirmDelete(u.id)}
+                      className="rounded-md border border-red-500/30 px-2 py-1 text-xs text-red-500 hover:bg-red-500/10"
+                    >
+                      Delete
+                    </button>
+                    {actionMsg[u.id] && (
+                      <span className="self-center text-xs text-muted-foreground">{actionMsg[u.id]}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    {/* Delete confirmation modal */}
+    {confirmDelete && (() => {
+      const target = users.find(u => u.id === confirmDelete);
+      return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-border bg-background p-6 shadow-xl">
+            <h3 className="text-base font-semibold text-foreground">Delete account?</h3>
+            <p className="mt-2 text-sm text-muted-foreground">
+              This will permanently delete <span className="font-medium text-foreground">{target?.email}</span> and all their data (credits, API keys). This cannot be undone.
+            </p>
+            <div className="mt-5 flex gap-3">
+              <button
+                onClick={() => setConfirmDelete(null)}
+                className="flex-1 rounded-xl border border-border bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => deleteUser(confirmDelete)}
+                className="flex-1 rounded-xl bg-red-500 px-4 py-2 text-sm font-medium text-white hover:bg-red-600"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    })()}
+    </>
+  );
+}

@@ -13,6 +13,10 @@ interface UserDocument extends Document, Omit<IUser, 'id'> {
     password: string;
     status: 'active' | 'disabled' | 'deleted';
     apiKeyHashes: ApiKeyHash[];
+    emailVerified: boolean;
+    emailVerificationCode: string | null;
+    emailVerificationExpiry: Date | null;
+    registeredMachineId: string | null;
     comparePassword(candidatePassword: string): Promise<boolean>;
 }
 export declare const User: import("mongoose").Model<UserDocument, {}, {}, {}, Document<unknown, {}, UserDocument, {}, {}> & UserDocument & Required<{

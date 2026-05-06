@@ -11,6 +11,7 @@ const usage_1 = __importDefault(require("./usage"));
 const health_1 = __importDefault(require("./health"));
 const admin_1 = __importDefault(require("./admin"));
 const modelProviders_1 = __importDefault(require("./modelProviders"));
+const plan_1 = __importDefault(require("./plan"));
 const config_1 = require("../config");
 function setupRoutes(app) {
     const apiPrefix = `/api/${config_1.config.api.version}`;
@@ -26,6 +27,8 @@ function setupRoutes(app) {
     app.use(`${apiPrefix}/health`, health_1.default);
     // Model provider routes
     app.use(`${apiPrefix}/model-providers`, modelProviders_1.default);
+    // Plan routes
+    app.use(`${apiPrefix}/plan`, plan_1.default);
     // Admin routes
     app.use(`${apiPrefix}/admin`, admin_1.default);
     // API documentation

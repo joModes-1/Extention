@@ -22,7 +22,7 @@ export interface StreamMetrics {
     filesSkipped: number;
     issuesFound: number;
     tokensUsed: number;
-    costEstimate: number;
+    creditsUsed: number;
     averageLatencyMs: number;
     startTime: number;
     endTime?: number;
@@ -72,7 +72,6 @@ export interface StreamOptions {
 export declare class ValidationStreamManager {
     private static instance;
     private sessions;
-    private cache;
     private limiter;
     private readonly SESSION_TTL_MS;
     private readonly MAX_SESSIONS;

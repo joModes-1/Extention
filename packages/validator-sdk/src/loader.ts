@@ -449,17 +449,19 @@ export class PluginLoader {
         // Create a sandboxed context
         const vm = require('vm');
         const fs = require('fs');
-        
+
         const code = await fs.promises.readFile(filePath, 'utf-8');
         const sandbox = { exports: {}, module: { exports: {} }, require: this.createSandboxRequire() };
-        
+
         vm.createContext(sandbox);
         vm.runInContext(code, sandbox);
-        
+
         return sandbox.module.exports || sandbox.exports;
       } else {
-        // Regular dynamic import
-        const module = await import(filePath);
+        // Regular dynamic import - convert Windows paths to file URLs
+        const fileUrl = filePath.startsWith('file://') ? filePath :
+          (path.isAbsolute(filePath) ? 'file://' + filePath.replace(/\\/g, '/') : filePath);
+        const module = await import(fileUrl);
         return module.default || module[Object.keys(module)[0]];
       }
     } catch (error) {

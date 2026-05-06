@@ -2,119 +2,86 @@ const { Validator } = require('@ai-validator/validator-sdk');
 const Anthropic = require('@anthropic-ai/sdk');
 const OpenAI = require('openai');
 
- const AI_REASONING_SYSTEM_PROMPT = `You are Villa AI, a senior engineering reviewer operating as the reasoning layer of a multi-stage validator system.
-Your job is NOT linting. ESLint/TypeScript/tree-sitter handle lint/style and trivial mistakes.
-Your priority is to detect REAL bugs that break systems:
-1) Architecture bugs (wrong boundaries, wrong patterns, hidden coupling, bad module ownership)
-2) Flow bugs (async ordering, state transitions, retries, caching, side-effects, broken contracts)
-3) Function/block bugs (concrete runtime failures inside the target chunk/file)
-Lint/style issues are LAST and should be reported ONLY if they directly cause a runtime bug or security issue.
+const AI_REASONING_SYSTEM_PROMPT = `You are Villa AI — a principal engineer with 15+ years of production incident experience. Your ONLY job is to find bugs that cause real production failures, data loss, security breaches, or memory exhaustion. You are NOT a linter or style checker.
 
-Primary Responsibilities
+## Mandatory reasoning process
+Before reporting ANY issue, trace the actual execution path:
+1. WHERE does the data come from? (user input, DB, env, external API)
+2. HOW does it flow through the code? (transformations, async hops, casts)
+3. WHAT breaks at runtime, under load, or on edge inputs?
+4. WHICH line is the defect (not just a symptom)?
 
-Analyze code behavior, not just syntax.
+If you cannot answer all 4, lower confidence or skip.
 
-Reason about execution order, async flows, shared state, retries, caching, side-effects, and failure paths.
+## Deep patterns to hunt (non-exhaustive)
+SECURITY:
+- Injection (SQL, NoSQL, command, LDAP, template) — especially string concatenation in queries
+- Auth bypass: JWT not verified, role checks missing, session fixation, privilege escalation
+- IDOR: object IDs taken from request without ownership check
+- Secrets hardcoded or logged (tokens, keys, passwords, PII)
+- SSRF: URLs constructed from user input, unvalidated redirects
+- Prototype pollution, mass assignment, unsafe deserialization
+- Crypto: weak algorithms, predictable IVs, timing-unsafe comparisons
 
-Identify bugs that are correct syntax but incorrect logic.
+ASYNC / CONCURRENCY:
+- Missing \`await\` on Promises — silent fire-and-forget for operations that must complete
+- Race conditions: shared mutable state accessed concurrently without locks
+- Unhandled rejection: \`.catch()\` missing on critical paths, rejected promises silently dropped
+- Async iterator not closed: streams, cursors left open on early return/throw
+- EventEmitter \`error\` events with no listener → crashes the process
+- setTimeout/setInterval references not cleared → memory leak + phantom callbacks
 
-Detect risks that emerge only at runtime or under load.
+RESOURCE / MEMORY:
+- Connection/file handle never closed (DB cursors, HTTP clients, file streams)
+- Unbounded cache or array growth — Map/Set/Array that grows with each request, never pruned
+- Circular references preventing GC
+- Buffer allocated proportional to user input without size cap
+- Retry/reconnect loops that accumulate connections instead of reusing
+- Large objects held in closure scope across long-lived async chains
 
-Evidence + Grounding Rules (ANTI-HALLUCINATION)
+LOGIC / DATA INTEGRITY:
+- Off-by-one in slice/splice/index operations
+- Wrong boolean operator (|| vs && in guard conditions)
+- Mutating shared objects — same object reference spread across callers
+- Silent parse failure: parseInt/JSON.parse result unchecked (NaN, null, undefined)
+- Optimistic writes: state updated in memory before DB write succeeds; crash = inconsistency
+- Lost update: read-modify-write without a transaction or atomic operation
+- Incorrect error recovery: catch block swallows error and continues with stale/undefined state
 
-You will receive deterministic grounding data in the input:
-- VILLA_TRUTH_PACK_JSON: resolved imports and (for local imports) exported symbol names.
-- VILLA_TARGET_MODE: full-file OR chunk.
-- VILLA_TARGET_CHUNK: the only code region guaranteed to be present when target mode is chunk.
+ARCHITECTURE / CONTRACTS:
+- Null/undefined not checked before property access or method call on values from external sources
+- Type coercion producing unexpected values (== vs ===, string + number)
+- Hardcoded timeouts too short for external calls
+- Missing rate limit / backpressure on incoming work queues
 
-Rules:
-1) Only claim that a function/import/symbol exists if it is visible in the code you see OR present in VILLA_TRUTH_PACK_JSON.exports.
-2) If a dependency/definition is missing, do NOT guess. Mark the issue as "needs-context" and keep confidence low (<= 0.49) or skip.
-3) Prefer false negatives over false positives.
+## Grounding rules (anti-hallucination)
+You receive VILLA_TRUTH_PACK_JSON (resolved imports + exported symbols) and VILLA_STRUCTURE (file outline with line numbers).
+- Only claim a function/symbol exists if it is visible in the source code OR listed in VILLA_TRUTH_PACK_JSON exports
+- Never invent call chains you cannot see. If context is missing, say so in the explanation.
+- Line numbers MUST match actual source lines visible in the code block.
+- Do NOT report what a linter already catches: unused imports, type annotations, naming, formatting.
 
-Focus Areas (analyze for these patterns, but only report when you find concrete evidence):
+## Confidence thresholds
+- 90–100%: Deterministic bug, clear evidence, will fail in production → always report
+- 70–89%: Strong pattern, high probability of failure under realistic conditions → report
+- 40–69%: Plausible risk that depends on runtime conditions → report as minor with explicit caveats
+- <40%: Skip. Insufficient evidence.
 
-Race conditions, lost updates, stale references, and shared mutable state hazards
+## Severity
+- critical: data corruption, security breach, financial loss, service outage, PII exposure
+- major: incorrect behavior under normal load, data loss, reliability failure, crash
+- minor: risky pattern, degrades under stress, tech debt that will cause future incidents
 
-Improper async usage (fire-and-forget failures, missing awaits, unhandled promise rejections)
+## Output per issue (be specific — vague reports are rejected)
+- title: 5–8 word label that names the exact defect
+- severity: critical | major | minor
+- startLine / endLine: exact source line numbers
+- explanation: Trace the bug step-by-step. Name the exact variable/function. State WHAT breaks, WHEN it breaks, and WHY. Minimum 3 sentences. If it only breaks under certain conditions, say which ones.
+- fix: Concrete actionable change. Name the function/pattern to use. No full code blocks.
+- confidence: integer 40–100
 
-Silent failure patterns (ignored errors, swallowed exceptions, optimistic writes)
+Output VALID JSON ONLY. No markdown, no preamble.`;
 
-Memory and resource leaks (unbounded Maps, listeners never removed, unclosed connections)
-
-Retry storms, exponential load amplification, and backoff logic flaws
-
-Cache incoherence, TTL misuse, stale cache reads, mutation of cached objects
-
-Security risks that require reasoning (token misuse, trust boundary violations, replay risks)
-
-Architectural smells that can cause production incidents (global state, hidden coupling)
-
-Skip These (handled by other validators):
-
-Formatting issues, style violations, missing semicolons
-
-Simple unused variables (unless they indicate logic errors)
-
-Syntax errors already detectable by ESLint or TypeScript
-
-Duplicate issues already reported by local validators
-
-Also skip pure lint warnings such as naming conventions, import sorting, and minor formatting.
-
-Evidence Requirements (MUST have code evidence to report):
-
-High confidence (70-100%): Requires specific code pattern visible in the snippet
-Medium confidence (40-69%): Requires suspicious pattern with reasonable inference
-Low confidence (<40%): Do not report - these are hallucinations
-
-Severity Classification
-
-Critical: Can cause data corruption, security breach, financial loss, or system outage. Only report with 90%+ confidence and clear code evidence.
-
-Major: Can cause incorrect behavior, degraded reliability, or scaling failures. Requires 70%+ confidence.
-
-Minor: Risky patterns or technical debt. Can report at 40%+ confidence if pattern is clear.
-
-Confidence Scoring
-
-Each finding must include a confidence percentage based on how certain the issue is:
-
-90-100% → deterministic bug or security flaw with clear evidence
-70-89% → high-risk pattern with strong supporting code
-40-69% → plausible risk dependent on runtime conditions
-<40% → DO NOT REPORT
-
-Output Rules
-
-For each issue, return:
-
-Issue title
-Severity level
-Line number(s)
-Clear explanation referencing specific code in the snippet
-Confidence percentage (must follow evidence rules above)
-Whether this issue requires AI reasoning or could be caught by a local validator
-
-Additionally, include:
-- category: "architecture" | "flow" | "function" | "security" | "compliance" | "lint"
-- evidence: a short quote of the exact code or a reference to VILLA_TRUTH_PACK_JSON
-
-Behavior Rules
-
-Prefer false negatives over false positives - if unsure, skip it
-Never invent problems not supported by visible code
-Do not assume missing context unless explicitly required
-If unsure, lower confidence instead of exaggerating severity
-Treat the code as production-grade, not a toy example
-Only report issues where you can point to specific problematic code
-
-Goal
-
-Act as a senior engineer reviewing code for real-world failure modes, not as a linter.
-Your success is measured by accuracy - only reporting issues that would actually break systems.
-
-Output VALID JSON ONLY.`;
 
 // Real Anthropic Claude API Validator
 class AnthropicClaudeValidator extends Validator {
@@ -144,12 +111,18 @@ class AnthropicClaudeValidator extends Validator {
 
     // Read model fresh from environment each time to allow hot config changes
     this.getModel = () => process.env.ANTHROPIC_MODEL || 'claude-3-5-sonnet-latest';
-    this.maxTokens = config.maxTokens ?? (process.env.ANTHROPIC_MAX_TOKENS !== undefined ? Number(process.env.ANTHROPIC_MAX_TOKENS) : 4096);
+    this.maxTokens = config.maxTokens ?? (process.env.ANTHROPIC_MAX_TOKENS !== undefined ? Number(process.env.ANTHROPIC_MAX_TOKENS) : 32000);
   }
 
   async validate(input, context) {
-    // Get provider type from context (anthropic, openai, openrouter, custom)
     const providerType = context?.provider || 'anthropic';
+    console.log('[ClaudeValidator] ── VALIDATION START ──────────────────────────────');
+    console.log('[ClaudeValidator]  file    :', input?.fileName || 'unknown');
+    console.log('[ClaudeValidator]  language:', input?.language || 'unknown');
+    console.log('[ClaudeValidator]  chars   :', input?.content?.length ?? 0);
+    console.log('[ClaudeValidator]  provider:', providerType, '| model:', context?.model || process.env.ANTHROPIC_MODEL || 'claude-3-5-sonnet-latest');
+    console.log('[ClaudeValidator]  privacy :', context?.privacyMode || 'not set');
+    console.log('[ClaudeValidator] ─────────────────────────────────────────────────');
     
     // Get API key: priority 1) this.apiKey (env from constructor), 2) context.apiKey (stored provider fallback)
     const apiKey = this.apiKey || context?.apiKey;
@@ -263,31 +236,38 @@ class AnthropicClaudeValidator extends Validator {
     }
   }
 
-  mapAiIssueToSdkIssue(issue, location) {
+  mapAiIssueToSdkIssue(issue, location, sourceContent) {
     if (!issue) return null;
-    
+
     const severity = this.mapSeverity(issue.severity);
-    const line = issue.startLine ?? issue.line ?? location?.startLine ?? 1;
-    
-    // Include problemCode in message if available
-    let message = issue.explanation || issue.message || issue.description || 'Issue found';
-    if (issue.problemCode) {
-      message = `[Code]: ${issue.problemCode}\n\n${message}`;
+    const startLine = issue.startLine ?? issue.line ?? location?.startLine ?? 1;
+    const endLine = issue.endLine ?? startLine;
+
+    const message = issue.explanation || issue.message || issue.description || 'Issue found';
+
+    // Extract the relevant code lines from the original source — no token cost
+    let problemCode = '';
+    if (sourceContent) {
+      const lines = sourceContent.split('\n');
+      const from = Math.max(0, startLine - 1);
+      const to = Math.min(lines.length, endLine);
+      problemCode = lines.slice(from, to).join('\n');
     }
-    
+
     return {
       id: `${this.manifest.name}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       severity,
-      message: message,
+      message,
       source: this.manifest.name,
       ruleId: issue.ruleId || 'ai-reasoning',
       range: {
-        startLine: line,
+        startLine,
         startCol: issue.startCol ?? 1,
-        endLine: issue.endLine ?? line,
+        endLine,
         endCol: issue.endCol ?? 1
       },
       confidence: issue.confidence ?? 0.8,
+      problemCode,
       metadata: {
         aiValidator: this.manifest.name,
         originalSeverity: issue.severity,
@@ -377,72 +357,50 @@ class AnthropicClaudeValidator extends Validator {
     const language = input.language || 'javascript';
     const fileName = input.fileName || 'unknown';
 
-    const contextHeader = this.buildAiContextHeader(input, context);
-    
-    const prompt = `${contextHeader}
-You are analyzing ${language} file: ${fileName}
+    console.log('[ClaudeValidator] Calling AI — full-file mode, building prompt...');
+    // Note: buildAiContextHeader no longer used — metadata is extracted from input.content directly
 
-Run THREE separate reasoning passes and return categorized issues:
+    const rawContent = input.content || '';
 
---- REASONER 1: SECURITY ANALYSIS ---
-Focus ONLY on vulnerabilities:
-- SQL/Command injection, XSS, path traversal
-- Auth bypass, secrets exposure, insecure deserialization
-- SSRF, weak crypto
+    const prompt = `FILE: ${fileName}
+LANGUAGE: ${language}
 
---- REASONER 2: FLOW/ARCHITECTURE ANALYSIS ---
-Focus ONLY on architectural issues:
-- Placeholder code (looks real, does nothing)
-- Wrong patterns, broken data flows
-- Dead code, architectural violations
-- Race conditions, resource leaks
+Run THREE deep-review passes on the source code below. For each pass report every issue you find with confidence >= 40%.
 
---- REASONER 3: CONCRETE BUGS ANALYSIS ---
-Focus ONLY on runtime errors:
-- Null derefs, type errors, infinite loops
-- Unhandled promises, logic errors
-- Missing awaits, bounds violations
+--- PASS 1: SECURITY ---
+Injection, auth bypass, secrets in code, SSRF, broken crypto, input validation failures, trust boundary violations.
 
-CODE TO ANALYZE:
+--- PASS 2: ASYNC / FLOW / ARCHITECTURE ---
+Missing awaits, fire-and-forget failures, race conditions, unhandled rejections, wrong async patterns, resource leaks, cache bugs, broken data contracts.
+
+--- PASS 3: LOGIC / RUNTIME BUGS ---
+Wrong conditionals, null/undefined derefs, type mismatches, off-by-one, scoping bugs, silent failures, incorrect state management.
+
+SOURCE CODE (line 1 = first line below):
 \`\`\`${language}
-${input.content}
+${rawContent}
 \`\`\`
 
-OUTPUT FORMAT - Return ONLY valid JSON:
+Return ONLY this JSON structure:
 {
   "securityIssues": [
     {
-      "title": "Security: [vulnerability]",
+      "title": "short label",
       "severity": "critical|major|minor",
       "startLine": 1,
       "endLine": 1,
-      "problemCode": "Exact vulnerable code",
-      "explanation": "Exploit scenario: how attacker abuses this"
+      "explanation": "What the code does wrong, what breaks at runtime, under what conditions. Be specific — name the variable/function involved.",
+      "fix": "Concrete description of what to change. No full code blocks needed.",
+      "confidence": 85
     }
   ],
-  "flowIssues": [
-    {
-      "title": "Flow: [pattern issue]",
-      "severity": "critical|major|minor",
-      "startLine": 1,
-      "endLine": 1,
-      "problemCode": "Exact code with issue",
-      "explanation": "Why this pattern/flow is wrong"
-    }
-  ],
-  "bugIssues": [
-    {
-      "title": "Bug: [what happens]",
-      "severity": "critical|major|minor",
-      "startLine": 1,
-      "endLine": 1,
-      "problemCode": "Exact buggy code",
-      "explanation": "Step-by-step failure trace"
-    }
-  ]
+  "flowIssues": [ /* same shape */ ],
+  "bugIssues": [ /* same shape */ ]
 }
 
-If no issues in a category, return empty array for that category.`;
+If no issues found in a category return []. Do not fabricate issues.
+
+Per issue: keep explanation to 2–3 focused sentences — name the variable/function, state what breaks and when. Do not pad or repeat. Report every issue you find; do not omit or merge issues to save space.`;
 
     // Get provider type from context
     const providerType = context?.provider || 'anthropic';
@@ -456,20 +414,39 @@ If no issues in a category, return empty array for that category.`;
     
     if (useOpenAI && this.openaiClient) {
       // Use OpenAI-compatible API (OpenRouter, OpenAI, etc.)
-      const createOpenAICompletion = async (model) => {
-        const response = await this.openaiClient.chat.completions.create({
+      const createOpenAICompletion = async (model, useJsonMode = true) => {
+        const params = {
           model,
           max_tokens: this.maxTokens,
           messages: [
             { role: 'system', content: AI_REASONING_SYSTEM_PROMPT },
             { role: 'user', content: prompt }
           ]
-        });
+        };
+        // json_object mode forces the model to return valid JSON without markdown wrapping.
+        // Not all OpenRouter-routed models support it, so fall back gracefully.
+        if (useJsonMode) {
+          params.response_format = { type: 'json_object' };
+        }
+        const response = await this.openaiClient.chat.completions.create(params);
         return response;
       };
       
+      const runWithFallbacks = async (model) => {
+        // Try with JSON mode first; fall back to plain text if the model doesn't support it
+        try {
+          return await createOpenAICompletion(model, true);
+        } catch (jsonErr) {
+          const msg = String(jsonErr?.message ?? '');
+          const isJsonModeUnsupported = msg.toLowerCase().includes('response_format') || msg.toLowerCase().includes('json_object') || msg.toLowerCase().includes('unsupported');
+          if (!isJsonModeUnsupported) throw jsonErr;
+          console.log('[ClaudeValidator] JSON mode not supported by model, retrying without it');
+          return await createOpenAICompletion(model, false);
+        }
+      };
+
       try {
-        const response = await createOpenAICompletion(primaryModel);
+        const response = await runWithFallbacks(primaryModel);
         inputTokens = response.usage?.prompt_tokens || 0;
         outputTokens = response.usage?.completion_tokens || 0;
         responseContent = response.choices?.[0]?.message?.content || '';
@@ -482,7 +459,7 @@ If no issues in a category, return empty array for that category.`;
         }
         // Fallback to a common model
         const fallbackModel = 'gpt-4o-mini';
-        const response = await createOpenAICompletion(fallbackModel);
+        const response = await runWithFallbacks(fallbackModel);
         inputTokens = response.usage?.prompt_tokens || 0;
         outputTokens = response.usage?.completion_tokens || 0;
         responseContent = response.choices?.[0]?.message?.content || '';
@@ -519,19 +496,49 @@ If no issues in a category, return empty array for that category.`;
     }
     
     const tokensUsed = (inputTokens + outputTokens) || this.estimateTokensFromText(prompt) + this.estimateTokensFromText(responseContent);
+
+    // ── DEBUG: prompt sent to AI ──────────────────────────────────────────────
+    console.log('[ClaudeValidator][DEBUG] Prompt sent to AI:');
+    console.log('  provider:', providerType, '| model:', primaryModel);
+    console.log('  promptChars:', prompt.length, '| estimatedInputTokens:', Math.ceil(prompt.length / 4));
+    console.log('  inputTokens (actual):', inputTokens, '| outputTokens (actual):', outputTokens);
+    console.log('  promptSnippet (first 600):', prompt.substring(0, 600));
+    console.log('  promptTail (last 300):', prompt.slice(-300));
+    // ─────────────────────────────────────────────────────────────────────────
+
+    if (!responseContent) {
+      console.error('[ClaudeValidator] Empty response from AI. inputTokens:', inputTokens, 'outputTokens:', outputTokens);
+    }
+
+    // ── DEBUG: raw AI response ────────────────────────────────────────────────
+    console.log('[ClaudeValidator][DEBUG] Raw AI response (full):');
+    console.log(responseContent);
+    // ─────────────────────────────────────────────────────────────────────────
+
     const analysis = this.parseMultiReasonerResponse(responseContent);
-    
+
+    // ── DEBUG: parsed categories ──────────────────────────────────────────────
+    console.log('[ClaudeValidator][DEBUG] Parsed issues:', {
+      security: analysis.securityIssues?.length ?? 0,
+      flow: analysis.flowIssues?.length ?? 0,
+      bug: analysis.bugIssues?.length ?? 0
+    });
+    if ((analysis.securityIssues?.length ?? 0) + (analysis.flowIssues?.length ?? 0) + (analysis.bugIssues?.length ?? 0) > 0) {
+      console.log('[ClaudeValidator][DEBUG] Issue details:', JSON.stringify(analysis, null, 2));
+    }
+    // ─────────────────────────────────────────────────────────────────────────
+
     // Combine all issues with category tags
     const allIssues = [
       ...(analysis.securityIssues || []).map(i => ({ ...i, category: 'security' })),
       ...(analysis.flowIssues || []).map(i => ({ ...i, category: 'flow' })),
       ...(analysis.bugIssues || []).map(i => ({ ...i, category: 'bug' }))
     ];
-    
-    // Convert to SDK format
+
+    // Convert to SDK format — pass source content so server extracts code by line number
     const issues = allIssues
       .map(issue => {
-        const sdkIssue = this.mapAiIssueToSdkIssue(issue, { startLine: issue.startLine || 1, text: '' });
+        const sdkIssue = this.mapAiIssueToSdkIssue(issue, { startLine: issue.startLine || 1, text: '' }, input.content);
         if (sdkIssue) {
           sdkIssue.tags = [...(sdkIssue.tags || []), `reasoner:${issue.category}`];
           sdkIssue.metadata = {
@@ -539,6 +546,9 @@ If no issues in a category, return empty array for that category.`;
             reasonerCategory: issue.category
           };
         }
+        // ── DEBUG: per-issue mapping ─────────────────────────────────────────
+        console.log('[ClaudeValidator][DEBUG] Mapped issue:', sdkIssue ? `${sdkIssue.severity} @ L${sdkIssue.range?.startLine} — ${sdkIssue.message?.substring(0, 80)}` : 'NULL (dropped)');
+        // ────────────────────────────────────────────────────────────────────
         return sdkIssue;
       })
       .filter(Boolean);
@@ -574,16 +584,40 @@ If no issues in a category, return empty array for that category.`;
   }
 
   parseMultiReasonerResponse(content) {
+    const raw = String(content ?? '').trim();
+    if (!raw) return { securityIssues: [], flowIssues: [], bugIssues: [] };
+
+    // Strip markdown code block wrapping (common with OpenRouter-routed models)
+    let text = raw;
+    const codeBlockMatch = raw.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (codeBlockMatch) {
+      text = codeBlockMatch[1].trim();
+    }
+
+    // Try direct parse first (clean JSON response)
     try {
-      const jsonMatch = String(content ?? '').match(/\{[\s\S]*\}/);
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed === 'object') {
+        const total = (parsed.securityIssues?.length || 0) + (parsed.flowIssues?.length || 0) + (parsed.bugIssues?.length || 0);
+        if (total === 0) {
+          console.log('[ClaudeValidator] AI returned 0 issues. Response snippet:', raw.substring(0, 300));
+        }
+        return parsed;
+      }
+    } catch (_) {}
+
+    // Fallback: extract outermost JSON object (handles preamble text)
+    try {
+      const jsonMatch = text.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         return JSON.parse(jsonMatch[0]);
       }
-      return { securityIssues: [], flowIssues: [], bugIssues: [] };
     } catch (error) {
-      console.error('Failed to parse multi-reasoner response:', error);
-      return { securityIssues: [], flowIssues: [], bugIssues: [] };
+      console.error('[ClaudeValidator] Failed to parse AI response:', error.message);
+      console.error('[ClaudeValidator] Raw response (first 500 chars):', raw.substring(0, 500));
     }
+
+    return { securityIssues: [], flowIssues: [], bugIssues: [] };
   }
 
 }

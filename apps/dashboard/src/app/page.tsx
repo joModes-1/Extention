@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRightIcon,
   ChartBarIcon,
@@ -11,21 +11,62 @@ import {
 } from '@heroicons/react/24/outline';
 import clsx from 'clsx';
 
+interface ActivityData {
+  date: string;
+  total: number;
+}
+
 function ActivityGrid() {
   const weeks = 38;
   const days = 7;
+  const [activityData, setActivityData] = useState<ActivityData[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    // Fetch real activity data from API
+    fetch('/api/usage/history?days=266') // 38 weeks * 7 days
+      .then(res => res.json())
+      .then(result => {
+        if (result.success && result.data?.history) {
+          setActivityData(result.data.history);
+        }
+      })
+      .catch(err => {
+        console.error('Failed to fetch activity data:', err);
+      })
+      .finally(() => setLoading(false));
+  }, []);
 
   const data = useMemo(() => {
-    // deterministic pseudo-random based on index (keeps UI stable)
     const cells: number[] = [];
-    for (let i = 0; i < weeks * days; i += 1) {
-      const v = (i * 9301 + 49297) % 233280;
-      const n = v / 233280;
-      const level = n < 0.62 ? 0 : n < 0.8 ? 1 : n < 0.92 ? 2 : n < 0.98 ? 3 : 4;
+    const today = new Date();
+    
+    // Create a map of date -> total for quick lookup
+    const dateMap = new Map(
+      activityData.map(d => {
+        const date = new Date(d.date);
+        const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+        return [key, d.total];
+      })
+    );
+    
+    // Generate cells for the past 38 weeks
+    for (let i = weeks * days - 1; i >= 0; i--) {
+      const date = new Date(today);
+      date.setDate(date.getDate() - i);
+      const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+      const total = dateMap.get(key) || 0;
+      
+      // Map validation count to activity level (0-4)
+      const level = total === 0 ? 0 : 
+                   total < 5 ? 1 : 
+                   total < 15 ? 2 : 
+                   total < 30 ? 3 : 4;
       cells.push(level);
     }
+    
     return cells;
-  }, []);
+  }, [activityData]);
 
   const colors = [
     'bg-secondary',
@@ -173,10 +214,9 @@ export default function HomePage() {
               <div className="mt-2 text-sm text-muted-foreground">
                 Connect your API, sign in, and start validating. The dashboard stays private; this page stays public.
               </div>
-              <div className="mt-6 grid gap-3 sm:grid-cols-3">
+              <div className="mt-6 grid gap-3 sm:grid-cols-2">
                 {[
                   { title: 'Sign in', desc: 'Create an account and get access.' },
-                  { title: 'Validate', desc: 'Run validations and review results.' },
                   { title: 'Monitor', desc: 'Track usage and service health.' }
                 ].map((s) => (
                   <div key={s.title} className="rounded-xl border border-border bg-secondary/30 p-4">
@@ -192,9 +232,6 @@ export default function HomePage() {
               <div className="mt-4 grid gap-2 text-sm">
                 <Link className="rounded-lg px-3 py-2 hover:bg-secondary" href="/login">
                   Sign in
-                </Link>
-                <Link className="rounded-lg px-3 py-2 hover:bg-secondary" href="/validate">
-                  Validate code
                 </Link>
                 <Link className="rounded-lg px-3 py-2 hover:bg-secondary" href="/dashboard">
                   Go to dashboard

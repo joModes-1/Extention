@@ -14,6 +14,7 @@ export interface OrchestrationOptions {
     preferences?: any;
     skipCache?: boolean;
     validationScope?: 'full_file' | 'selection';
+    scope?: 'full' | 'selection';
     selectionRanges?: Array<{
         start: number;
         end: number;
@@ -58,7 +59,10 @@ declare class EnhancedOrchestrator extends EventEmitter implements ValidationOrc
     private handleAutoValidation;
     private detectLanguage;
     private setupEventHandlers;
-    checkRateLimit(userPlan: UserPlan): boolean;
+    checkRateLimit(userPlan: UserPlan | 'byok'): boolean;
+    private lastRateLimitCleanupTime;
+    private readonly RATE_LIMIT_CLEANUP_INTERVAL_MS;
+    private _cleanupRateLimitIfNeeded;
     getStats(): any;
 }
 export declare const enhancedOrchestrator: EnhancedOrchestrator;

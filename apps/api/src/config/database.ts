@@ -7,8 +7,6 @@ let listenersRegistered = false;
 
 export async function connectDatabase(): Promise<void> {
   try {
-    mongoose.set('bufferCommands', false);
-
     // FIX: Register event listeners BEFORE connecting to catch all errors consistently
     if (!listenersRegistered) {
       mongoose.connection.on('connected', () => {

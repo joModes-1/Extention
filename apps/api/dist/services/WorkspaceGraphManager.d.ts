@@ -58,10 +58,12 @@ export declare class WorkspaceGraphManager {
     updateFile(filePath: string, content: string): Promise<void>;
     /**
      * Remove all nodes/edges for a file
+     * MAJOR FIX #18/#19/#20: Fix iteration-while-deleting pattern and add safety checks
      */
     removeFile(filePath: string): void;
     /**
      * Build graph for a single file
+     * MAJOR FIX #18/#21: Add bounds checking for line counts
      */
     private buildFileGraph;
     private createFunctionNode;

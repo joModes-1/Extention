@@ -6,9 +6,9 @@ import compression from 'compression';
 import morgan from 'morgan';
 import { createServer } from 'http';
 import { Server as SocketServer } from 'socket.io';
-import { connectDatabase } from './config/database';
-import { connectRedis } from './config/redis';
-import { initializeQueue } from './config/queue';
+import { connectDatabase, closeDatabase } from './config/database';
+import { connectRedis, closeRedis } from './config/redis';
+import { initializeQueue, closeQueue } from './config/queue';
 import { logger } from './config/logger';
 import { errorHandler } from './middleware/errorHandler';
 import { setupRoutes } from './routes';
@@ -16,6 +16,11 @@ import { setupSocketHandlers } from './websocket';
 import { loadValidators } from './validators';
 import { validatorManager } from './validators/manager';
 import { config } from './config';
+import { DiskCache } from './services/DiskCache';
+
+process.on('unhandledRejection', (reason) => {
+  logger.error('Unhandled promise rejection:', reason);
+});
 
 async function startServer() {
   try {
@@ -37,13 +42,23 @@ async function startServer() {
 
     let redisReady = false;
 
-    // Connect to database
+    // Connect to database — required before serving traffic (retry up to 3x for DNS blips)
     if (!disableDb) {
-      try {
-        await connectDatabase();
-        logger.info('✅ Database connected');
-      } catch (error) {
-        logger.warn('⚠️ MongoDB connection failed, continuing without database:', error);
+      let dbConnected = false;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          await connectDatabase();
+          logger.info('✅ Database connected');
+          dbConnected = true;
+          break;
+        } catch (err: any) {
+          if (attempt < 3 && (err?.code === 'ETIMEOUT' || err?.code === 'ENOTFOUND')) {
+            logger.warn(`DB connect attempt ${attempt} failed (${err.code}), retrying in 3s...`);
+            await new Promise(r => setTimeout(r, 3000));
+          } else {
+            throw err;
+          }
+        }
       }
     } else {
       logger.info('Skipping database initialization');
@@ -60,6 +75,9 @@ async function startServer() {
     } else {
       logger.info('Skipping Redis initialization');
     }
+
+    // Initialize disk cache (always available, IDE-agnostic)
+    await DiskCache.init();
 
     // Initialize queue (optional, can continue without it)
     if (!disableQueue && !disableRedis && redisReady) {
@@ -120,16 +138,19 @@ async function startServer() {
     });
 
     // Graceful shutdown
-    process.on('SIGTERM', async () => {
-      logger.info('SIGTERM received, shutting down gracefully...');
-      httpServer.close(() => {
-        logger.info('HTTP server closed');
-      });
-      // Close database connections
-      // await closeDatabase();
-      // await closeRedis();
+    const shutdown = async (signal: string) => {
+      logger.info(`${signal} received, shutting down gracefully...`);
+      httpServer.close(() => logger.info('HTTP server closed'));
+      await Promise.allSettled([
+        closeQueue(),
+        closeDatabase(),
+        closeRedis()
+      ]);
       process.exit(0);
-    });
+    };
+
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+    process.on('SIGINT', () => shutdown('SIGINT'));
 
   } catch (error) {
     logger.error('Failed to start server:', error);

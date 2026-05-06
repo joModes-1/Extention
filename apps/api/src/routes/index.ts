@@ -6,6 +6,7 @@ import usageRoutes from './usage';
 import healthRoutes from './health';
 import adminRoutes from './admin';
 import modelProvidersRoutes from './modelProviders';
+import planRoutes from './plan';
 import { config } from '../config';
 
 export function setupRoutes(app: Express): void {
@@ -28,6 +29,9 @@ export function setupRoutes(app: Express): void {
 
   // Model provider routes
   app.use(`${apiPrefix}/model-providers`, modelProvidersRoutes);
+
+  // Plan routes
+  app.use(`${apiPrefix}/plan`, planRoutes);
 
   // Admin routes
   app.use(`${apiPrefix}/admin`, adminRoutes);

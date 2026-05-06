@@ -55,16 +55,24 @@ export async function initializeQueue(): Promise<void> {
   }
 
   try {
-    const maxRetriesPerRequest = Number(process.env.REDIS_MAX_RETRIES_PER_REQUEST) || 1;
-    const connectTimeout = Number(process.env.REDIS_CONNECT_TIMEOUT_MS) || 2000;
+    const connectTimeout = Number(process.env.REDIS_CONNECT_TIMEOUT_MS) || 5000;
+
+    // Retry forever with capped exponential backoff.
+    // Returning null would permanently close the connection — never do that.
+    const retryStrategy = (times: number) => Math.min(times * 1000, 30_000);
+
+    const baseConnection = {
+      ...(connection as any),
+      maxRetriesPerRequest: null,   // required by BullMQ — don't reject pending cmds
+      enableReadyCheck: false,      // don't stall on LOADING; accept connection as soon as TCP is up
+      connectTimeout,
+      retryStrategy,
+      family: 4                     // force IPv4 — Redis Cloud does not listen on IPv6
+    };
 
     // Initialize validation queue
     validationQueue = new Queue('validation', {
-      connection: {
-        ...(connection as any),
-        maxRetriesPerRequest,
-        connectTimeout
-      },
+      connection: baseConnection,
       defaultJobOptions: {
         removeOnComplete: 100,
         removeOnFail: 1000,
@@ -78,11 +86,7 @@ export async function initializeQueue(): Promise<void> {
 
     // Initialize queue events for monitoring
     queueEvents = new QueueEvents('validation', {
-      connection: {
-        ...(connection as any),
-        maxRetriesPerRequest,
-        connectTimeout
-      }
+      connection: { ...baseConnection }
     });
 
     const onCompleted = ({ jobId, returnvalue }: { jobId: string; returnvalue: unknown }) => {
@@ -98,12 +102,75 @@ export async function initializeQueue(): Promise<void> {
     queueEvents.on('completed', onCompleted);
     queueEvents.on('failed', onFailed);
     queueEvents.on('progress', onProgress);
-    
+    queueEvents.on('error', (err) => logger.error('[QueueEvents] Redis error:', err));
+
+    validationQueue.on('error', (err) => logger.error('[Queue] Redis error:', err));
+
     // Store cleanup callbacks
     cleanupCallbacks.push(() => {
       queueEvents.off('completed', onCompleted);
       queueEvents.off('failed', onFailed);
       queueEvents.off('progress', onProgress);
+    });
+
+    // Initialize worker to process validation jobs
+    validationWorker = new Worker('validation', async (job) => {
+      // Use a loose type — BullMQ job data is runtime-only and the queue accepts
+      // fields beyond what ValidationRequest declares (userId, userPlan, etc.)
+      const data = job.data as Record<string, any>;
+      logger.info(`[Worker] Processing job ${job.id}`, { userId: data.userId });
+
+      await job.updateProgress(10);
+
+      // Lazy import avoids circular dependency issues at module load time
+      const { orchestrateValidation } = await import('../orchestrator');
+
+      const result = await orchestrateValidation({
+        content: data.content,
+        fileName: data.fileName,
+        language: data.language,
+        preferences: data.preferences,
+        mode: 'sync',
+        validatorType: data.validatorType,
+        userId: data.userId ?? 'anonymous',
+        userPlan: data.userPlan
+      });
+
+      await job.updateProgress(100);
+      return result;
+    }, {
+      connection: { ...baseConnection },
+      concurrency: config.queue.concurrency || 5
+    });
+
+    validationWorker.on('error', (err) => logger.error('[Worker] Redis error:', err));
+
+    validationWorker.on('completed', (job) => {
+      logger.info(`[Worker] Job ${job.id} completed`);
+    });
+
+    validationWorker.on('failed', async (job, err) => {
+      logger.error(`[Worker] Job ${job?.id} failed: ${err.message}`);
+
+      if (!job) return;
+
+      const maxAttempts = job.opts?.attempts ?? config.queue.retryAttempts ?? 3;
+      const allRetriesExhausted = job.attemptsMade >= maxAttempts;
+
+      // Only refund after all retries are exhausted — not on intermediate failures
+      // that will be retried, to avoid giving the user free retries.
+      if (allRetriesExhausted) {
+        const { creditsDeducted, userId } = job.data as { creditsDeducted?: number; userId?: string };
+        if (creditsDeducted && creditsDeducted > 0 && userId) {
+          try {
+            const { CreditService } = await import('../services/CreditService');
+            await CreditService.addCredits(userId, creditsDeducted);
+            logger.info(`[Worker] Refunded ${creditsDeducted} credits to ${userId} after exhausting retries`);
+          } catch (refundErr) {
+            logger.error(`[Worker] Failed to refund credits to ${userId}:`, refundErr);
+          }
+        }
+      }
     });
 
     logger.info('Queue system initialized');
@@ -118,7 +185,10 @@ export async function closeQueue(): Promise<void> {
   // Clean up event listeners
   cleanupCallbacks.forEach(cb => cb());
   cleanupCallbacks = [];
-  
+
+  if (validationWorker) {
+    await validationWorker.close();
+  }
   if (validationQueue) {
     await validationQueue.close();
   }

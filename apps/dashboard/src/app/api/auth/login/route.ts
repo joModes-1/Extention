@@ -28,6 +28,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
 
 
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30000);
+
     const upstream = await fetch(`${API_URL}/api/v1/auth/login`, {
 
       method: 'POST',
@@ -38,9 +41,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
       },
 
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+
+      signal: controller.signal
 
     });
+    clearTimeout(timeoutId);
 
 
 

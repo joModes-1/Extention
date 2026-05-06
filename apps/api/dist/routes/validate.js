@@ -42,14 +42,22 @@ const util_1 = require("util");
 const auth_1 = require("../middleware/auth");
 const validation_1 = require("../middleware/validation");
 const rateLimiter_1 = require("../middleware/rateLimiter");
+const creditCheck_1 = require("../middleware/creditCheck");
+const quotaCheck_1 = require("../middleware/quotaCheck");
+const plans_1 = require("../config/plans");
+const abuseProtection_1 = require("../middleware/abuseProtection");
+const CreditService_1 = require("../services/CreditService");
 const orchestrator_1 = require("../orchestrator");
 const queue_1 = require("../config/queue");
+const redis_1 = require("../config/redis");
 const errorHandler_1 = require("../middleware/errorHandler");
 const types_1 = require("@ai-validator/shared/types");
+const utils_1 = require("@ai-validator/shared/utils");
 // MVP: ProgressiveValidator removed - no chunked validation with ModelRotator
 const logger_1 = require("../config/logger");
 const FileDiscoveryService_1 = require("../services/FileDiscoveryService");
 const ValidationStreamManager_1 = require("../services/ValidationStreamManager");
+const StreamingService_1 = require("../services/StreamingService");
 const router = (0, express_1.Router)();
 const execFileAsync = (0, util_1.promisify)(child_process_1.execFile);
 function detectLanguageFromFileName(fileName) {
@@ -84,22 +92,96 @@ function isSubPath(parent, child) {
     const rel = path.relative(parent, child);
     return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
-async function safeReadTextFile(filePath, maxBytes) {
-    const stat = await fs.stat(filePath);
-    if (stat.size > maxBytes) {
-        throw new errorHandler_1.AppError(`File too large: ${path.basename(filePath)}`, 413, 'FILE_TOO_LARGE');
+async function safeReadTextFile(filePath, maxBytes, workspaceRoot) {
+    try {
+        // MAJOR FIX #5/42: Path traversal prevention
+        // Resolve to absolute path and validate it's within allowed directory
+        const resolvedPath = path.resolve(filePath);
+        // If workspaceRoot provided, ensure file is within workspace
+        if (workspaceRoot) {
+            const resolvedRoot = path.resolve(workspaceRoot);
+            if (!isSubPath(resolvedRoot, resolvedPath)) {
+                throw new errorHandler_1.AppError(`Access denied: file outside workspace`, 403, 'PATH_TRAVERSAL_BLOCKED');
+            }
+        }
+        // Additional check: reject paths with null bytes or other suspicious patterns
+        if (resolvedPath.includes('\0') || /[;|`$()]/.test(resolvedPath)) {
+            throw new errorHandler_1.AppError(`Invalid file path: contains suspicious characters`, 400, 'INVALID_PATH');
+        }
+        const stat = await fs.stat(resolvedPath);
+        if (!stat.isFile()) {
+            throw new errorHandler_1.AppError(`Not a file: ${path.basename(resolvedPath)}`, 400, 'NOT_A_FILE');
+        }
+        if (stat.size > maxBytes) {
+            throw new errorHandler_1.AppError(`File too large: ${path.basename(resolvedPath)}`, 413, 'FILE_TOO_LARGE');
+        }
+        return await fs.readFile(resolvedPath, 'utf-8');
     }
-    return fs.readFile(filePath, 'utf-8');
+    catch (err) {
+        if (err instanceof errorHandler_1.AppError)
+            throw err;
+        if (err.code === 'ENOENT') {
+            throw new errorHandler_1.AppError(`File not found: ${path.basename(filePath)}`, 404, 'FILE_NOT_FOUND');
+        }
+        if (err.code === 'EACCES' || err.code === 'EPERM') {
+            throw new errorHandler_1.AppError(`Permission denied: ${path.basename(filePath)}`, 403, 'PERMISSION_DENIED');
+        }
+        throw new errorHandler_1.AppError(`Failed to read file: ${err?.message || 'Unknown error'}`, 500, 'FILE_READ_ERROR');
+    }
 }
 async function getGitChangedFiles(workspaceRoot) {
+    // Security: Validate workspaceRoot to prevent command injection
+    if (!workspaceRoot || typeof workspaceRoot !== 'string') {
+        throw new errorHandler_1.AppError('Invalid workspaceRoot: must be a non-empty string', 400);
+    }
+    // Validate path characters - reject suspicious patterns
+    const suspiciousPattern = /[;&|`$(){}[\]\\]|(\$\()|(`)/;
+    if (suspiciousPattern.test(workspaceRoot)) {
+        throw new errorHandler_1.AppError('Invalid workspaceRoot: path contains suspicious characters', 400);
+    }
+    // Ensure path is absolute and exists
+    const resolvedPath = path.resolve(workspaceRoot);
+    if (!path.isAbsolute(resolvedPath)) {
+        throw new errorHandler_1.AppError('Invalid workspaceRoot: path must be absolute', 400);
+    }
+    // MAJOR FIX #7/34/84: Verify directory exists and is a git repository before exec
+    try {
+        const dirStat = await fs.stat(resolvedPath);
+        if (!dirStat.isDirectory()) {
+            throw new errorHandler_1.AppError('Invalid workspaceRoot: not a directory', 400);
+        }
+        // Check for .git subdirectory to avoid git execution on non-repos
+        const gitDir = path.join(resolvedPath, '.git');
+        await fs.access(gitDir).catch(() => {
+            throw new errorHandler_1.AppError('Not a git repository', 400);
+        });
+    }
+    catch (err) {
+        if (err instanceof errorHandler_1.AppError)
+            throw err;
+        if (err.code === 'ENOENT') {
+            return []; // Directory doesn't exist, return empty
+        }
+        throw err;
+    }
     let stdout = '';
     try {
-        ({ stdout } = await execFileAsync('git', ['status', '--porcelain'], { cwd: workspaceRoot }));
+        ({ stdout } = await execFileAsync('git', ['status', '--porcelain'], { cwd: resolvedPath }));
     }
     catch (err) {
         const message = `${err?.stderr ?? ''}\n${err?.message ?? ''}`.toLowerCase();
-        if (message.includes('not a git repository')) {
-            return [];
+        // MAJOR FIX #9: Handle more git error types (not just 'not a git repository')
+        const nonRepoErrors = [
+            'not a git repository',
+            'fatal: not a git repository',
+            'fatal: unable to read',
+            'error: could not lock',
+            'permission denied',
+            'eacces',
+            'eperm'
+        ];
+        if (nonRepoErrors.some(e => message.includes(e))) {
+            return []; // Return empty for any git-related error, not just 'not a repo'
         }
         throw err;
     }
@@ -113,7 +195,7 @@ async function getGitChangedFiles(workspaceRoot) {
         if (!file)
             continue;
         if (file.includes('->')) {
-            file = file.split('->').pop().trim();
+            file = file.split('->').pop()?.trim() ?? '';
         }
         if (!file)
             continue;
@@ -121,11 +203,22 @@ async function getGitChangedFiles(workspaceRoot) {
     }
     return files;
 }
-const importLikeRegex = /(import\s+[^;]*?from\s+['"]([^'"]+)['"])|(require\(\s*['"]([^'"]+)['"]\s*\))|(import\(\s*['"]([^'"]+)['"]\s*\))/g;
-async function resolveRelativeImport(baseDir, spec) {
+// Create fresh regex for each call to avoid race conditions on lastIndex
+function createImportRegex() {
+    return /(import\s+[^;]*?from\s+['"]([^'"]+)['"])|(require\(\s*['"]([^'"]+)['"]\s*\))|(import\(\s*['"]([^'"]+)['"]\s*\))/g;
+}
+async function resolveRelativeImport(baseDir, spec, workspaceRoot) {
     if (!spec.startsWith('./') && !spec.startsWith('../'))
         return null;
     const resolvedBase = path.resolve(baseDir, spec);
+    // MAJOR FIX #10/37/52/70/87: Robust path traversal prevention
+    // Use isSubPath helper instead of startsWith which can be bypassed with .. sequences
+    const rootDir = workspaceRoot || baseDir;
+    const resolvedRoot = path.resolve(rootDir);
+    if (!isSubPath(resolvedRoot, resolvedBase)) {
+        logger_1.logger.warn(`Path traversal attempt blocked: ${spec} resolved to ${resolvedBase} (outside ${resolvedRoot})`);
+        return null;
+    }
     const candidates = [];
     const hasExt = path.extname(resolvedBase).length > 0;
     if (hasExt) {
@@ -149,6 +242,7 @@ async function resolveRelativeImport(baseDir, spec) {
 }
 async function expandRelatedFiles(workspaceRoot, initialAbsoluteFiles, maxDepth, maxFiles) {
     const visited = new Set();
+    const processing = new Set(); // Track files currently being processed to detect cycles
     const queue = [];
     for (const f of initialAbsoluteFiles) {
         if (!visited.has(f)) {
@@ -160,21 +254,29 @@ async function expandRelatedFiles(workspaceRoot, initialAbsoluteFiles, maxDepth,
         const { file, depth } = queue.shift();
         if (depth >= maxDepth)
             continue;
+        // Cycle detection: skip if already processing this file
+        if (processing.has(file)) {
+            logger_1.logger.warn(`Circular import detected, skipping: ${file}`);
+            continue;
+        }
+        processing.add(file);
         let content;
         try {
             content = await safeReadTextFile(file, 250_000);
         }
-        catch {
+        catch (err) {
+            logger_1.logger.error(`Failed to read file ${file}: ${err?.message || 'Unknown error'}`);
+            processing.delete(file);
             continue;
         }
         const baseDir = path.dirname(file);
-        importLikeRegex.lastIndex = 0;
+        const importLikeRegex = createImportRegex(); // Fresh regex instance
         let m;
         while ((m = importLikeRegex.exec(content)) !== null && visited.size < maxFiles) {
             const spec = m[2] || m[3] || m[4];
             if (!spec)
                 continue;
-            const resolved = await resolveRelativeImport(baseDir, spec);
+            const resolved = await resolveRelativeImport(baseDir, spec, workspaceRoot);
             if (!resolved)
                 continue;
             if (!isSubPath(workspaceRoot, resolved))
@@ -184,9 +286,12 @@ async function expandRelatedFiles(workspaceRoot, initialAbsoluteFiles, maxDepth,
             visited.add(resolved);
             queue.push({ file: resolved, depth: depth + 1 });
         }
+        processing.delete(file); // Mark as done processing
     }
     return Array.from(visited);
 }
+// Apply rate limiting to all routes in this router
+router.use((0, rateLimiter_1.createRateLimiter)());
 // File discovery endpoint - Phase 1 of streaming validation
 // Fast workspace scan with cost estimation before validation starts
 const discoverySchema = zod_1.z.object({
@@ -199,9 +304,12 @@ router.post('/discover', (0, validation_1.validateRequest)(discoverySchema), asy
     try {
         const { workspaceRoot, includePattern, maxFiles, aiModel } = req.body;
         logger_1.logger.info('[Discovery] Starting file discovery', { workspaceRoot, aiModel });
+        // Fix: Enforce hard upper bound on maxFiles to prevent memory exhaustion
+        const MAX_FILES_LIMIT = 5000;
+        const effectiveMaxFiles = Math.min(maxFiles || 1000, MAX_FILES_LIMIT);
         const result = await FileDiscoveryService_1.fileDiscoveryService.discover(workspaceRoot, {
             includePattern,
-            maxFiles: maxFiles || 1000,
+            maxFiles: effectiveMaxFiles,
             aiModel
         });
         // Convert Map to plain object for JSON serialization
@@ -236,8 +344,6 @@ router.post('/discover', (0, validation_1.validateRequest)(discoverySchema), asy
         next(error);
     }
 });
-// Existing routes... 
-router.use((0, rateLimiter_1.createRateLimiter)());
 // Streaming validation endpoint for chunked progressive validation
 const streamingSchema = zod_1.z.object({
     content: zod_1.z.string(),
@@ -249,45 +355,44 @@ const streamingSchema = zod_1.z.object({
         maxIssues: zod_1.z.number().int().min(1).max(1000).optional()
     }).optional()
 });
-router.post('/stream', auth_1.authenticate, (0, validation_1.validateRequest)(streamingSchema), async (req, res, next) => {
+router.post('/stream', auth_1.authenticate, abuseProtection_1.abuseProtectionMiddleware, quotaCheck_1.quotaCheckMiddleware, creditCheck_1.checkCreditsMiddleware, (0, validation_1.validateRequest)(streamingSchema), async (req, res, next) => {
     try {
         const { content, fileName, language, preferences } = req.body;
-        // Set headers for SSE
-        res.setHeader('Content-Type', 'text/event-stream');
-        res.setHeader('Cache-Control', 'no-cache');
-        res.setHeader('Connection', 'keep-alive');
-        res.setHeader('X-Accel-Buffering', 'no');
+        const userId = req.user.id;
         logger_1.logger.info('Starting streaming validation', {
             fileName,
             contentLength: content.length,
-            userId: req.user.id
+            userId
         });
-        // Send initial status
-        const sendEvent = (event, data) => {
-            res.write(`event: ${event}\n`);
-            res.write(`data: ${JSON.stringify(data)}\n\n`);
-        };
-        sendEvent('init', {
-            status: 'starting',
-            fileName,
-            timestamp: Date.now()
-        });
+        // Setup SSE stream using StreamingService
+        StreamingService_1.StreamingService.setupStream(res);
+        StreamingService_1.StreamingService.sendThinkingStatus(res);
         // MVP: Use standard orchestration instead of ProgressiveValidator
-        const result = await (0, orchestrator_1.orchestrateValidation)({
-            content,
-            fileName,
-            language,
-            preferences,
-            mode: 'sync',
-            validatorType: types_1.ValidatorType.CODE,
-            userId: req.user.id,
-            userPlan: req.user.plan
-        });
-        // Send completion event with all issues
-        sendEvent('complete', {
+        let result;
+        try {
+            result = await (0, orchestrator_1.orchestrateValidation)({
+                content,
+                fileName,
+                language,
+                preferences,
+                mode: 'sync',
+                validatorType: types_1.ValidatorType.CODE,
+                userId,
+                userPlan: req.user.plan
+            });
+        }
+        finally {
+            // Deduct ALWAYS after AI completes — even if client disconnected or sendComplete throws.
+            // result may be undefined if orchestration itself threw, so guard.
+            const streamTokensUsed = result?.stats?.totalTokensUsed ?? 0;
+            if (!req.isByok && streamTokensUsed > 0 && req.estimatedCost?.userId) {
+                CreditService_1.CreditService.deductActual(req.estimatedCost.userId, streamTokensUsed).catch((err) => logger_1.logger.error('[Stream] Credit deduction failed:', err));
+            }
+        }
+        const streamTokensUsed = result.stats?.totalTokensUsed ?? 0;
+        StreamingService_1.StreamingService.sendComplete(res, {
             status: 'complete',
             totalIssues: result.issues.length,
-            metadata: result.metadata,
             issues: result.issues.map((issue) => ({
                 id: issue.id,
                 message: issue.message,
@@ -295,24 +400,19 @@ router.post('/stream', auth_1.authenticate, (0, validation_1.validateRequest)(st
                 line: issue.range?.startLine,
                 source: issue.source,
                 suggestedFix: issue.suggestedFix
-            })),
-            timestamp: Date.now()
+            }))
+        }, {
+            creditsUsed: streamTokensUsed,
+            processingTime: result.stats?.latencyMs
         });
-        res.end();
     }
     catch (error) {
-        // Send error event before closing
-        res.write(`event: error\n`);
-        res.write(`data: ${JSON.stringify({
-            status: 'error',
-            error: error.message,
-            timestamp: Date.now()
-        })}\n\n`);
-        res.end();
+        logger_1.logger.error('Streaming validation error:', error);
+        StreamingService_1.StreamingService.sendError(res, error.message || 'Validation failed');
     }
 });
 // Sync validation - requires authentication to access AI validators
-router.post('/sync', auth_1.authenticate, (0, validation_1.validateRequest)(types_1.ValidationRequestSchema), async (req, res, next) => {
+router.post('/sync', auth_1.authenticate, abuseProtection_1.abuseProtectionMiddleware, quotaCheck_1.quotaCheckMiddleware, creditCheck_1.checkCreditsMiddleware, (0, validation_1.validateRequest)(types_1.ValidationRequestSchema), async (req, res, next) => {
     try {
         const validationRequest = req.body;
         // Always prefer reading the full file from disk when a fileName is provided.
@@ -334,20 +434,55 @@ router.post('/sync', auth_1.authenticate, (0, validation_1.validateRequest)(type
         catch {
             // If anything goes wrong, just fall back to the provided content.
         }
-        // Execute validation with authenticated user
+        const userId = req.user.id;
         const userPlan = req.user.plan;
-        logger_1.logger.info('Sync validation request', { userId: req.user.id });
-        const result = await (0, orchestrator_1.orchestrateValidation)({
+        logger_1.logger.info('Sync validation request', { userId });
+        // 1. Redis cache check — skip AI entirely on cache hit
+        const cacheKey = `val:${(0, utils_1.hashContent)(validationRequest.content + (validationRequest.fileName ?? '') + (validationRequest.language ?? ''))}`;
+        const redis = await (0, redis_1.getRedisClient)();
+        if (redis) {
+            const cached = await redis.get(cacheKey).catch(() => null);
+            if (cached) {
+                logger_1.logger.info('[Sync] Cache hit', { userId, cacheKey });
+                return res.json({ success: true, data: JSON.parse(cached), fromCache: true });
+            }
+        }
+        // 2. Enqueue and wait — concurrency limit (5) is enforced by the worker
+        if (!queue_1.validationQueue || !queue_1.queueEvents) {
+            throw new errorHandler_1.AppError('Validation queue not ready', 503, 'QUEUE_NOT_READY');
+        }
+        const job = await queue_1.validationQueue.add('validate', {
             ...validationRequest,
-            userId: req.user.id,
-            // Use user's plan from JWT token
-            userPlan: userPlan,
-            mode: 'sync'
+            userId,
+            userPlan,
+            mode: 'sync',
+            creditsDeducted: 0
+        }, {
+            priority: (0, plans_1.getPlanLimits)(userPlan).queuePriority
         });
-        res.json({
-            success: true,
-            data: result
-        });
+        let result;
+        try {
+            result = await job.waitUntilFinished(queue_1.queueEvents);
+        }
+        catch (err) {
+            // If job finished before listener attached, fetch result directly
+            if (err?.message?.includes('already finished') || err?.message?.includes('already completed')) {
+                const finished = await queue_1.validationQueue.getJob(job.id);
+                result = finished?.returnvalue;
+            }
+            if (!result)
+                throw new errorHandler_1.AppError(err?.message || 'Validation job failed', 500, 'JOB_FAILED');
+        }
+        // 3. Cache result for 1 hour
+        if (redis) {
+            redis.set(cacheKey, JSON.stringify(result), { EX: 3600 }).catch(() => { });
+        }
+        // 4. Deduct credits after job completes
+        const totalTokensUsed = result?.stats?.totalTokensUsed ?? 0;
+        if (!req.isByok && totalTokensUsed > 0 && req.estimatedCost?.userId) {
+            CreditService_1.CreditService.deductActual(req.estimatedCost.userId, totalTokensUsed).catch((err) => logger_1.logger.error('[Sync] Credit deduction failed:', err));
+        }
+        res.json({ success: true, data: result });
     }
     catch (error) {
         next(error);
@@ -363,7 +498,7 @@ const scopedSyncSchema = zod_1.z.object({
     }),
     preferences: types_1.ValidationRequestSchema.shape.preferences.optional()
 });
-router.post('/scoped-sync', auth_1.authenticate, (0, validation_1.validateRequest)(scopedSyncSchema), async (req, res, next) => {
+router.post('/scoped-sync', auth_1.authenticate, abuseProtection_1.abuseProtectionMiddleware, quotaCheck_1.quotaCheckMiddleware, creditCheck_1.checkCreditsMiddleware, (0, validation_1.validateRequest)(scopedSyncSchema), async (req, res, next) => {
     try {
         const workspaceRoot = path.resolve(process.cwd(), '..', '..');
         const { scope, preferences } = req.body;
@@ -488,17 +623,19 @@ router.post('/scoped-sync', auth_1.authenticate, (0, validation_1.validateReques
     }
 });
 // Async validation
-router.post('/async', auth_1.authenticate, (0, validation_1.validateRequest)(types_1.ValidationRequestSchema), async (req, res, next) => {
+router.post('/async', auth_1.authenticate, abuseProtection_1.abuseProtectionMiddleware, quotaCheck_1.quotaCheckMiddleware, creditCheck_1.checkCreditsMiddleware, (0, validation_1.validateRequest)(types_1.ValidationRequestSchema), async (req, res, next) => {
     try {
         const validationRequest = req.body;
-        // Add job to queue
+        // Add job to queue, carrying the credits already deducted so the worker
+        // can refund them if all retry attempts fail
         const job = await queue_1.validationQueue.add('validate', {
             ...validationRequest,
             userId: req.user.id,
             userPlan: req.user.plan,
-            mode: 'async'
+            mode: 'async',
+            creditsDeducted: 0
         }, {
-            priority: req.user.plan === 'free' ? 10 : 1
+            priority: (0, plans_1.getPlanLimits)(req.user.plan).queuePriority
         });
         const response = {
             jobId: job.id,
@@ -553,7 +690,7 @@ const batchValidationSchema = zod_1.z.object({
     })).max(100),
     preferences: types_1.ValidationRequestSchema.shape.preferences.optional()
 });
-router.post('/batch', auth_1.authenticate, (0, validation_1.validateRequest)(batchValidationSchema), async (req, res, next) => {
+router.post('/batch', auth_1.authenticate, abuseProtection_1.abuseProtectionMiddleware, quotaCheck_1.quotaCheckMiddleware, creditCheck_1.checkCreditsMiddleware, (0, validation_1.validateRequest)(batchValidationSchema), async (req, res, next) => {
     try {
         const { files, preferences } = req.body;
         // Create batch job
@@ -565,7 +702,7 @@ router.post('/batch', auth_1.authenticate, (0, validation_1.validateRequest)(bat
             mode: 'async',
             batchId: `batch_${Date.now()}`
         }, {
-            priority: req.user.plan === 'free' ? 10 : 1
+            priority: (0, plans_1.getPlanLimits)(req.user.plan).queuePriority
         })));
         res.status(202).json({
             success: true,
@@ -581,7 +718,7 @@ router.post('/batch', auth_1.authenticate, (0, validation_1.validateRequest)(bat
     }
 });
 // Code validation
-router.post('/code', auth_1.authenticate, (0, validation_1.validateRequest)(types_1.ValidationRequestSchema), async (req, res, next) => {
+router.post('/code', auth_1.authenticate, abuseProtection_1.abuseProtectionMiddleware, quotaCheck_1.quotaCheckMiddleware, creditCheck_1.checkCreditsMiddleware, (0, validation_1.validateRequest)(types_1.ValidationRequestSchema), async (req, res, next) => {
     try {
         const validationRequest = {
             ...req.body,
@@ -604,7 +741,7 @@ router.post('/code', auth_1.authenticate, (0, validation_1.validateRequest)(type
     }
 });
 // Text validation
-router.post('/text', auth_1.authenticate, (0, validation_1.validateRequest)(types_1.ValidationRequestSchema), async (req, res, next) => {
+router.post('/text', auth_1.authenticate, abuseProtection_1.abuseProtectionMiddleware, quotaCheck_1.quotaCheckMiddleware, creditCheck_1.checkCreditsMiddleware, (0, validation_1.validateRequest)(types_1.ValidationRequestSchema), async (req, res, next) => {
     try {
         const validationRequest = {
             ...req.body,
@@ -627,7 +764,7 @@ router.post('/text', auth_1.authenticate, (0, validation_1.validateRequest)(type
     }
 });
 // Design validation
-router.post('/design', auth_1.authenticate, (0, validation_1.validateRequest)(types_1.ValidationRequestSchema), async (req, res, next) => {
+router.post('/design', auth_1.authenticate, abuseProtection_1.abuseProtectionMiddleware, quotaCheck_1.quotaCheckMiddleware, creditCheck_1.checkCreditsMiddleware, (0, validation_1.validateRequest)(types_1.ValidationRequestSchema), async (req, res, next) => {
     try {
         const validationRequest = {
             ...req.body,
@@ -665,7 +802,7 @@ const streamSessionSchema = zod_1.z.object({
         stopOnError: zod_1.z.boolean().optional()
     }).optional()
 });
-router.post('/stream-session', auth_1.authenticate, (0, validation_1.validateRequest)(streamSessionSchema), async (req, res, next) => {
+router.post('/stream-session', auth_1.authenticate, abuseProtection_1.abuseProtectionMiddleware, quotaCheck_1.quotaCheckMiddleware, creditCheck_1.checkCreditsMiddleware, (0, validation_1.validateRequest)(streamSessionSchema), async (req, res, next) => {
     try {
         const { workspaceRoot, filePaths, userPlan, options = {} } = req.body;
         const userId = req.user.id;
@@ -832,7 +969,7 @@ const streamSessionFilesSchema = zod_1.z.object({
         stopOnError: zod_1.z.boolean().optional()
     }).optional()
 });
-router.post('/stream-session-files', auth_1.authenticate, (0, validation_1.validateRequest)(streamSessionFilesSchema), async (req, res, next) => {
+router.post('/stream-session-files', auth_1.authenticate, abuseProtection_1.abuseProtectionMiddleware, quotaCheck_1.quotaCheckMiddleware, creditCheck_1.checkCreditsMiddleware, (0, validation_1.validateRequest)(streamSessionFilesSchema), async (req, res, next) => {
     try {
         const { files, userPlan, options = {} } = req.body;
         const userId = req.user.id;

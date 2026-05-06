@@ -2,10 +2,16 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Validation = void 0;
 const mongoose_1 = require("mongoose");
+const types_1 = require("@ai-validator/shared/types");
 const validationSchema = new mongoose_1.Schema({
     userId: {
         type: String,
         required: true,
+        index: true
+    },
+    userPlan: {
+        type: String,
+        enum: Object.values(types_1.UserPlan),
         index: true
     },
     workspaceId: String,
@@ -44,12 +50,10 @@ const validationSchema = new mongoose_1.Schema({
         type: Boolean,
         default: false
     },
+    linesReviewed: { type: Number, default: 0 },
     // FIX: TTL field for automatic cache expiration
     expiresAt: {
-        type: Date,
-        index: true,
-        // TTL index will automatically delete documents when expiresAt is reached
-        expireAfterSeconds: 0
+        type: Date
     },
     costEstimate: Number,
     summary: {

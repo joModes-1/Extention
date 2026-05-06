@@ -1,20 +1,32 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-const API_URL = process.env.API_URL;
+const API_URL = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL;
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
+    if (!API_URL) {
+      return NextResponse.json(
+        { success: false, error: { message: 'Server misconfigured: missing API_URL env var' } },
+        { status: 500 }
+      );
+    }
+
     const body = await req.json();
 
     console.log('Register attempt:', { email: body.email, organization: body.organization });
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30000);
 
     const upstream = await fetch(`${API_URL}/api/v1/auth/register`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal: controller.signal
     });
+    clearTimeout(timeoutId);
 
     const responseText = await upstream.text();
     console.log('Upstream response:', upstream.status, responseText.substring(0, 200));

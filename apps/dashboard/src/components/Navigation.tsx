@@ -135,14 +135,6 @@ export function Navigation() {
                       >
                         Dashboard
                       </Link>
-                      <Link
-                        className="block rounded-lg px-3 py-2 text-sm text-foreground hover:bg-secondary"
-                        href="/model-providers"
-                        prefetch={false}
-                        onClick={() => setMenuOpen(false)}
-                      >
-                        Model Provider API
-                      </Link>
                       <button
                         type="button"
                         onClick={handleLogout}

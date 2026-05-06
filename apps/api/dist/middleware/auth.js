@@ -38,12 +38,14 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.authenticate = authenticate;
 exports.requirePlan = requirePlan;
+exports.requireAdmin = requireAdmin;
 exports.optionalAuth = optionalAuth;
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const config_1 = require("../config");
 const logger_1 = require("../config/logger");
 const errorHandler_1 = require("./errorHandler");
 const User_1 = require("../models/User");
+const types_1 = require("@ai-validator/shared/types");
 // Valid JWT algorithms whitelist
 const ALLOWED_ALGORITHMS = ['HS256'];
 async function authenticate(req, res, next) {
@@ -68,8 +70,7 @@ async function authenticate(req, res, next) {
                 $or: [
                     // Legacy: plaintext in apiKeys array (will be migrated)
                     { apiKeys: apiKey },
-                    // New format: hashed keys with metadata
-                    { apiKeyHashes: hashedKey },
+                    // New format: query subdocument array using $elemMatch
                     { apiKeyHashes: { $elemMatch: { hash: hashedKey, revokedAt: { $exists: false } } } }
                 ]
             });
@@ -82,6 +83,7 @@ async function authenticate(req, res, next) {
                     id: user.id,
                     email: user.email,
                     plan: user.plan,
+                    role: user.role ?? types_1.UserRole.USER,
                     orgId: user.orgId
                 };
                 req.apiKey = apiKey;
@@ -115,6 +117,7 @@ async function authenticate(req, res, next) {
             id: user.id,
             email: user.email,
             plan: user.plan,
+            role: user.role ?? types_1.UserRole.USER,
             orgId: user.orgId
         };
         next();
@@ -136,6 +139,15 @@ function requirePlan(requiredPlans) {
         }
         next();
     };
+}
+function requireAdmin(req, res, next) {
+    if (!req.user) {
+        return next(new errorHandler_1.AppError('Authentication required', 401, 'AUTH_REQUIRED'));
+    }
+    if (req.user.role !== types_1.UserRole.ADMIN) {
+        return next(new errorHandler_1.AppError('Forbidden', 403, 'FORBIDDEN'));
+    }
+    next();
 }
 function optionalAuth(req, res, next) {
     const authHeader = req.headers.authorization;

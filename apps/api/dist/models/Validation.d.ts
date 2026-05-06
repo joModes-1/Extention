@@ -1,6 +1,8 @@
 import { Document } from 'mongoose';
+import { UserPlan } from '@ai-validator/shared/types';
 interface ValidationDocument extends Document {
     userId: string;
+    userPlan?: UserPlan;
     workspaceId?: string;
     fileName?: string;
     fileType?: string;
@@ -14,6 +16,7 @@ interface ValidationDocument extends Document {
     completedAt?: Date;
     latencyMs?: number;
     cacheHit: boolean;
+    linesReviewed?: number;
     expiresAt?: Date;
     costEstimate?: number;
     summary: {

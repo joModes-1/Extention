@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(taskkill //F //PID 58860)",
+      "Bash(npm run *)",
+      "Bash(echo \"API PID: $!\")",
+      "Bash(echo \"Dashboard PID: $!\")"
+    ]
+  }
+}

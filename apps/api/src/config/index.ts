@@ -1,15 +1,56 @@
 import { Config } from '@ai-validator/shared/types';
 
+// MAJOR FIX #93: Strict NODE_ENV validation with proper typing
+type NodeEnv = 'development' | 'production' | 'test';
+const validEnvs: NodeEnv[] = ['development', 'production', 'test'];
+const rawEnv = process.env.NODE_ENV || 'development';
+const env: NodeEnv = validEnvs.includes(rawEnv as NodeEnv) ? (rawEnv as NodeEnv) : 'development';
+
+// Config.env only accepts 'development' | 'staging' | 'production' — map 'test' to 'development'
+type ConfigEnv = 'development' | 'staging' | 'production';
+const configEnv: ConfigEnv = env === 'test' ? 'development' : env as ConfigEnv;
+
+// MAJOR FIX #95: Production safety check for critical configuration
+if (env === 'production') {
+  // Validate required production config
+  if (!process.env.MONGODB_URI) {
+    console.warn('[CONFIG WARNING] MONGODB_URI not set in production - using localhost fallback (NOT RECOMMENDED)');
+  }
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+    throw new Error('[CONFIG ERROR] JWT_SECRET must be at least 32 characters in production');
+  }
+}
+
+// MAJOR FIX #94: CORS origins validation
+const parseCorsOrigins = (): string[] => {
+  if (process.env.CORS_ORIGINS) {
+    return process.env.CORS_ORIGINS.split(',').map(o => o.trim()).filter(Boolean);
+  }
+  // In production, don't default to localhost - require explicit configuration
+  if (env === 'production') {
+    console.warn('[CONFIG WARNING] CORS_ORIGINS not set in production - this may cause CORS issues');
+    return []; // Empty array means no cross-origin allowed
+  }
+  return ['http://localhost:3000'];
+};
+
 export const config: Config = {
-  env: (process.env.NODE_ENV as any) || 'development',
+  env: configEnv,
   port: parseInt(process.env.PORT || '3001'),
   api: {
     baseUrl: process.env.API_BASE_URL || 'http://localhost:3001',
     version: process.env.API_VERSION || 'v1',
-    corsOrigins: process.env.CORS_ORIGINS?.split(',') || ['http://localhost:3000']
+    corsOrigins: parseCorsOrigins()
   },
   auth: {
-    jwtSecret: process.env.JWT_SECRET || 'default-secret-change-this',
+    // CRITICAL FIX #92: Require JWT_SECRET in production, no default
+    jwtSecret: (() => {
+      const secret = process.env.JWT_SECRET;
+      if (!secret && process.env.NODE_ENV === 'production') {
+        throw new Error('JWT_SECRET environment variable is required in production');
+      }
+      return secret || 'development-only-default-secret-min-32-chars-long';
+    })(),
     jwtExpiry: process.env.JWT_EXPIRY || '30m',
     refreshExpiry: process.env.REFRESH_EXPIRY || '7d'
   },

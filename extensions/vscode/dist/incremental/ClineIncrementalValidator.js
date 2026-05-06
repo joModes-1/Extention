@@ -38,6 +38,7 @@ const vscode = __importStar(require("vscode"));
 const crypto_1 = require("crypto");
 const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
+const diff = __importStar(require("diff"));
 /**
  * Computes SHA256 hash of content
  */
@@ -190,47 +191,46 @@ class LineNumberMapper {
         this.buildMapping(oldContent, newContent);
     }
     buildMapping(oldContent, newContent) {
-        const oldLines = oldContent.split('\n');
-        const newLines = newContent.split('\n');
-        let oldIdx = 0;
-        let newIdx = 0;
-        while (oldIdx < oldLines.length || newIdx < newLines.length) {
-            if (oldIdx < oldLines.length && newIdx < newLines.length &&
-                oldLines[oldIdx] === newLines[newIdx]) {
-                // Lines match
-                this.oldToNew.set(oldIdx + 1, newIdx + 1);
-                this.newToOld.set(newIdx + 1, oldIdx + 1);
-                oldIdx++;
-                newIdx++;
+        const splitLines = (value) => {
+            if (!value)
+                return [];
+            const lines = value.split('\n');
+            if (lines.length > 0 && lines[lines.length - 1] === '') {
+                lines.pop();
             }
-            else {
-                // Find next matching line
-                let found = false;
-                let lookAhead = 1;
-                while (!found && lookAhead <= 10 &&
-                    (oldIdx + lookAhead < oldLines.length || newIdx + lookAhead < newLines.length)) {
-                    // Check if lines ahead match
-                    if (oldIdx + lookAhead < oldLines.length && newIdx + lookAhead < newLines.length &&
-                        oldLines[oldIdx + lookAhead] === newLines[newIdx + lookAhead]) {
-                        // Mark intervening lines as unmapped (changed)
-                        for (let i = 0; i < lookAhead && oldIdx + i < oldLines.length; i++) {
-                            this.oldToNew.set(oldIdx + i + 1, -1); // -1 means deleted
-                        }
-                        for (let i = 0; i < lookAhead && newIdx + i < newLines.length; i++) {
-                            this.newToOld.set(newIdx + i + 1, -1); // -1 means new
-                        }
-                        oldIdx += lookAhead;
-                        newIdx += lookAhead;
-                        found = true;
-                        break;
-                    }
-                    lookAhead++;
+            return lines;
+        };
+        const changes = diff.diffLines(oldContent, newContent);
+        let oldLine = 1;
+        let newLine = 1;
+        for (const change of changes) {
+            const lines = splitLines(change.value);
+            const count = lines.length;
+            if (count === 0)
+                continue;
+            if (change.added) {
+                // New lines: map new->old as -1 (no corresponding old line)
+                for (let i = 0; i < count; i++) {
+                    this.newToOld.set(newLine + i, -1);
                 }
-                if (!found) {
-                    // Remaining lines don't match
-                    break;
-                }
+                newLine += count;
+                continue;
             }
+            if (change.removed) {
+                // Removed lines: map old->new as -1 (deleted)
+                for (let i = 0; i < count; i++) {
+                    this.oldToNew.set(oldLine + i, -1);
+                }
+                oldLine += count;
+                continue;
+            }
+            // Unchanged block: 1:1 mapping
+            for (let i = 0; i < count; i++) {
+                this.oldToNew.set(oldLine + i, newLine + i);
+                this.newToOld.set(newLine + i, oldLine + i);
+            }
+            oldLine += count;
+            newLine += count;
         }
     }
     /**
@@ -254,8 +254,8 @@ class LineNumberMapper {
         const newLine = this.mapOldToNew(oldIssueLine);
         if (newLine === -1)
             return false; // Line was deleted
-        // Check if the issue is in a changed range
-        return !changeRanges.some(r => oldIssueLine >= r.startLine && oldIssueLine <= r.endLine);
+        // changeRanges are expressed in NEW line coordinates; compare against mapped line
+        return !changeRanges.some(r => newLine >= r.startLine && newLine <= r.endLine);
     }
 }
 /**
@@ -315,6 +315,8 @@ class ClineIncrementalValidator {
             const cached = this.getCachedResults(uri, currentHash);
             if (cached.issues.length > 0 || cached.metadata.validatorVersion === 'cached') {
                 console.log(`[ClineIncremental] DISK CACHE HIT: Returning ${cached.issues.length} cached issues (no API call!)`);
+                // Keep diagnostics in sync with returned cached results (important after extension restart)
+                this.updateDiagnostics(uri, cached.issues);
                 return cached;
             }
             console.log('[ClineIncremental] Cache not available, running full validation');
@@ -378,11 +380,17 @@ class ClineIncrementalValidator {
         // Map unchanged issues to new line numbers
         const mappedUnchangedIssues = unchangedIssues.map(issue => {
             const oldLine = issue.line || issue.range?.startLine || (issue.range?.start?.line + 1) || 1;
-            const newLine = lineMapper.mapOldToNew(oldLine) || oldLine;
+            const mapped = lineMapper.mapOldToNew(oldLine);
+            const newLine = mapped === -1 ? oldLine : mapped;
             return {
                 ...issue,
                 line: newLine,
-                endLine: issue.endLine ? lineMapper.mapOldToNew(issue.endLine) || issue.endLine : undefined
+                endLine: issue.endLine
+                    ? (() => {
+                        const mappedEnd = lineMapper.mapOldToNew(issue.endLine);
+                        return mappedEnd === -1 ? issue.endLine : mappedEnd;
+                    })()
+                    : undefined
             };
         });
         console.log(`[ClineIncremental] Preserved ${mappedUnchangedIssues.length} unchanged issues`);

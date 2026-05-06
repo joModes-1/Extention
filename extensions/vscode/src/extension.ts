@@ -60,6 +60,8 @@ let memoryManager: ExtensionMemoryManager | undefined;
 
 let extensionContext: vscode.ExtensionContext | undefined;
 
+let lastKnownCreditBalance: number | null = null;
+
 
 
 // Streaming validation state flags (prevent duplicate clicks)
@@ -106,6 +108,76 @@ function hashText(text: string): string {
 
 
 
+/**
+
+ * Check if user is authenticated and has API key.
+
+ * If not, opens the sidebar account panel and returns false.
+
+ */
+
+async function requireAuthAndApiKey(): Promise<boolean> {
+    console.log('[VillaExtension] requireAuthAndApiKey() called');
+
+    if (!authManager || !configManager) {
+        console.log('[VillaExtension] authManager or configManager not initialized');
+        vscode.window.showErrorMessage('Extension not fully initialized yet');
+        return false;
+    }
+
+    const isAuthenticated = await authManager.isAuthenticated();
+    const hasApiKey = configManager.isConfigured();
+
+    if (!isAuthenticated) {
+        console.log('[VillaExtension] Not authenticated, showing login side');
+        sidebarProvider?.showInlineAuthRequired(false, false, false);
+        return false;
+    }
+
+    // Fetch fresh balance if we don't have one yet (first run before 30s poll fires)
+    if (lastKnownCreditBalance === null) {
+        try {
+            const token = await authManager.ensureValidToken();
+            if (token) {
+                const apiUrl = ((configManager.get('apiUrl') as string) || 'http://localhost:3000').replace(/\/$/, '');
+                const ctrl = new AbortController();
+                setTimeout(() => ctrl.abort(), 5000);
+                const resp = await fetch(`${apiUrl}/api/v1/usage/credits`, {
+                    headers: { 'Authorization': `Bearer ${token}` },
+                    signal: ctrl.signal
+                });
+                if (resp.ok) {
+                    const json = await resp.json();
+                    lastKnownCreditBalance = json.data?.creditBalance ?? null;
+                    console.log(`[VillaExtension] Fetched credit balance: ${lastKnownCreditBalance}`);
+                }
+            }
+        } catch {
+            // Non-critical — proceed without blocking if fetch fails
+        }
+    }
+
+    console.log(`[VillaExtension] Auth check: isAuthenticated=${isAuthenticated}, hasApiKey=${hasApiKey}, creditBalance=${lastKnownCreditBalance}`);
+
+    // Block if credits are exhausted (0 or negative)
+    if (lastKnownCreditBalance !== null && lastKnownCreditBalance <= 0) {
+        console.log('[VillaExtension] Credits exhausted, showing upgrade prompt');
+        sidebarProvider?.showInlineAuthRequired(true, hasApiKey, true);
+        return false;
+    }
+
+    if (!hasApiKey) {
+        console.log('[VillaExtension] No API key configured, showing API key form');
+        sidebarProvider?.showInlineAuthRequired(true, false, false);
+        return false;
+    }
+
+    console.log('[VillaExtension] Auth check passed');
+    return true;
+}
+
+
+
 async function runSingleFlight(task: () => Promise<void>): Promise<void> {
 
     if (validationInProgress) {
@@ -134,15 +206,13 @@ async function runSingleFlight(task: () => Promise<void>): Promise<void> {
 
     } finally {
 
+        validationInProgress = false;
+
         const nextTask = queuedValidations.shift();
 
         if (nextTask) {
 
             void runSingleFlight(nextTask);
-
-        } else {
-
-            validationInProgress = false;
 
         }
 
@@ -308,7 +378,7 @@ async function doInitialize(context: vscode.ExtensionContext): Promise<void> {
 
             console.log('AI Validator: Registering sidebar provider during initialization');
 
-            sidebarProvider = new SidebarViewProvider(context.extensionUri, validationClient, authManager);
+            sidebarProvider = new SidebarViewProvider(context.extensionUri, validationClient, authManager, (balance) => { lastKnownCreditBalance = balance; panel?.updateTokenBalance(balance); });
 
             context.subscriptions.push(
 
@@ -422,6 +492,8 @@ async function doInitialize(context: vscode.ExtensionContext): Promise<void> {
 
 async function validateCustomFiles(filePaths: string) {
 
+    if (!await requireAuthAndApiKey()) return;
+
     if (!validationClient || !diagnosticsManager || !statusBar) {
 
         vscode.window.showErrorMessage('Extension not fully initialized yet');
@@ -488,27 +560,33 @@ async function validateCustomFiles(filePaths: string) {
 
                 let fullPath = filePath;
 
-                // FIX: Validate file path for traversal attacks
-
                 const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 
-                if (workspaceRoot) {
+                if (!path.isAbsolute(filePath)) {
 
-                    if (!path.isAbsolute(filePath)) {
+                    // Relative path: resolve against workspace and block traversal outside it
+                    const base = workspaceRoot || process.cwd();
+                    fullPath = path.resolve(base, filePath);
+                    const resolvedWorkspace = path.resolve(base);
 
-                        fullPath = path.join(workspaceRoot, filePath);
+                    if (!fullPath.startsWith(resolvedWorkspace + path.sep) && fullPath !== resolvedWorkspace) {
+
+                        console.warn(`[AI Validator] Relative path traversal blocked: ${filePath}`);
+
+                        validatedCount += 1;
+
+                        continue;
 
                     }
 
-                    // Normalize and check if path stays within workspace
+                } else {
 
-                    const resolvedPath = path.resolve(fullPath);
+                    // Absolute path: only block if it contains '..' components
+                    fullPath = path.normalize(filePath);
 
-                    const resolvedWorkspace = path.resolve(workspaceRoot);
+                    if (filePath.includes('..')) {
 
-                    if (!resolvedPath.startsWith(resolvedWorkspace)) {
-
-                        console.warn(`[AI Validator] Path traversal detected: ${filePath}`);
+                        console.warn(`[AI Validator] Path traversal blocked: ${filePath}`);
 
                         validatedCount += 1;
 
@@ -545,6 +623,8 @@ async function validateCustomFiles(filePaths: string) {
                 const languageId = ext === 'ts' ? 'typescript' : ext === 'tsx' ? 'typescriptreact' : ext === 'js' ? 'javascript' : ext === 'jsx' ? 'javascriptreact' : ext === 'py' ? 'python' : ext;
 
 
+
+                try {
 
                 const result = await vc.validateSync({
 
@@ -616,13 +696,13 @@ async function validateCustomFiles(filePaths: string) {
 
     if (count === 0) {
 
-        statusBar.update('✓ No issues', false);
+        sb.update('✓ No issues', false);
 
         vscode.window.showInformationMessage(`Validated ${validatedCount} files. No issues found.`);
 
     } else {
 
-        statusBar.update(`${count} issues found`, false);
+        sb.update(`${count} issues found`, false);
 
         vscode.window.showInformationMessage(`Validated ${validatedCount} files. Found ${count} issues.`);
 
@@ -632,7 +712,15 @@ async function validateCustomFiles(filePaths: string) {
 
 
 
+let _activated = false;
+
 export function activate(context: vscode.ExtensionContext) {
+
+    if (_activated) {
+        console.log('AI Validator: already activated, skipping duplicate activation');
+        return;
+    }
+    _activated = true;
 
     try {
 
@@ -674,7 +762,7 @@ export function activate(context: vscode.ExtensionContext) {
 
             console.log('AI Validator: Registering sidebar provider in activate');
 
-            sidebarProvider = new SidebarViewProvider(context.extensionUri, validationClient, authManager);
+            sidebarProvider = new SidebarViewProvider(context.extensionUri, validationClient, authManager, (balance) => { lastKnownCreditBalance = balance; panel?.updateTokenBalance(balance); });
 
             context.subscriptions.push(
 
@@ -706,7 +794,16 @@ export function activate(context: vscode.ExtensionContext) {
 
                     if (uri.authority === 'ai-validator.villa-code' && uri.path === '/login') {
 
-                        const query = new URLSearchParams(uri.query);
+                        // Some browsers double-encode custom protocol URIs, turning '=' into
+                        // '%3D' and '&' into '%26'. Detect and fix that before parsing.
+                        let query = new URLSearchParams(uri.query);
+                        if (!query.get('accessToken') && uri.query.includes('%3D')) {
+                            try {
+                                query = new URLSearchParams(decodeURIComponent(uri.query));
+                            } catch {
+                                // Keep original if decode fails
+                            }
+                        }
 
                         const accessToken = query.get('accessToken');
 
@@ -818,7 +915,33 @@ export function activate(context: vscode.ExtensionContext) {
 
                             await context.secrets.store('aiValidator.refreshToken', refreshToken);
 
-                            
+                            // Bind this machine to the account — blocks a second account logging in
+                            // on the same device. Non-fatal: if the call fails we still let the
+                            // user in; the binding will be retried on the next login.
+                            try {
+                                const bindApiUrl = (configManager?.get('apiUrl') as string || 'http://localhost:3000').replace(/\/$/, '');
+                                const bindResp = await fetch(`${bindApiUrl}/api/v1/auth/bind-machine`, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'Authorization': `Bearer ${accessToken}`
+                                    },
+                                    body: JSON.stringify({ machineId: vscode.env.machineId })
+                                });
+                                if (!bindResp.ok) {
+                                    const bindData = await bindResp.json().catch(() => null);
+                                    const code = bindData?.error?.code;
+                                    if (code === 'MACHINE_MISMATCH' || code === 'MACHINE_ALREADY_REGISTERED') {
+                                        // Revoke stored tokens — this account can't be used on this machine
+                                        await context.secrets.delete('aiValidator.accessToken');
+                                        await context.secrets.delete('aiValidator.refreshToken');
+                                        vscode.window.showErrorMessage(bindData?.error?.message || 'This account is already linked to a different device.');
+                                        return;
+                                    }
+                                }
+                            } catch (bindErr) {
+                                console.error('[AI Validator] bind-machine failed (non-fatal):', bindErr);
+                            }
 
                             // Update validation client if initialized
 
@@ -828,7 +951,7 @@ export function activate(context: vscode.ExtensionContext) {
 
                             }
 
-                            
+
 
                             // Update status bar
 
@@ -838,7 +961,14 @@ export function activate(context: vscode.ExtensionContext) {
 
                             }
 
-                            
+                            // Refresh sidebar auth state so validate buttons become active
+                            if (sidebarProvider) {
+                                const authedUser = email ? { email } : null;
+                                const config = vscode.workspace.getConfiguration('aiValidator');
+                                const apiKey = config.get<string>('apiKey');
+                                const hasApiKey = !!apiKey && apiKey.length > 0;
+                                sidebarProvider.updateAuthState(true, hasApiKey, authedUser);
+                            }
 
                             vscode.window.showInformationMessage(`Welcome ${email || 'back'}! AI Validator is now authenticated.`);
 
@@ -854,7 +984,10 @@ export function activate(context: vscode.ExtensionContext) {
 
                         } else {
 
-                            vscode.window.showErrorMessage('Login failed: Missing tokens from URI');
+                            // URI arrived without tokens — this is normal for cancelled
+                            // browser logins or mis-fired redirects. Just log it silently;
+                            // the user can try again without seeing a scary error.
+                            console.log('[AI Validator] URI callback received without tokens — ignoring (likely cancelled login)');
 
                         }
 
@@ -1128,6 +1261,85 @@ export function activate(context: vscode.ExtensionContext) {
 
             }),
 
+            vscode.commands.registerCommand('aiValidator.signup', async () => {
+
+                await ensureInitialized(context);
+
+                if (!authManager || !configManager) {
+
+                    vscode.window.showErrorMessage('Extension not initialized');
+
+                    return;
+
+                }
+
+                // Check if already logged in
+                const isAuthenticated = await authManager.isAuthenticated();
+
+                if (isAuthenticated) {
+
+                    const user = authManager.getCurrentUser();
+
+                    vscode.window.showInformationMessage(`Already logged in as ${user?.email || 'user'}`);
+
+                    return;
+
+                }
+
+                // Open browser signup with OAuth redirect
+                const apiUrl = configManager.get('apiUrl') as string || 'http://localhost:3000';
+
+                const explicitDashboardUrl = configManager?.get('dashboardUrl') as string;
+
+                const isProduction = apiUrl.includes('render.com') || apiUrl.includes('vercel.app');
+
+                const dashboardUrl = explicitDashboardUrl || (isProduction
+
+                    ? (configManager?.get('productionDashboardUrl') as string || apiUrl.replace(':3000', ':3002'))
+
+                    : apiUrl.replace(':3000', ':3002'));
+
+                const protocol = vscode.env.uriScheme;
+
+                const redirectUri = encodeURIComponent(`${protocol}://ai-validator.villa-code/login`);
+
+                const machineId = encodeURIComponent(vscode.env.machineId);
+                vscode.env.openExternal(vscode.Uri.parse(`${dashboardUrl}/signup?ide=${protocol}&redirect=${redirectUri}&machineId=${machineId}`));
+
+                vscode.window.showInformationMessage(`Opening browser to sign up. ${vscode.env.appName} will open automatically after registration and login.`);
+
+            }),
+
+            vscode.commands.registerCommand('aiValidator.openApiKeyPage', async () => {
+
+                await ensureInitialized(context);
+
+                if (!configManager) {
+
+                    vscode.window.showErrorMessage('Extension not initialized');
+
+                    return;
+
+                }
+
+                const apiUrl = configManager.get('apiUrl') as string || 'http://localhost:3000';
+
+                const explicitDashboardUrl = configManager?.get('dashboardUrl') as string;
+
+                const isProduction = apiUrl.includes('render.com') || apiUrl.includes('vercel.app');
+
+                const dashboardUrl = explicitDashboardUrl || (isProduction
+
+                    ? (configManager?.get('productionDashboardUrl') as string || apiUrl.replace(':3000', ':3002'))
+
+                    : apiUrl.replace(':3000', ':3002'));
+
+
+
+                vscode.env.openExternal(vscode.Uri.parse(`${dashboardUrl}/model-providers`));
+
+            }),
+
             // Memory/Checkpoint commands
 
             vscode.commands.registerCommand('aiValidator.memory.timeline', async () => {
@@ -1315,6 +1527,8 @@ export function activate(context: vscode.ExtensionContext) {
 async function validateSelection() {
 
     console.log('[VillaExtension] validateSelection() called');
+
+    if (!await requireAuthAndApiKey()) return;
 
     
 
@@ -1524,11 +1738,16 @@ async function validateSelection() {
 
         console.error('[VillaExtension] Validation error:', error);
 
-        // Better error handling with specific messages
+        // No credits — show the upgrade/BYOK popup instead of a generic error
+        const _status = error.response?.status ?? error.status;
+        const _code = error.response?.data?.error?.code;
+        if (_status === 403 && _code === 'INSUFFICIENT_CREDITS') {
+            statusBar?.update('No credits', false);
+            sidebarProvider?.showInlineAuthRequired(true, false, true);
+            return;
+        }
 
         let errorMessage = 'Validation failed';
-
-        
 
         if (error?.status === 429) {
 
@@ -1543,8 +1762,6 @@ async function validateSelection() {
                 : 'Rate limit exceeded. Please try again later.';
 
         }
-
-        
 
         if (error.code === 'ECONNREFUSED') {
 
@@ -1627,6 +1844,8 @@ async function validateFile(
 ) {
 
     console.log('[VillaExtension] validateFile() called');
+
+    if (!await requireAuthAndApiKey()) return;
 
     
 
@@ -1878,11 +2097,16 @@ async function validateFile(
 
         console.error('[VillaExtension] Validation error:', error);
 
-        // Better error handling with specific messages
+        // No credits — show the upgrade/BYOK popup instead of a generic error
+        const status = error.response?.status ?? error.status;
+        const code = error.response?.data?.error?.code;
+        if (status === 403 && code === 'INSUFFICIENT_CREDITS') {
+            statusBar?.update('No credits', false);
+            sidebarProvider?.showInlineAuthRequired(true, false, true);
+            return;
+        }
 
         let errorMessage = 'Validation failed';
-
-        
 
         if (error.code === 'ECONNREFUSED') {
 
@@ -1890,19 +2114,11 @@ async function validateFile(
 
         } else if (error.response) {
 
-            // The request was made and the server responded with error
-
-            const status = error.response.status;
-
             const data = error.response.data;
-
-            
 
             if (status === 401) {
 
                 errorMessage = 'Session expired or account deleted. Please login again.';
-
-                // Auto-logout when 401 received
 
                 if (authManager) {
 
@@ -1930,19 +2146,13 @@ async function validateFile(
 
         } else if (error.request) {
 
-            // Request was made but no response
-
             errorMessage = 'No response from server. Check your network connection and server status.';
 
         } else {
 
-            // Something else happened
-
             errorMessage = `Validation error: ${error.message}`;
 
         }
-
-        
 
         vscode.window.showErrorMessage(errorMessage);
 
@@ -1957,6 +2167,8 @@ async function validateFile(
 
 
 async function validateWorkspace() {
+
+    if (!await requireAuthAndApiKey()) return;
 
     if (!validationClient || !diagnosticsManager || !statusBar || !configManager) {
 
@@ -2164,11 +2376,9 @@ async function validateWorkspace() {
 
 
 
-        // FIX: Get access token for SSE authentication (use header-based auth instead of URL)
+        const accessToken = await validationClient?.getAccessTokenAsync?.();
 
-        const accessToken = validationClient?.getAccessToken?.();
-
-        const authStreamUrl = fullStreamUrl; // No token in URL
+        const authStreamUrl = accessToken ? `${fullStreamUrl}?token=${accessToken}` : fullStreamUrl;
 
 
 
@@ -2204,7 +2414,7 @@ async function validateWorkspace() {
 
                     // Connect to SSE stream with auth token in URL
 
-                    const eventSource = new EventSource(authStreamUrl);
+                    let eventSource = new EventSource(authStreamUrl);
 
                     let cancelled = false;
 
@@ -2842,17 +3052,26 @@ async function refreshAuthStatus() {
 
         // Not authenticated - open browser with IDE redirect
 
-        // Check config for explicit dashboard URL, else derive from apiUrl
-
+        // Check config for explicit dashboard URL, else derive from apiUrl.
+        // Replace whatever port the API is on with 3000 (Next.js dashboard default).
+        // For production URLs (render.com / vercel.app) use the productionDashboardUrl setting.
         const explicitDashboardUrl = configManager?.get('dashboardUrl') as string;
 
         const isProduction = apiUrl.includes('render.com') || apiUrl.includes('vercel.app');
 
-        const dashboardUrl = explicitDashboardUrl || (isProduction 
+        const derivedDashboardUrl = (() => {
+            try {
+                const u = new URL(apiUrl);
+                u.port = '3000'; // dashboard always runs on 3000 locally
+                return u.toString().replace(/\/$/, '');
+            } catch {
+                return apiUrl.replace(/:\d+/, ':3000');
+            }
+        })();
 
-            ? (configManager?.get('productionDashboardUrl') as string || apiUrl.replace(':3000', ':3002'))
-
-            : apiUrl.replace(':3000', ':3002'));
+        const dashboardUrl = explicitDashboardUrl || (isProduction
+            ? (configManager?.get('productionDashboardUrl') as string || derivedDashboardUrl)
+            : derivedDashboardUrl);
 
         
 
@@ -2864,7 +3083,8 @@ async function refreshAuthStatus() {
 
         
 
-        vscode.env.openExternal(vscode.Uri.parse(`${dashboardUrl}/login?ide=${protocol}&redirect=${redirectUri}`));
+        const loginMachineId = encodeURIComponent(vscode.env.machineId);
+        vscode.env.openExternal(vscode.Uri.parse(`${dashboardUrl}/login?ide=${protocol}&redirect=${redirectUri}&machineId=${loginMachineId}`));
 
         vscode.window.showInformationMessage(`Opening browser to login. ${vscode.env.appName} will open automatically after login.`);
 

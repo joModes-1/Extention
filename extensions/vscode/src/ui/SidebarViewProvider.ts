@@ -36,13 +36,17 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     private pendingSendTimer?: NodeJS.Timeout;
     private authManager?: AuthManager;
     private messageDisposable?: vscode.Disposable;
+    private onTokenBalance?: (balance: number | null) => void;
+    private balancePollingInterval?: NodeJS.Timeout;
 
     constructor(
         private readonly _extensionUri: vscode.Uri,
         private readonly validationClient: ValidationClient,
-        authManager?: AuthManager
+        authManager?: AuthManager,
+        onTokenBalance?: (balance: number | null) => void
     ) {
         this.authManager = authManager;
+        this.onTokenBalance = onTokenBalance;
     }
 
     // FIX: Add dispose method for cleanup
@@ -50,6 +54,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         if (this.pendingSendTimer) {
             clearTimeout(this.pendingSendTimer);
             this.pendingSendTimer = undefined;
+        }
+        if (this.balancePollingInterval) {
+            clearInterval(this.balancePollingInterval);
+            this.balancePollingInterval = undefined;
         }
         this.messageDisposable?.dispose();
         this.view = undefined;
@@ -72,6 +80,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     this.flush();
                     await this.sendAuthStatus();
                     this.sendSettings();
+                    this.startBalancePolling();
                     break;
                 case 'copyIssueToClipboard':
                     await this.copyIssueToClipboard(message.issue);
@@ -92,12 +101,35 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     await vscode.commands.executeCommand('aiValidator.login');
                     await this.sendAuthStatus();
                     break;
+                case 'signup':
+                    await vscode.commands.executeCommand('aiValidator.signup');
+                    break;
                 case 'logout':
                     await vscode.commands.executeCommand('aiValidator.logout');
                     await this.sendAuthStatus();
                     break;
                 case 'refreshAuth':
                     await this.sendAuthStatus();
+                    break;
+                case 'openApiKeyPage':
+                    await vscode.commands.executeCommand('aiValidator.openApiKeyPage');
+                    break;
+                case 'openSubscribePage': {
+                    const cfg = vscode.workspace.getConfiguration('aiValidator');
+                    const apiUrl = (cfg.get('apiUrl') as string || 'http://localhost:3000').replace(/\/+$/, '');
+                    const explicitDashboardUrl = cfg.get('dashboardUrl') as string | undefined;
+                    const isProduction = apiUrl.includes('render.com') || apiUrl.includes('vercel.app');
+                    const dashUrl = explicitDashboardUrl || (isProduction
+                        ? (cfg.get('productionDashboardUrl') as string || apiUrl.replace(':3000', ':3002'))
+                        : apiUrl.replace(':3000', ':3002'));
+                    await vscode.env.openExternal(vscode.Uri.parse(`${dashUrl}/usage`));
+                    break;
+                }
+                case 'fetchModels':
+                    await this.fetchModels(message.provider, message.apiKey);
+                    break;
+                case 'saveApiKey':
+                    await this.saveApiKey(message.provider, message.apiKey, message.model);
                     break;
                 case 'validateFile':
                     await vscode.commands.executeCommand('aiValidator.validateFile');
@@ -127,6 +159,45 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         if (this.view?.show) {
             this.view.show(preserveFocus ?? true);
         }
+    }
+
+    showAccountPanel() {
+        this.show();
+        if (this.view) {
+            this.view.webview.postMessage({ command: 'showAccountPanel' });
+        }
+    }
+
+    showInlineAuthRequired(isAuthenticated: boolean = false, hasApiKey: boolean = false, outOfCredits: boolean = false) {
+        console.log(`[SidebarViewProvider] showInlineAuthRequired called: isAuthenticated=${isAuthenticated}, hasApiKey=${hasApiKey}, outOfCredits=${outOfCredits}`);
+        this.show();
+        if (this.view) {
+            console.log('[SidebarViewProvider] Sending showInlineAuthRequired message to webview');
+            this.view.webview.postMessage({
+                command: 'showInlineAuthRequired',
+                isAuthenticated,
+                hasApiKey,
+                outOfCredits
+            });
+        } else {
+            console.error('[SidebarViewProvider] Cannot show auth required - webview view is undefined');
+        }
+    }
+
+    hideInlineAuthRequired() {
+        if (this.view) {
+            this.view.webview.postMessage({ command: 'hideInlineAuthRequired' });
+        }
+    }
+
+    async updateAuthState(isAuthenticated: boolean, hasApiKey: boolean, user: { email?: string; name?: string } | null) {
+        if (!this.view) return;
+        this.view.webview.postMessage({
+            command: 'updateAuth',
+            isAuthenticated,
+            hasApiKey,
+            user
+        });
     }
 
     update(result: ValidationResult, options?: { appendToHistory?: boolean }) {
@@ -164,6 +235,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 data: this.lastResult,
                 appendToHistory: this.appendToHistory
             });
+            // Refresh balance ~1s after result arrives (let server finish credit deduction)
+            setTimeout(() => this.refreshCreditBalance(), 1000);
             return;
         }
 
@@ -174,6 +247,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     data: this.lastResult,
                     appendToHistory: this.appendToHistory
                 });
+                setTimeout(() => this.refreshCreditBalance(), 1000);
             }
         }, 250);
     }
@@ -181,14 +255,143 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     private async sendAuthStatus() {
         if (!this.view) return;
 
-        const isAuthenticated = this.authManager ? await this.authManager.isAuthenticated() : false;
-        const user = isAuthenticated && this.authManager ? this.authManager.getCurrentUser() : null;
+        try {
+            const isAuthenticated = this.authManager ? await this.authManager.isAuthenticated() : false;
+            const user = isAuthenticated && this.authManager ? this.authManager.getCurrentUser() : null;
+            const config = vscode.workspace.getConfiguration('aiValidator');
+            const apiKey = config.get<string>('apiKey');
 
-        this.view.webview.postMessage({
-            command: 'updateAuth',
-            isAuthenticated,
-            user: user ? { email: user.email, name: user.name } : null
-        });
+            // Check for API key - required for all environments including localhost
+            const hasApiKey = !!apiKey && apiKey.length > 0;
+
+            // Fetch credit balance if authenticated
+            let creditBalance: number | null = null;
+            let plan: string | null = null;
+            if (isAuthenticated && this.authManager) {
+                try {
+                    const token = await this.authManager.ensureValidToken();
+                    if (token) {
+                        let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'http://localhost:3000';
+                        apiUrl = apiUrl.replace(/\/$/, '');
+                        const ctrl = new AbortController();
+                        setTimeout(() => ctrl.abort(), 5000);
+                        const resp = await fetch(`${apiUrl}/api/v1/usage/credits`, {
+                            signal: ctrl.signal,
+                            headers: { 'Authorization': `Bearer ${token}` }
+                        });
+                        if (resp.ok) {
+                            const json = await resp.json();
+                            creditBalance = json.data?.creditBalance ?? null;
+                            plan = json.data?.plan ?? null;
+                        }
+                    }
+                } catch { /* non-critical — sidebar still works without balance */ }
+            }
+
+            // Notify panel with token balance
+            if (this.onTokenBalance) this.onTokenBalance(creditBalance);
+
+            // Send auth status immediately
+            this.view.webview.postMessage({
+                command: 'updateAuth',
+                isAuthenticated,
+                hasApiKey,
+                user: user ? { email: user.email, name: user.name } : null,
+                creditBalance,
+                plan
+            });
+
+            // Fire sync separately without awaiting (only if authenticated AND no API key)
+            if (isAuthenticated && !hasApiKey) {
+                this.syncApiKeyFromDashboard().catch(() => {});
+            }
+        } catch (err) {
+            console.error('[SidebarViewProvider] Error in sendAuthStatus:', err);
+            // Send fallback state
+            this.view.webview.postMessage({
+                command: 'updateAuth',
+                isAuthenticated: false,
+                hasApiKey: false,
+                user: null
+            });
+        }
+    }
+
+    private async refreshCreditBalance(): Promise<void> {
+        if (!this.view || !this.authManager) return;
+        try {
+            const token = await this.authManager.ensureValidToken();
+            if (!token) return;
+            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'http://localhost:3000';
+            apiUrl = apiUrl.replace(/\/$/, '');
+            const ctrl = new AbortController();
+            setTimeout(() => ctrl.abort(), 5000);
+            const resp = await fetch(`${apiUrl}/api/v1/usage/credits`, {
+                signal: ctrl.signal,
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (resp.ok) {
+                const json = await resp.json();
+                const creditBalance = json.data?.creditBalance ?? null;
+                const plan = json.data?.plan ?? null;
+                if (this.onTokenBalance) this.onTokenBalance(creditBalance);
+                this.view.webview.postMessage({ command: 'updateBalance', creditBalance, plan });
+            }
+        } catch { /* non-critical */ }
+    }
+
+    private startBalancePolling(): void {
+        if (this.balancePollingInterval) return;
+        this.balancePollingInterval = setInterval(() => {
+            this.refreshCreditBalance();
+        }, 30000);
+    }
+
+    private async syncApiKeyFromDashboard(): Promise<string | null> {
+        if (!this.authManager) return null;
+
+        try {
+            const token = await this.authManager.ensureValidToken();
+            if (!token) return null;
+
+            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'http://localhost:3000';
+            apiUrl = apiUrl.replace(/\/$/, '');
+            
+            // Fetch model providers from dashboard with timeout
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
+            
+            const response = await fetch(`${apiUrl}/api/v1/model-providers`, {
+                signal: controller.signal,
+                method: 'GET',
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+            clearTimeout(timeoutId);
+
+            const data = await response.json();
+            
+            if (data.success && data.data && data.data.length > 0) {
+                // Get the first (most recent) provider
+                const provider = data.data[0];
+                
+                if (provider.apiKey) {
+                    // Save to VS Code settings
+                    const config = vscode.workspace.getConfiguration('aiValidator');
+                    await config.update('apiKey', provider.apiKey, vscode.ConfigurationTarget.Global);
+                    await config.update('provider', provider.provider, vscode.ConfigurationTarget.Global);
+                    await config.update('model', provider.defaultModel, vscode.ConfigurationTarget.Global);
+                    
+                    console.log('[SidebarViewProvider] Synced API key from dashboard');
+                    return provider.apiKey;
+                }
+            }
+        } catch (error) {
+            console.error('[SidebarViewProvider] Failed to sync API key from dashboard:', error);
+        }
+        
+        return null;
     }
 
     private sendSettings() {
@@ -288,8 +491,115 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         this.view?.webview.postMessage({ command: 'showSettingsPanel' });
     }
 
-    private showAccountPanel() {
-        this.view?.webview.postMessage({ command: 'showAccountPanel' });
+    private async fetchModels(provider: string, apiKey: string) {
+        if (!this.authManager) {
+            this.view?.webview.postMessage({ command: 'modelFetchError', message: 'Not authenticated' });
+            return;
+        }
+
+        try {
+            const token = await this.authManager.ensureValidToken();
+            if (!token) {
+                this.view?.webview.postMessage({ command: 'modelFetchError', message: 'Not authenticated' });
+                return;
+            }
+
+            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'http://localhost:3000';
+            apiUrl = apiUrl.replace(/\/$/, '');
+            
+            const response = await fetch(`${apiUrl}/api/v1/model-providers/models`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ provider, apiKey })
+            });
+
+            const data = await response.json();
+            
+            if (data.success && data.data?.models) {
+                this.view?.webview.postMessage({ 
+                    command: 'displayModels', 
+                    models: data.data.models 
+                });
+            } else {
+                this.view?.webview.postMessage({ 
+                    command: 'modelFetchError', 
+                    message: data.warning?.message || 'Failed to fetch models' 
+                });
+            }
+        } catch (error) {
+            console.error('[SidebarViewProvider] Failed to fetch models:', error);
+            this.view?.webview.postMessage({ 
+                command: 'modelFetchError', 
+                message: 'Network error. Check your connection.' 
+            });
+        }
+    }
+
+    private async saveApiKey(provider: string, apiKey: string, model: string) {
+        if (!this.authManager) {
+            vscode.window.showErrorMessage('Not authenticated');
+            return;
+        }
+
+        try {
+            const token = await this.authManager.ensureValidToken();
+            if (!token) {
+                vscode.window.showErrorMessage('Not authenticated');
+                return;
+            }
+
+            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'http://localhost:3000';
+            // Remove trailing slash if present
+            apiUrl = apiUrl.replace(/\/$/, '');
+            
+            // Save the model provider to backend
+            const response = await fetch(`${apiUrl}/api/v1/model-providers`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    provider,
+                    name: `${provider} - ${model}`,
+                    apiKey,
+                    defaultModel: model
+                })
+            });
+
+            let data;
+            const responseText = await response.text();
+            try {
+                data = JSON.parse(responseText);
+            } catch {
+                data = { success: false, error: { message: `Server error: ${response.status} - ${responseText.substring(0, 100)}` } };
+            }
+            
+            if (data.success) {
+                // Also save to VS Code settings for local use
+                const config = vscode.workspace.getConfiguration('aiValidator');
+                await config.update('apiKey', apiKey, vscode.ConfigurationTarget.Global);
+                await config.update('provider', provider, vscode.ConfigurationTarget.Global);
+                await config.update('model', model, vscode.ConfigurationTarget.Global);
+
+                vscode.window.showInformationMessage('API key saved successfully!');
+
+                // Dismiss inline auth-required overlay so validate buttons are visible again
+                this.hideInlineAuthRequired();
+
+                // Refresh auth status to update UI
+                await this.sendAuthStatus();
+            } else {
+                const errorMsg = data.error?.message || data.message || `Failed to save API key (${response.status})`;
+                vscode.window.showErrorMessage(errorMsg);
+            }
+        } catch (error: any) {
+            console.error('[SidebarViewProvider] Failed to save API key:', error);
+            vscode.window.showErrorMessage(`Failed to save API key: ${error.message || 'Check your connection'}`);
+        }
     }
 
     private getWebviewContent(): string {
@@ -742,7 +1052,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     
     <!-- Main Results Content -->
     <div class="main-content">
-        <div class="section-header">📊 Summary</div>
+        <div class="section-header" style="display:flex;justify-content:space-between;align-items:center;">
+            <span>📊 Summary</span>
+            <span id="summary-token-balance" style="display:none;font-size:10px;font-weight:600;padding:1px 7px;border-radius:10px;background:var(--vscode-badge-background);color:var(--vscode-badge-foreground);letter-spacing:0;text-transform:none;"></span>
+        </div>
         <div class="stats">
             <div class="stat-card"><div class="stat-value critical" id="count-critical">0</div><div class="stat-label">Critical</div></div>
             <div class="stat-card"><div class="stat-value major" id="count-major">0</div><div class="stat-label">Major</div></div>
@@ -775,6 +1088,70 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 <div style="font-size: 32px; margin-bottom: 12px;">🔍</div>
                 <div>No validation results yet</div>
                 <div style="font-size: 11px; margin-top: 8px;">Open a file and click Validate</div>
+            </div>
+        </div>
+        
+        <!-- Inline Auth Required State -->
+        <div id="main-auth-required" style="display: none; margin-top: 20px; padding: 16px; background: var(--vscode-input-background); border: 1px solid var(--vscode-panel-border); border-radius: 8px; text-align: center; position: relative;">
+            <div style="position: absolute; top: 8px; right: 8px; cursor: pointer; font-size: 16px; opacity: 0.6;" onclick="hideInlineAuthRequired()" title="Close">✕</div>
+            
+            <!-- Side 1: Not Logged In -->
+            <div id="main-auth-login-side" style="display: block;">
+                <div style="font-size: 24px; margin-bottom: 8px;">🔒</div>
+                <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">Authentication Required</div>
+                <div style="font-size: 11px; opacity: 0.7; margin-bottom: 12px;">Please login to perform AI validation</div>
+                <div class="btn-row">
+                    <button class="primary" onclick="login()">🔑 Login</button>
+                    <button class="secondary" onclick="signup()">✨ Sign Up</button>
+                </div>
+            </div>
+            
+            <!-- Side 2: Logged In But No API Key -->
+            <div id="main-auth-apikey-side" style="display: none;">
+                <div style="font-size: 24px; margin-bottom: 8px;">🔑</div>
+                <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">API Key Required</div>
+                <div style="font-size: 11px; opacity: 0.7; margin-bottom: 12px;">Add an API key to perform validations</div>
+                
+                <div style="margin-top: 12px; text-align: left;">
+                    <select id="inline-api-provider" style="width: 100%; margin-bottom: 8px; padding: 6px; background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border: 1px solid var(--vscode-dropdown-border); border-radius: 4px; font-size: 12px;" onchange="onInlineProviderChange()">
+                        <option value="openai">OpenAI</option>
+                        <option value="anthropic">Anthropic</option>
+                        <option value="openrouter">OpenRouter</option>
+                        <option value="google">Google</option>
+                        <option value="azure">Azure</option>
+                    </select>
+                    
+                    <input type="password" id="inline-api-key-input" placeholder="Enter your API key" style="width: 100%; margin-bottom: 8px; padding: 6px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border); border-radius: 4px; font-size: 12px;">
+                    
+                    <button class="primary full-width" onclick="fetchInlineModels()" style="margin-bottom: 8px; width: 100%;">
+                        🔍 Fetch Models
+                    </button>
+                    
+                    <div id="inline-model-selection" style="display: none; margin-top: 8px;">
+                        <select id="inline-model-select" style="width: 100%; margin-bottom: 8px; padding: 6px; background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border: 1px solid var(--vscode-dropdown-border); border-radius: 4px; font-size: 12px;">
+                            <option value="">Select a model...</option>
+                        </select>
+                        <button class="primary full-width" onclick="saveInlineApiKey()" style="width: 100%;">💾 Save & Continue</button>
+                    </div>
+                    
+                    <div id="inline-api-key-error" style="display: none; color: var(--vscode-errorForeground); font-size: 11px; margin-top: 8px;"></div>
+                    <div id="inline-api-key-loading" style="display: none; color: var(--vscode-descriptionForeground); font-size: 11px; margin-top: 8px;">⏳ Loading...</div>
+                </div>
+                
+                <div style="margin-top: 12px; font-size: 11px; opacity: 0.7;">
+                    Or <a href="#" onclick="openApiKeyPage(); return false;" style="color: var(--vscode-textLink-foreground);">open dashboard</a> to configure
+                </div>
+            </div>
+
+            <!-- Side 3: Out of Credits -->
+            <div id="main-auth-nocredits-side" style="display: none;">
+                <div style="font-size: 24px; margin-bottom: 8px;">💳</div>
+                <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">Credits Exhausted</div>
+                <div style="font-size: 11px; opacity: 0.7; margin-bottom: 16px;">You have no credits remaining. Subscribe to Pro or use your own API key to keep validating.</div>
+                <div class="btn-row" style="flex-direction: column; gap: 8px;">
+                    <button class="primary full-width" onclick="openSubscribePage()" style="width: 100%;">⬆️ Subscribe to Pro</button>
+                    <button class="secondary full-width" onclick="showByokFromCredits()" style="width: 100%;">🔑 Bring Your Own Key</button>
+                </div>
             </div>
         </div>
     </div>
@@ -835,15 +1212,88 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 <span class="panel-title">👤 Account</span>
                 <span class="panel-close" onclick="hidePanel('account-panel')">✕</span>
             </div>
-            <div class="account-status">
-                <div id="account-dot" class="status-dot offline"></div>
-                <span id="account-text">Not logged in</span>
+
+            <!-- State 1: Not logged in -->
+            <div id="auth-not-logged-in" style="display: block;">
+                <div class="account-status">
+                    <div class="status-dot offline"></div>
+                    <span>Not logged in</span>
+                </div>
+                <div style="text-align: center; padding: 12px 0; opacity: 0.7; font-size: 11px;">
+                    Login or create an account to use AI validation
+                </div>
+                <div class="btn-row" style="margin-bottom: 8px;">
+                    <button class="primary" onclick="login()">🔑 Login</button>
+                    <button class="secondary" onclick="signup()">✨ Sign Up</button>
+                </div>
             </div>
-            <div id="account-email" class="user-email" style="display: none;"></div>
-            <button id="btn-login" class="full-width" onclick="login()" style="display: block;">🔑 Login</button>
-            <button id="btn-logout" class="secondary full-width" onclick="logout()" style="display: none;">Logout</button>
-            <button class="secondary full-width" onclick="refreshAuth()">Refresh</button>
-            
+
+            <!-- State 2: Logged in but no API key -->
+            <div id="auth-no-api-key" style="display: none;">
+                <div class="account-status">
+                    <div class="status-dot online"></div>
+                    <span>Logged in</span>
+                </div>
+                <div id="account-email-no-key" class="user-email"></div>
+                <div style="text-align: center; padding: 12px 0; margin-top: 8px; background: var(--vscode-input-background); border: 1px solid var(--vscode-editorWarning-foreground); border-radius: 6px;">
+                    <div style="font-size: 14px; margin-bottom: 4px;">🔑</div>
+                    <div style="font-size: 12px; font-weight: 600;">API Key Required</div>
+                    <div style="font-size: 10px; opacity: 0.7; margin-top: 4px;">Add an API key to perform validations</div>
+                </div>
+                
+                <!-- Inline API Key Entry Form -->
+                <div style="margin-top: 12px; padding: 12px; background: var(--vscode-input-background); border-radius: 6px;">
+                    <div style="font-size: 11px; font-weight: 600; margin-bottom: 8px;">Configure Provider</div>
+                    
+                    <select id="api-provider" style="width: 100%; margin-bottom: 8px; padding: 6px; background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border: 1px solid var(--vscode-dropdown-border); border-radius: 4px; font-size: 12px;" onchange="onProviderChange()">
+                        <option value="openai">OpenAI</option>
+                        <option value="anthropic">Anthropic</option>
+                        <option value="openrouter">OpenRouter</option>
+                        <option value="google">Google</option>
+                        <option value="azure">Azure</option>
+                    </select>
+                    
+                    <input type="password" id="api-key-input" placeholder="Enter your API key" style="width: 100%; margin-bottom: 8px; padding: 6px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border); border-radius: 4px; font-size: 12px;">
+                    
+                    <button class="primary full-width" onclick="fetchModels()" style="margin-bottom: 8px;">
+                        🔍 Fetch Models
+                    </button>
+                    
+                    <div id="model-selection" style="display: none; margin-top: 8px;">
+                        <select id="model-select" style="width: 100%; margin-bottom: 8px; padding: 6px; background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border: 1px solid var(--vscode-dropdown-border); border-radius: 4px; font-size: 12px;">
+                            <option value="">Select a model...</option>
+                        </select>
+                        <button class="primary full-width" onclick="saveApiKey()">💾 Save & Continue</button>
+                    </div>
+                    
+                    <div id="api-key-error" style="display: none; color: var(--vscode-errorForeground); font-size: 11px; margin-top: 8px;"></div>
+                    <div id="api-key-loading" style="display: none; color: var(--vscode-descriptionForeground); font-size: 11px; margin-top: 8px;">⏳ Loading...</div>
+                </div>
+                
+                <button class="secondary full-width" onclick="openApiKeyPage()" style="margin-top: 8px;">🔑 Open Dashboard</button>
+                <button class="secondary full-width" onclick="logout()" style="margin-top: 8px;">Logout</button>
+            </div>
+
+            <!-- State 3: Fully authenticated -->
+            <div id="auth-authenticated" style="display: none;">
+                <div class="account-status">
+                    <div class="status-dot online"></div>
+                    <span>Logged in</span>
+                </div>
+                <div id="account-email" class="user-email"></div>
+                <div id="credit-balance-box" style="display:none; margin: 10px 0; padding: 10px 12px; background: var(--vscode-input-background); border: 1px solid var(--vscode-panel-border); border-radius: 6px;">
+                    <div style="font-size: 10px; opacity: 0.6; margin-bottom: 2px; text-transform: uppercase; letter-spacing: 0.5px;">Credits</div>
+                    <div style="display: flex; align-items: baseline; gap: 6px;">
+                        <span id="credit-balance-value" style="font-size: 18px; font-weight: 700; color: var(--vscode-terminal-ansiGreen);">—</span>
+                        <span style="font-size: 10px; opacity: 0.6;">credits</span>
+                    </div>
+                    <div id="credit-plan-label" style="font-size: 10px; opacity: 0.5; margin-top: 2px;"></div>
+                </div>
+                <button class="secondary full-width" onclick="logout()">Logout</button>
+            </div>
+
+            <button class="secondary full-width" onclick="refreshAuth()" style="margin-top: 8px;">Refresh</button>
+
             <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--vscode-panel-border);">
                 <div class="guide-text">
                     <p><strong>🔍 Smart Validation</strong><br>AI-powered code analysis</p>
@@ -870,6 +1320,68 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             panel.classList.toggle('active');
         }
         
+        let currentAuthState = { isAuthenticated: false, hasApiKey: false };
+        
+        function showInlineAuthRequired(isAuthenticated = false, hasApiKey = false, outOfCredits = false) {
+            console.log('[Webview] showInlineAuthRequired: isAuthenticated=' + isAuthenticated + ', hasApiKey=' + hasApiKey + ', outOfCredits=' + outOfCredits);
+
+            currentAuthState = { isAuthenticated, hasApiKey };
+
+            // Hide main content
+            document.getElementById('issue-list').style.display = 'none';
+            document.querySelector('.stats').style.display = 'none';
+            document.querySelector('.quick-actions').style.display = 'none';
+            document.querySelector('.input-group').style.display = 'none';
+
+            const authDiv = document.getElementById('main-auth-required');
+            if (!authDiv) { return; }
+            authDiv.style.display = 'block';
+
+            const loginSide = document.getElementById('main-auth-login-side');
+            const apiKeySide = document.getElementById('main-auth-apikey-side');
+            const noCreditsSide = document.getElementById('main-auth-nocredits-side');
+
+            // Hide all sides first
+            if (loginSide) loginSide.style.display = 'none';
+            if (apiKeySide) apiKeySide.style.display = 'none';
+            if (noCreditsSide) noCreditsSide.style.display = 'none';
+
+            if (outOfCredits) {
+                console.log('[Webview] Showing out-of-credits side');
+                if (noCreditsSide) noCreditsSide.style.display = 'block';
+            } else if (isAuthenticated && !hasApiKey) {
+                console.log('[Webview] Showing API key side');
+                if (apiKeySide) apiKeySide.style.display = 'block';
+            } else {
+                console.log('[Webview] Showing login side');
+                if (loginSide) loginSide.style.display = 'block';
+            }
+        }
+
+        function openSubscribePage() {
+            vscode.postMessage({ command: 'openSubscribePage' });
+        }
+
+        function showByokFromCredits() {
+            // Switch to the BYOK entry side from the out-of-credits side
+            const noCreditsSide = document.getElementById('main-auth-nocredits-side');
+            const apiKeySide = document.getElementById('main-auth-apikey-side');
+            if (noCreditsSide) noCreditsSide.style.display = 'none';
+            if (apiKeySide) apiKeySide.style.display = 'block';
+        }
+        
+        function hideInlineAuthRequired() {
+            // Show normal UI
+            document.getElementById('issue-list').style.display = 'block';
+            document.querySelector('.stats').style.display = 'flex';
+            document.querySelector('.quick-actions').style.display = 'block';
+            document.querySelector('.input-group').style.display = 'block';
+            
+            // Hide auth required message
+            const authDiv = document.getElementById('main-auth-required');
+            authDiv.style.display = 'none';
+        }
+        
         function hidePanel(id) {
             document.getElementById(id).classList.remove('active');
         }
@@ -888,13 +1400,34 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     updateResults(msg.data, msg.appendToHistory);
                     break;
                 case 'updateAuth':
-                    updateAuthUI(msg.isAuthenticated, msg.user);
+                    updateAuthUI(msg.isAuthenticated, msg.hasApiKey, msg.user, msg.creditBalance, msg.plan);
                     break;
                 case 'settingsData':
                     applySettings(msg.settings);
                     break;
                 case 'updateDiscoveryInfo':
                     updateCornerBadge(msg.data);
+                    break;
+                case 'showAccountPanel':
+                    toggleAccount();
+                    break;
+                case 'showInlineAuthRequired':
+                    showInlineAuthRequired(msg.isAuthenticated, msg.hasApiKey, msg.outOfCredits);
+                    break;
+                case 'hideInlineAuthRequired':
+                    hideInlineAuthRequired();
+                    break;
+                case 'showSettingsPanel':
+                    toggleSettings();
+                    break;
+                case 'displayModels':
+                    displayModels(msg.models);
+                    break;
+                case 'modelFetchError':
+                    showModelFetchError(msg.message);
+                    break;
+                case 'updateBalance':
+                    updateBalance(msg.creditBalance, msg.plan);
                     break;
             }
         });
@@ -1017,6 +1550,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             vscode.postMessage({ command: 'login' });
         }
         
+        function signup() {
+            vscode.postMessage({ command: 'signup' });
+        }
+        
         function logout() {
             vscode.postMessage({ command: 'logout' });
         }
@@ -1025,26 +1562,289 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             vscode.postMessage({ command: 'refreshAuth' });
         }
         
-        function updateAuthUI(isAuthenticated, user) {
-            const dot = document.getElementById('account-dot');
-            const text = document.getElementById('account-text');
-            const email = document.getElementById('account-email');
-            const loginBtn = document.getElementById('btn-login');
-            const logoutBtn = document.getElementById('btn-logout');
+        function openApiKeyPage() {
+            vscode.postMessage({ command: 'openApiKeyPage' });
+        }
+        
+        function onProviderChange() {
+            // Reset model selection when provider changes
+            document.getElementById('model-selection').style.display = 'none';
+            document.getElementById('api-key-error').style.display = 'none';
+        }
+        
+        function onInlineProviderChange() {
+            // Reset model selection when provider changes
+            document.getElementById('inline-model-selection').style.display = 'none';
+            document.getElementById('inline-api-key-error').style.display = 'none';
+        }
+        
+        async function fetchInlineModels() {
+            const provider = document.getElementById('inline-api-provider').value;
+            const apiKey = document.getElementById('inline-api-key-input').value.trim();
+            const errorDiv = document.getElementById('inline-api-key-error');
+            const loadingDiv = document.getElementById('inline-api-key-loading');
+            const modelSelection = document.getElementById('inline-model-selection');
             
-            if (isAuthenticated && user) {
-                dot.className = 'status-dot online';
-                text.textContent = 'Logged in';
-                email.textContent = user.email || user.name || 'User';
-                email.style.display = 'block';
-                loginBtn.style.display = 'none';
-                logoutBtn.style.display = 'block';
+            if (!apiKey) {
+                errorDiv.textContent = 'Please enter an API key';
+                errorDiv.style.display = 'block';
+                return;
+            }
+            
+            errorDiv.style.display = 'none';
+            loadingDiv.style.display = 'block';
+            modelSelection.style.display = 'none';
+            
+            // Send message to VS Code to fetch models
+            vscode.postMessage({ 
+                command: 'fetchModels', 
+                provider: provider,
+                apiKey: apiKey
+            });
+        }
+        
+        function displayInlineModels(models) {
+            const loadingDiv = document.getElementById('inline-api-key-loading');
+            const modelSelection = document.getElementById('inline-model-selection');
+            const modelSelect = document.getElementById('inline-model-select');
+            const errorDiv = document.getElementById('inline-api-key-error');
+            
+            loadingDiv.style.display = 'none';
+            
+            if (!models || models.length === 0) {
+                errorDiv.textContent = 'No models found. Check your API key.';
+                errorDiv.style.display = 'block';
+                return;
+            }
+            
+            // Populate model dropdown
+            modelSelect.innerHTML = '<option value="">Select a model...</option>';
+            models.forEach(model => {
+                const option = document.createElement('option');
+                option.value = model;
+                option.textContent = model;
+                modelSelect.appendChild(option);
+            });
+            
+            modelSelection.style.display = 'block';
+            errorDiv.style.display = 'none';
+        }
+        
+        function showInlineModelFetchError(message) {
+            const loadingDiv = document.getElementById('inline-api-key-loading');
+            const errorDiv = document.getElementById('inline-api-key-error');
+            const modelSelection = document.getElementById('inline-model-selection');
+            
+            loadingDiv.style.display = 'none';
+            modelSelection.style.display = 'none';
+            errorDiv.textContent = message || 'Failed to fetch models. Check your API key.';
+            errorDiv.style.display = 'block';
+        }
+        
+        function saveInlineApiKey() {
+            const provider = document.getElementById('inline-api-provider').value;
+            const apiKey = document.getElementById('inline-api-key-input').value.trim();
+            const model = document.getElementById('inline-model-select').value;
+            const errorDiv = document.getElementById('inline-api-key-error');
+            
+            if (!apiKey) {
+                errorDiv.textContent = 'Please enter an API key';
+                errorDiv.style.display = 'block';
+                return;
+            }
+            
+            if (!model) {
+                errorDiv.textContent = 'Please select a model';
+                errorDiv.style.display = 'block';
+                return;
+            }
+            
+            errorDiv.style.display = 'none';
+            
+            // Send message to VS Code to save the provider settings
+            vscode.postMessage({ 
+                command: 'saveApiKey', 
+                provider: provider,
+                apiKey: apiKey,
+                model: model
+            });
+        }
+        
+        async function fetchModels() {
+            const provider = document.getElementById('api-provider').value;
+            const apiKey = document.getElementById('api-key-input').value.trim();
+            const errorDiv = document.getElementById('api-key-error');
+            const loadingDiv = document.getElementById('api-key-loading');
+            const modelSelection = document.getElementById('model-selection');
+            
+            if (!apiKey) {
+                errorDiv.textContent = 'Please enter an API key';
+                errorDiv.style.display = 'block';
+                return;
+            }
+            
+            errorDiv.style.display = 'none';
+            loadingDiv.style.display = 'block';
+            modelSelection.style.display = 'none';
+            
+            // Send message to VS Code to fetch models
+            vscode.postMessage({ 
+                command: 'fetchModels', 
+                provider: provider,
+                apiKey: apiKey
+            });
+        }
+        
+        function displayModels(models) {
+            const loadingDiv = document.getElementById('api-key-loading');
+            const modelSelection = document.getElementById('model-selection');
+            const modelSelect = document.getElementById('model-select');
+            const errorDiv = document.getElementById('api-key-error');
+            
+            loadingDiv.style.display = 'none';
+            
+            if (!models || models.length === 0) {
+                errorDiv.textContent = 'No models found. Check your API key.';
+                errorDiv.style.display = 'block';
+                return;
+            }
+            
+            // Populate model dropdown
+            modelSelect.innerHTML = '<option value="">Select a model...</option>';
+            models.forEach(model => {
+                const option = document.createElement('option');
+                option.value = model;
+                option.textContent = model;
+                modelSelect.appendChild(option);
+            });
+            
+            modelSelection.style.display = 'block';
+            errorDiv.style.display = 'none';
+        }
+        
+        function showModelFetchError(message) {
+            const loadingDiv = document.getElementById('api-key-loading');
+            const errorDiv = document.getElementById('api-key-error');
+            const modelSelection = document.getElementById('model-selection');
+            
+            loadingDiv.style.display = 'none';
+            modelSelection.style.display = 'none';
+            errorDiv.textContent = message || 'Failed to fetch models. Check your API key.';
+            errorDiv.style.display = 'block';
+        }
+        
+        function saveApiKey() {
+            const provider = document.getElementById('api-provider').value;
+            const apiKey = document.getElementById('api-key-input').value.trim();
+            const model = document.getElementById('model-select').value;
+            const errorDiv = document.getElementById('api-key-error');
+            
+            if (!apiKey) {
+                errorDiv.textContent = 'Please enter an API key';
+                errorDiv.style.display = 'block';
+                return;
+            }
+            
+            if (!model) {
+                errorDiv.textContent = 'Please select a model';
+                errorDiv.style.display = 'block';
+                return;
+            }
+            
+            errorDiv.style.display = 'none';
+            
+            // Send message to VS Code to save the provider settings
+            vscode.postMessage({ 
+                command: 'saveApiKey', 
+                provider: provider,
+                apiKey: apiKey,
+                model: model
+            });
+        }
+        
+        function updateBalance(creditBalance, plan) {
+            const summaryBadge = document.getElementById('summary-token-balance');
+            if (summaryBadge && creditBalance !== null && creditBalance !== undefined) {
+                summaryBadge.textContent = creditBalance.toLocaleString() + ' credits';
+                summaryBadge.style.display = 'inline-block';
+                summaryBadge.style.background = creditBalance < 5
+                    ? 'var(--vscode-errorForeground)' : 'var(--vscode-badge-background)';
+                summaryBadge.style.color = creditBalance < 5
+                    ? 'white' : 'var(--vscode-badge-foreground)';
+            }
+            const balanceBox = document.getElementById('credit-balance-box');
+            const balanceVal = document.getElementById('credit-balance-value');
+            const planLabel = document.getElementById('credit-plan-label');
+            if (balanceVal && creditBalance !== null && creditBalance !== undefined) {
+                if (balanceBox) balanceBox.style.display = 'block';
+                balanceVal.textContent = creditBalance.toLocaleString();
+                balanceVal.style.color = creditBalance < 5
+                    ? 'var(--vscode-errorForeground)' : 'var(--vscode-terminal-ansiGreen)';
+                if (planLabel && plan) {
+                    planLabel.textContent = plan.charAt(0).toUpperCase() + plan.slice(1) + ' plan';
+                }
+            }
+        }
+
+        function updateAuthUI(isAuthenticated, hasApiKey, user, creditBalance, plan) {
+            // Update inline token badge next to SUMMARY heading
+            const summaryBadge = document.getElementById('summary-token-balance');
+            if (summaryBadge) {
+                if (isAuthenticated && creditBalance !== null && creditBalance !== undefined) {
+                    summaryBadge.textContent = creditBalance.toLocaleString() + ' credits';
+                    summaryBadge.style.display = 'inline-block';
+                    summaryBadge.style.background = creditBalance < 5
+                        ? 'var(--vscode-errorForeground)'
+                        : 'var(--vscode-badge-background)';
+                    summaryBadge.style.color = creditBalance < 5
+                        ? 'white'
+                        : 'var(--vscode-badge-foreground)';
+                } else {
+                    summaryBadge.style.display = 'none';
+                }
+            }
+
+            const notLoggedIn = document.getElementById('auth-not-logged-in');
+            const noApiKey = document.getElementById('auth-no-api-key');
+            const authenticated = document.getElementById('auth-authenticated');
+
+            // Hide all states first
+            notLoggedIn.style.display = 'none';
+            noApiKey.style.display = 'none';
+            authenticated.style.display = 'none';
+
+            if (!isAuthenticated) {
+                // State 1: Not logged in
+                notLoggedIn.style.display = 'block';
+            } else if (!hasApiKey) {
+                // State 2: Logged in but no API key
+                noApiKey.style.display = 'block';
+                const emailEl = document.getElementById('account-email-no-key');
+                if (emailEl && user) {
+                    emailEl.textContent = user.email || user.name || 'User';
+                }
             } else {
-                dot.className = 'status-dot offline';
-                text.textContent = 'Not logged in';
-                email.style.display = 'none';
-                loginBtn.style.display = 'block';
-                logoutBtn.style.display = 'none';
+                // State 3: Fully authenticated
+                authenticated.style.display = 'block';
+                const emailEl = document.getElementById('account-email');
+                if (emailEl && user) {
+                    emailEl.textContent = user.email || user.name || 'User';
+                }
+                // Show credit balance if available
+                const balanceBox = document.getElementById('credit-balance-box');
+                const balanceVal = document.getElementById('credit-balance-value');
+                const planLabel = document.getElementById('credit-plan-label');
+                if (balanceBox && balanceVal && creditBalance !== null && creditBalance !== undefined) {
+                    balanceBox.style.display = 'block';
+                    balanceVal.textContent = creditBalance.toLocaleString();
+                    if (planLabel && plan) {
+                        planLabel.textContent = plan.charAt(0).toUpperCase() + plan.slice(1) + ' plan';
+                    }
+                    // Turn red when low
+                    balanceVal.style.color = creditBalance < 5
+                        ? 'var(--vscode-errorForeground)'
+                        : 'var(--vscode-terminal-ansiGreen)';
+                }
             }
         }
         

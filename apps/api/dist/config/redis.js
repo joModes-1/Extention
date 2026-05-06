@@ -11,6 +11,10 @@ const logger_1 = require("./logger");
 let listenersRegistered = false;
 // FIX: Track connection state to prevent race conditions
 let connectionState = 'idle';
+// After a failure, don't retry for 30 seconds — prevents every validation request
+// from paying a ~7s Redis connection penalty while Redis is unavailable.
+let lastFailedAt = 0;
+const RETRY_AFTER_FAILURE_MS = 30_000;
 let redisClient = null;
 let connectPromise = null;
 async function connectRedis() {
@@ -21,10 +25,11 @@ async function connectRedis() {
     if (connectPromise && connectionState === 'connecting') {
         return connectPromise;
     }
-    // FIX: Reset stale connectPromise if previous attempt failed
-    if (connectionState === 'failed') {
-        connectPromise = null;
+    // Return null immediately if we failed recently — don't retry until cooldown expires
+    if (connectionState === 'failed' && Date.now() - lastFailedAt < RETRY_AFTER_FAILURE_MS) {
+        return null;
     }
+    connectPromise = null;
     connectionState = 'connecting';
     connectPromise = (async () => {
         // FIX: Declare client outside try so it's accessible in catch for cleanup
@@ -99,20 +104,11 @@ async function connectRedis() {
         }
         catch (err) {
             logger_1.logger.warn('Redis unavailable - continuing without cache');
-            // FIX: Properly clean up client on connection failure
-            try {
-                await client?.quit();
-            }
-            catch {
-                try {
-                    client?.disconnect();
-                }
-                catch {
-                    // ignore cleanup errors
-                }
-            }
+            // Client is already closed by the reconnect strategy — swallow all cleanup errors
+            await client?.quit().catch(() => client?.disconnect().catch(() => { }));
             redisClient = null;
             connectionState = 'failed';
+            lastFailedAt = Date.now();
             return null;
         }
         finally {
@@ -131,6 +127,7 @@ function resetRedisConnection() {
     redisClient = null;
     connectPromise = null;
     connectionState = 'idle';
+    lastFailedAt = 0;
     listenersRegistered = false;
 }
 async function closeRedis() {

@@ -36,6 +36,7 @@ export class ConfigurationManager {
 
     isConfigured(): boolean {
         const apiKey = this.get<string>('apiKey');
-        return !!apiKey && apiKey.length > 0;
+        const hasApiKey = !!apiKey && apiKey.length > 0;
+        return hasApiKey;
     }
 }

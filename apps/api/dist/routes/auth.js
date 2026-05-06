@@ -1,7 +1,11 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const jsonwebtoken_1 = require("jsonwebtoken");
+const crypto_1 = __importDefault(require("crypto"));
 const zod_1 = require("zod");
 const User_1 = require("../models/User");
 const config_1 = require("../config");
@@ -10,7 +14,9 @@ const validation_1 = require("../middleware/validation");
 const errorHandler_1 = require("../middleware/errorHandler");
 const auth_1 = require("../middleware/auth");
 const types_1 = require("@ai-validator/shared/types");
-const crypto_1 = require("../utils/crypto");
+const crypto_2 = require("../utils/crypto");
+const CreditService_1 = require("../services/CreditService");
+const EmailService_1 = require("../services/EmailService");
 const router = (0, express_1.Router)();
 const updateProfileSchema = zod_1.z.object({
     name: zod_1.z.string().min(1).max(80)
@@ -32,52 +38,123 @@ const passwordComplexitySchema = zod_1.z.string()
 const registerSchema = zod_1.z.object({
     email: zod_1.z.string().email(),
     password: passwordComplexitySchema,
-    organization: zod_1.z.string().optional()
+    organization: zod_1.z.string().optional(),
+    machineId: zod_1.z.string().optional()
 });
 router.post('/register', (0, validation_1.validateRequest)(registerSchema), async (req, res, next) => {
     try {
-        const { email, password, organization } = req.body;
+        const { email, password, organization, machineId } = req.body;
         // Check if user exists
         const existingUser = await User_1.User.findOne({ email });
         if (existingUser) {
             throw new errorHandler_1.AppError('User already exists', 409, 'USER_EXISTS');
         }
-        // Create user
+        // Generate 6-digit verification code
+        const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
+        const verificationExpiry = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
         const user = new User_1.User({
             email,
             password,
-            orgId: organization
+            orgId: organization,
+            emailVerified: false,
+            emailVerificationCode: verificationCode,
+            emailVerificationExpiry: verificationExpiry,
+            registeredMachineId: machineId
+                ? crypto_1.default.createHash('sha256').update(machineId).digest('hex')
+                : null
         });
-        // Generate API key - FIX: Use secure generation and hash for storage
-        const apiKey = (0, crypto_1.generateApiKey)();
-        const hashedApiKey = (0, crypto_1.hashApiKey)(apiKey);
-        // Store both hashed key and metadata for new format
-        user.apiKeyHashes = [{
-                hash: hashedApiKey,
-                createdAt: new Date(),
-                lastUsedAt: null
-            }];
-        // Keep legacy array for backward compatibility during migration
+        const apiKey = (0, crypto_2.generateApiKey)();
+        const hashedApiKey = (0, crypto_2.hashApiKey)(apiKey);
+        user.apiKeyHashes = [{ hash: hashedApiKey, createdAt: new Date(), lastUsedAt: null }];
         user.apiKeys = [];
         await user.save();
-        // FIX: Validate JWT configuration
-        const jwtSecret = validateJwtConfig();
-        const accessToken = (0, jsonwebtoken_1.sign)({ sub: user.id, email: user.email, plan: user.plan }, jwtSecret, { expiresIn: config_1.config.auth?.jwtExpiry || '15m' });
-        const refreshToken = (0, jsonwebtoken_1.sign)({ sub: user.id, type: 'refresh' }, jwtSecret, { expiresIn: config_1.config.auth?.refreshExpiry || '7d' });
+        await CreditService_1.CreditService.initializeUser(user.id, user.plan);
+        // Send verification email (non-blocking — user registered regardless)
+        EmailService_1.EmailService.sendVerificationCode(email, verificationCode).catch((err) => logger_1.logger.error('Failed to send verification email', { email, err }));
         res.status(201).json({
+            success: true,
+            data: {
+                emailVerificationRequired: true,
+                email: user.email,
+                message: 'Account created. Check your email for a 6-digit verification code.'
+            }
+        });
+    }
+    catch (error) {
+        next(error);
+    }
+});
+// Verify email
+router.post('/verify-email', async (req, res, next) => {
+    try {
+        const { email, code } = req.body;
+        if (!email || !code) {
+            throw new errorHandler_1.AppError('Email and code are required', 400, 'VALIDATION_ERROR');
+        }
+        const user = await User_1.User.findOne({ email: email.toLowerCase().trim() });
+        if (!user) {
+            throw new errorHandler_1.AppError('Invalid verification code', 400, 'INVALID_CODE');
+        }
+        if (user.emailVerified) {
+            throw new errorHandler_1.AppError('Email already verified', 400, 'ALREADY_VERIFIED');
+        }
+        const storedCode = user.emailVerificationCode;
+        const expiry = user.emailVerificationExpiry;
+        if (!storedCode || storedCode !== String(code).trim()) {
+            throw new errorHandler_1.AppError('Invalid verification code', 400, 'INVALID_CODE');
+        }
+        if (!expiry || new Date() > expiry) {
+            throw new errorHandler_1.AppError('Verification code has expired. Request a new one.', 400, 'CODE_EXPIRED');
+        }
+        user.emailVerified = true;
+        user.emailVerificationCode = null;
+        user.emailVerificationExpiry = null;
+        await user.save();
+        const jwtSecret = validateJwtConfig();
+        const accessToken = (0, jsonwebtoken_1.sign)({ sub: user.id, email: user.email, plan: user.plan, role: user.role }, jwtSecret, { expiresIn: config_1.config.auth?.jwtExpiry || '15m' });
+        const refreshToken = (0, jsonwebtoken_1.sign)({ sub: user.id, type: 'refresh' }, jwtSecret, { expiresIn: config_1.config.auth?.refreshExpiry || '7d' });
+        // Retrieve the plain API key that was generated at registration — not stored, so issue a new one
+        const apiKey = (0, crypto_2.generateApiKey)();
+        const hashedApiKey = (0, crypto_2.hashApiKey)(apiKey);
+        const apiKeyHashes = user.apiKeyHashes ?? [];
+        apiKeyHashes.push({ hash: hashedApiKey, createdAt: new Date(), lastUsedAt: null });
+        user.apiKeyHashes = apiKeyHashes;
+        await user.save();
+        res.json({
             success: true,
             data: {
                 accessToken,
                 refreshToken,
                 apiKey,
-                user: {
-                    id: user.id,
-                    email: user.email,
-                    plan: user.plan,
-                    name: user.get('name')
-                }
+                user: { id: user.id, email: user.email, plan: user.plan, role: user.role }
             }
         });
+    }
+    catch (error) {
+        next(error);
+    }
+});
+// Resend verification code
+router.post('/resend-verification', async (req, res, next) => {
+    try {
+        const { email } = req.body;
+        if (!email)
+            throw new errorHandler_1.AppError('Email is required', 400, 'VALIDATION_ERROR');
+        const user = await User_1.User.findOne({ email: email.toLowerCase().trim() });
+        if (!user) {
+            // Don't reveal whether user exists
+            res.json({ success: true, data: { message: 'If that email is registered, a new code has been sent.' } });
+            return;
+        }
+        if (user.emailVerified) {
+            throw new errorHandler_1.AppError('Email already verified', 400, 'ALREADY_VERIFIED');
+        }
+        const newCode = Math.floor(100000 + Math.random() * 900000).toString();
+        user.emailVerificationCode = newCode;
+        user.emailVerificationExpiry = new Date(Date.now() + 15 * 60 * 1000);
+        await user.save();
+        EmailService_1.EmailService.sendVerificationCode(email, newCode).catch((err) => logger_1.logger.error('Failed to resend verification email', { email, err }));
+        res.json({ success: true, data: { message: 'A new verification code has been sent to your email.' } });
     }
     catch (error) {
         next(error);
@@ -92,14 +169,65 @@ router.post('/login', (0, validation_1.validateRequest)(types_1.LoginRequestSche
         if (!user) {
             throw new errorHandler_1.AppError('Invalid credentials', 401, 'INVALID_CREDENTIALS');
         }
-        // Check password
         const isValid = await user.comparePassword(password);
         if (!isValid) {
             throw new errorHandler_1.AppError('Invalid credentials', 401, 'INVALID_CREDENTIALS');
         }
-        // FIX: Validate JWT configuration
+        if (!user.emailVerified) {
+            // Resend a fresh code so they can verify
+            const newCode = Math.floor(100000 + Math.random() * 900000).toString();
+            user.emailVerificationCode = newCode;
+            user.emailVerificationExpiry = new Date(Date.now() + 15 * 60 * 1000);
+            await user.save();
+            EmailService_1.EmailService.sendVerificationCode(user.email, newCode).catch(() => { });
+            res.status(403).json({
+                success: false,
+                error: {
+                    code: 'EMAIL_NOT_VERIFIED',
+                    message: 'Please verify your email. A new code has been sent.'
+                }
+            });
+            return;
+        }
+        // Machine ID check — only when logging in from the extension
+        const machineId = req.body?.machineId;
+        if (machineId) {
+            const machineHash = crypto_1.default.createHash('sha256').update(String(machineId)).digest('hex');
+            const existingMachine = user.registeredMachineId ?? null;
+            if (existingMachine && existingMachine !== machineHash) {
+                // This account is already locked to a different machine
+                res.status(403).json({
+                    success: false,
+                    error: {
+                        code: 'MACHINE_MISMATCH',
+                        message: 'This account is already linked to a different device.'
+                    }
+                });
+                return;
+            }
+            if (!existingMachine) {
+                // First extension login — check no other account owns this machine
+                const takenByOther = await User_1.User.findOne({
+                    registeredMachineId: machineHash,
+                    _id: { $ne: user._id }
+                });
+                if (takenByOther) {
+                    res.status(403).json({
+                        success: false,
+                        error: {
+                            code: 'MACHINE_ALREADY_REGISTERED',
+                            message: 'Another account is already linked to this device.'
+                        }
+                    });
+                    return;
+                }
+                // Assign machine to this account
+                user.registeredMachineId = machineHash;
+                await user.save();
+            }
+        }
         const jwtSecret = validateJwtConfig();
-        const accessToken = (0, jsonwebtoken_1.sign)({ sub: user.id, email: user.email, plan: user.plan }, jwtSecret, { expiresIn: config_1.config.auth?.jwtExpiry || '15m' });
+        const accessToken = (0, jsonwebtoken_1.sign)({ sub: user.id, email: user.email, plan: user.plan, role: user.role }, jwtSecret, { expiresIn: config_1.config.auth?.jwtExpiry || '15m' });
         const refreshToken = (0, jsonwebtoken_1.sign)({ sub: user.id, type: 'refresh' }, jwtSecret, { expiresIn: config_1.config.auth?.refreshExpiry || '7d' });
         res.json({
             success: true,
@@ -110,6 +238,7 @@ router.post('/login', (0, validation_1.validateRequest)(types_1.LoginRequestSche
                     id: user.id,
                     email: user.email,
                     plan: user.plan,
+                    role: user.role,
                     name: user.get('name')
                 }
             }
@@ -135,7 +264,7 @@ router.post('/refresh', (0, validation_1.validateRequest)(types_1.RefreshTokenSc
             throw new errorHandler_1.AppError('User not found', 401, 'USER_NOT_FOUND');
         }
         // Generate new access token
-        const accessToken = (0, jsonwebtoken_1.sign)({ sub: user.id, email: user.email, plan: user.plan }, jwtSecret, { expiresIn: config_1.config.auth.jwtExpiry });
+        const accessToken = (0, jsonwebtoken_1.sign)({ sub: user.id, email: user.email, plan: user.plan, role: user.role }, jwtSecret, { expiresIn: config_1.config.auth.jwtExpiry });
         res.json({
             success: true,
             data: { accessToken }
@@ -280,6 +409,50 @@ router.patch('/preferences/notifications', auth_1.authenticate, (0, validation_1
         next(error);
     }
 });
+// Bind extension machine to account (called after browser OAuth login)
+router.post('/bind-machine', auth_1.authenticate, async (req, res, next) => {
+    try {
+        const { machineId } = req.body;
+        if (!machineId) {
+            res.json({ success: true });
+            return;
+        }
+        const userId = req.user?.id;
+        if (!userId)
+            throw new errorHandler_1.AppError('User not authenticated', 401, 'AUTH_REQUIRED');
+        const user = await User_1.User.findById(userId);
+        if (!user)
+            throw new errorHandler_1.AppError('User not found', 404, 'USER_NOT_FOUND');
+        const machineHash = crypto_1.default.createHash('sha256').update(String(machineId)).digest('hex');
+        const existingMachine = user.registeredMachineId ?? null;
+        if (existingMachine && existingMachine !== machineHash) {
+            res.status(403).json({
+                success: false,
+                error: { code: 'MACHINE_MISMATCH', message: 'This account is already linked to a different device.' }
+            });
+            return;
+        }
+        if (!existingMachine) {
+            const takenByOther = await User_1.User.findOne({
+                registeredMachineId: machineHash,
+                _id: { $ne: user._id }
+            });
+            if (takenByOther) {
+                res.status(403).json({
+                    success: false,
+                    error: { code: 'MACHINE_ALREADY_REGISTERED', message: 'Another account is already linked to this device.' }
+                });
+                return;
+            }
+            user.registeredMachineId = machineHash;
+            await user.save();
+        }
+        res.json({ success: true });
+    }
+    catch (error) {
+        next(error);
+    }
+});
 // Generate new API key
 router.post('/api-key', auth_1.authenticate, async (req, res, next) => {
     try {
@@ -293,8 +466,8 @@ router.post('/api-key', auth_1.authenticate, async (req, res, next) => {
             throw new errorHandler_1.AppError('User not found', 404, 'USER_NOT_FOUND');
         }
         // FIX: Generate secure API key and store hash only
-        const apiKey = (0, crypto_1.generateApiKey)();
-        const hashedApiKey = (0, crypto_1.hashApiKey)(apiKey);
+        const apiKey = (0, crypto_2.generateApiKey)();
+        const hashedApiKey = (0, crypto_2.hashApiKey)(apiKey);
         // Add to new format with metadata
         const apiKeyHashes = user.get('apiKeyHashes') ?? [];
         apiKeyHashes.push({

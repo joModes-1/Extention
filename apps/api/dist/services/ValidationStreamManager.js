@@ -49,64 +49,6 @@ const DEFAULT_OPTIONS = {
     maxIssuesPerFile: 100
 };
 // ============================================================================
-// Simple In-Memory Cache (User-Scoped)
-// ============================================================================
-class SimpleCache {
-    cache = new Map();
-    TTL_MS = 5 * 60 * 1000;
-    MAX_SIZE = 2000;
-    lastCleanup = Date.now();
-    MAX_USER_ID_LENGTH = 256;
-    get(filePath, content, userId) {
-        const key = this.generateKey(filePath, content, userId);
-        const entry = this.cache.get(key);
-        if (!entry)
-            return null;
-        if (Date.now() > entry.expiry) {
-            this.cache.delete(key);
-            return null;
-        }
-        // Move to end (LRU) and return defensive copy
-        this.cache.delete(key);
-        this.cache.set(key, entry);
-        return { ...entry.result };
-    }
-    set(filePath, content, result, userId) {
-        // Enforce limits BEFORE inserting to avoid off-by-one
-        this.enforceLimits();
-        const key = this.generateKey(filePath, content, userId);
-        this.cache.set(key, { result: { ...result }, expiry: Date.now() + this.TTL_MS });
-    }
-    enforceLimits() {
-        const now = Date.now();
-        // Periodic background cleanup every 60s
-        if (now - this.lastCleanup > 60000) {
-            for (const [k, v] of this.cache.entries()) {
-                if (now > v.expiry)
-                    this.cache.delete(k);
-            }
-            this.lastCleanup = now;
-        }
-        // Hard cap: LRU eviction
-        while (this.cache.size > this.MAX_SIZE) {
-            const firstKey = this.cache.keys().next().value;
-            if (firstKey)
-                this.cache.delete(firstKey);
-        }
-    }
-    generateKey(filePath, content, userId) {
-        // Limit userId length to prevent DoS
-        const safeUserId = userId.slice(0, this.MAX_USER_ID_LENGTH);
-        return crypto.createHash('sha256')
-            .update(safeUserId)
-            .update(':')
-            .update(filePath)
-            .update(':')
-            .update(content)
-            .digest('hex');
-    }
-}
-// ============================================================================
 // Simple Concurrency Limiter (Per-User)
 // ============================================================================
 class ConcurrencyLimiter {
@@ -114,6 +56,7 @@ class ConcurrencyLimiter {
     queue = new Map();
     limit;
     MAX_QUEUE_DEPTH = 1000;
+    QUEUE_TIMEOUT_MS = 30000; // 30 second timeout for queued requests
     constructor(limit) {
         this.limit = limit;
     }
@@ -126,6 +69,21 @@ class ConcurrencyLimiter {
             this.release(userId);
         }
     }
+    // MAJOR FIX #15: Clear all pending requests for a user (e.g., on session end)
+    clearUserQueue(userId) {
+        const q = this.queue.get(userId);
+        if (q) {
+            // Reject all pending promises with timeout error
+            for (const item of q) {
+                if (item.timeoutId) {
+                    clearTimeout(item.timeoutId);
+                }
+                item.reject(new Error('Request cancelled: session ended'));
+            }
+            this.queue.delete(userId);
+        }
+        this.running.delete(userId);
+    }
     async acquire(userId) {
         const current = this.running.get(userId) || 0;
         if (current < this.limit) {
@@ -136,8 +94,23 @@ class ConcurrencyLimiter {
         if (q && q.length >= this.MAX_QUEUE_DEPTH) {
             return Promise.reject(new Error(`Queue depth exceeded for user ${userId}`));
         }
+        // MAJOR FIX #14: Add timeout to queued promises to prevent memory leaks
         return new Promise((resolve, reject) => {
-            const item = { resolve, reject };
+            const timeoutId = setTimeout(() => {
+                // Remove this item from queue on timeout
+                const userQueue = this.queue.get(userId);
+                if (userQueue) {
+                    const index = userQueue.findIndex(item => item.resolve === resolve);
+                    if (index > -1) {
+                        userQueue.splice(index, 1);
+                        if (userQueue.length === 0) {
+                            this.queue.delete(userId);
+                        }
+                    }
+                }
+                reject(new Error(`Queue timeout: request waited longer than ${this.QUEUE_TIMEOUT_MS}ms`));
+            }, this.QUEUE_TIMEOUT_MS);
+            const item = { resolve, reject, timeoutId };
             if (q) {
                 q.push(item);
             }
@@ -175,7 +148,6 @@ class ConcurrencyLimiter {
 class ValidationStreamManager {
     static instance;
     sessions = new Map();
-    cache = new SimpleCache();
     limiter = new ConcurrencyLimiter(10);
     SESSION_TTL_MS = 60 * 60 * 1000; // 1 hour
     MAX_SESSIONS = 100;
@@ -433,24 +405,7 @@ class ValidationStreamManager {
             if (session.abortController.signal.aborted) {
                 throw new Error('Cancelled');
             }
-            // Check cache if enabled
-            if (options.cacheValidations) {
-                const cached = this.cache.get(file.path, content, session.userId);
-                if (cached) {
-                    cached.cached = true;
-                    this.updateSessionWithResult(session, file, cached, startTime);
-                    await onEvent({
-                        type: 'file-complete',
-                        sessionId: session.sessionId,
-                        filePath: file.path,
-                        relativePath: file.relativePath,
-                        progress: this.calcProgress(session),
-                        result: cached,
-                        timestamp: Date.now()
-                    });
-                    return cached;
-                }
-            }
+            // cacheValidations=false means force a fresh AI call (skipCache=true)
             const result = await (0, orchestrator_1.orchestrateValidation)({
                 content,
                 fileName: file.relativePath,
@@ -458,6 +413,7 @@ class ValidationStreamManager {
                 userId: session.userId,
                 userPlan: session.userPlan,
                 mode: 'sync',
+                skipCache: !options.cacheValidations,
                 preferences: {
                     maxIssues: options.maxIssuesPerFile,
                     privacyMode: 'third-party-allowed'
@@ -475,12 +431,9 @@ class ValidationStreamManager {
                 summary: result.summary,
                 stats: result.stats,
                 latencyMs,
+                cached: result.stats?.cacheHit ?? false,
                 validatedAt: new Date()
             };
-            // Cache if enabled
-            if (options.cacheValidations) {
-                this.cache.set(file.path, content, fileResult, session.userId);
-            }
             this.updateSessionWithResult(session, file, fileResult, startTime);
             await onEvent({
                 type: 'file-complete',

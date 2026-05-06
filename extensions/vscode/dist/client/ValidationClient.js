@@ -43,6 +43,30 @@ const vscode = __importStar(require("vscode"));
 const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
 class ValidationClient {
+    // FIX: Add dispose method for proper cleanup
+    dispose() {
+        // Clear health check timer
+        if (this.healthCheckTimer) {
+            clearInterval(this.healthCheckTimer);
+            this.healthCheckTimer = undefined;
+        }
+        // Close WebSocket connection
+        if (this.socket) {
+            try {
+                this.socket.close();
+            }
+            catch {
+                // ignore
+            }
+            this.socket = undefined;
+        }
+        // Clear job callbacks to prevent memory leaks
+        this.jobCallbacks.clear();
+        // Clear refresh subscribers
+        this.refreshSubscribers = [];
+        // Clear auth manager reference
+        this.authManager = undefined;
+    }
     constructor(config) {
         this.usingFallback = false;
         this.jobCallbacks = new Map();
@@ -54,10 +78,16 @@ class ValidationClient {
         const configuredApiUrl = config.get('apiUrl') || '';
         const normalizedApiUrl = configuredApiUrl.trim().replace(/\/+$/, '');
         this.apiUrl = normalizedApiUrl || 'http://localhost:3000';
+        this.primaryApiUrl = this.apiUrl; // Store primary URL for recovery
         const enableLocalFallback = Boolean(config.get('enableLocalFallback'));
         this.fallbackUrl = enableLocalFallback ? 'http://localhost:3000' : undefined;
-        // Use 'test-api-key' in development if no key is configured
-        this.apiKey = config.get('apiKey') || 'test-api-key';
+        // Validate API key - optional for local development
+        const apiKeyValue = config.get('apiKey');
+        const isLocalDevelopment = this.apiUrl.includes('localhost') || this.apiUrl.includes('127.0.0.1');
+        if (!isLocalDevelopment && (typeof apiKeyValue !== 'string' || !apiKeyValue.trim())) {
+            throw new Error('API key is required for cloud deployments. Please configure aiValidator.apiKey in VS Code settings.');
+        }
+        this.apiKey = (typeof apiKeyValue === 'string' ? apiKeyValue : '') || '';
         this.axios = axios_1.default.create({
             baseURL: `${this.apiUrl}/api/v1`,
             validateStatus: (status) => status < 500
@@ -66,6 +96,12 @@ class ValidationClient {
         this.logFilePath = path.join(process.cwd(), 'validation-extension.log');
         // Add response interceptor to handle connection failures and fallback
         this.axios.interceptors.response.use(response => response, async (error) => {
+            // Track retry count to prevent infinite loops
+            const retryCount = error.config?._retryCount || 0;
+            if (retryCount >= 2) {
+                console.error('[ValidationClient] Max retries exceeded, giving up');
+                return Promise.reject(error);
+            }
             // If connection failed and not already using fallback, try localhost
             if (!this.usingFallback && this.fallbackUrl &&
                 (error.code === 'ECONNREFUSED' ||
@@ -77,9 +113,12 @@ class ValidationClient {
                 this.apiUrl = this.fallbackUrl;
                 // Update axios baseURL to fallback
                 this.axios.defaults.baseURL = `${this.fallbackUrl}/api/v1`;
+                // Start periodic health check to revert to primary when it recovers
+                this.startPrimaryHealthCheck();
                 // Retry the original request with fallback
                 if (error.config) {
                     error.config.baseURL = `${this.fallbackUrl}/api/v1`;
+                    error.config._retryCount = retryCount + 1;
                     return this.axios.request(error.config);
                 }
             }
@@ -125,14 +164,24 @@ class ValidationClient {
             const originalRequest = error.config;
             if (error?.response?.status === 401 && this.authManager && !originalRequest?._retry) {
                 if (this.isRefreshing) {
-                    // Wait for refresh to complete
-                    return new Promise((resolve) => {
-                        this.refreshSubscribers.push((token) => {
+                    // Wait for refresh to complete with timeout and cleanup
+                    return new Promise((resolve, reject) => {
+                        const timeoutId = setTimeout(() => {
+                            // Remove subscriber on timeout
+                            const index = this.refreshSubscribers.indexOf(subscriber);
+                            if (index > -1) {
+                                this.refreshSubscribers.splice(index, 1);
+                            }
+                            reject(new Error('Token refresh timeout'));
+                        }, 30000); // 30 second timeout
+                        const subscriber = (token) => {
+                            clearTimeout(timeoutId);
                             if (originalRequest) {
                                 originalRequest.headers['Authorization'] = `Bearer ${token}`;
                                 resolve(this.axios(originalRequest));
                             }
-                        });
+                        };
+                        this.refreshSubscribers.push(subscriber);
                     });
                 }
                 originalRequest._retry = true;
@@ -155,6 +204,8 @@ class ValidationClient {
                 }
                 catch (refreshError) {
                     console.error('Token refresh failed:', refreshError);
+                    // Clear subscribers on error to prevent hanging
+                    this.refreshSubscribers = [];
                 }
                 finally {
                     this.isRefreshing = false;
@@ -183,6 +234,20 @@ class ValidationClient {
     }
     setAccessToken(token) {
         this.accessToken = token;
+    }
+    getAccessToken() {
+        return this.accessToken;
+    }
+    async getAccessTokenAsync() {
+        if (this.accessToken)
+            return this.accessToken;
+        if (this.authManager) {
+            const token = await this.authManager.getAccessToken();
+            if (token)
+                this.accessToken = token;
+            return token;
+        }
+        return undefined;
     }
     throwIfRateLimited() {
         const now = Date.now();
@@ -213,6 +278,52 @@ class ValidationClient {
         err.status = 429;
         err.retryAfterMs = retryAfterMs;
         throw err;
+    }
+    /**
+
+     * Start periodic health check to detect when primary API recovers
+
+     * and automatically revert from fallback
+
+     */
+    startPrimaryHealthCheck() {
+        // Clear any existing timer
+        if (this.healthCheckTimer) {
+            clearInterval(this.healthCheckTimer);
+        }
+        // Check every 30 seconds
+        this.healthCheckTimer = setInterval(async () => {
+            if (!this.usingFallback || !this.fallbackUrl) {
+                // No longer in fallback mode, stop checking
+                if (this.healthCheckTimer) {
+                    clearInterval(this.healthCheckTimer);
+                    this.healthCheckTimer = undefined;
+                }
+                return;
+            }
+            try {
+                // Try a lightweight health check on primary API
+                const healthUrl = `${this.primaryApiUrl}/health`;
+                const response = await axios_1.default.get(healthUrl, { timeout: 5000 });
+                if (response.status === 200) {
+                    console.log('[ValidationClient] Primary API recovered, reverting from fallback');
+                    // Revert to primary
+                    this.usingFallback = false;
+                    this.apiUrl = this.primaryApiUrl;
+                    this.axios.defaults.baseURL = `${this.primaryApiUrl}/api/v1`;
+                    // Stop health check
+                    if (this.healthCheckTimer) {
+                        clearInterval(this.healthCheckTimer);
+                        this.healthCheckTimer = undefined;
+                    }
+                    vscode.window.showInformationMessage('AI Validator: Connection to primary server restored');
+                }
+            }
+            catch (error) {
+                // Primary still down, continue using fallback
+                console.log('[ValidationClient] Primary API still unavailable, staying on fallback');
+            }
+        }, 30000); // Check every 30 seconds
     }
     writeToLog(level, message, data) {
         try {
@@ -322,6 +433,215 @@ class ValidationClient {
         }
         return resp.data;
     }
+    // Client-side file discovery for remote API support
+    // Scans files locally and returns file list with metadata
+    async discoverFilesLocal(workspaceRoot, maxFiles = 1000, aiModel) {
+        const files = [];
+        const largeFiles = [];
+        const entryPoints = [];
+        const languages = new Map();
+        const SUPPORTED_EXTENSIONS = new Map([
+            ['.ts', 'typescript'], ['.tsx', 'typescript'],
+            ['.js', 'javascript'], ['.jsx', 'javascript'],
+            ['.mjs', 'javascript'], ['.cjs', 'javascript'],
+            ['.py', 'python'], ['.java', 'java'],
+            ['.go', 'go'], ['.rs', 'rust'],
+            ['.cpp', 'cpp'], ['.cc', 'cpp'], ['.cxx', 'cpp'],
+            ['.c', 'c'], ['.cs', 'csharp'],
+            ['.rb', 'ruby'], ['.php', 'php'],
+            ['.swift', 'swift'], ['.kt', 'kotlin'],
+            ['.scala', 'scala'], ['.vue', 'vue'],
+            ['.svelte', 'svelte']
+        ]);
+        const EXCLUDE_PATTERNS = [
+            'node_modules',
+            'bower_components',
+            'jspm_packages',
+            '.pnpm-store',
+            'vendor',
+            'dist',
+            'build',
+            'out',
+            '.output',
+            '.nuxt',
+            '.next',
+            '.vercel',
+            '.serverless',
+            'target',
+            'bin',
+            'obj',
+            'coverage',
+            '.nyc_output',
+            '__pycache__',
+            '.pytest_cache',
+            '.tox',
+            '__tests__',
+            '__mocks__',
+            '__fixtures__',
+            'cypress',
+            'playwright-report',
+            'test-results',
+            'tests',
+            'test',
+            'spec',
+            '*.spec.*',
+            '*.test.*',
+            'e2e',
+            '.git',
+            '.vscode',
+            '.idea',
+            '.cache',
+            '.turbo',
+            '*.log',
+            '*.lock',
+            '*.min.js',
+            '*.min.css',
+            '*.md',
+            '*.markdown',
+            '*.txt',
+            '*.json',
+            '*.yaml',
+            '*.yml',
+            '.env*',
+            '*.png',
+            '*.jpg',
+            '*.jpeg',
+            '*.gif',
+            '*.svg',
+            '*.ico',
+            '*.webp',
+            '*.pdf'
+        ];
+        const ENTRY_PATTERNS = [
+            /index\.(ts|tsx|js|jsx|mjs)$/i,
+            /main\.(ts|tsx|js|jsx|mjs)$/i,
+            /app\.(ts|tsx|js|jsx|mjs)$/i,
+            /server\.(ts|tsx|js|jsx|mjs)$/i,
+            /cli\.(ts|tsx|js|jsx|mjs)$/i
+        ];
+        const MAX_FILE_SIZE = 1024 * 1024; // 1MB
+        function shouldExclude(name, relativePath) {
+            const normalizedPath = relativePath.replace(/\\/g, '/');
+            return EXCLUDE_PATTERNS.some(pattern => {
+                if (pattern.includes('*')) {
+                    const regex = new RegExp(pattern.replace(/\*/g, '.*').replace(/\./g, '\\.'));
+                    return regex.test(name) || regex.test(normalizedPath);
+                }
+                return name === pattern ||
+                    normalizedPath.includes(`/${pattern}/`) ||
+                    (pattern.startsWith('.') && name.startsWith(pattern));
+            });
+        }
+        function detectLanguage(fileName) {
+            const ext = path.extname(fileName).toLowerCase();
+            return SUPPORTED_EXTENSIONS.get(ext) || null;
+        }
+        function isEntryPoint(fileName, relativePath) {
+            const normalizedPath = relativePath.replace(/\\/g, '/');
+            return ENTRY_PATTERNS.some(pattern => pattern.test(normalizedPath));
+        }
+        async function scanDirectory(currentDir, relativeDir) {
+            if (files.length >= maxFiles)
+                return;
+            const fullDirPath = path.join(currentDir, relativeDir);
+            const entries = await fs.promises.readdir(fullDirPath, { withFileTypes: true });
+            for (const entry of entries) {
+                if (files.length >= maxFiles)
+                    break;
+                const relativePath = relativeDir
+                    ? path.join(relativeDir, entry.name)
+                    : entry.name;
+                if (shouldExclude(entry.name, relativePath))
+                    continue;
+                if (entry.isDirectory()) {
+                    await scanDirectory(currentDir, relativePath);
+                }
+                else if (entry.isFile()) {
+                    const fullPath = path.join(currentDir, relativePath);
+                    const stats = await fs.promises.stat(fullPath);
+                    if (stats.size > MAX_FILE_SIZE) {
+                        largeFiles.push({
+                            path: fullPath,
+                            relativePath,
+                            size: stats.size
+                        });
+                        continue;
+                    }
+                    const language = detectLanguage(entry.name);
+                    if (!language)
+                        continue;
+                    try {
+                        const content = await fs.promises.readFile(fullPath, 'utf-8');
+                        files.push({
+                            path: fullPath,
+                            relativePath,
+                            size: stats.size,
+                            language,
+                            content
+                        });
+                        languages.set(language, (languages.get(language) || 0) + 1);
+                        if (isEntryPoint(entry.name, relativePath)) {
+                            entryPoints.push(relativePath);
+                        }
+                    }
+                    catch (err) {
+                        console.warn(`[VillaExtension] Failed to read file: ${fullPath}`, err);
+                    }
+                }
+            }
+        }
+        try {
+            await scanDirectory(workspaceRoot, '');
+        }
+        catch (err) {
+            console.error('[VillaExtension] Failed to scan workspace:', err);
+            throw new Error(`Failed to scan workspace: ${err}`);
+        }
+        const MODEL_PRICING = {
+            'claude-3-opus': { input: 0.015, output: 0.075, description: 'Claude 3 Opus' },
+            'claude-3-sonnet': { input: 0.003, output: 0.015, description: 'Claude 3 Sonnet' },
+            'claude-3-haiku': { input: 0.00025, output: 0.00125, description: 'Claude 3 Haiku' },
+            'gpt-4': { input: 0.03, output: 0.06, description: 'GPT-4' },
+            'gpt-4-turbo': { input: 0.01, output: 0.03, description: 'GPT-4 Turbo' },
+            'gpt-3.5-turbo': { input: 0.0005, output: 0.0015, description: 'GPT-3.5 Turbo' },
+            'groq-llama-3-70b': { input: 0.0007, output: 0.0009, description: 'Groq Llama 3 70B' },
+            'groq-llama-3-8b': { input: 0.0002, output: 0.0002, description: 'Groq Llama 3 8B' },
+            'default': { input: 0.003, output: 0.012, description: 'Default (Sonnet-level)' }
+        };
+        const TOKENS_PER_LINE = 4.5;
+        const totalLines = files.reduce((sum, f) => sum + f.content.split(/\r?\n/).length, 0);
+        const totalSizeBytes = files.reduce((sum, f) => sum + f.size, 0);
+        const normalizedModel = this.normalizeAiModel(aiModel);
+        const pricing = MODEL_PRICING[normalizedModel] || MODEL_PRICING.default;
+        const estimatedInputTokens = totalLines * TOKENS_PER_LINE;
+        const estimatedOutputTokens = files.length * 500;
+        const inputCost = (estimatedInputTokens / 1000) * pricing.input;
+        const outputCost = (estimatedOutputTokens / 1000) * pricing.output;
+        const estimatedCost = Math.round((inputCost + outputCost) * 100) / 100;
+        const estimatedTimeSeconds = Math.round(files.length * 2.5);
+        return {
+            success: true,
+            data: {
+                fileCount: files.length,
+                totalLines,
+                totalSizeBytes,
+                estimatedCost,
+                estimatedTimeSeconds,
+                files,
+                largeFiles,
+                entryPoints,
+                languages: Object.fromEntries(languages),
+                costBreakdown: {
+                    model: normalizedModel,
+                    inputTokens: Math.round(totalLines * 4.5),
+                    outputTokens: files.length * 500,
+                    inputCost: Math.round(inputCost * 1000) / 1000,
+                    outputCost: Math.round(outputCost * 1000) / 1000,
+                    description: pricing.description
+                }
+            }
+        };
+    }
     async createStreamSession(workspaceRoot, filePaths) {
         this.throwIfRateLimited();
         console.log('[VillaExtension] Creating stream session for', filePaths.length, 'files');
@@ -341,6 +661,49 @@ class ValidationClient {
             return this.handle429AndThrow(resp);
         }
         return resp.data;
+    }
+    // Create stream session with file contents (for remote API support)
+    async createStreamSessionWithFiles(files) {
+        this.throwIfRateLimited();
+        console.log('[VillaExtension] Creating stream session with', files.length, 'files (with content)');
+        try {
+            const resp = await this.axios.post('/validate/stream-session-files', {
+                files,
+                userPlan: 'pro',
+                options: {
+                    maxConcurrency: 10,
+                    batchSize: 5,
+                    enablePrioritization: true,
+                    cacheValidations: true,
+                    stopOnError: false
+                }
+            });
+            if (resp.status === 429) {
+                return this.handle429AndThrow(resp);
+            }
+            // Log response for debugging
+            console.log('[VillaExtension] Stream session response:', {
+                status: resp.status,
+                success: resp.data?.success,
+                hasData: !!resp.data?.data,
+                error: resp.data?.error
+            });
+            // Handle non-2xx responses
+            if (resp.status >= 400) {
+                const errorMsg = resp.data?.error?.message || resp.data?.message || `HTTP ${resp.status}`;
+                console.error('[VillaExtension] Stream session failed:', errorMsg);
+                return { success: false, error: errorMsg };
+            }
+            return resp.data;
+        }
+        catch (error) {
+            console.error('[VillaExtension] Stream session error:', error?.message);
+            // Return structured error so caller can check success field
+            return {
+                success: false,
+                error: error?.response?.data?.error?.message || error?.response?.data?.message || error?.message || 'Request failed'
+            };
+        }
     }
     async cancelStream(sessionId) {
         try {
@@ -393,6 +756,63 @@ class ValidationClient {
             this.socket = undefined;
         }
         catch { }
+    }
+    normalizeAiModel(model) {
+        const m = (model || '').toLowerCase();
+        if (!m)
+            return 'default';
+        // Claude models (including newer 3.5 variants)
+        if (m.includes('claude-3') && m.includes('opus'))
+            return 'claude-3-opus';
+        if ((m.includes('claude-3') || m.includes('claude3')) && m.includes('sonnet'))
+            return 'claude-3-sonnet';
+        if ((m.includes('claude-3') || m.includes('claude3')) && m.includes('haiku'))
+            return 'claude-3-haiku';
+        // GPT-4 models (including 4o, 4-turbo, 4o-mini)
+        if (m.includes('gpt-4o-mini') || m.includes('4o-mini'))
+            return 'gpt-4-turbo'; // Similar pricing
+        if (m.includes('gpt-4o') || m.includes('4o'))
+            return 'gpt-4-turbo'; // GPT-4o uses similar pricing tier
+        if (m.includes('gpt-4') && (m.includes('turbo') || m.includes('preview')))
+            return 'gpt-4-turbo';
+        if (m.includes('gpt-4'))
+            return 'gpt-4';
+        // GPT-3.5 models
+        if (m.includes('gpt-3.5') || m.includes('gpt3.5') || m.includes('gpt35'))
+            return 'gpt-3.5-turbo';
+        // Llama models (Groq and others)
+        if (m.includes('llama') && (m.includes('70b') || m.includes('70')))
+            return 'groq-llama-3-70b';
+        if (m.includes('llama') && (m.includes('8b') || m.includes('8') || m.includes('llama3')))
+            return 'groq-llama-3-8b';
+        if (m.includes('llama'))
+            return 'groq-llama-3-70b'; // Default to 70B for unspecified Llama
+        // Gemini models
+        if (m.includes('gemini') && m.includes('pro'))
+            return 'gpt-4-turbo'; // Similar pricing tier
+        if (m.includes('gemini'))
+            return 'gpt-3.5-turbo'; // Flash = cheaper tier
+        return 'default';
+    }
+    async getAiModelForEstimation() {
+        const now = Date.now();
+        if (this.cachedAiModelForEstimation && now - this.cachedAiModelForEstimation.ts < 60000) {
+            return this.cachedAiModelForEstimation.value;
+        }
+        try {
+            const resp = await this.axios.get('/model-providers');
+            const items = resp.data?.data;
+            const first = Array.isArray(items) ? items[0] : undefined;
+            const model = first?.defaultModel || first?.model || first?.name;
+            const normalized = this.normalizeAiModel(model);
+            this.cachedAiModelForEstimation = { value: normalized, ts: now };
+            return normalized;
+        }
+        catch {
+            const normalized = 'default';
+            this.cachedAiModelForEstimation = { value: normalized, ts: now };
+            return normalized;
+        }
     }
 }
 exports.ValidationClient = ValidationClient;

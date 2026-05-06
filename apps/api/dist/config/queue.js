@@ -1,4 +1,37 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.queueEvents = exports.validationWorker = exports.validationQueue = void 0;
 exports.initializeQueue = initializeQueue;
@@ -39,15 +72,21 @@ async function initializeQueue() {
         return;
     }
     try {
-        const maxRetriesPerRequest = Number(process.env.REDIS_MAX_RETRIES_PER_REQUEST) || 1;
-        const connectTimeout = Number(process.env.REDIS_CONNECT_TIMEOUT_MS) || 2000;
+        const connectTimeout = Number(process.env.REDIS_CONNECT_TIMEOUT_MS) || 5000;
+        // Retry forever with capped exponential backoff.
+        // Returning null would permanently close the connection — never do that.
+        const retryStrategy = (times) => Math.min(times * 1000, 30_000);
+        const baseConnection = {
+            ...connection,
+            maxRetriesPerRequest: null, // required by BullMQ — don't reject pending cmds
+            enableReadyCheck: false, // don't stall on LOADING; accept connection as soon as TCP is up
+            connectTimeout,
+            retryStrategy,
+            family: 4 // force IPv4 — Redis Cloud does not listen on IPv6
+        };
         // Initialize validation queue
         exports.validationQueue = new bullmq_1.Queue('validation', {
-            connection: {
-                ...connection,
-                maxRetriesPerRequest,
-                connectTimeout
-            },
+            connection: baseConnection,
             defaultJobOptions: {
                 removeOnComplete: 100,
                 removeOnFail: 1000,
@@ -60,11 +99,7 @@ async function initializeQueue() {
         });
         // Initialize queue events for monitoring
         exports.queueEvents = new bullmq_1.QueueEvents('validation', {
-            connection: {
-                ...connection,
-                maxRetriesPerRequest,
-                connectTimeout
-            }
+            connection: { ...baseConnection }
         });
         const onCompleted = ({ jobId, returnvalue }) => {
             logger_1.logger.info(`Job ${jobId} completed`);
@@ -78,11 +113,64 @@ async function initializeQueue() {
         exports.queueEvents.on('completed', onCompleted);
         exports.queueEvents.on('failed', onFailed);
         exports.queueEvents.on('progress', onProgress);
+        exports.queueEvents.on('error', (err) => logger_1.logger.error('[QueueEvents] Redis error:', err));
+        exports.validationQueue.on('error', (err) => logger_1.logger.error('[Queue] Redis error:', err));
         // Store cleanup callbacks
         cleanupCallbacks.push(() => {
             exports.queueEvents.off('completed', onCompleted);
             exports.queueEvents.off('failed', onFailed);
             exports.queueEvents.off('progress', onProgress);
+        });
+        // Initialize worker to process validation jobs
+        exports.validationWorker = new bullmq_1.Worker('validation', async (job) => {
+            // Use a loose type — BullMQ job data is runtime-only and the queue accepts
+            // fields beyond what ValidationRequest declares (userId, userPlan, etc.)
+            const data = job.data;
+            logger_1.logger.info(`[Worker] Processing job ${job.id}`, { userId: data.userId });
+            await job.updateProgress(10);
+            // Lazy import avoids circular dependency issues at module load time
+            const { orchestrateValidation } = await Promise.resolve().then(() => __importStar(require('../orchestrator')));
+            const result = await orchestrateValidation({
+                content: data.content,
+                fileName: data.fileName,
+                language: data.language,
+                preferences: data.preferences,
+                mode: 'sync',
+                validatorType: data.validatorType,
+                userId: data.userId ?? 'anonymous',
+                userPlan: data.userPlan
+            });
+            await job.updateProgress(100);
+            return result;
+        }, {
+            connection: { ...baseConnection },
+            concurrency: index_1.config.queue.concurrency || 5
+        });
+        exports.validationWorker.on('error', (err) => logger_1.logger.error('[Worker] Redis error:', err));
+        exports.validationWorker.on('completed', (job) => {
+            logger_1.logger.info(`[Worker] Job ${job.id} completed`);
+        });
+        exports.validationWorker.on('failed', async (job, err) => {
+            logger_1.logger.error(`[Worker] Job ${job?.id} failed: ${err.message}`);
+            if (!job)
+                return;
+            const maxAttempts = job.opts?.attempts ?? index_1.config.queue.retryAttempts ?? 3;
+            const allRetriesExhausted = job.attemptsMade >= maxAttempts;
+            // Only refund after all retries are exhausted — not on intermediate failures
+            // that will be retried, to avoid giving the user free retries.
+            if (allRetriesExhausted) {
+                const { creditsDeducted, userId } = job.data;
+                if (creditsDeducted && creditsDeducted > 0 && userId) {
+                    try {
+                        const { CreditService } = await Promise.resolve().then(() => __importStar(require('../services/CreditService')));
+                        await CreditService.addCredits(userId, creditsDeducted);
+                        logger_1.logger.info(`[Worker] Refunded ${creditsDeducted} credits to ${userId} after exhausting retries`);
+                    }
+                    catch (refundErr) {
+                        logger_1.logger.error(`[Worker] Failed to refund credits to ${userId}:`, refundErr);
+                    }
+                }
+            }
         });
         logger_1.logger.info('Queue system initialized');
         isInitialized = true;
@@ -96,6 +184,9 @@ async function closeQueue() {
     // Clean up event listeners
     cleanupCallbacks.forEach(cb => cb());
     cleanupCallbacks = [];
+    if (exports.validationWorker) {
+        await exports.validationWorker.close();
+    }
     if (exports.validationQueue) {
         await exports.validationQueue.close();
     }

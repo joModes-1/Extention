@@ -98,7 +98,9 @@ export interface ValidationStats {
   latencyMs: number;
   validatorsRun: string[];
   aiCalls?: number;
+  /** @deprecated use creditsUsed */
   costEstimate?: number;
+  creditsUsed?: number;       // tokens / 2000, floor-display in UI
   tokensUsed?: number;
   totalTokensUsed?: number;
   // Additional fields used by runner

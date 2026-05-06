@@ -61,6 +61,11 @@ const userSchema = new mongoose_1.Schema({
             expiresAt: { type: Date },
             name: { type: String }
         }],
+    emailVerified: { type: Boolean, default: false },
+    emailVerificationCode: { type: String, default: null },
+    emailVerificationExpiry: { type: Date, default: null },
+    // Locked to the first machine that registers this account
+    registeredMachineId: { type: String, default: null, index: true, sparse: true },
     preferences: {
         privacyMode: {
             type: String,

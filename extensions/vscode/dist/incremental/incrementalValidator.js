@@ -126,6 +126,7 @@ class IncrementalValidator {
         this.cache = new Map();
         this.diagnosticCollection = diagnosticCollection;
         this.previousContent = new Map();
+        this.validationChains = new Map();
         this.config = {
             enabled: true,
             contextLines: 2,
@@ -139,47 +140,74 @@ class IncrementalValidator {
      */
     async validateIncremental(document, fullValidator) {
         const uri = document.uri.toString();
-        const currentContent = document.getText();
-        const previousContent = this.previousContent.get(uri);
-        // If no previous content, run full validation
-        if (!previousContent || !this.config.enabled) {
-            const results = await fullValidator(currentContent);
+        const run = async () => {
+            const currentContent = document.getText();
+            const previousContent = this.previousContent.get(uri);
+            // If no previous content, run full validation
+            if (!previousContent || !this.config.enabled) {
+                const results = await fullValidator(currentContent);
+                this.previousContent.set(uri, currentContent);
+                this.cache.set(uri, {
+                    hash: this.computeHash(currentContent),
+                    content: currentContent,
+                    results,
+                    timestamp: Date.now()
+                });
+                this.updateDiagnostics(document, results);
+                return results;
+            }
+            // Compute diff
+            const input = {
+                originalContent: previousContent,
+                newContent: currentContent,
+                fileName: document.fileName
+            };
+            const diffOutput = this.diffAnalyzer.computeDiff(input);
+            // Check if changes are too large for incremental validation
+            const totalChangedLines = diffOutput.changes.added.length + diffOutput.changes.modified.length;
+            if (totalChangedLines > this.config.maxChangedLines) {
+                // Fall back to full validation
+                const results = await fullValidator(currentContent);
+                this.previousContent.set(uri, currentContent);
+                this.cache.set(uri, {
+                    hash: this.computeHash(currentContent),
+                    content: currentContent,
+                    results,
+                    timestamp: Date.now()
+                });
+                this.updateDiagnostics(document, results);
+                return results;
+            }
+            // Get lines to validate with context
+            const linesToValidate = this.diffAnalyzer.getLinesToValidate(input, this.config.contextLines);
+            // Extract just the changed line numbers (not context lines)
+            const changedLineNumbers = diffOutput.changes.added.map((a) => a.lineNumber)
+                .concat(diffOutput.changes.modified.map((m) => m.lineNumber));
+            // Validate only changed portions (but send full content with range)
+            const partialResults = await this.validateLines(document, linesToValidate, currentContent, // Send FULL content
+            changedLineNumbers, // Tell AI which lines actually changed
+            fullValidator);
+            // Merge with cached results for unchanged portions
+            const mergedResults = this.mergeValidationResults(document, partialResults, diffOutput.affectedRanges);
+            // Update cache and diagnostics
             this.previousContent.set(uri, currentContent);
-            this.updateDiagnostics(document, results);
-            return results;
-        }
-        // Compute diff
-        const input = {
-            originalContent: previousContent,
-            newContent: currentContent,
-            fileName: document.fileName
+            this.cache.set(uri, {
+                hash: this.computeHash(currentContent),
+                content: currentContent,
+                results: mergedResults,
+                timestamp: Date.now()
+            });
+            this.updateDiagnostics(document, mergedResults);
+            return mergedResults;
         };
-        const diffOutput = this.diffAnalyzer.computeDiff(input);
-        // Check if changes are too large for incremental validation
-        const totalChangedLines = diffOutput.changes.added.length +
-            diffOutput.changes.modified.length;
-        if (totalChangedLines > this.config.maxChangedLines) {
-            // Fall back to full validation
-            const results = await fullValidator(currentContent);
-            this.previousContent.set(uri, currentContent);
-            this.updateDiagnostics(document, results);
-            return results;
-        }
-        // Get lines to validate with context
-        const linesToValidate = this.diffAnalyzer.getLinesToValidate(input, this.config.contextLines);
-        // Extract just the changed line numbers (not context lines)
-        const changedLineNumbers = diffOutput.changes.added.map(a => a.lineNumber)
-            .concat(diffOutput.changes.modified.map(m => m.lineNumber));
-        // Validate only changed portions (but send full content with range)
-        const partialResults = await this.validateLines(document, linesToValidate, currentContent, // Send FULL content
-        changedLineNumbers, // Tell AI which lines actually changed
-        fullValidator);
-        // Merge with cached results for unchanged portions
-        const mergedResults = this.mergeValidationResults(document, partialResults, diffOutput.affectedRanges);
-        // Update cache and diagnostics
-        this.previousContent.set(uri, currentContent);
-        this.updateDiagnostics(document, mergedResults);
-        return mergedResults;
+        const next = (this.validationChains.get(uri) || Promise.resolve([])).then(run, run);
+        this.validationChains.set(uri, next);
+        next.finally(() => {
+            if (this.validationChains.get(uri) === next) {
+                this.validationChains.delete(uri);
+            }
+        });
+        return next;
     }
     /**
      * Validate specific lines of the document

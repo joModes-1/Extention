@@ -177,6 +177,16 @@
           "type": "boolean",
           "default": false,
           "description": "If enabled, when the configured API URL is unreachable, fall back to http://localhost:3000."
+        },
+        "aiValidator.provider": {
+          "type": "string",
+          "default": "",
+          "description": "LLM provider used for AI validation (e.g. OpenRouter, Anthropic, OpenAI)"
+        },
+        "aiValidator.model": {
+          "type": "string",
+          "default": "",
+          "description": "LLM model used for AI validation (e.g. anthropic/claude-3-5-sonnet)"
         }
       }
     }

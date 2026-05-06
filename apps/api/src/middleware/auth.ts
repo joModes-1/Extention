@@ -4,7 +4,7 @@ import { config } from '../config';
 import { logger } from '../config/logger';
 import { AppError } from './errorHandler';
 import { User } from '../models/User';
-import { UserPlan } from '@ai-validator/shared/types';
+import { UserPlan, UserRole } from '@ai-validator/shared/types';
 
 // Valid JWT algorithms whitelist
 const ALLOWED_ALGORITHMS: jwt.Algorithm[] = ['HS256'];
@@ -14,9 +14,11 @@ export interface AuthRequest extends Request {
     id: string;
     email: string;
     plan: UserPlan;
+    role: UserRole;
     orgId?: string;
   };
   apiKey?: string;
+  isByok?: boolean;
 }
 
 export async function authenticate(
@@ -47,8 +49,7 @@ export async function authenticate(
         $or: [
           // Legacy: plaintext in apiKeys array (will be migrated)
           { apiKeys: apiKey },
-          // New format: hashed keys with metadata
-          { apiKeyHashes: hashedKey },
+          // New format: query subdocument array using $elemMatch
           { apiKeyHashes: { $elemMatch: { hash: hashedKey, revokedAt: { $exists: false } } } }
         ]
       });
@@ -62,6 +63,7 @@ export async function authenticate(
           id: user.id,
           email: user.email,
           plan: user.plan,
+          role: (user as any).role ?? UserRole.USER,
           orgId: user.orgId
         };
         req.apiKey = apiKey;
@@ -87,6 +89,7 @@ export async function authenticate(
       sub: string;
       email: string;
       plan: UserPlan;
+      role?: UserRole;
       orgId?: string;
     }
     
@@ -109,9 +112,10 @@ export async function authenticate(
       id: user.id,
       email: user.email,
       plan: user.plan,
+      role: (user as any).role ?? UserRole.USER,
       orgId: user.orgId
     };
-    
+
     next();
   } catch (error: any) {
     if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
@@ -139,6 +143,20 @@ export function requirePlan(requiredPlans: UserPlan[]) {
 
     next();
   };
+}
+
+export function requireAdmin(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): void {
+  if (!req.user) {
+    return next(new AppError('Authentication required', 401, 'AUTH_REQUIRED'));
+  }
+  if (req.user.role !== UserRole.ADMIN) {
+    return next(new AppError('Forbidden', 403, 'FORBIDDEN'));
+  }
+  next();
 }
 
 export function optionalAuth(

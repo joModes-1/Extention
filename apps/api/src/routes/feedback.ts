@@ -5,8 +5,33 @@ import { validateRequest } from '../middleware/validation';
 import { Feedback } from '../models/Feedback';
 import { ValidationResult } from '../models/ValidationResult';
 import { AppError } from '../middleware/errorHandler';
+import { EmailService } from '../services/EmailService';
 
 const router: ReturnType<typeof Router> = Router();
+
+// Report an issue — sends an email to the admin inbox
+const reportSchema = z.object({
+  type: z.enum(['bug', 'feature', 'billing', 'other']),
+  title: z.string().min(1).max(200),
+  description: z.string().min(1).max(2000)
+});
+
+router.post('/report', authenticate, validateRequest(reportSchema), async (req: AuthRequest, res, next) => {
+  try {
+    const { type, title, description } = req.body;
+    const user = req.user!;
+    await EmailService.sendIssueReport({
+      fromName: (user as any).name || user.email,
+      fromEmail: user.email,
+      type,
+      title,
+      description
+    });
+    res.json({ success: true, data: { message: 'Report sent' } });
+  } catch (error) {
+    next(error);
+  }
+});
 
 // Submit feedback
 const feedbackSchema = z.object({

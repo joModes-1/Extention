@@ -8,9 +8,10 @@ import {
   BellIcon,
   ChartBarIcon,
   CogIcon,
-  DocumentCheckIcon,
+  ExclamationCircleIcon,
   HomeIcon,
   KeyIcon,
+  ReceiptPercentIcon,
   ShieldCheckIcon,
   UserCircleIcon
 } from '@heroicons/react/24/outline';
@@ -57,7 +58,7 @@ function SidebarSection({ title, children }: { title: string; children: React.Re
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [user, setUser] = useState<{ name?: string; email?: string } | null>(null);
+  const [user, setUser] = useState<{ name?: string; email?: string; role?: string } | null>(null);
 
   useEffect(() => {
     fetch('/api/auth/me')
@@ -110,6 +111,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
           <SidebarSection title="Account">
             <SidebarItem href="/notifications" icon={BellIcon} label="Notifications" active={pathname === '/notifications'} />
+            <SidebarItem href="/billing" icon={ReceiptPercentIcon} label="Billing & Invoices" active={pathname.startsWith('/billing')} />
             <SidebarItem href="/settings" icon={CogIcon} label="Settings" active={pathname === '/settings'} />
           </SidebarSection>
 
@@ -123,6 +125,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             />
             <SidebarItem href="/usage" icon={ChartBarIcon} label="Usage & Plan" active={pathname === '/usage'} />
           </SidebarSection>
+
+          <SidebarSection title="Support">
+            <SidebarItem href="/report-issue" icon={ExclamationCircleIcon} label="Report an Issue" active={pathname === '/report-issue'} />
+          </SidebarSection>
+
+          {user?.role === 'admin' && (
+            <SidebarSection title="Admin">
+              <SidebarItem href="/admin" icon={UserCircleIcon} label="Admin Panel" active={pathname.startsWith('/admin')} />
+            </SidebarSection>
+          )}
         </nav>
 
         <div className="absolute bottom-0 left-0 right-0 border-t border-border p-3">
@@ -144,13 +156,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <div className="text-xs text-muted-foreground">Dashboard</div>
             </div>
 
-            <Link
-              href="/validate"
-              className="inline-flex items-center gap-2 rounded-xl bg-foreground px-4 py-2 text-sm font-medium text-background hover:bg-foreground/90"
-            >
-              <DocumentCheckIcon className="h-4 w-4" />
-              New Validation
-            </Link>
           </div>
         </header>
 

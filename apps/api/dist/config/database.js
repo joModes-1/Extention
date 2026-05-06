@@ -12,7 +12,6 @@ const logger_1 = require("./logger");
 let listenersRegistered = false;
 async function connectDatabase() {
     try {
-        mongoose_1.default.set('bufferCommands', false);
         // FIX: Register event listeners BEFORE connecting to catch all errors consistently
         if (!listenersRegistered) {
             mongoose_1.default.connection.on('connected', () => {

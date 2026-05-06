@@ -189,16 +189,35 @@ export class PrivacyManager {
     }
 
     let redactedContent = content;
+    let offset = 0;
     
     // Sort locations by start position in reverse order
-    const sortedLocations = detection.locations.sort((a, b) => b.start - a.start);
+    // CRITICAL FIX: Filter out overlapping detections to prevent index corruption
+    const sortedLocations = detection.locations
+      .sort((a, b) => a.start - b.start)
+      .filter((loc, idx, arr) => {
+        // Remove overlapping detections - keep the larger one
+        if (idx === 0) return true;
+        const prev = arr[idx - 1];
+        return loc.start >= prev.end; // No overlap
+      })
+      .sort((a, b) => b.start - a.start); // Reverse for safe replacement
 
     for (const location of sortedLocations) {
       const redactedValue = this.getRedactedValue(location.type, location.value);
+      
+      // CRITICAL FIX: Adjust indices based on accumulated offset
+      // Each redaction changes the string length, so we must track offset
+      const adjustedStart = location.start + offset;
+      const adjustedEnd = location.end + offset;
+      const lengthDiff = redactedValue.length - (location.end - location.start);
+      
       redactedContent = 
-        redactedContent.substring(0, location.start) +
+        redactedContent.substring(0, adjustedStart) +
         redactedValue +
-        redactedContent.substring(location.end);
+        redactedContent.substring(adjustedEnd);
+      
+      offset += lengthDiff;
     }
 
     return redactedContent;

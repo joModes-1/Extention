@@ -165,7 +165,9 @@ export class AuthManager {
 
                 email,
 
-                password
+                password,
+
+                machineId: vscode.env.machineId
 
             });
 

@@ -1,7 +1,9 @@
 import { Schema, model, Document } from 'mongoose';
+import { UserPlan } from '@ai-validator/shared/types';
 
 interface ValidationDocument extends Document {
   userId: string;
+  userPlan?: UserPlan;
   workspaceId?: string;
   fileName?: string;
   fileType?: string;
@@ -15,6 +17,7 @@ interface ValidationDocument extends Document {
   completedAt?: Date;
   latencyMs?: number;
   cacheHit: boolean;
+  linesReviewed?: number;
   // FIX: Add TTL for cache invalidation
   expiresAt?: Date;
   costEstimate?: number;
@@ -34,6 +37,11 @@ const validationSchema = new Schema<ValidationDocument>({
   userId: {
     type: String,
     required: true,
+    index: true
+  },
+  userPlan: {
+    type: String,
+    enum: Object.values(UserPlan),
     index: true
   },
   workspaceId: String,
@@ -72,12 +80,10 @@ const validationSchema = new Schema<ValidationDocument>({
     type: Boolean,
     default: false
   },
+  linesReviewed: { type: Number, default: 0 },
   // FIX: TTL field for automatic cache expiration
   expiresAt: {
-    type: Date,
-    index: true,
-    // TTL index will automatically delete documents when expiresAt is reached
-    expireAfterSeconds: 0
+    type: Date
   },
   costEstimate: Number,
   summary: {

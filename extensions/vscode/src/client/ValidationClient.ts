@@ -484,6 +484,20 @@ export class ValidationClient {
 
     }
 
+    async getAccessTokenAsync(): Promise<string | undefined> {
+
+        if (this.accessToken) return this.accessToken;
+
+        if (this.authManager) {
+            const token = await this.authManager.getAccessToken();
+            if (token) this.accessToken = token;
+            return token;
+        }
+
+        return undefined;
+
+    }
+
 
 
     private throwIfRateLimited(): void {

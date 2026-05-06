@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ValidationStreamManager = exports.validationStreamManager = exports.FileDiscoveryService = exports.fileDiscoveryService = exports.FileWatcherService = exports.fileWatcher = void 0;
+exports.queueService = exports.StreamingService = exports.TokenOptimizer = exports.ValidationCache = exports.AbuseProtectionService = exports.CreditService = exports.ValidationStreamManager = exports.validationStreamManager = exports.FileDiscoveryService = exports.fileDiscoveryService = exports.FileWatcherService = exports.fileWatcher = void 0;
 var fileWatcher_1 = require("./fileWatcher");
 Object.defineProperty(exports, "fileWatcher", { enumerable: true, get: function () { return fileWatcher_1.fileWatcher; } });
 Object.defineProperty(exports, "FileWatcherService", { enumerable: true, get: function () { return fileWatcher_1.FileWatcherService; } });
@@ -10,4 +10,16 @@ Object.defineProperty(exports, "FileDiscoveryService", { enumerable: true, get: 
 var ValidationStreamManager_1 = require("./ValidationStreamManager");
 Object.defineProperty(exports, "validationStreamManager", { enumerable: true, get: function () { return ValidationStreamManager_1.validationStreamManager; } });
 Object.defineProperty(exports, "ValidationStreamManager", { enumerable: true, get: function () { return ValidationStreamManager_1.ValidationStreamManager; } });
+var CreditService_1 = require("./CreditService");
+Object.defineProperty(exports, "CreditService", { enumerable: true, get: function () { return CreditService_1.CreditService; } });
+var AbuseProtectionService_1 = require("./AbuseProtectionService");
+Object.defineProperty(exports, "AbuseProtectionService", { enumerable: true, get: function () { return AbuseProtectionService_1.AbuseProtectionService; } });
+var ValidationCache_1 = require("./ValidationCache");
+Object.defineProperty(exports, "ValidationCache", { enumerable: true, get: function () { return ValidationCache_1.ValidationCache; } });
+var TokenOptimizer_1 = require("./TokenOptimizer");
+Object.defineProperty(exports, "TokenOptimizer", { enumerable: true, get: function () { return TokenOptimizer_1.TokenOptimizer; } });
+var StreamingService_1 = require("./StreamingService");
+Object.defineProperty(exports, "StreamingService", { enumerable: true, get: function () { return StreamingService_1.StreamingService; } });
+var QueueService_1 = require("./QueueService");
+Object.defineProperty(exports, "queueService", { enumerable: true, get: function () { return QueueService_1.queueService; } });
 //# sourceMappingURL=index.js.map

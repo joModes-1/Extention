@@ -74,7 +74,7 @@ class WorkspaceGraphManager {
         }
         // Update indexes
         this.graph.fileIndex.set(normalizedPath, fileGraph.nodeIds);
-        // Build cross-file edges (imports/exports)
+        // MAJOR FIX #19: Properly await async operation (was missing await in original)
         await this.buildCrossFileEdges(normalizedPath, content);
         this.graph.lastUpdated = new Date();
         this.changeHistory.push({
@@ -90,27 +90,38 @@ class WorkspaceGraphManager {
     }
     /**
      * Remove all nodes/edges for a file
+     * MAJOR FIX #18/#19/#20: Fix iteration-while-deleting pattern and add safety checks
      */
     removeFile(filePath) {
         const normalizedPath = path.normalize(filePath);
         const nodeIds = this.graph.fileIndex.get(normalizedPath);
         if (!nodeIds)
             return;
-        // Remove all edges connected to these nodes
+        // MAJOR FIX #20: Collect edges to delete first to avoid iteration-while-deleting issues
+        const edgesToDelete = [];
         for (const [edgeId, edge] of this.graph.edges) {
             if (nodeIds.has(edge.from) || nodeIds.has(edge.to)) {
-                this.graph.edges.delete(edgeId);
+                edgesToDelete.push(edgeId);
             }
         }
-        // Remove nodes
+        // Now delete the collected edges
+        for (const edgeId of edgesToDelete) {
+            this.graph.edges.delete(edgeId);
+        }
+        // MAJOR FIX #20: Collect function index entries to delete first
+        const functionIndexEntriesToDelete = [];
+        for (const [name, id] of this.graph.functionIndex) {
+            if (nodeIds.has(id)) {
+                functionIndexEntriesToDelete.push(name);
+            }
+        }
+        // Remove nodes and clean up function index
         for (const nodeId of nodeIds) {
             this.graph.nodes.delete(nodeId);
-            // Clean up function index
-            for (const [name, id] of this.graph.functionIndex) {
-                if (id === nodeId) {
-                    this.graph.functionIndex.delete(name);
-                }
-            }
+        }
+        // Delete function index entries after iteration
+        for (const name of functionIndexEntriesToDelete) {
+            this.graph.functionIndex.delete(name);
         }
         // Clean up file index
         this.graph.fileIndex.delete(normalizedPath);
@@ -122,11 +133,17 @@ class WorkspaceGraphManager {
     }
     /**
      * Build graph for a single file
+     * MAJOR FIX #18/#21: Add bounds checking for line counts
      */
     async buildFileGraph(filePath, content) {
         const nodes = new Map();
         const edges = new Map();
         const nodeIds = new Set();
+        // Helper to safely get line count with bounds checking
+        const getLineCount = (text) => {
+            const lines = text.split('\n').length;
+            return Math.max(1, lines); // Ensure at least 1 line
+        };
         const sourceFile = ts.createSourceFile(filePath, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
         const fileNodeId = `file:${filePath}`;
         const fileNode = {

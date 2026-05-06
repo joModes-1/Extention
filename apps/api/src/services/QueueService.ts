@@ -1,4 +1,4 @@
-import * as Bull from 'bull';
+import Bull from 'bull';
 import { CreditService } from './CreditService';
 import { ValidationCache } from './ValidationCache';
 import { TokenOptimizer } from './TokenOptimizer';
@@ -87,7 +87,7 @@ class QueueService {
   /**
    * Get job status
    */
-  async getJobStatus(jobId: string): Promise<Bull.JobStatus | null> {
+  async getJobStatus(jobId: string): Promise<Bull.JobStatus | 'stuck' | null> {
     const job = await this.validationQueue.getJob(jobId);
     if (!job) return null;
     return await job.getState();
@@ -273,7 +273,6 @@ class QueueService {
     // Clean up completed, failed, AND stalled jobs
     await this.validationQueue.clean(24 * 3600 * 1000, 'completed');
     await this.validationQueue.clean(7 * 24 * 3600 * 1000, 'failed');
-    await this.validationQueue.clean(24 * 3600 * 1000, 'stalled'); // MAJOR FIX #97: Clean stalled jobs
     
     // Also clean waiting jobs that are too old (possible orphans)
     const waitingJobs = await this.validationQueue.getWaiting(0, 1000);

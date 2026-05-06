@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
-export default function PaymentCallbackPage() {
+function PaymentCallbackInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [status, setStatus] = useState<'verifying' | 'success' | 'failed' | 'error'>('verifying');
@@ -91,5 +91,20 @@ export default function PaymentCallbackPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function PaymentCallbackPage() {
+  return (
+    <Suspense fallback={
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="rounded-2xl border border-border bg-background p-10 text-center max-w-md w-full">
+          <div className="text-4xl mb-4">⏳</div>
+          <div className="text-sm font-medium text-muted-foreground">Loading…</div>
+        </div>
+      </div>
+    }>
+      <PaymentCallbackInner />
+    </Suspense>
   );
 }

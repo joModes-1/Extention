@@ -26,11 +26,12 @@ export async function authenticate(
   res: Response,
   next: NextFunction
 ): Promise<void> {
+  let token: string | undefined;
   try {
     const authHeader = req.headers.authorization;
     const queryToken = typeof req.query?.token === 'string' ? req.query.token : undefined;
     // FIX: Properly extract Bearer token, handling edge cases
-    const token = authHeader?.startsWith('Bearer ') 
+    token = authHeader?.startsWith('Bearer ') 
       ? authHeader.slice(7).trimStart() 
       : (req.cookies && typeof req.cookies === 'object' ? req.cookies.accessToken : undefined)
       || queryToken; // Support token in query param for SSE

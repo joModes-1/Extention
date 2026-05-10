@@ -8,6 +8,20 @@ import { config } from '@ai-validator/api/config';
 dotenv.config({ path: path.resolve(__dirname, '../../..', '.env') });
 dotenv.config();
 
+import { loadValidators } from '@ai-validator/api/validators';
+import { validatorManager } from '@ai-validator/api/validators/manager';
+
+async function init() {
+  logger.info('Initializing worker-level validators...');
+  await loadValidators();
+  await validatorManager.initialize();
+  logger.info('Worker validators initialized.');
+}
+
+init().catch(err => {
+  logger.error('Failed to initialize worker validators:', err);
+});
+
 function redisUrlToConnectionOptions(redisUrl: string) {
   const url = new URL(redisUrl);
 

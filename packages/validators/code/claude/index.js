@@ -96,7 +96,7 @@ class AnthropicClaudeValidator extends Validator {
         supportsIncremental: true,
         supportsFixes: true,
         requiresNetwork: true,
-        supportedLanguages: ['*'], // All languages supported - AI can analyze any code
+        supportedLanguages: ['*', 'typescript', 'javascript', 'typescriptreact', 'javascriptreact'], // All languages supported - AI can analyze any code
         supportsRewrite: true
       },
       description: 'Real Anthropic Claude API-powered code validation (supports Anthropic, OpenAI, OpenRouter)'

@@ -74,13 +74,15 @@ export async function getValidatorInstances(): Promise<Validator[]> {
     // Primary AI validator only (Claude)
     'anthropic-claude',
     'claude-validator',
-    'claude-validator-id'
+    'claude-validator-id',
+    'claude'
   ]);
   const allowedNames = new Set<string>([
     'anthropic-claude',
     'claude',
     'anthropic',
-    'claude-validator'
+    'claude-validator',
+    'claude validator'
   ]);
   for (const plugin of plugins as any[]) {
     const pluginId = String(plugin.id ?? '').toLowerCase();

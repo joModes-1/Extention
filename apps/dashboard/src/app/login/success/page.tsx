@@ -25,7 +25,7 @@ function LoginSuccessInner() {
     const userId = searchParams.get('userId');
     
     // Validate redirect URL to prevent open redirect attacks
-    const ALLOWED_PROTOCOLS = ['vscode://', 'vscodium://', 'cursor://', 'windsurf://', 'http://localhost', 'https://localhost'];
+    const ALLOWED_PROTOCOLS = ['vscode://', 'vscodium://', 'cursor://', 'windsurf://', 'antigravity://', 'http://localhost', 'https://localhost'];
     const isValidRedirect = ALLOWED_PROTOCOLS.some(protocol => redirect?.startsWith(protocol));
 
     if (!isValidRedirect) {

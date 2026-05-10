@@ -141,7 +141,7 @@ async function requireAuthAndApiKey(): Promise<boolean> {
             try {
                 const token = await authManager!.ensureValidToken();
                 if (!token) return;
-                const apiUrl = ((configManager!.get('apiUrl') as string) || 'http://localhost:3000').replace(/\/$/, '');
+                const apiUrl = ((configManager!.get('apiUrl') as string) || 'https://extention-4ky7.onrender.com').replace(/\/$/, '');
                 const ctrl = new AbortController();
                 setTimeout(() => ctrl.abort(), 5000);
                 const resp = await fetch(`${apiUrl}/api/v1/usage/credits`, {
@@ -276,7 +276,7 @@ async function ensureInitialized(context: vscode.ExtensionContext): Promise<void
 
             }
 
-            const apiUrl = (configManager?.get('apiUrl') as string) || 'http://localhost:3000';
+            const apiUrl = (configManager?.get('apiUrl') as string) || 'https://extention-4ky7.onrender.com';
 
             statusBar.showLoginPrompt(apiUrl);
 

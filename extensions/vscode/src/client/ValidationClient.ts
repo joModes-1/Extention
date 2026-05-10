@@ -122,18 +122,15 @@ export class ValidationClient {
 
         const normalizedApiUrl = configuredApiUrl.trim().replace(/\/+$/, '');
 
-        // Hard fallback to localhost:3000 — process.env.API_URL is undefined in the
+        // Hard fallback to https://extention-4ky7.onrender.com — process.env.API_URL is undefined in the
         // bundled extension (no DefinePlugin), so without this any empty/missing config
         // would cause requests to be sent to "undefined/api/v1/..." and hang.
-        this.apiUrl = normalizedApiUrl || 'http://localhost:3000';
-
+        this.apiUrl = normalizedApiUrl || 'https://extention-4ky7.onrender.com';
         this.primaryApiUrl = this.apiUrl; // Store primary URL for recovery
-
-
 
         const enableLocalFallback = Boolean(config.get<boolean>('enableLocalFallback'));
 
-        this.fallbackUrl = enableLocalFallback ? 'http://localhost:3000' : undefined;
+        this.fallbackUrl = enableLocalFallback ? 'https://extention-4ky7.onrender.com' : undefined;
 
 
 

@@ -22,6 +22,8 @@ export async function loadValidators(): Promise<void> {
       const entries = fs.readdirSync(codeDir, { withFileTypes: true });
       const dirs = entries.filter(e => e.isDirectory()).map(e => e.name);
       logger.info(`[Validators] Found directories: ${dirs.join(', ')}`);
+    } else {
+      logger.error(`[Validators] CRITICAL: Validator directory NOT found at ${codeDir}`);
     }
     
     const loader = new PluginLoader({
@@ -33,13 +35,18 @@ export async function loadValidators(): Promise<void> {
 
     loaderRef = loader;
 
+    logger.info('[Validators] Calling loader.loadAll()...');
     const validators = await loader.loadAll();
 
     logger.info(`[Validators] Total loaded ${validators.length} validators`);
 
     // Log each loaded validator
     for (const validator of validators) {
-      logger.info(`🔍 Found validator: ${(validator as any).name} (${(validator as any).id})`);
+      logger.info(`🔍 Found validator: ${(validator as any).name || 'unnamed'} (ID: ${(validator as any).id || 'no-id'})`);
+    }
+
+    if (validators.length === 0) {
+      logger.warn('[Validators] NO VALIDATORS LOADED! Check if packages are built and directory structure is correct.');
     }
 
     // Register loaded validators with our registry
@@ -65,12 +72,15 @@ export async function getValidatorInstances(): Promise<Validator[]> {
   // AI-only mode: only run the AI validator (Claude), skip all deterministic validators
   const allowedIds = new Set<string>([
     // Primary AI validator only (Claude)
-    'anthropic-claude'
+    'anthropic-claude',
+    'claude-validator',
+    'claude-validator-id'
   ]);
   const allowedNames = new Set<string>([
     'anthropic-claude',
     'claude',
-    'anthropic'
+    'anthropic',
+    'claude-validator'
   ]);
   for (const plugin of plugins as any[]) {
     const pluginId = String(plugin.id ?? '').toLowerCase();

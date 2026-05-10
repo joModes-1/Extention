@@ -116,7 +116,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     break;
                 case 'openSubscribePage': {
                     const cfg = vscode.workspace.getConfiguration('aiValidator');
-                    const apiUrl = (cfg.get('apiUrl') as string || 'http://localhost:3000').replace(/\/+$/, '');
+                    const apiUrl = (cfg.get('apiUrl') as string || 'https://extention-4ky7.onrender.com').replace(/\/+$/, '');
                     const explicitDashboardUrl = cfg.get('dashboardUrl') as string | undefined;
                     const isProduction = apiUrl.includes('render.com') || apiUrl.includes('vercel.app');
                     const dashUrl = explicitDashboardUrl || (isProduction
@@ -271,7 +271,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 try {
                     const token = await this.authManager.ensureValidToken();
                     if (token) {
-                        let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'http://localhost:3000';
+                        let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'https://extention-4ky7.onrender.com';
                         apiUrl = apiUrl.replace(/\/$/, '');
                         const ctrl = new AbortController();
                         setTimeout(() => ctrl.abort(), 5000);
@@ -322,7 +322,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         try {
             const token = await this.authManager.ensureValidToken();
             if (!token) return;
-            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'http://localhost:3000';
+            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'https://extention-4ky7.onrender.com';
             apiUrl = apiUrl.replace(/\/$/, '');
             const ctrl = new AbortController();
             setTimeout(() => ctrl.abort(), 5000);
@@ -354,7 +354,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             const token = await this.authManager.ensureValidToken();
             if (!token) return null;
 
-            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'http://localhost:3000';
+            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'https://extention-4ky7.onrender.com';
             apiUrl = apiUrl.replace(/\/$/, '');
             
             // Fetch model providers from dashboard with timeout
@@ -406,7 +406,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 maxIssues: config.get('maxIssues') ?? -1,
                 workspaceMaxFiles: config.get('workspaceMaxFiles') ?? 5,
                 workspaceLocalOnly: config.get('workspaceLocalOnly') ?? false,
-                apiUrl: config.get('apiUrl') ?? 'http://localhost:3000'
+                apiUrl: config.get('apiUrl') ?? 'https://extention-4ky7.onrender.com'
             }
         });
     }
@@ -504,7 +504,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 return;
             }
 
-            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'http://localhost:3000';
+            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'https://extention-4ky7.onrender.com';
             apiUrl = apiUrl.replace(/\/$/, '');
             
             const response = await fetch(`${apiUrl}/api/v1/model-providers/models`, {
@@ -551,7 +551,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 return;
             }
 
-            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'http://localhost:3000';
+            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'https://extention-4ky7.onrender.com';
             // Remove trailing slash if present
             apiUrl = apiUrl.replace(/\/$/, '');
             

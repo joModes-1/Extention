@@ -53,18 +53,6 @@ const connection = process.env.REDIS_URL
     };
 
 async function processValidationJob(job: Job) {
-  const { 
-    content, 
-    fileName, 
-    fileType, 
-    language,
-    userId,
-    userPlan,
-    preferences,
-    selectionRanges,
-    validatorType
-  } = job.data;
-
   try {
     // Report progress
     await job.updateProgress({
@@ -73,18 +61,10 @@ async function processValidationJob(job: Job) {
       message: 'Running local validators'
     });
 
-    // Run orchestration
+    // Run orchestration (Pass entire job.data to preserve multiFileMode and fileList)
     const result = await orchestrateValidation({
-      content,
-      fileName,
-      fileType,
-      language,
-      userId,
-      userPlan,
-      mode: 'async',
-      preferences,
-      selectionRanges,
-      validatorType
+      ...job.data,
+      mode: 'async'
     });
 
     // Report completion

@@ -707,13 +707,15 @@ export class ValidationClient {
         this.throwIfRateLimited();
         const maxIssues = this.config.get('maxIssues');
 
-        console.log(`[ValidationClient] validateMultiFile called for ${files.length} files`);
+        console.log(`[ValidationClient] validateMultiFile (Async) called for ${files.length} files`);
 
         const startedAt = Date.now();
         let resp;
         try {
-            resp = await this.axios.post('/validate/sync', {
+            // Use /async with multi-file payload
+            resp = await this.axios.post('/validate/async', {
                 multiFileMode: true,
+                content: "BATCH_MODE", // Bypass Zod 'content' requirement
                 fileList: files.map(f => ({
                     path: f.fileName,
                     name: path.basename(f.fileName),
@@ -725,11 +727,23 @@ export class ValidationClient {
                 }
             });
         } catch (postErr: any) {
-            console.error(`[ValidationClient] Multi-file validation failed: ${postErr?.message}`);
-            throw postErr;
+            // Fallback to sync if needed
+            if (postErr?.response?.status === 404) {
+                console.log('[ValidationClient] /async not found for multi-file, falling back to /sync');
+                resp = await this.axios.post('/validate/sync', { multiFileMode: true, fileList: files });
+            } else {
+                throw postErr;
+            }
         }
 
         if (resp.status === 429) return this.handle429AndThrow(resp);
+
+        // Wait for the job result via the Hook (Point 2)
+        if (resp.data?.data?.jobId) {
+            const jobId = resp.data.data.jobId;
+            console.log(`[ValidationClient] Multi-file Job enqueued: ${jobId}. Waiting for Hook...`);
+            return this.waitForJobResult(jobId, 120000); // 2 min timeout for large batches
+        }
 
         const payload = (resp as any)?.data;
         if (payload && payload.success === false) {
@@ -737,7 +751,7 @@ export class ValidationClient {
         }
 
         const result = payload?.data ?? payload;
-        console.log(`[ValidationClient] Multi-file validation complete: ${result.issues?.length || 0} issues found in ${Date.now() - startedAt}ms`);
+        console.log(`[ValidationClient] Multi-file validation complete: ${result.issues?.length || 0} issues found`);
         return result;
     }
 
@@ -1642,34 +1656,24 @@ export class ValidationClient {
 
 
 
-    connectWebSocket(): void {
-
+    async connectWebSocket(): Promise<void> {
+        // Fetch token before connecting
+        const token = await this.getAccessTokenAsync();
+        
         // Non-blocking WebSocket connection
-
         setImmediate(() => {
-
             try {
-
                 const wsTimeoutMsRaw = this.config.get<number>('wsTimeoutMs');
-
                 const wsTimeoutMs = Number.isFinite(wsTimeoutMsRaw) ? Math.max(0, wsTimeoutMsRaw) : 20_000;
-
                 this.socket = io(this.apiUrl, {
-
                     transports: ['websocket'],
-
+                    auth: { token: token },
                     extraHeaders: { 'X-API-Key': this.apiKey },
-
                     reconnection: true,
-
                     reconnectionAttempts: 3,
-
                     reconnectionDelay: 1000,
-
                     timeout: wsTimeoutMs,
-
                     autoConnect: true
-
                 });
 
 

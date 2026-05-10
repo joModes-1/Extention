@@ -1041,7 +1041,7 @@ export async function orchestrateValidation(
 
     // 2. Generate cache key
     const contentHash = hashContent(
-      redactedContent,
+      options.multiFileMode && options.fileList ? JSON.stringify(options.fileList) : redactedContent,
       options.language,
       '1.0.2', // validator version
       undefined, // rules hash
@@ -1202,7 +1202,7 @@ export async function orchestrateValidation(
           const fileInput = {
             content: normalizeBlankLines(file.content),
             fileName: file.name,
-            language: options.language,
+            language: (file as any).language || options.language,
             options: { maxIssues: options.preferences?.maxIssues || 200 }
           };
           

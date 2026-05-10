@@ -704,12 +704,33 @@ export class ValidationClient {
 
 
     async validateSync(request: ValidationRequest): Promise<ValidationResult> {
-
         this.throwIfRateLimited();
-
         const maxIssues = this.config.get('maxIssues');
 
+        // BYPASS BACKEND IF LOCAL KEY IS PRESENT (CLINE-STYLE)
+        const localApiKey = this.config.get<string>('apiKey');
+        const localProvider = this.config.get<string>('provider');
+        const localModel = this.config.get<string>('model');
 
+        if (localApiKey && localApiKey.trim().length > 10 && localProvider) {
+            console.log(`[ValidationClient] BYOK Detected (${localProvider}). Performing local validation...`);
+            try {
+                const { LocalAIClient } = require('./LocalAIClient');
+                const localClient = new LocalAIClient(localProvider, localApiKey, localModel);
+                const result = await localClient.validateLocally({
+                    ...request,
+                    preferences: {
+                        ...request.preferences,
+                        maxIssues: maxIssues === -1 ? undefined : maxIssues
+                    }
+                });
+                console.log(`[ValidationClient] Local validation complete: ${result.issues?.length || 0} issues found`);
+                return result;
+            } catch (localErr: any) {
+                console.error(`[ValidationClient] Local validation failed, falling back to backend: ${localErr.message}`);
+                // Fall through to standard backend validation if local fails
+            }
+        }
 
         console.log(`[VillaExtension] validateSync called for: ${request.fileName}`);
 

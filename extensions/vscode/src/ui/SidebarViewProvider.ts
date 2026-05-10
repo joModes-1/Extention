@@ -1804,28 +1804,38 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 }
             }
 
+            // AUTO-CLOSE logic: If we are fully authenticated and have a key, close all popups/overlays
+            if (isAuthenticated && hasApiKey) {
+                hideInlineAuthRequired();
+                hidePanel('account-panel');
+                hidePanel('settings-panel');
+            } else if (isAuthenticated && !hasApiKey) {
+                // If logged in but missing key, make sure the overlay is showing the key side
+                showInlineAuthRequired(true, false, false);
+            }
+
             const notLoggedIn = document.getElementById('auth-not-logged-in');
             const noApiKey = document.getElementById('auth-no-api-key');
             const authenticated = document.getElementById('auth-authenticated');
 
             // Hide all states first
-            notLoggedIn.style.display = 'none';
-            noApiKey.style.display = 'none';
-            authenticated.style.display = 'none';
+            if (notLoggedIn) notLoggedIn.style.display = 'none';
+            if (noApiKey) noApiKey.style.display = 'none';
+            if (authenticated) authenticated.style.display = 'none';
 
             if (!isAuthenticated) {
                 // State 1: Not logged in
-                notLoggedIn.style.display = 'block';
+                if (notLoggedIn) notLoggedIn.style.display = 'block';
             } else if (!hasApiKey) {
                 // State 2: Logged in but no API key
-                noApiKey.style.display = 'block';
+                if (noApiKey) noApiKey.style.display = 'block';
                 const emailEl = document.getElementById('account-email-no-key');
                 if (emailEl && user) {
                     emailEl.textContent = user.email || user.name || 'User';
                 }
             } else {
                 // State 3: Fully authenticated
-                authenticated.style.display = 'block';
+                if (authenticated) authenticated.style.display = 'block';
                 const emailEl = document.getElementById('account-email');
                 if (emailEl && user) {
                     emailEl.textContent = user.email || user.name || 'User';

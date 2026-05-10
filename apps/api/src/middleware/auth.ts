@@ -119,8 +119,19 @@ export async function authenticate(
     next();
   } catch (error: any) {
     if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
+      logger.warn('Authentication failed: Invalid or expired token', {
+        errorName: error.name,
+        errorMessage: error.message,
+        tokenSnippet: token ? `${token.substring(0, 10)}...${token.substring(token.length - 10)}` : 'null',
+        path: req.path
+      });
       return next(new AppError('Invalid or expired token', 401, 'INVALID_TOKEN'));
     }
+    logger.error('Authentication error:', {
+      error: error.message,
+      stack: error.stack,
+      path: req.path
+    });
     next(error);
   }
 }

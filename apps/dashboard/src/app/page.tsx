@@ -1,10 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   ArrowRightIcon,
-  ChevronDownIcon,
   BookOpenIcon,
   CommandLineIcon,
   DocumentTextIcon,
@@ -17,57 +16,6 @@ import {
   LockClosedIcon,
 } from '@heroicons/react/24/outline';
 import clsx from 'clsx';
-
-function NavDropdown({
-  label,
-  items,
-  isOpen,
-  onToggle
-}: {
-  label: string;
-  items: { label: string; href: string; description?: string; icon?: React.ReactNode }[];
-  isOpen: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <div className="relative">
-      <button
-        onMouseEnter={() => onToggle()}
-        className="flex items-center gap-1 px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-      >
-        {label}
-        <ChevronDownIcon className={clsx('h-4 w-4 transition-transform', isOpen && 'rotate-180')} />
-      </button>
-      {isOpen && (
-        <div
-          className="absolute top-full left-0 mt-2 w-72 rounded-2xl border border-border bg-background/95 backdrop-blur-xl p-2 shadow-2xl z-50 animate-in fade-in slide-in-from-top-2"
-          onMouseLeave={() => onToggle()}
-        >
-          <div className="p-2 mb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/60">
-            Resources & Tools
-          </div>
-          {items.map((item, idx) => (
-            <Link
-              key={idx}
-              href={item.href}
-              className="flex items-start gap-4 rounded-xl px-3 py-3 hover:bg-secondary transition-all"
-            >
-              <div className="mt-1 flex h-9 w-9 items-center justify-center rounded-lg bg-secondary/50 text-foreground">
-                {item.icon}
-              </div>
-              <div>
-                <div className="text-sm font-semibold text-foreground">{item.label}</div>
-                {item.description && (
-                  <div className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{item.description}</div>
-                )}
-              </div>
-            </Link>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 function VSCodeMockup() {
   return (
@@ -152,50 +100,6 @@ function VSCodeMockup() {
 }
 
 export default function HomePage() {
-  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  const featureItems = [
-    {
-      label: 'Intelligent Code Review',
-      href: '#features',
-      description: 'Human-like analysis of logic and architecture',
-      icon: <SparklesIcon className="h-5 w-5 text-amber-500" />
-    },
-    {
-      label: 'Seamless Integration',
-      href: '#features',
-      description: 'Works inside VS Code with minimal friction',
-      icon: <CommandLineIcon className="h-5 w-5 text-blue-500" />
-    },
-    {
-      label: 'Zero-Config Setup',
-      href: '#features',
-      description: 'Start reviewing in under 60 seconds',
-      icon: <CheckIcon className="h-5 w-5 text-green-500" />
-    }
-  ];
-
-  const docItems = [
-    {
-      label: 'Quick Start',
-      href: '/docs/getting-started',
-      description: 'Get Villa Code running in minutes',
-      icon: <BookOpenIcon className="h-5 w-5 text-purple-500" />
-    },
-    {
-      label: 'VS Code Extension',
-      href: '/docs/vscode-extension',
-      description: 'Deep dive into features and shortcuts',
-      icon: <CommandLineIcon className="h-5 w-5 text-blue-500" />
-    },
-    {
-      label: 'Architecture Guide',
-      href: '/docs/api-reference',
-      description: 'How Villa Code processes your data',
-      icon: <DocumentTextIcon className="h-5 w-5 text-green-500" />
-    }
-  ];
 
   return (
     <div className="min-h-screen bg-background selection:bg-blue-500/30 selection:text-blue-200">

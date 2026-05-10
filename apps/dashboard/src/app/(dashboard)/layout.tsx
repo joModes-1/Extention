@@ -116,7 +116,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </SidebarSection>
 
           <SidebarSection title="System">
-            <SidebarItem href="/health" icon={ShieldCheckIcon} label="Health Status" active={pathname === '/health'} />
+            <SidebarItem href="/health" icon={ChartBarIcon} label="Health Status" active={pathname === '/health'} />
             <SidebarItem
               href="/model-providers"
               icon={KeyIcon}
@@ -152,7 +152,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <header className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur px-6 py-4">
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-sm font-semibold text-foreground">AI Validator</div>
+              <div className="text-sm font-semibold text-foreground">Villa Code</div>
               <div className="text-xs text-muted-foreground">Dashboard</div>
             </div>
 

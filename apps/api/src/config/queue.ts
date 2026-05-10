@@ -74,8 +74,9 @@ export async function initializeQueue(): Promise<void> {
     validationQueue = new Queue('validation', {
       connection: baseConnection,
       defaultJobOptions: {
-        removeOnComplete: 100,
-        removeOnFail: 1000,
+        // Keep only a small number of finished jobs to avoid Redis growth
+        removeOnComplete: { count: 10 },
+        removeOnFail: { count: 10 },
         attempts: config.queue.retryAttempts,
         backoff: {
           type: 'exponential',
@@ -89,8 +90,14 @@ export async function initializeQueue(): Promise<void> {
       connection: { ...baseConnection }
     });
 
-    const onCompleted = ({ jobId, returnvalue }: { jobId: string; returnvalue: unknown }) => {
-      logger.info(`Job ${jobId} completed`);
+    const onCompleted = ({ jobId }: { jobId: string; returnvalue: unknown }) => {
+      // NOTE: Do NOT remove the job here.
+      // waitUntilFinished() in the route handler subscribes to this same 'completed'
+      // event and then calls validationQueue.getJob() to read returnvalue as a fallback.
+      // Removing the job here creates a race where the job record is gone before the
+      // route handler can retrieve it — causing false "queue busy" 503 errors.
+      // Cleanup is handled automatically by removeOnComplete: { count: 10 }.
+      logger.info(`[Queue] Job ${jobId} completed successfully`);
     };
     const onFailed = ({ jobId, failedReason }: { jobId: string; failedReason: string }) => {
       logger.error(`Job ${jobId} failed: ${failedReason}`);
@@ -113,10 +120,33 @@ export async function initializeQueue(): Promise<void> {
       queueEvents.off('progress', onProgress);
     });
 
+    // Startup cleanup: remove old/waiting jobs that could be orphaned from prior runs
+    try {
+      const CLEANUP_AGE_MS = Number(process.env.QUEUE_CLEANUP_AGE_MS) || 7 * 24 * 3600 * 1000;
+      // Fetch a bounded number of jobs to avoid blocking startup
+      const completedJobs = await validationQueue.getJobs(['completed'], 0, 1000);
+      for (const job of completedJobs) {
+        if (Date.now() - (job.timestamp || 0) > CLEANUP_AGE_MS) {
+          if (job.id) await validationQueue.remove(job.id);
+        }
+      }
+
+      const waitingJobs = await validationQueue.getJobs(['waiting', 'delayed'], 0, 1000);
+      for (const job of waitingJobs) {
+        if (Date.now() - (job.timestamp || 0) > CLEANUP_AGE_MS) {
+          if (job.id) await validationQueue.remove(job.id);
+        }
+      }
+
+      logger.info('[Queue] Startup cleanup completed');
+    } catch (err: any) {
+      logger.error('[Queue] Startup cleanup failed:', err);
+    }
+
     // Initialize worker to process validation jobs
+    // No execution timeout — let AI validators (Claude, etc.) run to completion
+    // regardless of how long they take. The worker slot stays occupied until done.
     validationWorker = new Worker('validation', async (job) => {
-      // Use a loose type — BullMQ job data is runtime-only and the queue accepts
-      // fields beyond what ValidationRequest declares (userId, userPlan, etc.)
       const data = job.data as Record<string, any>;
       logger.info(`[Worker] Processing job ${job.id}`, { userId: data.userId });
 

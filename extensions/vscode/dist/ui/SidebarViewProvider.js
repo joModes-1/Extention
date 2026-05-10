@@ -131,7 +131,7 @@ class SidebarViewProvider {
                     break;
                 case 'openSubscribePage': {
                     const cfg = vscode.workspace.getConfiguration('aiValidator');
-                    const apiUrl = (cfg.get('apiUrl') || 'http://localhost:3000').replace(/\/+$/, '');
+                    const apiUrl = (cfg.get('apiUrl') || process.env.API_URL).replace(/\/+$/, '');
                     const explicitDashboardUrl = cfg.get('dashboardUrl');
                     const isProduction = apiUrl.includes('render.com') || apiUrl.includes('vercel.app');
                     const dashUrl = explicitDashboardUrl || (isProduction
@@ -268,7 +268,7 @@ class SidebarViewProvider {
                 try {
                     const token = await this.authManager.ensureValidToken();
                     if (token) {
-                        let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') || 'http://localhost:3000';
+                        let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') || process.env.API_URL;
                         apiUrl = apiUrl.replace(/\/$/, '');
                         const ctrl = new AbortController();
                         setTimeout(() => ctrl.abort(), 5000);
@@ -320,7 +320,7 @@ class SidebarViewProvider {
             const token = await this.authManager.ensureValidToken();
             if (!token)
                 return;
-            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') || 'http://localhost:3000';
+            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') || process.env.API_URL;
             apiUrl = apiUrl.replace(/\/$/, '');
             const ctrl = new AbortController();
             setTimeout(() => ctrl.abort(), 5000);
@@ -353,7 +353,7 @@ class SidebarViewProvider {
             const token = await this.authManager.ensureValidToken();
             if (!token)
                 return null;
-            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') || 'http://localhost:3000';
+            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') || process.env.API_URL;
             apiUrl = apiUrl.replace(/\/$/, '');
             // Fetch model providers from dashboard with timeout
             const controller = new AbortController();
@@ -398,7 +398,7 @@ class SidebarViewProvider {
                 maxIssues: config.get('maxIssues') ?? -1,
                 workspaceMaxFiles: config.get('workspaceMaxFiles') ?? 5,
                 workspaceLocalOnly: config.get('workspaceLocalOnly') ?? false,
-                apiUrl: config.get('apiUrl') ?? 'http://localhost:3000'
+                apiUrl: config.get('apiUrl') ?? process.env.API_URL
             }
         });
     }
@@ -488,7 +488,7 @@ class SidebarViewProvider {
                 this.view?.webview.postMessage({ command: 'modelFetchError', message: 'Not authenticated' });
                 return;
             }
-            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') || 'http://localhost:3000';
+            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') || process.env.API_URL;
             apiUrl = apiUrl.replace(/\/$/, '');
             const response = await fetch(`${apiUrl}/api/v1/model-providers/models`, {
                 method: 'POST',
@@ -531,7 +531,7 @@ class SidebarViewProvider {
                 vscode.window.showErrorMessage('Not authenticated');
                 return;
             }
-            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') || 'http://localhost:3000';
+            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') || process.env.API_URL;
             // Remove trailing slash if present
             apiUrl = apiUrl.replace(/\/$/, '');
             // Save the model provider to backend

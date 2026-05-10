@@ -38,8 +38,11 @@ export async function runValidators(
 
   const envTimeoutRaw = process.env.VALIDATOR_TIMEOUT_MS;
   const envTimeoutMs = envTimeoutRaw ? Number(envTimeoutRaw) : NaN;
+  // No timeout - let validators run as long as needed
+  const DEFAULT_TIMEOUT_MS = 0;
   const effectiveTimeout =
-    !Number.isNaN(envTimeoutMs) && envTimeoutMs > 0 && envTimeoutMs <= MAX_TIMEOUT_MS ? envTimeoutMs : timeout;
+    !Number.isNaN(envTimeoutMs) && envTimeoutMs > 0 && envTimeoutMs <= MAX_TIMEOUT_MS ? envTimeoutMs :
+    timeout > 0 ? timeout : DEFAULT_TIMEOUT_MS;
   const timeoutsEnabled = effectiveTimeout > 0;
   logger.info('Runner timeout config', { timeoutMs: effectiveTimeout, timeoutsEnabled, layeredMode, chunkedMode });
 
@@ -282,7 +285,8 @@ async function runLayeredValidation(
       timeout: (() => {
         const envTimeoutRaw = process.env.VALIDATOR_TIMEOUT_MS;
         const envTimeoutMs = envTimeoutRaw ? Number(envTimeoutRaw) : NaN;
-        return !Number.isNaN(envTimeoutMs) && envTimeoutMs > 0 && envTimeoutMs <= MAX_TIMEOUT_MS ? envTimeoutMs : 0;
+        const DEFAULT_TIMEOUT_MS = 30000;
+        return !Number.isNaN(envTimeoutMs) && envTimeoutMs > 0 && envTimeoutMs <= MAX_TIMEOUT_MS ? envTimeoutMs : DEFAULT_TIMEOUT_MS;
       })()
     }
   );
@@ -492,7 +496,7 @@ Report genuine errors or quality issues. If no issues remain, return empty issue
       aiContext, 
       {
         maxConcurrency: 3, // Run up to 3 AI models in parallel
-        timeout: 0
+        timeout: 30000
       }
     );
     

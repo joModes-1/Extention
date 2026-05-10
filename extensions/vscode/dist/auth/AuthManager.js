@@ -232,7 +232,7 @@ class AuthManager {
         try {
             const response = await axios_1.default.post(`${this.apiUrl}/api/v1/auth/refresh`, {
                 refreshToken
-            });
+            }, { timeout: 10000 });
             if (response.data?.success && response.data?.data?.accessToken) {
                 const newAccessToken = response.data.data.accessToken;
                 await this.context.secrets.store('aiValidator.accessToken', newAccessToken);

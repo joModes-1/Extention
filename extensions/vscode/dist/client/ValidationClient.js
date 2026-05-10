@@ -77,20 +77,18 @@ class ValidationClient {
         this.config = config;
         const configuredApiUrl = config.get('apiUrl') || '';
         const normalizedApiUrl = configuredApiUrl.trim().replace(/\/+$/, '');
-        this.apiUrl = normalizedApiUrl || 'http://localhost:3000';
+        this.apiUrl = normalizedApiUrl || process.env.API_URL;
         this.primaryApiUrl = this.apiUrl; // Store primary URL for recovery
         const enableLocalFallback = Boolean(config.get('enableLocalFallback'));
-        this.fallbackUrl = enableLocalFallback ? 'http://localhost:3000' : undefined;
+        this.fallbackUrl = enableLocalFallback ? process.env.API_URL : undefined;
         // Validate API key - optional for local development
         const apiKeyValue = config.get('apiKey');
         const isLocalDevelopment = this.apiUrl.includes('localhost') || this.apiUrl.includes('127.0.0.1');
-        if (!isLocalDevelopment && (typeof apiKeyValue !== 'string' || !apiKeyValue.trim())) {
-            throw new Error('API key is required for cloud deployments. Please configure aiValidator.apiKey in VS Code settings.');
-        }
         this.apiKey = (typeof apiKeyValue === 'string' ? apiKeyValue : '') || '';
         this.axios = axios_1.default.create({
             baseURL: `${this.apiUrl}/api/v1`,
-            validateStatus: (status) => status < 500
+            validateStatus: (status) => status < 500,
+            timeout: 60000
         });
         // Set up log file path (same folder as workspace)
         this.logFilePath = path.join(process.cwd(), 'validation-extension.log');
@@ -131,31 +129,14 @@ class ValidationClient {
             catch { }
             return Promise.reject(error);
         });
-        // Add request interceptor to set auth headers (with proactive token refresh)
-        this.axios.interceptors.request.use(async (config) => {
-            console.log('[ValidationClient] Request interceptor - checking auth...');
-            // Try to get a valid token (proactively refresh if needed)
-            if (this.authManager) {
-                console.log('[ValidationClient] AuthManager exists, calling ensureValidToken...');
-                const validToken = await this.authManager.ensureValidToken();
-                if (validToken) {
-                    this.accessToken = validToken;
-                    console.log('[ValidationClient] Got valid token');
-                }
-                else {
-                    console.log('[ValidationClient] No valid token returned');
-                }
-            }
-            else {
-                console.log('[ValidationClient] No authManager set!');
-            }
+        // Add request interceptor to attach auth headers synchronously.
+        // No network calls here — expired tokens are handled by the 401 response interceptor below.
+        this.axios.interceptors.request.use((config) => {
             if (this.accessToken) {
                 config.headers['Authorization'] = `Bearer ${this.accessToken}`;
-                console.log('[ValidationClient] Using Bearer token');
             }
             else {
                 config.headers['X-API-Key'] = this.apiKey;
-                console.log('[ValidationClient] Using API key fallback');
             }
             return config;
         });

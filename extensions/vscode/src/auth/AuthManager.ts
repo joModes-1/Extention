@@ -276,13 +276,7 @@ export class AuthManager {
             const parts = token.split('.');
             if (parts.length !== 3) return null;
 
-            // FIX: Handle URL-safe base64 encoding used in JWT
-            const base64Payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-            // Add padding if needed
-            const padding = 4 - (base64Payload.length % 4);
-            const paddedPayload = padding !== 4 ? base64Payload + '='.repeat(padding) : base64Payload;
-
-            const payload = JSON.parse(Buffer.from(paddedPayload, 'base64').toString());
+            const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString());
             return payload as TokenPayload;
         } catch (e) {
             console.error('[AuthManager] Token decode failed:', e);
@@ -371,7 +365,7 @@ export class AuthManager {
 
                 refreshToken
 
-            });
+            }, { timeout: 10000 });
 
 
 

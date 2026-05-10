@@ -59,9 +59,10 @@ export const config: Config = {
     dbName: process.env.DB_NAME || 'ai_validator'
   },
   redis: {
-    host: process.env.REDIS_HOST || 'localhost',
-    port: parseInt(process.env.REDIS_PORT || '6379'),
-    password: process.env.REDIS_PASSWORD,
+    // Use .env values directly for Redis Cloud connection
+    host: process.env.REDIS_HOST || 'redis-15687.crce214.us-east-1-3.ec2.cloud.redislabs.com',
+    port: parseInt(process.env.REDIS_PORT || '15687'),
+    password: process.env.REDIS_PASSWORD || 'H2o685C6Kx6XLsHMIIpyEbsUxTwMSUGr',
     db: parseInt(process.env.REDIS_DB || '0')
   },
   queue: {

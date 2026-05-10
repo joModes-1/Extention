@@ -46,8 +46,8 @@ class QueueService {
           type: 'exponential',
           delay: QueueService.BACKOFF_DELAY
         },
-        removeOnComplete: 100,
-        removeOnFail: 50
+        removeOnComplete: 10,    // Keep only last 10 completed jobs
+        removeOnFail: 10      // Keep only last 10 failed jobs
       },
       limiter: {
         max: 5,        // Max 5 jobs per second

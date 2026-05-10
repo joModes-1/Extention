@@ -2,6 +2,18 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { 
+  ArrowLeftIcon, 
+  PaperAirplaneIcon, 
+  CheckCircleIcon, 
+  ExclamationCircleIcon,
+  BugAntIcon,
+  LightBulbIcon,
+  CreditCardIcon,
+  ChatBubbleLeftRightIcon
+} from '@heroicons/react/24/outline';
+import clsx from 'clsx';
 
 export default function ReportIssuePage() {
   const router = useRouter();
@@ -28,85 +40,158 @@ export default function ReportIssuePage() {
     }
   };
 
+  const types = [
+    { id: 'bug', label: 'Bug Report', icon: BugAntIcon, color: 'text-red-500', bg: 'bg-red-500/10' },
+    { id: 'feature', label: 'Feature Idea', icon: LightBulbIcon, color: 'text-amber-500', bg: 'bg-amber-500/10' },
+    { id: 'billing', label: 'Billing Issue', icon: CreditCardIcon, color: 'text-emerald-500', bg: 'bg-emerald-500/10' },
+    { id: 'other', label: 'Other', icon: ChatBubbleLeftRightIcon, color: 'text-blue-500', bg: 'bg-blue-500/10' }
+  ];
+
   return (
-    <div className="mx-auto max-w-lg px-6 py-12">
-      <button
-        onClick={() => router.back()}
-        className="mb-6 flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-      >
-        ← Back
-      </button>
-
-      <h1 className="text-2xl font-semibold text-foreground">Report an Issue</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Found a bug, have a feature idea, or a billing question? Send it directly to our inbox.
-      </p>
-
-      {status === 'sent' ? (
-        <div className="mt-10 rounded-2xl border border-border bg-background p-10 text-center">
-          <div className="text-4xl">✅</div>
-          <div className="mt-3 text-base font-semibold text-foreground">Report sent!</div>
-          <div className="mt-1 text-sm text-muted-foreground">We&apos;ll review it and get back to you shortly.</div>
+    <div className="min-h-screen bg-background selection:bg-blue-500/30 py-12 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-2xl">
+        {/* Navigation */}
+        <nav className="mb-12">
           <button
-            onClick={() => { setStatus('idle'); setForm({ type: 'bug', title: '', description: '' }); }}
-            className="mt-6 rounded-xl border border-border bg-background px-5 py-2 text-sm font-medium text-foreground hover:bg-secondary"
+            onClick={() => router.back()}
+            className="group flex items-center gap-2 text-xs font-black uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors"
           >
-            Send another
+            <ArrowLeftIcon className="h-4 w-4 group-hover:-translate-x-1 transition-transform" />
+            Back to previous
           </button>
+        </nav>
+
+        {/* Header */}
+        <div className="mb-12">
+          <h1 className="text-4xl font-black tracking-tight text-foreground sm:text-6xl mb-6">
+            Help us <span className="text-gradient">Improve</span>
+          </h1>
+          <p className="text-lg text-muted-foreground leading-relaxed">
+            Your feedback directly shapes the future of Villa Code Reviewer. 
+            Whether it's a bug or a brilliant idea, we're listening.
+          </p>
         </div>
-      ) : (
-        <div className="mt-8 rounded-2xl border border-border bg-background p-6">
-          <div className="mb-4">
-            <label className="mb-1.5 block text-xs font-medium text-muted-foreground uppercase tracking-wide">Type</label>
-            <select
-              value={form.type}
-              onChange={(e) => setForm(f => ({ ...f, type: e.target.value }))}
-              className="w-full rounded-xl border border-border bg-secondary px-3 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-foreground/20"
-            >
-              <option value="bug">Bug</option>
-              <option value="feature">Feature Request</option>
-              <option value="billing">Billing</option>
-              <option value="other">Other</option>
-            </select>
-          </div>
 
-          <div className="mb-4">
-            <label className="mb-1.5 block text-xs font-medium text-muted-foreground uppercase tracking-wide">Title</label>
-            <input
-              type="text"
-              placeholder="Short summary of the issue"
-              value={form.title}
-              onChange={(e) => setForm(f => ({ ...f, title: e.target.value }))}
-              className="w-full rounded-xl border border-border bg-secondary px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-foreground/20"
-            />
-          </div>
-
-          <div className="mb-6">
-            <label className="mb-1.5 block text-xs font-medium text-muted-foreground uppercase tracking-wide">Description</label>
-            <textarea
-              rows={6}
-              placeholder="Describe what happened, steps to reproduce, expected vs actual behaviour…"
-              value={form.description}
-              onChange={(e) => setForm(f => ({ ...f, description: e.target.value }))}
-              className="w-full resize-none rounded-xl border border-border bg-secondary px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-foreground/20"
-            />
-          </div>
-
-          {status === 'error' && (
-            <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-500">
-              Failed to send. Please try again.
+        {status === 'sent' ? (
+          <div className="animate-in fade-in zoom-in duration-500 rounded-[40px] border border-border bg-secondary/20 p-12 lg:p-20 text-center">
+            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/10 mb-8">
+              <CheckCircleIcon className="h-10 w-10 text-emerald-500" />
             </div>
-          )}
+            <h2 className="text-3xl font-black text-foreground mb-4">Report Received</h2>
+            <p className="text-muted-foreground font-medium mb-12">
+              Thank you for helping us make Villa Code Reviewer better. <br />
+              Our engineering team has been notified.
+            </p>
+            <button
+              onClick={() => { setStatus('idle'); setForm({ type: 'bug', title: '', description: '' }); }}
+              className="rounded-2xl bg-foreground px-8 py-4 text-sm font-bold text-background hover:bg-foreground/90 transition-all shadow-xl"
+            >
+              Send Another Report
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-700">
+            {/* Type Selection */}
+            <div>
+              <label className="mb-6 block text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground/60">
+                Issue Category
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                {types.map((type) => (
+                  <button
+                    key={type.id}
+                    onClick={() => setForm(f => ({ ...f, type: type.id }))}
+                    className={clsx(
+                      "flex flex-col items-center gap-3 p-4 rounded-2xl border transition-all duration-300 group",
+                      form.type === type.id 
+                        ? "bg-foreground border-foreground shadow-xl shadow-foreground/10" 
+                        : "bg-background border-border hover:border-foreground/20"
+                    )}
+                  >
+                    <div className={clsx(
+                      "h-10 w-10 rounded-xl flex items-center justify-center transition-colors",
+                      form.type === type.id ? "bg-background/10" : type.bg
+                    )}>
+                      <type.icon className={clsx("h-5 w-5", form.type === type.id ? "text-background" : type.color)} />
+                    </div>
+                    <span className={clsx(
+                      "text-[11px] font-bold uppercase tracking-tight",
+                      form.type === type.id ? "text-background" : "text-muted-foreground group-hover:text-foreground"
+                    )}>
+                      {type.label}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
 
-          <button
-            onClick={submit}
-            disabled={status === 'sending' || !form.title.trim() || !form.description.trim()}
-            className="w-full rounded-xl bg-foreground px-4 py-2.5 text-sm font-semibold text-background hover:opacity-90 disabled:opacity-40"
-          >
-            {status === 'sending' ? 'Sending…' : 'Send Report'}
-          </button>
-        </div>
-      )}
+            {/* Form Fields */}
+            <div className="space-y-6">
+              <div>
+                <label className="mb-3 block text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground/60">
+                  Summary
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. VS Code extension crashes on large TS files"
+                  value={form.title}
+                  onChange={(e) => setForm(f => ({ ...f, title: e.target.value }))}
+                  className="w-full rounded-2xl border border-border bg-secondary/30 px-6 py-4 text-sm font-medium text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-1 focus:ring-foreground/20 transition-all"
+                />
+              </div>
+
+              <div>
+                <label className="mb-3 block text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground/60">
+                  Detailed Description
+                </label>
+                <textarea
+                  rows={8}
+                  placeholder="Provide as much context as possible. Steps to reproduce are especially helpful."
+                  value={form.description}
+                  onChange={(e) => setForm(f => ({ ...f, description: e.target.value }))}
+                  className="w-full resize-none rounded-[32px] border border-border bg-secondary/30 px-6 py-6 text-sm font-medium text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-1 focus:ring-foreground/20 transition-all"
+                />
+              </div>
+            </div>
+
+            {status === 'error' && (
+               <div className="flex items-center gap-3 p-4 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-500 text-sm font-bold">
+                  <ExclamationCircleIcon className="h-5 w-5 shrink-0" />
+                  Transmission failed. Please check your connection and try again.
+               </div>
+            )}
+
+            {/* Submit Button */}
+            <button
+              onClick={submit}
+              disabled={status === 'sending' || !form.title.trim() || !form.description.trim()}
+              className="w-full group flex items-center justify-center gap-3 rounded-[24px] bg-foreground px-8 py-5 text-base font-black text-background hover:bg-foreground/90 disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-2xl active:scale-[0.98]"
+            >
+              {status === 'sending' ? (
+                <>
+                  <div className="h-4 w-4 border-2 border-background/30 border-t-background rounded-full animate-spin" />
+                  Transmitting Report...
+                </>
+              ) : (
+                <>
+                  Submit Report
+                  <PaperAirplaneIcon className="h-5 w-5 group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform" />
+                </>
+              )}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Footer Decoration */}
+      <div className="mx-auto max-w-2xl mt-20 pt-10 border-t border-border/50 text-center flex flex-col items-center gap-4 opacity-40">
+         <div className="flex items-center gap-2">
+            <div className="h-1.5 w-1.5 rounded-full bg-foreground" />
+            <div className="h-1.5 w-1.5 rounded-full bg-foreground" />
+            <div className="h-1.5 w-1.5 rounded-full bg-foreground" />
+         </div>
+         <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-foreground">Premium Support Infrastructure</p>
+      </div>
     </div>
   );
 }

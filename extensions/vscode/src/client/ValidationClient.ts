@@ -122,6 +122,9 @@ export class ValidationClient {
 
         const normalizedApiUrl = configuredApiUrl.trim().replace(/\/+$/, '');
 
+        // Hard fallback to localhost:3000 — process.env.API_URL is undefined in the
+        // bundled extension (no DefinePlugin), so without this any empty/missing config
+        // would cause requests to be sent to "undefined/api/v1/..." and hang.
         this.apiUrl = normalizedApiUrl || 'http://localhost:3000';
 
         this.primaryApiUrl = this.apiUrl; // Store primary URL for recovery
@@ -140,23 +143,23 @@ export class ValidationClient {
 
         const isLocalDevelopment = this.apiUrl.includes('localhost') || this.apiUrl.includes('127.0.0.1');
 
-        if (!isLocalDevelopment && (typeof apiKeyValue !== 'string' || !apiKeyValue.trim())) {
-
-            throw new Error('API key is required for cloud deployments. Please configure aiValidator.apiKey in VS Code settings.');
-
-        }
-
 
 
         this.apiKey = (typeof apiKeyValue === 'string' ? apiKeyValue : '') || '';
 
 
 
+        console.log(`[ValidationClient] Configured baseURL: ${this.apiUrl}/api/v1`);
+
         this.axios = axios.create({
 
             baseURL: `${this.apiUrl}/api/v1`,
 
-            validateStatus: (status) => status < 500
+            validateStatus: (status) => status < 500,
+
+            // No timeout — wait indefinitely for validation to complete.
+            // AI validators (Claude, etc.) can take 30-120s.
+            timeout: 0
 
         });
 
@@ -260,51 +263,18 @@ export class ValidationClient {
 
 
 
-        // Add request interceptor to set auth headers (with proactive token refresh)
+        // Add request interceptor to attach auth headers synchronously.
+        // No network calls here — expired tokens are handled by the 401 response interceptor below.
 
-        this.axios.interceptors.request.use(async (config) => {
-
-            console.log('[ValidationClient] Request interceptor - checking auth...');
-
-            // Try to get a valid token (proactively refresh if needed)
-
-            if (this.authManager) {
-
-                console.log('[ValidationClient] AuthManager exists, calling ensureValidToken...');
-
-                const validToken = await this.authManager.ensureValidToken();
-
-                if (validToken) {
-
-                    this.accessToken = validToken;
-
-                    console.log('[ValidationClient] Got valid token');
-
-                } else {
-
-                    console.log('[ValidationClient] No valid token returned');
-
-                }
-
-            } else {
-
-                console.log('[ValidationClient] No authManager set!');
-
-            }
-
-            
+        this.axios.interceptors.request.use((config) => {
 
             if (this.accessToken) {
 
                 config.headers['Authorization'] = `Bearer ${this.accessToken}`;
 
-                console.log('[ValidationClient] Using Bearer token');
-
             } else {
 
                 config.headers['X-API-Key'] = this.apiKey;
-
-                console.log('[ValidationClient] Using API key fallback');
 
             }
 
@@ -758,25 +728,32 @@ export class ValidationClient {
 
 
 
-        console.log('[VillaExtension] Sending request to API...');
+        const fullUrl = `${this.axios.defaults.baseURL}/validate/sync`;
+        console.log(`[VillaExtension] POST ${fullUrl} (timeout=${this.axios.defaults.timeout}ms, hasAuth=${!!this.accessToken})`);
 
-        const resp = await this.axios.post('/validate/sync', {
+        const startedAt = Date.now();
+        let resp;
+        try {
+            resp = await this.axios.post('/validate/sync', {
 
-            ...request,
+                ...request,
 
-            preferences: {
+                preferences: {
 
-                ...request.preferences,
+                    ...request.preferences,
 
-                maxIssues: maxIssues === -1 ? undefined : maxIssues
+                    maxIssues: maxIssues === -1 ? undefined : maxIssues
 
-            }
+                }
 
-        });
+            });
+        } catch (postErr: any) {
+            const elapsed = Date.now() - startedAt;
+            console.error(`[VillaExtension] POST ${fullUrl} failed after ${elapsed}ms: code=${postErr?.code} message=${postErr?.message}`);
+            throw postErr;
+        }
 
-
-
-        console.log(`[VillaExtension] API response status: ${resp.status}`);
+        console.log(`[VillaExtension] API response status: ${resp.status} (in ${Date.now() - startedAt}ms)`);
 
 
 

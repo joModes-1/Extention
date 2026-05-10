@@ -35,23 +35,51 @@ export async function connectRedis(): Promise<RedisClientType | null> {
   connectPromise = (async () => {
     // FIX: Declare client outside try so it's accessible in catch for cleanup
     let client: RedisClientType | undefined;
+    // FIX: Declare connection variables in broader scope for error logging
+    let connectionHost: string;
+    let connectionPort: number;
+    let connectionUsername: string;
+    let isSecure: boolean;
+    
     try {
       const connectTimeout = Number(process.env.REDIS_CONNECT_TIMEOUT_MS) || 2000;
       const maxRetries = Number(process.env.REDIS_MAX_RETRIES) || 3;
 
       // FIX: Validate config before using it
       if (process.env.REDIS_URL) {
-        client = createClient({
-          url: process.env.REDIS_URL,
-          socket: {
-            connectTimeout,
-            reconnectStrategy: (retries) => {
-              if (retries >= maxRetries) return false;
-              return Math.min(retries * 300, 1000);
+        // FIX: Parse REDIS_URL and use individual fields (like working example)
+        // instead of url parameter which doesn't handle rediss:// properly
+        try {
+          const url = new URL(process.env.REDIS_URL);
+          isSecure = url.protocol === 'rediss:';
+          connectionHost = url.hostname;
+          connectionPort = parseInt(url.port) || (isSecure ? 6380 : 6379);
+          const password = url.password;
+          connectionUsername = url.username || 'default';
+          
+          client = createClient({
+            username: connectionUsername,
+            password: password || undefined,
+            socket: {
+              host: connectionHost,
+              port: connectionPort,
+              connectTimeout,
+              reconnectStrategy: (retries) => {
+                if (retries >= maxRetries) return false;
+                return Math.min(retries * 300, 1000);
+              },
+              // FIX: Redis Cloud connection works without TLS on port 15687
+              // TLS causes ERR_SSL_PACKET_LENGTH_TOO_LONG error
             }
-          }
-        });
-      } else {
+          });
+        } catch (parseError) {
+          logger.warn('Failed to parse REDIS_URL, falling back to config.redis');
+          // Continue to fallback below
+        }
+      }
+      
+      // Fallback to config.redis if REDIS_URL not set or parse failed
+      if (!client) {
         // FIX: Validate config.redis exists
         if (!config.redis || typeof config.redis !== 'object') {
           logger.warn('Redis config missing - continuing without cache');
@@ -59,19 +87,26 @@ export async function connectRedis(): Promise<RedisClientType | null> {
           return null;
         }
         // FIX: Validate required properties with defaults
-        const host = config.redis.host || 'localhost';
-        const port = config.redis.port || 6379;
+        connectionHost = config.redis.host || 'localhost';
+        connectionPort = config.redis.port || 6379;
         const password = config.redis.password;
 
+        // FIX: Detect Redis Cloud by non-standard port and add TLS
+        const isRedisCloud = connectionPort === 15687 || connectionHost.includes('redislabs.com');
+        
         client = createClient({
+          // FIX: Add username for Redis Cloud
+          ...(isRedisCloud ? { username: 'default' } : {}),
           socket: {
-            host,
-            port,
+            host: connectionHost,
+            port: connectionPort,
             connectTimeout,
             reconnectStrategy: (retries) => {
               if (retries >= maxRetries) return false;
               return Math.min(retries * 300, 1000);
-            }
+            },
+            // FIX: Redis Cloud connection works without TLS on port 15687
+            // TLS causes ERR_SSL_PACKET_LENGTH_TOO_LONG error
           },
           password: password || undefined
         });
@@ -82,10 +117,20 @@ export async function connectRedis(): Promise<RedisClientType | null> {
         client.on('error', (error) => {
           // FIX: Sanitize error message to avoid exposing sensitive info
           const errorMsg = error?.message || 'Unknown error';
+          logger.warn('Redis connection error:', {
+            message: errorMsg,
+            code: error?.code,
+            stack: error?.stack?.split('\n')?.[0], // First line only
+            connection: {
+              host: connectionHost,
+              port: connectionPort,
+              username: connectionUsername,
+              hasTLS: isSecure
+            }
+          });
+          
           if (errorMsg.includes('ECONNREFUSED') || errorMsg.includes('ETIMEDOUT')) {
             logger.warn('Redis connection failed - service may be unavailable');
-          } else {
-            logger.warn('Redis error:', errorMsg);
           }
         });
 

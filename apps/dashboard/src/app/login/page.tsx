@@ -64,7 +64,20 @@ function LoginInner() {
         return;
       }
 
-      if (!res.ok) { setError(data?.error?.message || 'Invalid credentials'); return; }
+      if (!res.ok) { 
+        setError(data?.error?.message || 'Invalid credentials'); 
+        return; 
+      }
+
+      if (!data?.success && data?.error) {
+        setError(data.error.message || 'Authentication failed');
+        return;
+      }
+
+      if (!data?.data) { 
+        setError('Invalid response from server'); 
+        return; 
+      }
 
       const { accessToken, refreshToken, user } = data.data;
 

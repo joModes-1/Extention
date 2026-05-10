@@ -465,26 +465,54 @@ router.post('/sync', authenticate, abuseProtectionMiddleware, quotaCheckMiddlewa
       throw new AppError('Validation queue not ready', 503, 'QUEUE_NOT_READY');
     }
 
-    const job = await validationQueue.add('validate', {
-      ...validationRequest,
-      userId,
-      userPlan,
-      mode: 'sync',
-      creditsDeducted: 0
-    }, {
-      priority: getPlanLimits(userPlan).queuePriority
-    });
+    // Add with a short timeout — if Redis is down/disconnected, validationQueue.add()
+    // hangs forever (maxRetriesPerRequest: null). Fail fast instead.
+    const ENQUEUE_TIMEOUT_MS = 5000;
+    const job = await Promise.race([
+      validationQueue.add('validation', {
+        ...validationRequest,
+        userId,
+        userPlan,
+        mode: 'sync',
+        creditsDeducted: 0
+      }, {
+        priority: getPlanLimits(userPlan).queuePriority
+      }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new AppError('Redis unavailable — cannot enqueue validation job', 503, 'REDIS_UNAVAILABLE')), ENQUEUE_TIMEOUT_MS)
+      )
+    ]);
 
+    // No timeout — wait indefinitely for the job to complete.
+    // Claude/AI validators can take 30-120s; we never want to falsely report "queue busy".
     let result: any;
     try {
-      result = await job.waitUntilFinished(queueEvents);
+      result = await job.waitUntilFinished(queueEvents, 0);
     } catch (err: any) {
-      // If job finished before listener attached, fetch result directly
-      if (err?.message?.includes('already finished') || err?.message?.includes('already completed')) {
+      const msg: string = err?.message ?? '';
+
+      // BullMQ race: the 'completed' event fired and the job was removed from Redis
+      // before waitUntilFinished could read it.  Give Redis a brief moment to settle
+      // then re-fetch the persisted returnvalue directly.
+      const isEarlyRemoval =
+        msg.includes('already finished') ||
+        msg.includes('already completed') ||
+        msg.includes('not in a valid state') ||
+        msg.includes('Missing key for job');
+
+      if (isEarlyRemoval) {
+        await new Promise(resolve => setTimeout(resolve, 200));
         const finished = await validationQueue.getJob(job.id!);
         result = finished?.returnvalue;
       }
-      if (!result) throw new AppError(err?.message || 'Validation job failed', 500, 'JOB_FAILED');
+
+      if (!result) {
+        throw new AppError(
+          err?.message || 'Validation job failed',
+          500,
+          'JOB_FAILED'
+        );
+      }
     }
 
     // 3. Cache result for 1 hour

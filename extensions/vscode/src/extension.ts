@@ -134,12 +134,14 @@ async function requireAuthAndApiKey(): Promise<boolean> {
         return false;
     }
 
-    // Fetch fresh balance if we don't have one yet (first run before 30s poll fires)
+    // Kick off a balance fetch in the background — never block the validate click on it.
+    // The sidebar polls every 30s and updates lastKnownCreditBalance via callback.
     if (lastKnownCreditBalance === null) {
-        try {
-            const token = await authManager.ensureValidToken();
-            if (token) {
-                const apiUrl = ((configManager.get('apiUrl') as string) || 'http://localhost:3000').replace(/\/$/, '');
+        void (async () => {
+            try {
+                const token = await authManager!.ensureValidToken();
+                if (!token) return;
+                const apiUrl = ((configManager!.get('apiUrl') as string) || 'http://localhost:3000').replace(/\/$/, '');
                 const ctrl = new AbortController();
                 setTimeout(() => ctrl.abort(), 5000);
                 const resp = await fetch(`${apiUrl}/api/v1/usage/credits`, {
@@ -149,12 +151,12 @@ async function requireAuthAndApiKey(): Promise<boolean> {
                 if (resp.ok) {
                     const json = await resp.json();
                     lastKnownCreditBalance = json.data?.creditBalance ?? null;
-                    console.log(`[VillaExtension] Fetched credit balance: ${lastKnownCreditBalance}`);
+                    console.log(`[VillaExtension] Background credit balance fetch: ${lastKnownCreditBalance}`);
                 }
+            } catch {
+                // Non-critical
             }
-        } catch {
-            // Non-critical — proceed without blocking if fetch fails
-        }
+        })();
     }
 
     console.log(`[VillaExtension] Auth check: isAuthenticated=${isAuthenticated}, hasApiKey=${hasApiKey}, creditBalance=${lastKnownCreditBalance}`);
@@ -162,13 +164,7 @@ async function requireAuthAndApiKey(): Promise<boolean> {
     // Block if credits are exhausted (0 or negative)
     if (lastKnownCreditBalance !== null && lastKnownCreditBalance <= 0) {
         console.log('[VillaExtension] Credits exhausted, showing upgrade prompt');
-        sidebarProvider?.showInlineAuthRequired(true, hasApiKey, true);
-        return false;
-    }
-
-    if (!hasApiKey) {
-        console.log('[VillaExtension] No API key configured, showing API key form');
-        sidebarProvider?.showInlineAuthRequired(true, false, false);
+        sidebarProvider?.showInlineAuthRequired(true, true, true);
         return false;
     }
 
@@ -188,17 +184,22 @@ async function runSingleFlight(task: () => Promise<void>): Promise<void> {
 
         } else {
 
-            // FIX: Notify user when queue is full
-
             vscode.window.showWarningMessage('Validation queue is full. Please wait for current validation to complete.');
 
         }
 
-        return;
+        // throw so the caller's catch block can reset the status bar
+        throw new Error('Validation already in progress');
 
     }
 
     validationInProgress = true;
+
+    // Safety valve: never stay stuck longer than 2 minutes
+    const stuckTimer = setTimeout(() => {
+        validationInProgress = false;
+        queuedValidations = [];
+    }, 120000);
 
     try {
 
@@ -206,6 +207,7 @@ async function runSingleFlight(task: () => Promise<void>): Promise<void> {
 
     } finally {
 
+        clearTimeout(stuckTimer);
         validationInProgress = false;
 
         const nextTask = queuedValidations.shift();
@@ -638,7 +640,7 @@ async function validateCustomFiles(filePaths: string) {
 
                         maxIssues: (configManager?.get('maxIssues') as number) || 100,
 
-                        privacyMode: (configManager?.get('privacyMode') as string) || 'local-first',
+                        privacyMode: (configManager?.get('privacyMode') as string) || 'third-party-allowed',
 
                         skipArchitectural: true
 
@@ -848,13 +850,9 @@ export function activate(context: vscode.ExtensionContext) {
                                 try {
 
                                     const decodedHeader = JSON.parse(Buffer.from(header, 'base64url').toString());
-
-                                    // Validate header has required JWT fields
-
+                                    // Validate header has required JWT fields (alg)
+                                    // typ is optional in many JWT implementations
                                     if (!decodedHeader.alg || typeof decodedHeader.alg !== 'string') return false;
-
-                                    if (!decodedHeader.typ || decodedHeader.typ !== 'JWT') return false;
-
                                 } catch {
 
                                     return false; // Invalid Base64 or JSON
@@ -1640,7 +1638,7 @@ async function validateSelection() {
 
                 maxIssues: configManager?.get('maxIssues') as number || 100,
 
-                privacyMode: configManager?.get('privacyMode') as string || 'local-first',
+                privacyMode: configManager?.get('privacyMode') as string || 'third-party-allowed',
 
                 skipArchitectural: true
 
@@ -1749,7 +1747,9 @@ async function validateSelection() {
 
         let errorMessage = 'Validation failed';
 
-        if (error?.status === 429) {
+        if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+            errorMessage = 'Connection timed out or was closed. Please check your network and try again.';
+        } else if (error?.status === 429) {
 
             const waitMs = Number(error?.retryAfterMs) || 0;
 
@@ -1941,7 +1941,7 @@ async function validateFile(
 
                                 maxIssues: configManager?.get('maxIssues') as number || 100,
 
-                                privacyMode: configManager?.get('privacyMode') as string || 'local-first',
+                                privacyMode: configManager?.get('privacyMode') as string || 'third-party-allowed',
 
                                 skipArchitectural: true
 
@@ -2003,7 +2003,7 @@ async function validateFile(
 
                         maxIssues: configManager?.get('maxIssues') as number || 100,
 
-                        privacyMode: configManager?.get('privacyMode') as string || 'local-first',
+                        privacyMode: configManager?.get('privacyMode') as string || 'third-party-allowed',
 
                         skipArchitectural: true
 
@@ -2097,6 +2097,12 @@ async function validateFile(
 
         console.error('[VillaExtension] Validation error:', error);
 
+        // Queued — just silently reset the spinner; another validation is running
+        if (error?.message === 'Validation already in progress') {
+            statusBar?.update('Ready', false);
+            return;
+        }
+
         // No credits — show the upgrade/BYOK popup instead of a generic error
         const status = error.response?.status ?? error.status;
         const code = error.response?.data?.error?.code;
@@ -2109,9 +2115,9 @@ async function validateFile(
         let errorMessage = 'Validation failed';
 
         if (error.code === 'ECONNREFUSED') {
-
             errorMessage = 'Cannot connect to API server. Please ensure the server is running on ' + (configManager?.get('apiUrl') as string || 'http://localhost:3000');
-
+        } else if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+            errorMessage = 'Connection timed out or was closed. Please check your network and try again.';
         } else if (error.response) {
 
             const data = error.response.data;

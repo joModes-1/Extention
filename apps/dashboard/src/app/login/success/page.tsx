@@ -1,147 +1,129 @@
 'use client';
-export const dynamic = 'force-dynamic';
 
-import { Suspense, useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { Check, Monitor, ArrowRight, Shield } from 'lucide-react';
 
-function LoginSuccessInner() {
-  const searchParams = useSearchParams();
-  const ide = searchParams.get('ide');
-  const redirect = searchParams.get('redirect');
-  
+export default function LoginSuccessPage() {
+  const [status, setStatus] = useState<'verifying' | 'redirecting' | 'complete'>('verifying');
+  const [targetIde, setTargetIde] = useState<string>('VS Code');
+
+  const ALLOWED_PROTOCOLS = ['vscode://', 'cursor://', 'windsurf://', 'antigravity://', 'vscode-insiders://'];
+
+  const getIdeUrl = () => {
+    if (typeof window === 'undefined') return '';
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('token');
+    const refreshToken = params.get('refreshToken');
+    const user = params.get('user');
+    const protocol = params.get('protocol') || 'vscode';
+    
+    const baseProtocol = ALLOWED_PROTOCOLS.find(p => p.startsWith(protocol)) || 'vscode://';
+    return `${baseProtocol}ai-validator.villa-code/login?token=${token}&refreshToken=${refreshToken}&user=${user}`;
+  };
+
   useEffect(() => {
-    if (!redirect) return;
+    const params = new URLSearchParams(window.location.search);
+    const protocol = params.get('protocol') || 'vscode';
     
-    const accessToken = searchParams.get('accessToken');
-    const refreshToken = searchParams.get('refreshToken');
-    const email = searchParams.get('email');
-    const userId = searchParams.get('userId');
-    
-    // Validate redirect URL
-    const ALLOWED_PROTOCOLS = ['vscode://', 'vscodium://', 'cursor://', 'windsurf://', 'antigravity://', 'http://localhost', 'https://localhost'];
-    const isValidRedirect = ALLOWED_PROTOCOLS.some(protocol => redirect?.startsWith(protocol));
+    if (protocol.includes('cursor')) setTargetIde('Cursor');
+    else if (protocol.includes('windsurf')) setTargetIde('Windsurf');
+    else if (protocol.includes('antigravity')) setTargetIde('Antigravity');
+    else setTargetIde('VS Code');
 
-    if (!isValidRedirect) {
-      console.error('Invalid redirect URL blocked:', redirect);
-      return;
-    }
+    const timer = setTimeout(() => {
+      setStatus('redirecting');
+      const ideUrl = getIdeUrl();
+      
+      // Method 1: location.assign (Most reliable in Chrome/Edge)
+      try {
+        window.location.assign(ideUrl);
+      } catch (e) {
+        console.error('Redirect failed:', e);
+      }
 
-    const params = new URLSearchParams();
-    if (accessToken) params.set('accessToken', accessToken);
-    if (refreshToken) params.set('refreshToken', refreshToken);
-    if (email) params.set('email', email);
-    if (userId) params.set('userId', userId);
-
-    const ideUrl = `${redirect}?${params.toString()}`;
-
-    const triggerProtocol = () => {
+      // Method 2: Clickable link fallback
       const a = document.createElement('a');
       a.href = ideUrl;
       a.style.display = 'none';
       document.body.appendChild(a);
       a.click();
-      setTimeout(() => document.body.removeChild(a), 500);
-    };
+      setTimeout(() => {
+        if (document.body.contains(a)) document.body.removeChild(a);
+      }, 1000);
+    }, 1500);
 
-    triggerProtocol();
+    return () => clearTimeout(timer);
+  }, []);
 
-    setTimeout(() => {
-      const iframe = document.createElement('iframe');
-      iframe.style.display = 'none';
-      iframe.src = ideUrl;
-      document.body.appendChild(iframe);
-      setTimeout(() => document.body.removeChild(iframe), 1000);
-    }, 500);
+  const handleManualLaunch = () => {
+    const ideUrl = getIdeUrl();
+    window.location.href = ideUrl;
+  };
 
-  }, [searchParams, redirect]);
-  
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#0a0a0a] overflow-hidden relative">
-      {/* Background Gradients */}
-      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-blue-500/10 blur-[120px] rounded-full animate-pulse" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-purple-500/10 blur-[120px] rounded-full animate-pulse" style={{ animationDelay: '1s' }} />
+    <div className="min-h-screen bg-[#050505] flex items-center justify-center p-4 overflow-hidden relative">
+      {/* Dynamic Background Gradients */}
+      <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-blue-600/10 blur-[120px] rounded-full animate-pulse" />
+      <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-purple-600/10 blur-[120px] rounded-full animate-pulse" style={{ animationDelay: '1s' }} />
 
-      <div className="w-full max-w-lg relative z-10 px-6">
-        <div className="bg-[#111] border border-white/10 rounded-3xl p-8 shadow-2xl backdrop-blur-xl transition-all duration-700 hover:border-white/20">
-          <div className="flex flex-col items-center text-center">
-            
-            {/* Animated Success Icon */}
-            <div className="relative mb-8 group">
-              <div className="absolute inset-0 bg-green-500/20 blur-2xl rounded-full scale-110 animate-pulse" />
-              <div className="relative w-20 h-20 bg-green-500 rounded-full flex items-center justify-center shadow-[0_0_40px_rgba(34,197,94,0.3)] transform transition-transform duration-500 group-hover:scale-110">
-                <svg className="w-10 h-10 text-black animate-[check_0.6s_ease-in-out_forwards]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
+      <div className="max-w-md w-full relative z-10">
+        <div className="bg-[#111111]/80 backdrop-blur-2xl border border-white/10 rounded-3xl p-8 shadow-2xl text-center">
+          {/* Animated Success Icon */}
+          <div className="mb-8 relative flex justify-center">
+            <div className="absolute inset-0 bg-emerald-500/20 blur-2xl rounded-full scale-150 animate-pulse" />
+            <div className="w-20 h-20 bg-emerald-500 rounded-full flex items-center justify-center relative shadow-[0_0_40px_rgba(16,185,129,0.4)]">
+              <Check className="w-10 h-10 text-white" strokeWidth={3} />
+            </div>
+          </div>
+
+          <h1 className="text-3xl font-bold text-white mb-2 tracking-tight">
+            Login Successful
+          </h1>
+          <p className="text-zinc-400 mb-8 text-sm">
+            You have successfully authenticated with Villa Code.
+          </p>
+
+          <div className="space-y-4">
+            <div className="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-center gap-4">
+              <div className="w-10 h-10 bg-blue-500/20 rounded-xl flex items-center justify-center">
+                <Monitor className="w-5 h-5 text-blue-400" />
+              </div>
+              <div className="text-left">
+                <p className="text-sm font-medium text-white">Returning to {targetIde}</p>
+                <p className="text-xs text-zinc-500">{status === 'verifying' ? 'Preparing link...' : 'Launching app...'}</p>
               </div>
             </div>
 
-            <h1 className="text-3xl font-bold text-white mb-3 tracking-tight opacity-0 animate-[fadeInUp_0.5s_ease-out_0.2s_forwards]">
-              Authenticated Successfully
-            </h1>
-            
-            <p className="text-gray-400 text-lg mb-8 opacity-0 animate-[fadeInUp_0.5s_ease-out_0.3s_forwards]">
-              Returning you to <span className="text-blue-400 font-medium">{ide || 'your IDE'}</span>
+            <button 
+              onClick={handleManualLaunch}
+              className="w-full py-4 bg-white text-black font-bold rounded-2xl hover:bg-zinc-200 transition-all active:scale-[0.98] flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(255,255,255,0.2)]"
+            >
+              Open in {targetIde}
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="mt-8 pt-8 border-t border-white/5">
+            <p className="text-[10px] text-zinc-500 flex items-center justify-center gap-2 mb-4 uppercase tracking-widest">
+              <Shield className="w-3 h-3" />
+              Secure Link Established
             </p>
-
-            <div className="w-full h-px bg-gradient-to-r from-transparent via-white/10 to-transparent mb-8 opacity-0 animate-[fadeIn_1s_ease-out_0.5s_forwards]" />
-
-            <div className="w-full space-y-4 opacity-0 animate-[fadeInUp_0.5s_ease-out_0.4s_forwards]">
-              <div className="bg-white/5 rounded-2xl p-4 text-left border border-white/5 transition-colors hover:bg-white/10">
-                <p className="text-sm font-medium text-white mb-2 flex items-center">
-                  <span className="w-1.5 h-1.5 bg-blue-400 rounded-full mr-2" />
-                  What happens next?
-                </p>
-                <p className="text-xs text-gray-500 leading-relaxed">
-                  Your IDE should open automatically. If nothing happens, you can manually return to your workspace and the extension will be active.
-                </p>
-              </div>
-
-              <button 
-                onClick={() => window.close()}
-                className="w-full py-3 px-4 rounded-xl bg-white text-black font-semibold text-sm transition-all hover:bg-gray-200 active:scale-95 flex items-center justify-center"
-              >
-                Close this tab
-              </button>
-            </div>
+            <button 
+              onClick={() => window.close()}
+              className="text-sm text-zinc-400 hover:text-white transition-colors"
+            >
+              Close Tab
+            </button>
           </div>
         </div>
 
-        {/* Support Link */}
-        <p className="text-center mt-8 text-sm text-gray-600 opacity-0 animate-[fadeIn_1s_ease-out_1s_forwards]">
-          Need help? <a href="/docs" className="text-gray-400 hover:text-white transition-colors">View Documentation</a>
-        </p>
-      </div>
-
-      <style jsx>{`
-        @keyframes check {
-          0% { stroke-dasharray: 0 100; opacity: 0; transform: scale(0.5); }
-          50% { opacity: 1; transform: scale(1.1); }
-          100% { stroke-dasharray: 100 100; opacity: 1; transform: scale(1); }
-        }
-        @keyframes fadeInUp {
-          from { opacity: 0; transform: translateY(20px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes fadeIn {
-          from { opacity: 0; }
-          to { opacity: 1; }
-        }
-      `}</style>
-    </div>
-  );
-}
-
-export default function LoginSuccessPage() {
-  return (
-    <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="text-center">
-          <div className="text-4xl mb-4">⏳</div>
-          <p className="text-muted-foreground">Completing login...</p>
+        {/* Troubleshooting Guide */}
+        <div className="mt-6 text-center animate-in fade-in slide-in-from-bottom-4 duration-1000 delay-500">
+          <p className="text-xs text-zinc-600 max-w-[280px] mx-auto leading-relaxed">
+            If your IDE did not open, click the button above or check your browsers address bar for permission.
+          </p>
         </div>
       </div>
-    }>
-      <LoginSuccessInner />
-    </Suspense>
+    </div>
   );
 }

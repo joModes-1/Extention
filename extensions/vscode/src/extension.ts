@@ -554,131 +554,79 @@ async function validateCustomFiles(filePaths: string) {
 
 
 
-            for (const filePath of paths) {
-
-                if (token.isCancellationRequested) break;
-
-
-
-                let fullPath = filePath;
-
-                const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-
-                if (!path.isAbsolute(filePath)) {
-
-                    // Relative path: resolve against workspace and block traversal outside it
-                    const base = workspaceRoot || process.cwd();
-                    fullPath = path.resolve(base, filePath);
-                    const resolvedWorkspace = path.resolve(base);
-
-                    if (!fullPath.startsWith(resolvedWorkspace + path.sep) && fullPath !== resolvedWorkspace) {
-
-                        console.warn(`[AI Validator] Relative path traversal blocked: ${filePath}`);
-
-                        validatedCount += 1;
-
-                        continue;
-
-                    }
-
-                } else {
-
-                    // Absolute path: only block if it contains '..' components
-                    fullPath = path.normalize(filePath);
-
-                    if (filePath.includes('..')) {
-
-                        console.warn(`[AI Validator] Path traversal blocked: ${filePath}`);
-
-                        validatedCount += 1;
-
-                        continue;
-
-                    }
-
-                }
-
-
-
-                // FIX: Use try-catch for file operations instead of separate existence check
-
-                let content: string;
-
-                try {
-
-                    content = fs.readFileSync(fullPath, 'utf-8');
-
-                } catch (fileError) {
-
-                    console.warn('[AI Validator] Failed to read file:', fullPath, fileError);
-
-                    validatedCount += 1;
-
-                    continue;
-
-                }
-
-
-
-                const ext = path.extname(fullPath).slice(1);
-
-                const languageId = ext === 'ts' ? 'typescript' : ext === 'tsx' ? 'typescriptreact' : ext === 'js' ? 'javascript' : ext === 'jsx' ? 'javascriptreact' : ext === 'py' ? 'python' : ext;
-
-
-
-                try {
-
-                const result = await vc.validateSync({
-
-                    content,
-
-                    fileName: fullPath,
-
-                    language: languageId,
-
-                    preferences: {
-
-                        maxIssues: (configManager?.get('maxIssues') as number) || 100,
-
-                        privacyMode: (configManager?.get('privacyMode') as string) || 'third-party-allowed',
-
-                        skipArchitectural: true
-
-                    }
-
-                });
-
-
-
-                    validatedCount += 1;
-
-                    const issues = (result?.issues || []).map((i: any) => ({ ...i, fileName: i?.fileName || fullPath }));
-
-                    aggregatedIssues.push(...(issues as any));
-
-
-
-                    if (result?.issues?.length) {
-
-                        dm.setDiagnostics(vscode.Uri.file(fullPath), result.issues);
-
-                    }
-
-
-
-                    sb.update(`Validating files... ${validatedCount}/${total}`, true);
-
-                    progress.report({ message: `Validated ${validatedCount} / ${total}`, increment: (100 / total) });
-
-                } catch (err) {
-
-                    console.error('[AI Validator] Validation failed for', fullPath, err);
-
-                    validatedCount += 1;
-
-                }
-
+    // Prepare files for batch validation
+    const filesToValidate: Array<{ content: string; fileName: string; language: string }> = [];
+    for (const filePath of paths) {
+        if (token.isCancellationRequested) break;
+
+        let fullPath = filePath;
+        const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        if (!path.isAbsolute(filePath)) {
+            const base = workspaceRoot || process.cwd();
+            fullPath = path.resolve(base, filePath);
+            const resolvedWorkspace = path.resolve(base);
+            if (!fullPath.startsWith(resolvedWorkspace + path.sep) && fullPath !== resolvedWorkspace) {
+                console.warn(`[AI Validator] Relative path traversal blocked: ${filePath}`);
+                continue;
             }
+        } else {
+            fullPath = path.normalize(filePath);
+            if (filePath.includes('..')) {
+                console.warn(`[AI Validator] Path traversal blocked: ${filePath}`);
+                continue;
+            }
+        }
+
+        try {
+            const content = fs.readFileSync(fullPath, 'utf-8');
+            const ext = path.extname(fullPath).slice(1);
+            const languageId = ext === 'ts' ? 'typescript' : ext === 'tsx' ? 'typescriptreact' : ext === 'js' ? 'javascript' : ext === 'jsx' ? 'javascriptreact' : ext === 'py' ? 'python' : ext;
+            
+            filesToValidate.push({
+                content,
+                fileName: fullPath,
+                language: languageId
+            });
+        } catch (fileError) {
+            console.warn('[AI Validator] Failed to read file:', fullPath, fileError);
+        }
+    }
+
+    if (filesToValidate.length === 0) {
+        sb.update('Ready', false);
+        return;
+    }
+
+    try {
+        sb.update(`Validating ${filesToValidate.length} files...`, true);
+        const result = await vc.validateMultiFile(filesToValidate);
+        
+        validatedCount = filesToValidate.length;
+        const issues = (result?.issues || []).map((i: any) => ({ 
+            ...i, 
+            fileName: i?.fileName || (filesToValidate.find(f => i.message?.includes(path.basename(f.fileName)))?.fileName || filesToValidate[0].fileName)
+        }));
+
+        aggregatedIssues.push(...(issues as any));
+
+        // Group diagnostics by file
+        const fileDiagnostics = new Map<string, any[]>();
+        for (const issue of issues) {
+            const fName = issue.fileName;
+            if (!fileDiagnostics.has(fName)) fileDiagnostics.set(fName, []);
+            fileDiagnostics.get(fName)!.push(issue);
+        }
+
+        for (const [fName, diagnostics] of fileDiagnostics) {
+            dm.setDiagnostics(vscode.Uri.file(fName), diagnostics);
+        }
+
+        sb.update(`Validating files... ${validatedCount}/${total}`, true);
+        progress.report({ message: `Validated ${validatedCount} / ${total}`, increment: 100 });
+    } catch (err) {
+        console.error('[AI Validator] Batch validation failed', err);
+        vscode.window.showErrorMessage('Batch validation failed. Please try again.');
+    }
 
         }
 

@@ -2,7 +2,7 @@
   "name": "villa-code",
   "displayName": "Villa Code : AI Code Review",
   "description": "Villa Code is a code Reviewer is a VS Code extension that automatically reviews code to catch bugs early and ensure best practices are followed. It helps developers reduce review noise and maintain code quality across fast-moving projects. The extension allows developers to run self-reviews on local code changes and resolve issues before committing code.",
-  "version": "1.4.0",
+  "version": "1.6.0",
   "publisher": "ai-validator",
   "license": "UNLICENSED",
   "icon": "images/villa-code-logo.png",

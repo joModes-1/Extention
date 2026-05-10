@@ -66,7 +66,7 @@ export const config: Config = {
     db: parseInt(process.env.REDIS_DB || '0')
   },
   queue: {
-    concurrency: parseInt(process.env.QUEUE_CONCURRENCY || '5'),
+    concurrency: parseInt(process.env.QUEUE_CONCURRENCY || '50'),
     maxJobs: parseInt(process.env.MAX_JOBS || '100'),
     retryAttempts: parseInt(process.env.RETRY_ATTEMPTS || '3')
   },

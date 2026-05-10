@@ -8,7 +8,7 @@ import * as fs from 'fs';
 
 import * as path from 'path';
 
-import { ValidationRequest, ValidationResult, AsyncValidationResponse, ValidationOptions } from '../types/shared';
+import { ValidationRequest, ValidationResult, AsyncValidationResponse, ValidationOptions, WebSocketEvent } from '../types/shared';
 
 import { ConfigurationManager } from '../config/ConfigurationManager';
 
@@ -703,6 +703,105 @@ export class ValidationClient {
 
 
 
+    async validateMultiFile(files: Array<{ content: string; fileName: string; language: string }>): Promise<ValidationResult> {
+        this.throwIfRateLimited();
+        const maxIssues = this.config.get('maxIssues');
+
+        console.log(`[ValidationClient] validateMultiFile called for ${files.length} files`);
+
+        const startedAt = Date.now();
+        let resp;
+        try {
+            resp = await this.axios.post('/validate/sync', {
+                multiFileMode: true,
+                fileList: files.map(f => ({
+                    path: f.fileName,
+                    name: path.basename(f.fileName),
+                    content: f.content,
+                    language: f.language
+                })),
+                preferences: {
+                    maxIssues: maxIssues === -1 ? undefined : maxIssues
+                }
+            });
+        } catch (postErr: any) {
+            console.error(`[ValidationClient] Multi-file validation failed: ${postErr?.message}`);
+            throw postErr;
+        }
+
+        if (resp.status === 429) return this.handle429AndThrow(resp);
+
+        const payload = (resp as any)?.data;
+        if (payload && payload.success === false) {
+            throw new Error(payload?.error?.message || 'Multi-file validation failed');
+        }
+
+        const result = payload?.data ?? payload;
+        console.log(`[ValidationClient] Multi-file validation complete: ${result.issues?.length || 0} issues found in ${Date.now() - startedAt}ms`);
+        return result;
+    }
+
+    /**
+     * Wait for a job result using WebSocket "Hooks" or Polling Fallback.
+     */
+    private async waitForJobResult(jobId: string, timeoutMs: number = 60000): Promise<ValidationResult> {
+        return new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => {
+                cleanup();
+                reject(new Error(`Validation timed out after ${timeoutMs}ms (Job: ${jobId})`));
+            }, timeoutMs);
+
+            const cleanup = () => {
+                clearTimeout(timeout);
+                this.socket?.off(WebSocketEvent.VALIDATION_RESULT, handleResult);
+                this.socket?.off('validation.failed', handleFailure);
+                clearInterval(pollingInterval);
+            };
+
+            const handleResult = (data: any) => {
+                if (data.jobId === jobId) {
+                    console.log(`[ValidationClient] Received result via Hook for ${jobId}`);
+                    cleanup();
+                    resolve(data.result);
+                }
+            };
+
+            const handleFailure = (data: any) => {
+                if (data.jobId === jobId) {
+                    console.error(`[ValidationClient] Job ${jobId} failed:`, data.error);
+                    cleanup();
+                    reject(new Error(data.error || 'Job execution failed'));
+                }
+            };
+
+            // 1. Setup WebSocket Hook (Primary)
+            if (this.socket && this.socket.connected) {
+                this.socket.emit('subscribe:validation', jobId);
+                this.socket.on(WebSocketEvent.VALIDATION_RESULT, handleResult);
+                this.socket.on('validation.failed', handleFailure);
+            }
+
+            // 2. Setup Polling Fallback (Secondary)
+            const pollingInterval = setInterval(async () => {
+                try {
+                    const resp = await this.axios.get(`/validate/result/${jobId}`);
+                    const { status, result } = resp.data?.data || {};
+                    
+                    if (status === 'completed' && result) {
+                        console.log(`[ValidationClient] Received result via Polling for ${jobId}`);
+                        cleanup();
+                        resolve(result);
+                    } else if (status === 'failed') {
+                        cleanup();
+                        reject(new Error('Job failed during polling'));
+                    }
+                } catch (err) {
+                    // Ignore polling errors and continue until timeout
+                }
+            }, 3000); // Poll every 3 seconds
+        });
+    }
+
     async validateSync(request: ValidationRequest): Promise<ValidationResult> {
         this.throwIfRateLimited();
         const maxIssues = this.config.get('maxIssues');
@@ -746,46 +845,36 @@ export class ValidationClient {
 
 
 
-        const fullUrl = `${this.axios.defaults.baseURL}/validate/sync`;
-        console.log(`[VillaExtension] POST ${fullUrl} (timeout=${this.axios.defaults.timeout}ms, hasAuth=${!!this.accessToken})`);
-
+        // INDUSTRIAL SCALE: Use /async route to free up server connections
         const startedAt = Date.now();
         let resp;
         try {
-            resp = await this.axios.post('/validate/sync', {
-
+            resp = await this.axios.post('/validate/async', {
                 ...request,
-
                 preferences: {
-
                     ...request.preferences,
-
                     maxIssues: maxIssues === -1 ? undefined : maxIssues
-
                 }
-
             });
         } catch (postErr: any) {
-            const elapsed = Date.now() - startedAt;
-            console.error(`[VillaExtension] POST ${fullUrl} failed after ${elapsed}ms: code=${postErr?.code} message=${postErr?.message}`);
-            throw postErr;
+            // Fallback to sync if async is not available on this server version
+            if (postErr?.response?.status === 404) {
+                console.log('[ValidationClient] /async not found, falling back to /sync');
+                resp = await this.axios.post('/validate/sync', request);
+            } else {
+                console.error(`[ValidationClient] Async request failed: ${postErr?.message}`);
+                throw postErr;
+            }
         }
 
-        console.log(`[VillaExtension] API response status: ${resp.status} (in ${Date.now() - startedAt}ms)`);
+        if (resp.status === 429) return this.handle429AndThrow(resp);
 
-
-
-        if (resp.status === 429) {
-
-            console.warn('[VillaExtension] Rate limited!');
-
-            return this.handle429AndThrow(resp);
-
+        // If we got a jobId, wait for the result via Hook or Polling
+        if (resp.data?.data?.jobId) {
+            const jobId = resp.data.data.jobId;
+            console.log(`[ValidationClient] Job enqueued: ${jobId}. Waiting for Hook...`);
+            return this.waitForJobResult(jobId);
         }
-
-
-
-        // If backend returns a structured error payload, surface it as an exception
 
         const payload = (resp as any)?.data;
 

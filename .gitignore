@@ -1,34 +1,36 @@
 # Dependencies
-node_modules/
+**/node_modules
 .pnp
 .pnp.js
+.pnpm-store/
 
-# Testing
-coverage/
-*.lcov
-.nyc_output
-
-# Production build
-/build
-/out
+# Build artifacts
+**/dist/
+**/build/
+**/out/
 .next/
 *.vsix
 
 # Logs
-logs/
+**/logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 lerna-debug.log*
 
-# Environment files
+# Environment files - NEVER commit these
 .env
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
 .env*.local
+.env.deploy
+.env.deploy.backend
+.env.deploy.frontend
+apps/api/.env
+apps/dashboard/.env
 
 # IDE
 .vscode/
@@ -37,6 +39,7 @@ lerna-debug.log*
 *.swo
 *~
 .DS_Store
+Thumbs.db
 
 # Debug
 .vscode-test/
@@ -57,63 +60,24 @@ lerna-debug.log*
 # Redis dump
 dump.rdb
 
-# OS files
-Thumbs.db
-
 # TypeScript
 *.tsbuildinfo
 
-# Next.js
-.next/
-out/
-
 # Testing
+coverage/
+*.lcov
+.nyc_output
 cypress/videos/
 cypress/screenshots/
 
 # Temporary files
 tmp/
 temp/
+scratch/
+temp-test/
 
+# PowerShell artifacts
+`$null
 
-
-# Dependencies
-# Dependencies
-**/node_modules
-.pnpm-store/
-
-# Build artifacts
-# Only ignore dist at root level for apps, NOT in packages (they're built during deploy)
-/dist
-/build
-/out
-
-# Logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-lerna-debug.log*
-
-# OS-specific
-.DS_Store
-Thumbs.db
-
-# IDE-specific
-.vscode/
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
-# Test reports
-coverage/
-. e n v 
- 
- a p p s / a p i / . e n v 
- 
- 
+# Next.js cache
+apps/dashboard/.next/

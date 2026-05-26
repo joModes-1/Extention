@@ -1,8 +1,0 @@
-{
-  "/icon/[[...__metadata_id__]]/route": "app/icon/[[...__metadata_id__]]/route.js",
-  "/login/page": "app/login/page.js",
-  "/api/auth/me/route": "app/api/auth/me/route.js",
-  "/api/auth/login/route": "app/api/auth/login/route.js",
-  "/login/success/page": "app/login/success/page.js",
-  "/dashboard/page": "app/dashboard/page.js"
-}

@@ -53,10 +53,8 @@ export async function abuseProtectionMiddleware(
 
     next();
   } catch (error) {
-    console.error('[AbuseProtection] Error:', error);
-    res.status(500).json({
-      success: false,
-      error: { code: 'PROTECTION_ERROR', message: 'Security check failed' }
-    });
+    // DB unavailable — allow the request through rather than blocking all users
+    console.error('[AbuseProtection] Error (allowing request):', error);
+    next();
   }
 }

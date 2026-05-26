@@ -7,14 +7,29 @@ let loaderRef: PluginLoader | null = null;
 
 export async function loadValidators(): Promise<void> {
   try {
-    const monorepoRoot = process.cwd().endsWith(path.join('apps', 'api'))
-      ? path.resolve(process.cwd(), '../..')
-      : process.cwd();
+    const fs = await import('fs');
 
+    // Walk up from CWD looking for packages/validators/code so this resolves
+    // correctly whether the process was launched from apps/api, apps/worker,
+    // or anywhere else inside the monorepo. The previous logic only handled
+    // apps/api explicitly and silently fell back to CWD for any other app —
+    // which made the worker load 0 validators.
+    const findMonorepoRoot = (start: string): string => {
+      let dir = path.resolve(start);
+      while (true) {
+        if (fs.existsSync(path.join(dir, 'packages', 'validators', 'code'))) {
+          return dir;
+        }
+        const parent = path.dirname(dir);
+        if (parent === dir) return start; // reached filesystem root, give up
+        dir = parent;
+      }
+    };
+
+    const monorepoRoot = findMonorepoRoot(process.cwd());
     const codeDir = path.join(monorepoRoot, 'packages/validators/code');
     logger.info(`[Validators] Loading validators from: ${codeDir}`);
-    
-    const fs = await import('fs');
+
     const exists = fs.existsSync(codeDir);
     logger.info(`[Validators] Directory exists: ${exists}`);
     

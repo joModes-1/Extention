@@ -41,23 +41,20 @@ const child_process_1 = require("child_process");
 const util_1 = require("util");
 const auth_1 = require("../middleware/auth");
 const validation_1 = require("../middleware/validation");
-const rateLimiter_1 = require("../middleware/rateLimiter");
 const creditCheck_1 = require("../middleware/creditCheck");
 const quotaCheck_1 = require("../middleware/quotaCheck");
-const plans_1 = require("../config/plans");
 const abuseProtection_1 = require("../middleware/abuseProtection");
 const CreditService_1 = require("../services/CreditService");
 const orchestrator_1 = require("../orchestrator");
-const queue_1 = require("../config/queue");
-const redis_1 = require("../config/redis");
+const services_1 = require("../services");
 const errorHandler_1 = require("../middleware/errorHandler");
 const types_1 = require("@ai-validator/shared/types");
-const utils_1 = require("@ai-validator/shared/utils");
 // MVP: ProgressiveValidator removed - no chunked validation with ModelRotator
 const logger_1 = require("../config/logger");
 const FileDiscoveryService_1 = require("../services/FileDiscoveryService");
 const ValidationStreamManager_1 = require("../services/ValidationStreamManager");
 const StreamingService_1 = require("../services/StreamingService");
+const UserConcurrencyService_1 = require("../services/UserConcurrencyService");
 const router = (0, express_1.Router)();
 const execFileAsync = (0, util_1.promisify)(child_process_1.execFile);
 function detectLanguageFromFileName(fileName) {
@@ -290,8 +287,7 @@ async function expandRelatedFiles(workspaceRoot, initialAbsoluteFiles, maxDepth,
     }
     return Array.from(visited);
 }
-// Apply rate limiting to all routes in this router
-router.use((0, rateLimiter_1.createRateLimiter)());
+// Rate limiting disabled — validations are queued via Agenda with per-user concurrency limits
 // File discovery endpoint - Phase 1 of streaming validation
 // Fast workspace scan with cost estimation before validation starts
 const discoverySchema = zod_1.z.object({
@@ -436,48 +432,43 @@ router.post('/sync', auth_1.authenticate, abuseProtection_1.abuseProtectionMiddl
         }
         const userId = req.user.id;
         const userPlan = req.user.plan;
-        logger_1.logger.info('Sync validation request', { userId });
-        // 1. Redis cache check — skip AI entirely on cache hit
-        const cacheKey = `val:${(0, utils_1.hashContent)(validationRequest.content + (validationRequest.fileName ?? '') + (validationRequest.language ?? ''))}`;
-        const redis = await (0, redis_1.getRedisClient)();
-        if (redis) {
-            const cached = await redis.get(cacheKey).catch(() => null);
-            if (cached) {
-                logger_1.logger.info('[Sync] Cache hit', { userId, cacheKey });
-                return res.json({ success: true, data: JSON.parse(cached), fromCache: true });
-            }
+        logger_1.logger.info('Sync validation request', { userId }); // 1. Enqueue and wait
+        const isByok = !!req.isByok;
+        if (!(await UserConcurrencyService_1.userConcurrencyService.canEnqueue(userId, isByok, userPlan))) {
+            throw new errorHandler_1.AppError('Too many queued jobs — wait for existing jobs to finish.', 429, 'QUEUE_FULL');
         }
-        // 2. Enqueue and wait — concurrency limit (5) is enforced by the worker
-        if (!queue_1.validationQueue || !queue_1.queueEvents) {
-            throw new errorHandler_1.AppError('Validation queue not ready', 503, 'QUEUE_NOT_READY');
-        }
-        const job = await queue_1.validationQueue.add('validate', {
+        const crypto = require('crypto');
+        const requestId = (crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const jobData = {
             ...validationRequest,
             userId,
             userPlan,
+            isByok,
             mode: 'sync',
-            creditsDeducted: 0
-        }, {
-            priority: (0, plans_1.getPlanLimits)(userPlan).queuePriority
-        });
-        let result;
-        try {
-            result = await job.waitUntilFinished(queue_1.queueEvents);
-        }
-        catch (err) {
-            // If job finished before listener attached, fetch result directly
-            if (err?.message?.includes('already finished') || err?.message?.includes('already completed')) {
-                const finished = await queue_1.validationQueue.getJob(job.id);
-                result = finished?.returnvalue;
+            creditsDeducted: 0,
+            requestId
+        };
+        await services_1.queueService.addJob(jobData);
+        // Wait indefinitely for completion by polling. AI jobs may take long.
+        let result = null;
+        while (true) {
+            // eslint-disable-next-line no-await-in-loop
+            const status = await services_1.queueService.getJobStatus(requestId);
+            if (status === 'completed') {
+                // eslint-disable-next-line no-await-in-loop
+                result = await services_1.queueService.getJobResult(requestId);
+                break;
             }
-            if (!result)
-                throw new errorHandler_1.AppError(err?.message || 'Validation job failed', 500, 'JOB_FAILED');
+            if (status === 'failed') {
+                // eslint-disable-next-line no-await-in-loop
+                const r = await services_1.queueService.getJobResult(requestId);
+                throw new errorHandler_1.AppError(r?.error || 'Validation job failed', 500, 'JOB_FAILED');
+            }
+            // sleep a bit
+            // eslint-disable-next-line no-await-in-loop
+            await new Promise(resolve => setTimeout(resolve, 200));
         }
-        // 3. Cache result for 1 hour
-        if (redis) {
-            redis.set(cacheKey, JSON.stringify(result), { EX: 3600 }).catch(() => { });
-        }
-        // 4. Deduct credits after job completes
+        // 2. Deduct credits after job completes
         const totalTokensUsed = result?.stats?.totalTokensUsed ?? 0;
         if (!req.isByok && totalTokensUsed > 0 && req.estimatedCost?.userId) {
             CreditService_1.CreditService.deductActual(req.estimatedCost.userId, totalTokensUsed).catch((err) => logger_1.logger.error('[Sync] Credit deduction failed:', err));
@@ -595,6 +586,12 @@ router.post('/scoped-sync', auth_1.authenticate, abuseProtection_1.abuseProtecti
                 mode: 'sync',
                 preferences
             });
+            // Per-file deduction so multi-file scoped scans bill correctly.
+            // Cache hits report 0 tokens → deductActual no-ops.
+            const tokensUsed = result.stats?.totalTokensUsed ?? 0;
+            if (!req.isByok && tokensUsed > 0 && req.estimatedCost?.userId) {
+                CreditService_1.CreditService.deductActual(req.estimatedCost.userId, tokensUsed).catch((err) => logger_1.logger.error('[ScopedSync] Credit deduction failed:', err));
+            }
             return { fileName: relFile, result };
         }));
         res.json({
@@ -628,17 +625,26 @@ router.post('/async', auth_1.authenticate, abuseProtection_1.abuseProtectionMidd
         const validationRequest = req.body;
         // Add job to queue, carrying the credits already deducted so the worker
         // can refund them if all retry attempts fail
-        const job = await queue_1.validationQueue.add('validate', {
+        const crypto = require('crypto');
+        let jobId;
+        const isByok = !!req.isByok;
+        if (!(await UserConcurrencyService_1.userConcurrencyService.canEnqueue(req.user.id, isByok, req.user.plan))) {
+            throw new errorHandler_1.AppError('Too many queued jobs — wait for existing jobs to finish.', 429, 'QUEUE_FULL');
+        }
+        const requestId = (crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const jobData = {
             ...validationRequest,
             userId: req.user.id,
             userPlan: req.user.plan,
+            isByok,
             mode: 'async',
-            creditsDeducted: 0
-        }, {
-            priority: (0, plans_1.getPlanLimits)(req.user.plan).queuePriority
-        });
+            creditsDeducted: 0,
+            requestId
+        };
+        await services_1.queueService.addJob(jobData);
+        jobId = requestId;
         const response = {
-            jobId: job.id,
+            jobId: jobId,
             status: 'queued',
             estimatedTime: 5000
         };
@@ -655,24 +661,22 @@ router.post('/async', auth_1.authenticate, abuseProtection_1.abuseProtectionMidd
 router.get('/result/:jobId', auth_1.authenticate, async (req, res, next) => {
     try {
         const { jobId } = req.params;
-        const job = await queue_1.validationQueue.getJob(jobId);
-        if (!job) {
+        const meta = await services_1.queueService.getJobByRequestId(jobId);
+        if (!meta)
             throw new errorHandler_1.AppError('Job not found', 404, 'JOB_NOT_FOUND');
-        }
-        // Check job ownership
-        const jobData = job.data;
-        if (jobData.userId !== req.user.id) {
+        const jobUserId = meta?.data?.userId;
+        if (jobUserId !== req.user.id) {
             throw new errorHandler_1.AppError('Access denied', 403, 'ACCESS_DENIED');
         }
-        const state = await job.getState();
-        const result = job.returnvalue;
+        const state = await services_1.queueService.getJobStatus(jobId);
+        const result = await services_1.queueService.getJobResult(jobId);
         res.json({
             success: true,
             data: {
                 jobId,
                 status: state,
                 result: state === 'completed' ? result : null,
-                progress: job.progress
+                progress: null
             }
         });
     }
@@ -694,21 +698,33 @@ router.post('/batch', auth_1.authenticate, abuseProtection_1.abuseProtectionMidd
     try {
         const { files, preferences } = req.body;
         // Create batch job
-        const jobs = await Promise.all(files.map((file) => queue_1.validationQueue.add('validate', {
-            ...file,
-            preferences,
-            userId: req.user.id,
-            userPlan: req.user.plan,
-            mode: 'async',
-            batchId: `batch_${Date.now()}`
-        }, {
-            priority: (0, plans_1.getPlanLimits)(req.user.plan).queuePriority
-        })));
+        const isByok = !!req.isByok;
+        const crypto = require('crypto');
+        const batchId = `batch_${Date.now()}`;
+        const jobIds = [];
+        if (!(await UserConcurrencyService_1.userConcurrencyService.canEnqueue(req.user.id, isByok, req.user.plan))) {
+            throw new errorHandler_1.AppError('Too many queued jobs — wait for existing jobs to finish.', 429, 'QUEUE_FULL');
+        }
+        for (const file of files) {
+            const requestId = (crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+            const jobData = {
+                ...file,
+                preferences,
+                userId: req.user.id,
+                userPlan: req.user.plan,
+                isByok,
+                mode: 'async',
+                batchId,
+                requestId
+            };
+            await services_1.queueService.addJob(jobData);
+            jobIds.push(requestId);
+        }
         res.status(202).json({
             success: true,
             data: {
-                batchId: jobs[0].data.batchId,
-                jobIds: jobs.map(j => j.id),
+                batchId,
+                jobIds,
                 fileCount: files.length
             }
         });
@@ -717,6 +733,14 @@ router.post('/batch', auth_1.authenticate, abuseProtection_1.abuseProtectionMidd
         next(error);
     }
 });
+// Per-route deduction helper. Fire-and-forget so a credit-write failure can't
+// fail an otherwise-successful validation request — billing is best-effort.
+function deductCreditsForResult(req, result, source) {
+    const tokensUsed = result?.stats?.totalTokensUsed ?? 0;
+    if (!req.isByok && tokensUsed > 0 && req.estimatedCost?.userId) {
+        CreditService_1.CreditService.deductActual(req.estimatedCost.userId, tokensUsed).catch((err) => logger_1.logger.error(`[${source}] Credit deduction failed:`, err));
+    }
+}
 // Code validation
 router.post('/code', auth_1.authenticate, abuseProtection_1.abuseProtectionMiddleware, quotaCheck_1.quotaCheckMiddleware, creditCheck_1.checkCreditsMiddleware, (0, validation_1.validateRequest)(types_1.ValidationRequestSchema), async (req, res, next) => {
     try {
@@ -731,6 +755,7 @@ router.post('/code', auth_1.authenticate, abuseProtection_1.abuseProtectionMiddl
             mode: 'sync',
             validatorType: types_1.ValidatorType.CODE
         });
+        deductCreditsForResult(req, result, 'Code');
         res.json({
             success: true,
             data: result
@@ -754,6 +779,7 @@ router.post('/text', auth_1.authenticate, abuseProtection_1.abuseProtectionMiddl
             mode: 'sync',
             validatorType: types_1.ValidatorType.TEXT
         });
+        deductCreditsForResult(req, result, 'Text');
         res.json({
             success: true,
             data: result
@@ -777,6 +803,7 @@ router.post('/design', auth_1.authenticate, abuseProtection_1.abuseProtectionMid
             mode: 'sync',
             validatorType: types_1.ValidatorType.DESIGN
         });
+        deductCreditsForResult(req, result, 'Design');
         res.json({
             success: true,
             data: result
@@ -804,8 +831,10 @@ const streamSessionSchema = zod_1.z.object({
 });
 router.post('/stream-session', auth_1.authenticate, abuseProtection_1.abuseProtectionMiddleware, quotaCheck_1.quotaCheckMiddleware, creditCheck_1.checkCreditsMiddleware, (0, validation_1.validateRequest)(streamSessionSchema), async (req, res, next) => {
     try {
-        const { workspaceRoot, filePaths, userPlan, options = {} } = req.body;
+        const { workspaceRoot, filePaths, options = {} } = req.body;
         const userId = req.user.id;
+        // Use the JWT-verified plan, never the body (see /stream-session-files comment).
+        const userPlan = req.user.plan;
         logger_1.logger.info('[StreamSession] Creating stream session', { userId, fileCount: filePaths.length });
         // Enrich file metadata using discovery service
         // Don't limit maxFiles here - we need to find all files then filter to requested ones
@@ -821,7 +850,7 @@ router.post('/stream-session', auth_1.authenticate, abuseProtection_1.abuseProte
             enablePrioritization: options.enablePrioritization ?? true,
             cacheValidations: options.cacheValidations ?? true,
             stopOnError: options.stopOnError ?? false
-        });
+        }, !!req.isByok);
         res.json({
             success: true,
             data: {
@@ -971,8 +1000,11 @@ const streamSessionFilesSchema = zod_1.z.object({
 });
 router.post('/stream-session-files', auth_1.authenticate, abuseProtection_1.abuseProtectionMiddleware, quotaCheck_1.quotaCheckMiddleware, creditCheck_1.checkCreditsMiddleware, (0, validation_1.validateRequest)(streamSessionFilesSchema), async (req, res, next) => {
     try {
-        const { files, userPlan, options = {} } = req.body;
+        const { files, options = {} } = req.body;
         const userId = req.user.id;
+        // Use the JWT-verified plan, never the body. A client that sends a higher
+        // plan in the body should not unlock higher concurrency limits.
+        const userPlan = req.user.plan;
         logger_1.logger.info('[StreamSessionFiles] Creating stream session with file contents', { userId, fileCount: files.length });
         // Convert file contents to discovered file format
         const discoveredFiles = files.map((f) => ({
@@ -1000,7 +1032,7 @@ router.post('/stream-session-files', auth_1.authenticate, abuseProtection_1.abus
             enablePrioritization: options.enablePrioritization ?? true,
             cacheValidations: options.cacheValidations ?? true,
             stopOnError: options.stopOnError ?? false
-        });
+        }, !!req.isByok);
         res.json({
             success: true,
             data: {

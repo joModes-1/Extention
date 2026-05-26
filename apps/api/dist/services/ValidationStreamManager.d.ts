@@ -4,6 +4,7 @@ export interface StreamSession {
     sessionId: string;
     userId: string;
     userPlan: UserPlan;
+    isByok: boolean;
     workspaceRoot: string;
     files: DiscoveredFile[];
     status: 'idle' | 'running' | 'completed' | 'cancelled' | 'error';
@@ -78,7 +79,7 @@ export declare class ValidationStreamManager {
     private cleanupInterval;
     private constructor();
     static getInstance(): ValidationStreamManager;
-    createSession(userId: string, workspaceRoot: string, files: DiscoveredFile[], userPlan?: UserPlan, options?: StreamOptions): StreamSession;
+    createSession(userId: string, workspaceRoot: string, files: DiscoveredFile[], userPlan?: UserPlan, options?: StreamOptions, isByok?: boolean): StreamSession;
     private cleanupTimers;
     private scheduleCleanup;
     private updateActivity;

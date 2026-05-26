@@ -189,13 +189,14 @@ router.post('/login', (0, validation_1.validateRequest)(types_1.LoginRequestSche
             });
             return;
         }
-        // Machine ID check — only when logging in from the extension
+        // Machine ID check — only when logging in from the extension.
+        // Skipped in development so multiple accounts can be tested freely.
         const machineId = req.body?.machineId;
-        if (machineId) {
+        const isDev = process.env.NODE_ENV === 'development';
+        if (machineId && !isDev) {
             const machineHash = crypto_1.default.createHash('sha256').update(String(machineId)).digest('hex');
             const existingMachine = user.registeredMachineId ?? null;
             if (existingMachine && existingMachine !== machineHash) {
-                // This account is already locked to a different machine
                 res.status(403).json({
                     success: false,
                     error: {
@@ -206,7 +207,6 @@ router.post('/login', (0, validation_1.validateRequest)(types_1.LoginRequestSche
                 return;
             }
             if (!existingMachine) {
-                // First extension login — check no other account owns this machine
                 const takenByOther = await User_1.User.findOne({
                     registeredMachineId: machineHash,
                     _id: { $ne: user._id }
@@ -221,7 +221,6 @@ router.post('/login', (0, validation_1.validateRequest)(types_1.LoginRequestSche
                     });
                     return;
                 }
-                // Assign machine to this account
                 user.registeredMachineId = machineHash;
                 await user.save();
             }
@@ -423,6 +422,10 @@ router.post('/bind-machine', auth_1.authenticate, async (req, res, next) => {
         const user = await User_1.User.findById(userId);
         if (!user)
             throw new errorHandler_1.AppError('User not found', 404, 'USER_NOT_FOUND');
+        if (process.env.NODE_ENV === 'development') {
+            res.json({ success: true });
+            return;
+        }
         const machineHash = crypto_1.default.createHash('sha256').update(String(machineId)).digest('hex');
         const existingMachine = user.registeredMachineId ?? null;
         if (existingMachine && existingMachine !== machineHash) {

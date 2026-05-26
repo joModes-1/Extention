@@ -36,6 +36,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.PluginLoader = void 0;
 const fs_1 = require("fs");
 const path = __importStar(require("path"));
+const url_1 = require("url");
 const logger_1 = require("./logger");
 class PluginLoader {
     plugins = new Map();
@@ -409,9 +410,23 @@ class PluginLoader {
                 return sandbox.module.exports || sandbox.exports;
             }
             else {
-                // Regular dynamic import
-                const module = await Promise.resolve(`${filePath}`).then(s => __importStar(require(s)));
-                return module.default || module[Object.keys(module)[0]];
+                // tsc compiles `await import(x)` to `require(x)` under CommonJS targets, and
+                // require() does NOT accept file:// URLs — passing one yields
+                // "Cannot find module 'file://...'". Pass a raw filesystem path, decoding any
+                // existing file:// prefix (URL-encoded spaces like %20 → space).
+                let importPath = filePath;
+                if (importPath.startsWith('file://')) {
+                    importPath = (0, url_1.fileURLToPath)(importPath);
+                }
+                // require() is used because validator plugins are CommonJS (`module.exports = Class`).
+                // Using await import() would force ESM semantics and the existing
+                // `module.default || module[Object.keys(module)[0]]` unwrap was fragile
+                // (could return `__esModule: true` for ESM-interop wrapped CJS).
+                // eslint-disable-next-line @typescript-eslint/no-var-requires
+                const loaded = require(importPath);
+                // CJS: module.exports = Class → loaded === Class
+                // ESM-interop: loaded === { default: Class }
+                return (loaded && loaded.default) ? loaded.default : loaded;
             }
         }
         catch (error) {

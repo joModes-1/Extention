@@ -15,7 +15,7 @@ export interface Config {
         mongoUri: string;
         dbName: string;
     };
-    redis: {
+    redis?: {
         host: string;
         port: number;
         password?: string;

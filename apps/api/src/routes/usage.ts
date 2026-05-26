@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { Validation } from '../models/Validation';
-import { getRedisClient } from '../config/redis';
 import { config } from '../config';
 import { CreditService } from '../services/CreditService';
 
@@ -29,10 +28,7 @@ router.get('/', authenticate, async (req: AuthRequest, res, next) => {
       'summary.sources': { $in: ['gpt-4', 'claude-3', 'gemini-pro'] }
     });
 
-    // Get rate limit info from Redis
-    const redis = await getRedisClient();
-    const rateLimitKey = `ratelimit:user:${userId}`;
-    const currentCount = redis ? await redis.get(rateLimitKey) : null;
+    const currentCount = 0; // Rate limit info no longer stored in Redis
 
     // Pull quota from the central plan config so it stays in sync with enforcement
     const { getPlanLimits } = require('../config/plans');

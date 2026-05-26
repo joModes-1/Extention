@@ -5,7 +5,7 @@ export interface PlanLimits {
   initialCredits: number;
   rpm: number;
   burst: number;
-  queuePriority: number;            // BullMQ priority: lower number = higher priority
+  queuePriority: number;            // Agenda priority: lower number = higher priority
 }
 
 export interface PlanInfo {

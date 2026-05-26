@@ -51,14 +51,8 @@ exports.config = {
         mongoUri: process.env.MONGODB_URI || 'mongodb://localhost:27017/ai_validator',
         dbName: process.env.DB_NAME || 'ai_validator'
     },
-    redis: {
-        host: process.env.REDIS_HOST || 'localhost',
-        port: parseInt(process.env.REDIS_PORT || '6379'),
-        password: process.env.REDIS_PASSWORD,
-        db: parseInt(process.env.REDIS_DB || '0')
-    },
     queue: {
-        concurrency: parseInt(process.env.QUEUE_CONCURRENCY || '5'),
+        concurrency: parseInt(process.env.QUEUE_CONCURRENCY || '50'),
         maxJobs: parseInt(process.env.MAX_JOBS || '100'),
         retryAttempts: parseInt(process.env.RETRY_ATTEMPTS || '3')
     },

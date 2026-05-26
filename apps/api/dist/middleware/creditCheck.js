@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.checkCreditsMiddleware = checkCreditsMiddleware;
 const CreditService_1 = require("../services/CreditService");
 const ModelProvider_1 = require("../models/ModelProvider");
+const types_1 = require("@ai-validator/shared/types");
 /**
  * Credit gate middleware.
  * - BYOK users: skip entirely (they pay their AI provider directly)
@@ -27,8 +28,11 @@ async function checkCreditsMiddleware(req, res, next) {
             return;
         }
         const userId = req.user.id;
-        // BYOK: user has their own API key — AI provider bills them directly
-        const isByok = req.isByok ?? await ModelProvider_1.ModelProvider.exists({ userId });
+        // BYOK: only FREE plan users with their own API key bypass credits
+        // Paid plan users (PRO, TEAM, ENTERPRISE) always use backend credentials
+        const userPlan = req.user.plan || types_1.UserPlan.FREE;
+        const isByok = userPlan === types_1.UserPlan.FREE &&
+            (req.isByok ?? !!(await ModelProvider_1.ModelProvider.exists({ userId })));
         if (isByok) {
             console.log(`[CreditCheck] BYOK user ${userId} — skipping credit gate`);
             req.isByok = true;

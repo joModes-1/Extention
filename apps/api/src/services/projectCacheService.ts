@@ -625,5 +625,11 @@ export class ProjectCacheService {
 
 // Export singleton instance
 export const projectCacheService = new ProjectCacheService(
-  process.env.REDIS_URL ? new Redis(process.env.REDIS_URL) : new Redis()
+  process.env.REDIS_URL ? new Redis(process.env.REDIS_URL, {
+    keepAlive: 10000,
+    family: 4
+  }) : new Redis({
+    keepAlive: 10000,
+    family: 4
+  })
 );

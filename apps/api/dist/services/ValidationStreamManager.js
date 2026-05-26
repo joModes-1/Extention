@@ -40,6 +40,7 @@ const path = __importStar(require("path"));
 const types_1 = require("@ai-validator/shared/types");
 const logger_1 = require("../config/logger");
 const orchestrator_1 = require("../orchestrator");
+const CreditService_1 = require("./CreditService");
 const DEFAULT_OPTIONS = {
     maxConcurrency: 3,
     batchSize: 5,
@@ -165,7 +166,7 @@ class ValidationStreamManager {
         }
         return ValidationStreamManager.instance;
     }
-    createSession(userId, workspaceRoot, files, userPlan = types_1.UserPlan.PRO, options = {}) {
+    createSession(userId, workspaceRoot, files, userPlan = types_1.UserPlan.PRO, options = {}, isByok = false) {
         // Enforce MAX_SESSIONS limit
         if (this.sessions.size >= this.MAX_SESSIONS) {
             throw new Error(`Maximum number of sessions (${this.MAX_SESSIONS}) reached. Please try again later.`);
@@ -180,6 +181,7 @@ class ValidationStreamManager {
             sessionId,
             userId,
             userPlan,
+            isByok,
             workspaceRoot: sanitizedRoot,
             files: opts.enablePrioritization ? this.sortByPriority(files) : files,
             status: 'idle',
@@ -194,7 +196,7 @@ class ValidationStreamManager {
                 filesSkipped: 0,
                 issuesFound: 0,
                 tokensUsed: 0,
-                costEstimate: 0,
+                creditsUsed: 0,
                 averageLatencyMs: 0,
                 startTime: now
             },
@@ -419,6 +421,16 @@ class ValidationStreamManager {
                     privacyMode: 'third-party-allowed'
                 }
             });
+            // Per-file credit deduction. Workspace validation goes through this path
+            // (not the worker), so without this every workspace scan would be free.
+            // Cache hits report 0 tokens — deductActual no-ops on tokensUsed<=0.
+            // Deduct BEFORE the cancel check so we still bill for work already done:
+            // the AI has been called and the tokens have been consumed at the provider,
+            // regardless of whether the user clicked cancel a moment later.
+            const tokensUsed = result?.stats?.totalTokensUsed ?? 0;
+            if (!session.isByok && tokensUsed > 0 && session.userId) {
+                CreditService_1.CreditService.deductActual(session.userId, tokensUsed).catch((err) => logger_1.logger.error('[StreamManager] Credit deduction failed:', err));
+            }
             if (session.abortController.signal.aborted) {
                 throw new Error('Cancelled');
             }
@@ -489,7 +501,7 @@ class ValidationStreamManager {
         session.metrics.filesCompleted = session.metrics.filesCompleted + 1;
         session.metrics.issuesFound = session.metrics.issuesFound + result.issues.length;
         session.metrics.tokensUsed = session.metrics.tokensUsed + (result.stats?.totalTokensUsed || 0);
-        session.metrics.costEstimate = session.metrics.costEstimate + (result.stats?.costEstimate || 0);
+        session.metrics.creditsUsed = session.metrics.creditsUsed + (result.stats?.creditsUsed || 0);
         const n = session.metrics.filesCompleted;
         session.metrics.averageLatencyMs = (session.metrics.averageLatencyMs * (n - 1) + latencyMs) / n;
     }

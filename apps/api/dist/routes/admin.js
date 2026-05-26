@@ -5,6 +5,7 @@ const Validation_1 = require("../models/Validation");
 const ValidationResult_1 = require("../models/ValidationResult");
 const User_1 = require("../models/User");
 const Credit_1 = require("../models/Credit");
+const ModelProvider_1 = require("../models/ModelProvider");
 const auth_1 = require("../middleware/auth");
 const CreditService_1 = require("../services/CreditService");
 const types_1 = require("@ai-validator/shared/types");
@@ -131,15 +132,20 @@ router.get('/users', async (req, res) => {
             User_1.User.find({}).select('-password -apiKeyHashes -apiKeys').sort({ createdAt: -1 }).skip(offset).limit(limit),
             User_1.User.countDocuments()
         ]);
+        const userIds = users.map(u => u.id);
         // Attach credit balances
-        const credits = await Credit_1.Credit.find({ userId: { $in: users.map(u => u.id) } }).select('userId creditBalance validationsThisMonth');
+        const credits = await Credit_1.Credit.find({ userId: { $in: userIds } }).select('userId creditBalance validationsThisMonth');
         const creditMap = new Map(credits.map(c => [String(c.userId), c]));
+        // Attach BYOK flag (has at least one model provider)
+        const byokProviders = await ModelProvider_1.ModelProvider.find({ userId: { $in: userIds } }).select('userId');
+        const byokSet = new Set(byokProviders.map(p => String(p.userId)));
         res.json({
             success: true,
             data: users.map(u => ({
                 ...u.toJSON(),
-                creditBalance: creditMap.get(u.id)?.creditBalance ?? 0,
-                validationsThisMonth: creditMap.get(u.id)?.validationsThisMonth ?? 0
+                creditBalance: CreditService_1.CreditService.tokensToCredits(creditMap.get(u.id)?.creditBalance ?? 0),
+                validationsThisMonth: creditMap.get(u.id)?.validationsThisMonth ?? 0,
+                hasByok: byokSet.has(u.id)
             })),
             pagination: { offset, limit, total }
         });
@@ -166,6 +172,28 @@ router.patch('/users/:id/plan', async (req, res) => {
     catch (error) {
         logger_1.logger.error('Failed to update user plan', { error });
         res.status(500).json({ success: false, error: 'Failed to update plan' });
+    }
+});
+// DELETE /api/v1/admin/users/:id
+router.delete('/users/:id', async (req, res) => {
+    try {
+        if (req.params.id === req.user?.id) {
+            return res.status(400).json({ success: false, error: 'Cannot delete your own account' });
+        }
+        const user = await User_1.User.findById(req.params.id);
+        if (!user)
+            return res.status(404).json({ success: false, error: 'User not found' });
+        await Promise.all([
+            User_1.User.findByIdAndDelete(req.params.id),
+            Credit_1.Credit.deleteMany({ userId: req.params.id }),
+            ModelProvider_1.ModelProvider.deleteMany({ userId: req.params.id }),
+        ]);
+        logger_1.logger.info('Admin deleted user', { adminId: req.user?.id, deletedUserId: req.params.id, email: user.email });
+        res.json({ success: true, data: { message: `Account ${user.email} deleted` } });
+    }
+    catch (error) {
+        logger_1.logger.error('Failed to delete user', { error });
+        res.status(500).json({ success: false, error: 'Failed to delete account' });
     }
 });
 // PATCH /api/v1/admin/users/:id/role

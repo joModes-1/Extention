@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { ValidationClient } from '../client/ValidationClient';
 import { ValidationResult } from '../types/shared';
 import { AuthManager } from '../auth/AuthManager';
+import * as secretsManager from '../auth/SecretsManager';
 
 // XSS sanitization helper
 function sanitizeString(input: string | undefined): string {
@@ -38,6 +39,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     private messageDisposable?: vscode.Disposable;
     private onTokenBalance?: (balance: number | null) => void;
     private balancePollingInterval?: NodeJS.Timeout;
+    // Last time we hit /model-providers, in ms. Throttles dashboard sync so
+    // sendAuthStatus (which fires often) doesn't hammer the endpoint.
+    private lastDashboardSyncAt = 0;
+    private static readonly DASHBOARD_SYNC_THROTTLE_MS = 60_000;
 
     constructor(
         private readonly _extensionUri: vscode.Uri,
@@ -163,9 +168,15 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
     showAccountPanel() {
         this.show();
-        if (this.view) {
-            this.view.webview.postMessage({ command: 'showAccountPanel' });
-        }
+        if (!this.view) return;
+        // Refresh auth + balance before the popup is visible, so the user sees
+        // the actual current state instead of whatever updateAuthUI was last
+        // called with. Race-fix: if the initial sendAuthStatus on startup hit
+        // the brief window where isAuthenticated hadn't loaded or the credit
+        // fetch timed out, the popup would stay stuck on "Not logged in" forever
+        // until the user clicked the in-panel Refresh button.
+        this.sendAuthStatus().catch(() => {});
+        this.view.webview.postMessage({ command: 'showAccountPanel' });
     }
 
     showInlineAuthRequired(isAuthenticated: boolean = false, hasApiKey: boolean = false, outOfCredits: boolean = false) {
@@ -259,34 +270,34 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             const isAuthenticated = this.authManager ? await this.authManager.isAuthenticated() : false;
             const user = isAuthenticated && this.authManager ? this.authManager.getCurrentUser() : null;
             const config = vscode.workspace.getConfiguration('aiValidator');
-            const apiKey = config.get<string>('apiKey');
+            // Both keys live in SecretStorage now — they are NOT in the Settings UI.
+            const legacyApiKey = secretsManager.getApiKey();
+            const byokKey = secretsManager.getByokApiKey();
+            const byokProvider = (config.get<string>('provider') || '').trim();
 
-            // Check for API key - required for all environments including localhost
-            const hasApiKey = !!apiKey && apiKey.length > 0;
-
-            // Fetch credit balance if authenticated
+            // Fetch credit balance if authenticated.
+            // The 5s timeout used to be too tight on cold-start: the API would
+            // respond at ~6-8s and the AbortController killed the fetch, the
+            // catch silently swallowed it, balance stayed null, and the webview's
+            // updateBalance ignores null — which is why the badge never appeared
+            // until the user clicked refresh. Bumped to 15s and we retry one
+            // more time on failure before giving up.
             let creditBalance: number | null = null;
             let plan: string | null = null;
             if (isAuthenticated && this.authManager) {
-                try {
-                    const token = await this.authManager.ensureValidToken();
-                    if (token) {
-                        let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'https://extention-4ky7.onrender.com';
-                        apiUrl = apiUrl.replace(/\/$/, '');
-                        const ctrl = new AbortController();
-                        setTimeout(() => ctrl.abort(), 5000);
-                        const resp = await fetch(`${apiUrl}/api/v1/usage/credits`, {
-                            signal: ctrl.signal,
-                            headers: { 'Authorization': `Bearer ${token}` }
-                        });
-                        if (resp.ok) {
-                            const json = await resp.json();
-                            creditBalance = json.data?.creditBalance ?? null;
-                            plan = json.data?.plan ?? null;
-                        }
-                    }
-                } catch { /* non-critical — sidebar still works without balance */ }
+                const fetched = await this.fetchCreditsWithRetry();
+                creditBalance = fetched.creditBalance;
+                plan = fetched.plan;
             }
+
+            // `hasApiKey` here means "user has a valid pathway to validate" — NOT just the
+            // legacy X-API-Key. A JWT-authenticated free user with credits can validate via
+            // the backend; a BYOK user can validate locally. Either path satisfies the UI's
+            // "ready to validate" state, so we don't nag them with "API Key Required".
+            // Credit exhaustion (creditBalance <= 0) is handled at validate-time elsewhere.
+            const hasLegacyApiKey = legacyApiKey.length > 0;
+            const hasByokConfigured = byokKey.length > 10 && byokProvider.length > 0;
+            const hasApiKey = isAuthenticated || hasLegacyApiKey || hasByokConfigured;
 
             // Notify panel with token balance
             if (this.onTokenBalance) this.onTokenBalance(creditBalance);
@@ -301,8 +312,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 plan
             });
 
-            // Fire sync separately without awaiting (only if authenticated AND no API key)
-            if (isAuthenticated && !hasApiKey) {
+            // Dashboard is the source of truth for BYOK. Sync on every auth-status
+            // refresh so a key change (or removal) in the dashboard propagates to
+            // the extension automatically. Throttled inside the method so frequent
+            // sendAuthStatus calls don't hammer /model-providers.
+            if (isAuthenticated) {
                 this.syncApiKeyFromDashboard().catch(() => {});
             }
         } catch (err) {
@@ -317,27 +331,66 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
     }
 
+    /**
+     * Shared credit fetch with retry. Returns { creditBalance, plan } where
+     * both are null when the call fails after all retries. Used by both
+     * sendAuthStatus (initial load) and refreshCreditBalance (polling +
+     * post-validation refresh) so they have identical behaviour.
+     *
+     * Per-attempt timeout: 15s (was 5s — too tight on cold start, see
+     * sendAuthStatus comment). Retries once on any failure (network, abort,
+     * non-OK status). Total worst case ~30s, still well under the 30s
+     * polling cadence so we don't queue calls.
+     */
+    private async fetchCreditsWithRetry(maxAttempts: number = 2): Promise<{ creditBalance: number | null; plan: string | null }> {
+        if (!this.authManager) return { creditBalance: null, plan: null };
+
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                const token = await this.authManager.ensureValidToken();
+                if (!token) return { creditBalance: null, plan: null };
+
+                let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'https://extention-4ky7.onrender.com';
+                apiUrl = apiUrl.replace(/\/$/, '');
+
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 15000);
+                try {
+                    const resp = await fetch(`${apiUrl}/api/v1/usage/credits`, {
+                        signal: ctrl.signal,
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    });
+                    if (resp.ok) {
+                        const json = await resp.json();
+                        return {
+                            creditBalance: json.data?.creditBalance ?? null,
+                            plan: json.data?.plan ?? null
+                        };
+                    }
+                    // 401 here means the access token was rejected. ensureValidToken
+                    // refreshes when <5min from expiry — the next attempt will get
+                    // a fresh token from secrets (forced by ensureValidToken's
+                    // refresh path if the current one is dead).
+                } finally {
+                    clearTimeout(timer);
+                }
+            } catch {
+                // Swallow and retry — network errors, aborts, JSON parse failures.
+            }
+            // Brief backoff before retry. Skipped on the last attempt.
+            if (attempt < maxAttempts) {
+                await new Promise(r => setTimeout(r, 1000));
+            }
+        }
+        return { creditBalance: null, plan: null };
+    }
+
     private async refreshCreditBalance(): Promise<void> {
         if (!this.view || !this.authManager) return;
-        try {
-            const token = await this.authManager.ensureValidToken();
-            if (!token) return;
-            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'https://extention-4ky7.onrender.com';
-            apiUrl = apiUrl.replace(/\/$/, '');
-            const ctrl = new AbortController();
-            setTimeout(() => ctrl.abort(), 5000);
-            const resp = await fetch(`${apiUrl}/api/v1/usage/credits`, {
-                signal: ctrl.signal,
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (resp.ok) {
-                const json = await resp.json();
-                const creditBalance = json.data?.creditBalance ?? null;
-                const plan = json.data?.plan ?? null;
-                if (this.onTokenBalance) this.onTokenBalance(creditBalance);
-                this.view.webview.postMessage({ command: 'updateBalance', creditBalance, plan });
-            }
-        } catch { /* non-critical */ }
+        const { creditBalance, plan } = await this.fetchCreditsWithRetry();
+        if (creditBalance === null) return;
+        if (this.onTokenBalance) this.onTokenBalance(creditBalance);
+        this.view.webview.postMessage({ command: 'updateBalance', creditBalance, plan });
     }
 
     private startBalancePolling(): void {
@@ -349,6 +402,16 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
     private async syncApiKeyFromDashboard(): Promise<string | null> {
         if (!this.authManager) return null;
+
+        // Throttle: at most one fetch per DASHBOARD_SYNC_THROTTLE_MS. The gate
+        // protects /model-providers when sendAuthStatus fires repeatedly (sidebar
+        // refresh, auth events, periodic polls). Stamp BEFORE the network call so
+        // concurrent callers all see the same "recent" timestamp.
+        const now = Date.now();
+        if (now - this.lastDashboardSyncAt < SidebarViewProvider.DASHBOARD_SYNC_THROTTLE_MS) {
+            return null;
+        }
+        this.lastDashboardSyncAt = now;
 
         try {
             const token = await this.authManager.ensureValidToken();
@@ -371,26 +434,33 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             clearTimeout(timeoutId);
 
             const data = await response.json();
-            
-            if (data.success && data.data && data.data.length > 0) {
-                // Get the first (most recent) provider
+            const config = vscode.workspace.getConfiguration('aiValidator');
+
+            if (data.success && Array.isArray(data.data) && data.data.length > 0 && data.data[0].apiKey) {
                 const provider = data.data[0];
-                
-                if (provider.apiKey) {
-                    // Save to VS Code settings
-                    const config = vscode.workspace.getConfiguration('aiValidator');
-                    await config.update('apiKey', provider.apiKey, vscode.ConfigurationTarget.Global);
-                    await config.update('provider', provider.provider, vscode.ConfigurationTarget.Global);
-                    await config.update('model', provider.defaultModel, vscode.ConfigurationTarget.Global);
-                    
-                    console.log('[SidebarViewProvider] Synced API key from dashboard');
-                    return provider.apiKey;
-                }
+                // Key → SecretStorage (never in settings.json). Provider/model are
+                // non-sensitive metadata and stay in regular config.
+                await secretsManager.setByokApiKey(provider.apiKey);
+                await config.update('provider', provider.provider, vscode.ConfigurationTarget.Global);
+                await config.update('model', provider.defaultModel, vscode.ConfigurationTarget.Global);
+
+                console.log('[SidebarViewProvider] Synced BYOK key from dashboard');
+                return provider.apiKey;
+            }
+
+            // Backend says this user has no BYOK provider configured. Clear any stale local BYOK
+            // so a previously-BYOK user (or another account on this machine) doesn't keep
+            // bypassing the backend with leftover credentials.
+            if (secretsManager.getByokApiKey()) {
+                await secretsManager.clearByokApiKey();
+                await config.update('provider', '', vscode.ConfigurationTarget.Global);
+                await config.update('model', '', vscode.ConfigurationTarget.Global);
+                console.log('[SidebarViewProvider] Cleared stale BYOK — current user has no provider on dashboard');
             }
         } catch (error) {
             console.error('[SidebarViewProvider] Failed to sync API key from dashboard:', error);
         }
-        
+
         return null;
     }
 
@@ -579,9 +649,9 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             }
             
             if (data.success) {
-                // Also save to VS Code settings for local use
+                // Key → SecretStorage; provider/model are non-sensitive metadata.
                 const config = vscode.workspace.getConfiguration('aiValidator');
-                await config.update('apiKey', apiKey, vscode.ConfigurationTarget.Global);
+                await secretsManager.setByokApiKey(apiKey);
                 await config.update('provider', provider, vscode.ConfigurationTarget.Global);
                 await config.update('model', model, vscode.ConfigurationTarget.Global);
 
@@ -1317,7 +1387,15 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         
         function toggleAccount() {
             const panel = document.getElementById('account-panel');
+            const willOpen = !panel.classList.contains('active');
             panel.classList.toggle('active');
+            // When opening, ask the host to push fresh auth + credit state.
+            // Without this, opens triggered purely from the webview (clicking
+            // the account icon) would show stale auth state from the last time
+            // updateAuthUI fired.
+            if (willOpen) {
+                try { vscode.postMessage({ command: 'refreshAuth' }); } catch {}
+            }
         }
         
         let currentAuthState = { isAuthenticated: false, hasApiKey: false };

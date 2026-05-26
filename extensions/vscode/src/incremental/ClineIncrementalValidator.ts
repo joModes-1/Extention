@@ -358,11 +358,12 @@ export class ClineIncrementalValidator {
     if (snapshot.hash === currentHash) {
       console.log('[ClineIncremental] File UNCHANGED - checking disk cache');
       const cached = this.getCachedResults(uri, currentHash);
-      if (cached.issues.length > 0 || cached.metadata.validatorVersion === 'cached') {
-        console.log(`[ClineIncremental] DISK CACHE HIT: Returning ${cached.issues.length} cached issues (no API call!)`);
+      const cachedIssues = cached.issues ?? [];
+      if (cachedIssues.length > 0 || cached.metadata?.validatorVersion === 'cached') {
+        console.log(`[ClineIncremental] DISK CACHE HIT: Returning ${cachedIssues.length} cached issues (no API call!)`);
         // Keep diagnostics in sync with returned cached results (important after extension restart)
-        this.updateDiagnostics(uri, cached.issues);
-        return cached;
+        this.updateDiagnostics(uri, cachedIssues);
+        return { ...cached, issues: cachedIssues };
       }
       console.log('[ClineIncremental] Cache not available, running full validation');
       return this.runFullValidation(uri, filePath, currentContent, currentHash, fullValidator);
@@ -410,16 +411,20 @@ export class ClineIncrementalValidator {
       timestamp: Date.now()
     });
     
-    // Run validation
-    const result = await validator(content, filePath);
-    
+    // Run validation. The API client may resolve to a result whose `issues`
+    // field is absent on a no-issues run; coerce so downstream `.length`/`.filter`
+    // never throws.
+    const rawResult = await validator(content, filePath);
+    const issues = Array.isArray(rawResult?.issues) ? rawResult.issues : [];
+    const result: ValidationResult = { ...rawResult, issues };
+
     // Cache results
     this.cacheResults(uri, hash, hash, result);
-    
+
     // Update diagnostics
-    this.updateDiagnostics(uri, result.issues);
-    
-    console.log(`[ClineIncremental] Full validation complete: ${result.issues.length} issues`);
+    this.updateDiagnostics(uri, issues);
+
+    console.log(`[ClineIncremental] Full validation complete: ${issues.length} issues`);
     return result;
   }
   
@@ -495,17 +500,19 @@ export class ClineIncrementalValidator {
     });
     
     // Pass line ranges to validator - API will only validate these lines
-    const result = await validator(newContent, filePath, mergedRanges);
-    
+    const rawIncrementalResult = await validator(newContent, filePath, mergedRanges);
+    const incrementalIssues = Array.isArray(rawIncrementalResult?.issues) ? rawIncrementalResult.issues : [];
+    const result: ValidationResult = { ...rawIncrementalResult, issues: incrementalIssues };
+
     // Merge new results with preserved unchanged issues
     // Strategy: New validation takes precedence for changed ranges
-    const newIssues = result.issues.filter(issue => {
+    const newIssues = incrementalIssues.filter(issue => {
       // Keep new issues from changed ranges
       return diff.ranges.some(r => issue.line >= r.startLine && issue.line <= r.endLine);
     });
-    
+
     // Also add any issues from unchanged ranges that weren't in old cache
-    const additionalNewIssues = result.issues.filter(issue => {
+    const additionalNewIssues = incrementalIssues.filter(issue => {
       const inChangedRange = diff.ranges.some(r => issue.line >= r.startLine && issue.line <= r.endLine);
       if (inChangedRange) return false;
       
@@ -563,14 +570,15 @@ export class ClineIncrementalValidator {
     if (cache && cache.fullFileHash === hash) {
       const age = Date.now() - cache.validatedAt;
       if (age < cache.ttl) {
-        console.log(`[ClineIncremental] Cache HIT: ${cache.issues.length} issues (age: ${Math.round(age/1000)}s)`);
+        const issues = Array.isArray(cache.issues) ? cache.issues : [];
+        console.log(`[ClineIncremental] Cache HIT: ${issues.length} issues (age: ${Math.round(age/1000)}s)`);
         const metadata: ValidationMetadata = {
           validatorVersion: 'cached',
           executionTime: 0,
           validatorsUsed: ['cache']
         };
         return {
-          issues: cache.issues,
+          issues,
           metadata
         };
       } else {
@@ -612,7 +620,7 @@ export class ClineIncrementalValidator {
     this.resultsCache.set(uri, {
       fileHash: newHash,
       fullFileHash: newHash,
-      issues: result.issues,
+      issues: Array.isArray(result?.issues) ? result.issues : [],
       validatedAt: Date.now(),
       ttl: this.config.cacheTtlMs
     });
@@ -621,7 +629,8 @@ export class ClineIncrementalValidator {
     this.saveDiskCache();
     this.saveSnapshots();
     
-    console.log(`[ClineIncremental] Cached ${result.issues.length} issues for ${uri}`);
+    const cachedCount = Array.isArray(result?.issues) ? result.issues.length : 0;
+    console.log(`[ClineIncremental] Cached ${cachedCount} issues for ${uri}`);
     console.log(`[ClineIncremental] Disk cache saved: ${this.resultsCache.size} entries total`);
   }
   
@@ -646,6 +655,9 @@ export class ClineIncrementalValidator {
       const now = Date.now();
       let loaded = 0;
       for (const {uri, entry} of entries) {
+        // Skip corrupt entries from older versions that didn't persist `issues` —
+        // a coerced empty array would silently mask their real issues on next validate.
+        if (!Array.isArray(entry.issues)) continue;
         if (!entry.ttl || now - entry.validatedAt < entry.ttl) {
           this.resultsCache.set(uri, entry);
           loaded++;

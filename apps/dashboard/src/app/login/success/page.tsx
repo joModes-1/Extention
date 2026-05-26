@@ -12,22 +12,28 @@ export default function LoginSuccessPage() {
   const getIdeUrl = () => {
     if (typeof window === 'undefined') return '';
     const params = new URLSearchParams(window.location.search);
-    const token = params.get('token');
+    const accessToken = params.get('accessToken');
     const refreshToken = params.get('refreshToken');
-    const user = params.get('user');
-    const protocol = params.get('protocol') || 'vscode';
-    
-    const baseProtocol = ALLOWED_PROTOCOLS.find(p => p.startsWith(protocol)) || 'vscode://';
-    return `${baseProtocol}ai-validator.villa-code/login?token=${token}&refreshToken=${refreshToken}&user=${user}`;
+    const email = params.get('email');
+    const userId = params.get('userId');
+    // Use the redirect URI the extension sent — it already has the right protocol
+    const redirectBase = params.get('redirect');
+    if (redirectBase) {
+      return `${redirectBase}?accessToken=${encodeURIComponent(accessToken || '')}&refreshToken=${encodeURIComponent(refreshToken || '')}&email=${encodeURIComponent(email || '')}&userId=${encodeURIComponent(userId || '')}`;
+    }
+    // Fallback: derive from ide param
+    const ide = params.get('ide') || params.get('protocol') || 'vscode';
+    const baseProtocol = ALLOWED_PROTOCOLS.find(p => p.startsWith(ide)) || 'vscode://';
+    return `${baseProtocol}ai-validator.villa-code/login?accessToken=${encodeURIComponent(accessToken || '')}&refreshToken=${encodeURIComponent(refreshToken || '')}&email=${encodeURIComponent(email || '')}&userId=${encodeURIComponent(userId || '')}`;
   };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const protocol = params.get('protocol') || 'vscode';
-    
-    if (protocol.includes('cursor')) setTargetIde('Cursor');
-    else if (protocol.includes('windsurf')) setTargetIde('Windsurf');
-    else if (protocol.includes('antigravity')) setTargetIde('Antigravity');
+    const ide = params.get('ide') || params.get('protocol') || 'vscode';
+
+    if (ide.includes('cursor')) setTargetIde('Cursor');
+    else if (ide.includes('windsurf')) setTargetIde('Windsurf');
+    else if (ide.includes('antigravity')) setTargetIde('Antigravity');
     else setTargetIde('VS Code');
 
     const timer = setTimeout(() => {

@@ -2,7 +2,6 @@ import { Server as SocketServer, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { config } from '../config';
 import { logger } from '../config/logger';
-import { queueEvents } from '../config/queue';
 import { WebSocketEvent, UserPlan } from '@ai-validator/shared/types';
 
 interface AuthenticatedSocket extends Socket {
@@ -32,9 +31,6 @@ export function setupSocketHandlers(io: SocketServer): void {
         socket.userPlan = decoded.plan;
       } else {
         // Simple API Key validation for socket connections
-        // In a real scenario, you'd lookup the user by API key from the DB.
-        // For now, we will assign a mock userId or rely on the fact that if they have a valid key,
-        // we can extract it or assume they are a valid user. We'll set a generic plan.
         socket.userId = `apikey_user_${apiKey?.substring(0, 8)}`;
         socket.userPlan = 'free' as UserPlan;
       }
@@ -81,51 +77,6 @@ export function setupSocketHandlers(io: SocketServer): void {
     // Handle errors
     socket.on('error', (error) => {
       logger.error(`Socket error for user ${socket.userId}:`, error);
-    });
-  });
-
-  // Queue event listeners
-  setupQueueEventListeners(io);
-}
-
-function setupQueueEventListeners(io: SocketServer): void {
-  // If queue is disabled or not initialized, skip setting up listeners
-  if (!queueEvents) {
-    logger.info('Queue events not initialized; skipping WebSocket queue listeners');
-    return;
-  }
-  // Job started
-  queueEvents.on('active', ({ jobId, prev }) => {
-    io.to(`job:${jobId}`).emit(WebSocketEvent.VALIDATION_STARTED, {
-      jobId,
-      timestamp: new Date()
-    });
-  });
-
-  // Job progress
-  queueEvents.on('progress', ({ jobId, data }) => {
-    io.to(`job:${jobId}`).emit(WebSocketEvent.VALIDATION_PROGRESS, {
-      jobId,
-      ...(typeof data === 'object' && data !== null ? data : {}),
-      timestamp: new Date()
-    });
-  });
-
-  // Job completed
-  queueEvents.on('completed', ({ jobId, returnvalue }) => {
-    io.to(`job:${jobId}`).emit(WebSocketEvent.VALIDATION_RESULT, {
-      jobId,
-      result: returnvalue,
-      timestamp: new Date()
-    });
-  });
-
-  // Job failed
-  queueEvents.on('failed', ({ jobId, failedReason }) => {
-    io.to(`job:${jobId}`).emit('validation.failed', {
-      jobId,
-      error: failedReason,
-      timestamp: new Date()
     });
   });
 }

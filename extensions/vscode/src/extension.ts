@@ -20,6 +20,8 @@ import { ValidationClient } from './client/ValidationClient';
 
 import { AuthManager } from './auth/AuthManager';
 
+import * as secretsManager from './auth/SecretsManager';
+
 import { SidebarViewProvider } from './ui/SidebarViewProvider';
 
 import { ClineIncrementalValidator } from './incremental/ClineIncrementalValidator';
@@ -664,7 +666,7 @@ async function validateCustomFiles(filePaths: string) {
 
 let _activated = false;
 
-export function activate(context: vscode.ExtensionContext) {
+export async function activate(context: vscode.ExtensionContext) {
 
     if (_activated) {
         console.log('AI Validator: already activated, skipping duplicate activation');
@@ -675,6 +677,11 @@ export function activate(context: vscode.ExtensionContext) {
     try {
 
         extensionContext = context;
+
+        // Load both API keys from SecretStorage (and migrate any legacy values
+        // out of the visible Settings UI on first run). Awaiting this here means
+        // every later reader sees the cached values immediately — no races.
+        await secretsManager.initialize(context);
 
         console.log('AI Validator extension activating (fast mode)');
 
@@ -910,9 +917,7 @@ export function activate(context: vscode.ExtensionContext) {
                             // Refresh sidebar auth state so validate buttons become active
                             if (sidebarProvider) {
                                 const authedUser = email ? { email } : null;
-                                const config = vscode.workspace.getConfiguration('aiValidator');
-                                const apiKey = config.get<string>('apiKey');
-                                const hasApiKey = !!apiKey && apiKey.length > 0;
+                                const hasApiKey = secretsManager.getApiKey().length > 0;
                                 sidebarProvider.updateAuthState(true, hasApiKey, authedUser);
                             }
 
@@ -2304,6 +2309,84 @@ async function validateWorkspace() {
 
         }));
 
+        // BYOK: if the user has their own provider key, run the entire workspace scan locally.
+        // Skip the SSE stream session entirely — no backend involvement at all.
+        // Key lives in SecretStorage (not the Settings UI); provider/model are
+        // non-sensitive metadata so they stay in regular config.
+        const byokKey = secretsManager.getByokApiKey();
+        const byokProvider = (configManager?.get<string>('provider') || '').trim();
+        const byokModel = configManager?.get<string>('model') as string | undefined;
+
+        if (byokKey.length > 10 && byokProvider) {
+            console.log(`[Workspace] BYOK active (${byokProvider}). Local workspace scan for ${filesWithContent.length} files.`);
+            const { LocalAIClient } = require('./client/LocalAIClient');
+            const localClient = new LocalAIClient(byokProvider, byokKey, byokModel);
+
+            const aggregatedIssues: any[] = [];
+            const totalFiles = filesWithContent.length;
+
+            await vscode.window.withProgress(
+                {
+                    location: vscode.ProgressLocation.Notification,
+                    title: 'AI Validator: Local Workspace Validation (BYOK)',
+                    cancellable: true
+                },
+                async (progress, token) => {
+                    progress.report({ message: `Validating 0 / ${totalFiles}...` });
+                    await localClient.validateMultipleLocally(filesWithContent, {
+                        concurrency: 3,
+                        shouldCancel: () => token.isCancellationRequested,
+                        onFileComplete: ({ file, issues, completed, total }: any) => {
+                            const withFile = issues.map((i: any) => ({ ...i, fileName: file.relativePath || file.fileName }));
+                            aggregatedIssues.push(...withFile);
+
+                            if (withFile.length > 0 && file.path) {
+                                try {
+                                    const uri = vscode.Uri.file(file.path);
+                                    dm.setDiagnostics(uri, withFile);
+                                } catch (e) {
+                                    console.error('[Workspace BYOK] Failed to set diagnostics:', e);
+                                }
+                            }
+
+                            const partialResult: ValidationResult = {
+                                issues: aggregatedIssues as any,
+                                rawIssues: [],
+                                metadata: {
+                                    validatorVersion: `local-${byokProvider}`,
+                                    executionTime: 0,
+                                    validatorsUsed: [`local-${byokProvider}`],
+                                    fileName: `Workspace (${completed}/${total} files)`
+                                } as any
+                            };
+                            sidebarProvider?.update(partialResult, { appendToHistory: false });
+
+                            sb.update(`Validated ${completed}/${total} (${aggregatedIssues.length} issues)`, true);
+                            progress.report({
+                                message: `${completed}/${total} files — ${aggregatedIssues.length} issues`,
+                                increment: total > 0 ? 100 / total : 0
+                            });
+                        }
+                    });
+                }
+            );
+
+            const finalResult: ValidationResult = {
+                issues: aggregatedIssues as any,
+                rawIssues: [],
+                metadata: {
+                    validatorVersion: `local-${byokProvider}`,
+                    executionTime: 0,
+                    validatorsUsed: [`local-${byokProvider}`],
+                    fileName: `Workspace (${totalFiles} files)`
+                } as any
+            };
+            sidebarProvider?.update(finalResult, { appendToHistory: true });
+            sb.update(`Done: ${aggregatedIssues.length} issues in ${totalFiles} files (BYOK)`, false);
+            isValidationRunning = false;
+            return;
+        }
+
         const sessionResponse = await vc.createStreamSessionWithFiles(filesWithContent);
 
 
@@ -2844,7 +2927,7 @@ async function configure() {
 
             label: 'Set API Key',
 
-            description: 'Configure your AI Validator API key',
+            description: 'Configure your AI Validator API key (stored encrypted, never in settings.json)',
 
             action: async () => {
 
@@ -2854,17 +2937,17 @@ async function configure() {
 
                     password: true,
 
-                    value: config.get('apiKey') as string
+                    value: secretsManager.getApiKey()
 
                 });
 
-                
 
-                if (apiKey && extensionContext) {
 
-                    await extensionContext.secrets.store('aiValidator.apiKey', apiKey);
+                if (apiKey !== undefined) {
 
-                    vscode.window.showInformationMessage('API key updated securely');
+                    await secretsManager.setApiKey(apiKey);
+
+                    vscode.window.showInformationMessage(apiKey ? 'API key updated securely' : 'API key cleared');
 
                 }
 

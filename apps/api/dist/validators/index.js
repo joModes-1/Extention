@@ -46,18 +46,36 @@ const registry = new validator_sdk_1.PluginRegistry();
 let loaderRef = null;
 async function loadValidators() {
     try {
-        const monorepoRoot = process.cwd().endsWith(path_1.default.join('apps', 'api'))
-            ? path_1.default.resolve(process.cwd(), '../..')
-            : process.cwd();
+        const fs = await Promise.resolve().then(() => __importStar(require('fs')));
+        // Walk up from CWD looking for packages/validators/code so this resolves
+        // correctly whether the process was launched from apps/api, apps/worker,
+        // or anywhere else inside the monorepo. The previous logic only handled
+        // apps/api explicitly and silently fell back to CWD for any other app —
+        // which made the worker load 0 validators.
+        const findMonorepoRoot = (start) => {
+            let dir = path_1.default.resolve(start);
+            while (true) {
+                if (fs.existsSync(path_1.default.join(dir, 'packages', 'validators', 'code'))) {
+                    return dir;
+                }
+                const parent = path_1.default.dirname(dir);
+                if (parent === dir)
+                    return start; // reached filesystem root, give up
+                dir = parent;
+            }
+        };
+        const monorepoRoot = findMonorepoRoot(process.cwd());
         const codeDir = path_1.default.join(monorepoRoot, 'packages/validators/code');
         logger_1.logger.info(`[Validators] Loading validators from: ${codeDir}`);
-        const fs = await Promise.resolve().then(() => __importStar(require('fs')));
         const exists = fs.existsSync(codeDir);
         logger_1.logger.info(`[Validators] Directory exists: ${exists}`);
         if (exists) {
             const entries = fs.readdirSync(codeDir, { withFileTypes: true });
             const dirs = entries.filter(e => e.isDirectory()).map(e => e.name);
             logger_1.logger.info(`[Validators] Found directories: ${dirs.join(', ')}`);
+        }
+        else {
+            logger_1.logger.error(`[Validators] CRITICAL: Validator directory NOT found at ${codeDir}`);
         }
         const loader = new validator_sdk_1.PluginLoader({
             pluginDirectory: codeDir,
@@ -66,11 +84,15 @@ async function loadValidators() {
             requireManifest: true
         });
         loaderRef = loader;
+        logger_1.logger.info('[Validators] Calling loader.loadAll()...');
         const validators = await loader.loadAll();
         logger_1.logger.info(`[Validators] Total loaded ${validators.length} validators`);
         // Log each loaded validator
         for (const validator of validators) {
-            logger_1.logger.info(`🔍 Found validator: ${validator.name} (${validator.id})`);
+            logger_1.logger.info(`🔍 Found validator: ${validator.name || 'unnamed'} (ID: ${validator.id || 'no-id'})`);
+        }
+        if (validators.length === 0) {
+            logger_1.logger.warn('[Validators] NO VALIDATORS LOADED! Check if packages are built and directory structure is correct.');
         }
         // Register loaded validators with our registry
         for (const validator of validators) {
@@ -94,12 +116,17 @@ async function getValidatorInstances() {
     // AI-only mode: only run the AI validator (Claude), skip all deterministic validators
     const allowedIds = new Set([
         // Primary AI validator only (Claude)
-        'anthropic-claude'
+        'anthropic-claude',
+        'claude-validator',
+        'claude-validator-id',
+        'claude'
     ]);
     const allowedNames = new Set([
         'anthropic-claude',
         'claude',
-        'anthropic'
+        'anthropic',
+        'claude-validator',
+        'claude validator'
     ]);
     for (const plugin of plugins) {
         const pluginId = String(plugin.id ?? '').toLowerCase();

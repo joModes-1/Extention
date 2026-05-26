@@ -2,6 +2,8 @@ import * as vscode from 'vscode';
 
 import axios from 'axios';
 
+import * as secretsManager from './SecretsManager';
+
 
 
 interface AuthTokens {
@@ -56,6 +58,11 @@ export class AuthManager {
 
     // FIX: Add lock for concurrent refresh prevention
     private refreshInProgress: Promise<string | null> | null = null;
+
+    // Debounce logout — many concurrent in-flight requests can all trigger
+    // 401 → refresh-fail → logout simultaneously. We want exactly one logout
+    // notification and one cleanup pass.
+    private loggingOut = false;
 
     // FIX: Static map to prevent duplicate timers across multiple instances
     private static activeTimers = new Map<string, NodeJS.Timeout>();
@@ -206,6 +213,19 @@ export class AuthManager {
         this.dispose();
         await this.clearTokens();
         this.currentUser = null;
+
+        // Clear BYOK so the next user on this machine doesn't inherit it.
+        // BYOK key lives in SecretStorage now; provider/model/userPlan are
+        // non-sensitive and stay in config (still cleared here).
+        try {
+            await secretsManager.clearByokApiKey();
+            const config = vscode.workspace.getConfiguration('aiValidator');
+            await config.update('provider', '', vscode.ConfigurationTarget.Global);
+            await config.update('model', '', vscode.ConfigurationTarget.Global);
+        } catch (err) {
+            console.error('[AuthManager] Failed to clear BYOK on logout:', err);
+        }
+
         vscode.window.showInformationMessage('Logged out successfully');
     }
 
@@ -232,6 +252,14 @@ export class AuthManager {
         await this.context.secrets.store('aiValidator.accessToken', tokens.accessToken);
 
         await this.context.secrets.store('aiValidator.refreshToken', tokens.refreshToken);
+
+        // Fresh credentials — allow forceLogoutOnce to fire again the next time
+
+        // these expire. Without this, a user who logs back in after expiry would
+
+        // see no notification the second time their session ends.
+
+        this.loggingOut = false;
 
     }
 
@@ -324,8 +352,13 @@ export class AuthManager {
         return token;
     }
 
-    // FIX: Prevent concurrent refresh attempts with locking
-    private async refreshWithLock(): Promise<string | null> {
+    /**
+     * Public — ValidationClient's axios 401 interceptor calls this so concurrent
+     * 401s coalesce into a single /auth/refresh call. Single-use refresh-token
+     * servers reject the 2nd parallel call, which used to log the user out under
+     * any real load.
+     */
+    async refreshWithLock(): Promise<string | null> {
         // If a refresh is already in progress, wait for it
         if (this.refreshInProgress) {
             console.log('[AuthManager] Refresh already in progress, waiting...');
@@ -345,6 +378,20 @@ export class AuthManager {
 
 
 
+    /**
+     * Refresh the access token.
+     *
+     * Strict return contract — only one of these:
+     *   - returns a fresh access-token string on success
+     *   - returns null on a TRANSIENT failure (network down, timeout, 5xx,
+     *     malformed response). Tokens stay intact; caller should retry later.
+     *   - logs the user out and returns null when the server says 401 — i.e.
+     *     the refresh token itself is invalid/expired. This is the ONE path
+     *     that's allowed to clear credentials and notify the user.
+     *
+     * Callers must NOT trigger logout themselves on a null return — that was
+     * the old bug where any blip ended the session.
+     */
     async refreshAccessToken(): Promise<string | null> {
 
         const refreshToken = await this.getRefreshToken();
@@ -375,9 +422,21 @@ export class AuthManager {
 
                 await this.context.secrets.store('aiValidator.accessToken', newAccessToken);
 
-                
 
-                // Update user info if provided
+
+                // Persist rotated refresh token if the server returned a new one.
+
+                // Many providers issue single-use refresh tokens; missing this step
+
+                // would make the next refresh attempt fail with 401 and log us out.
+
+                if (response.data.data.refreshToken) {
+
+                    await this.context.secrets.store('aiValidator.refreshToken', response.data.data.refreshToken);
+
+                }
+
+
 
                 if (response.data.data.user) {
 
@@ -385,7 +444,7 @@ export class AuthManager {
 
                 }
 
-                
+
 
                 console.log('[AuthManager] Token refreshed successfully');
 
@@ -393,25 +452,81 @@ export class AuthManager {
 
             }
 
+
+
+            // 2xx but no accessToken in body. Treat as transient — server didn't
+
+            // explicitly reject us, so don't clear credentials.
+
+            console.warn('[AuthManager] Refresh succeeded but response missing accessToken; treating as transient');
+
+            return null;
+
         } catch (error: any) {
 
-            console.error('[AuthManager] Failed to refresh token:', error.response?.data || error.message);
+            const status = error.response?.status;
 
-            
+            console.error(`[AuthManager] Refresh failed (status=${status ?? 'network'}):`, error.response?.data || error.message);
 
-            // If refresh token is also expired, logout
 
-            if (error.response?.status === 401) {
 
-                await this.logout();
+            // Server explicitly rejected the refresh token. This is the ONLY
 
-                vscode.window.showErrorMessage('Session expired. Please login again.');
+            // case where we hard-logout the user.
+
+            if (status === 401) {
+
+                await this.forceLogoutOnce('Session expired. Please login again.');
+
+                return null;
 
             }
 
+
+
+            // Network error, timeout, 5xx, etc. — leave tokens intact, let the
+
+            // caller decide whether to retry. No logout, no popup.
+
+            return null;
+
         }
 
-        return null;
+    }
+
+
+
+    /**
+
+     * Logout exactly once per session and show the message exactly once,
+
+     * even when 50 in-flight requests all discover an invalid refresh token
+
+     * at the same moment.
+
+     */
+
+    private async forceLogoutOnce(message: string): Promise<void> {
+
+        if (this.loggingOut) return;
+
+        this.loggingOut = true;
+
+        try {
+
+            await this.logout();
+
+            vscode.window.showErrorMessage(message);
+
+        } finally {
+
+            // Reset on next successful login (see saveTokens) so a subsequent
+
+            // refresh-failure session can still notify once.
+
+            // Intentionally NOT resetting here — only login resets it.
+
+        }
 
     }
 

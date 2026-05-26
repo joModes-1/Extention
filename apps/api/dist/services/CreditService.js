@@ -61,6 +61,7 @@ class CreditService {
                 planType: plan,
                 creditBalance: targetBalance,
                 validationsThisMonth: 0,
+                totalUsed: 0,
                 monthAnchor: new Date()
             }
         }, { new: true, upsert: true });

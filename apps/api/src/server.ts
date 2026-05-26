@@ -7,8 +7,6 @@ import morgan from 'morgan';
 import { createServer } from 'http';
 import { Server as SocketServer } from 'socket.io';
 import { connectDatabase, closeDatabase } from './config/database';
-import { connectRedis, closeRedis } from './config/redis';
-import { initializeQueue, closeQueue } from './config/queue';
 import { logger } from './config/logger';
 import { errorHandler } from './middleware/errorHandler';
 import { setupRoutes } from './routes';
@@ -37,10 +35,7 @@ async function startServer() {
     });
 
     const disableDb = process.env.DISABLE_DATABASE === 'true';
-    const disableRedis = process.env.DISABLE_REDIS === 'true';
-    const disableQueue = process.env.DISABLE_QUEUE === 'true';
 
-    let redisReady = false;
 
     // Connect to database — required before serving traffic (retry up to 3x for DNS blips)
     if (!disableDb) {
@@ -64,31 +59,12 @@ async function startServer() {
       logger.info('Skipping database initialization');
     }
 
-    // Connect to Redis with timeout
-    if (!disableRedis) {
-      try {
-        const client = await connectRedis();
-        redisReady = !!client?.isReady;
-      } catch (error: any) {
-        logger.warn('⚠️ Redis connection failed, continuing without Redis:', error.message);
-      }
-    } else {
-      logger.info('Skipping Redis initialization');
-    }
+
 
     // Initialize disk cache (always available, IDE-agnostic)
     await DiskCache.init();
 
-    // Initialize queue (optional, can continue without it)
-    if (!disableQueue && !disableRedis && redisReady) {
-      try {
-        await initializeQueue();
-      } catch (error: any) {
-        logger.warn('⚠️ Queue initialization failed, continuing without queue:', error.message);
-      }
-    } else {
-      logger.info('Skipping queue initialization');
-    }
+
 
     // Load validator plugins and cache validator instances
     await loadValidators();
@@ -142,9 +118,7 @@ async function startServer() {
       logger.info(`${signal} received, shutting down gracefully...`);
       httpServer.close(() => logger.info('HTTP server closed'));
       await Promise.allSettled([
-        closeQueue(),
-        closeDatabase(),
-        closeRedis()
+        closeDatabase()
       ]);
       process.exit(0);
     };

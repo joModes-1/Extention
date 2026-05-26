@@ -2,7 +2,7 @@
   "name": "villa-code",
   "displayName": "Villa Code : AI Code Review",
   "description": "Villa Code is a code Reviewer is a VS Code extension that automatically reviews code to catch bugs early and ensure best practices are followed. It helps developers reduce review noise and maintain code quality across fast-moving projects. The extension allows developers to run self-reviews on local code changes and resolve issues before committing code.",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "publisher": "ai-validator",
   "license": "UNLICENSED",
   "icon": "images/villa-code-logo.png",
@@ -120,23 +120,18 @@
       "properties": {
         "aiValidator.apiUrl": {
           "type": "string",
-          "default": "https://extention-4ky7.onrender.com",
+          "default": "http://localhost:3000",
           "description": "API server URL"
         },
         "aiValidator.dashboardUrl": {
           "type": "string",
-          "default": "https://villacode.site",
+          "default": "http://localhost:3002",
           "description": "Dashboard/frontend URL for browser login"
         },
         "aiValidator.productionDashboardUrl": {
           "type": "string",
           "default": "",
           "description": "Production dashboard URL (used when API URL contains render.com or vercel.app)"
-        },
-        "aiValidator.apiKey": {
-          "type": "string",
-          "default": "",
-          "description": "API key for authentication"
         },
         "aiValidator.privacyMode": {
           "type": "string",
@@ -181,7 +176,7 @@
         "aiValidator.provider": {
           "type": "string",
           "default": "",
-          "description": "LLM provider used for AI validation (e.g. OpenRouter, Anthropic, OpenAI)"
+          "description": "BYOK provider (anthropic, openai, openrouter). The actual key is stored encrypted via the 'Villa: Configure' command — never in settings."
         },
         "aiValidator.model": {
           "type": "string",

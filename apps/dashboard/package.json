@@ -13,6 +13,7 @@
     "axios": "1.12.2",
     "clsx": "2.1.1",
     "date-fns": "3.6.0",
+    "lucide-react": "^1.14.0",
     "next": "14.2.5",
     "react": "18.3.1",
     "react-dom": "18.3.1",

@@ -4,6 +4,7 @@ import * as path from 'path';
 import { Issue, ValidationSummary, ValidationStats, UserPlan } from '@ai-validator/shared/types';
 import { logger } from '../config/logger';
 import { orchestrateValidation } from '../orchestrator';
+import { CreditService } from './CreditService';
 import { DiscoveredFile } from './FileDiscoveryService';
 
 // ============================================================================
@@ -14,6 +15,9 @@ export interface StreamSession {
   sessionId: string;
   userId: string;
   userPlan: UserPlan;
+  // BYOK users pay their provider directly — workspace credit deduction skips them.
+  // Default false so missing flag never silently grants free validations.
+  isByok: boolean;
   workspaceRoot: string;
   files: DiscoveredFile[];
   status: 'idle' | 'running' | 'completed' | 'cancelled' | 'error';
@@ -231,7 +235,8 @@ export class ValidationStreamManager {
     workspaceRoot: string,
     files: DiscoveredFile[],
     userPlan: UserPlan = UserPlan.PRO,
-    options: StreamOptions = {}
+    options: StreamOptions = {},
+    isByok: boolean = false
   ): StreamSession {
     // Enforce MAX_SESSIONS limit
     if (this.sessions.size >= this.MAX_SESSIONS) {
@@ -250,6 +255,7 @@ export class ValidationStreamManager {
       sessionId,
       userId,
       userPlan,
+      isByok,
       workspaceRoot: sanitizedRoot,
       files: opts.enablePrioritization ? this.sortByPriority(files) : files,
       status: 'idle',
@@ -536,6 +542,19 @@ export class ValidationStreamManager {
           privacyMode: 'third-party-allowed'
         }
       });
+
+      // Per-file credit deduction. Workspace validation goes through this path
+      // (not the worker), so without this every workspace scan would be free.
+      // Cache hits report 0 tokens — deductActual no-ops on tokensUsed<=0.
+      // Deduct BEFORE the cancel check so we still bill for work already done:
+      // the AI has been called and the tokens have been consumed at the provider,
+      // regardless of whether the user clicked cancel a moment later.
+      const tokensUsed = (result as any)?.stats?.totalTokensUsed ?? 0;
+      if (!session.isByok && tokensUsed > 0 && session.userId) {
+        CreditService.deductActual(session.userId, tokensUsed).catch((err: unknown) =>
+          logger.error('[StreamManager] Credit deduction failed:', err)
+        );
+      }
 
       if (session.abortController.signal.aborted) {
         throw new Error('Cancelled');

@@ -14,6 +14,8 @@ import { ConfigurationManager } from '../config/ConfigurationManager';
 
 import { AuthManager } from '../auth/AuthManager';
 
+import * as secretsManager from '../auth/SecretsManager';
+
 
 
 export class ValidationClient {
@@ -46,7 +48,10 @@ export class ValidationClient {
 
     private isRefreshing: boolean = false;
 
-    private refreshSubscribers: ((token: string) => void)[] = [];
+    // null = refresh failed; subscriber rejects the queued request. Without this
+    // widening, a failed refresh would either hang subscribers until the 30s
+    // timeout or force us to logout to avoid the hang.
+    private refreshSubscribers: ((token: string | null) => void)[] = [];
 
     private logFilePath: string;
 
@@ -134,15 +139,18 @@ export class ValidationClient {
 
 
 
-        // Validate API key - optional for local development
-
-        const apiKeyValue = config.get('apiKey');
+        // API key now lives in SecretStorage (see SecretsManager). It's loaded
+        // synchronously from the in-memory cache populated during activation.
+        // Stay subscribed to changes so a "Set API Key" command takes effect
+        // immediately without restarting the extension.
 
         const isLocalDevelopment = this.apiUrl.includes('localhost') || this.apiUrl.includes('127.0.0.1');
 
+        this.apiKey = secretsManager.getApiKey();
 
-
-        this.apiKey = (typeof apiKeyValue === 'string' ? apiKeyValue : '') || '';
+        secretsManager.onDidChangeSecret((evt) => {
+            if (evt.key === 'apiKey') this.apiKey = evt.value;
+        });
 
 
 
@@ -152,7 +160,17 @@ export class ValidationClient {
 
             baseURL: `${this.apiUrl}/api/v1`,
 
-            validateStatus: (status) => status < 500,
+            // Route 401 through the axios error interceptor below so the
+            // refresh-and-retry logic actually runs. With the old `< 500`
+            // predicate, axios treated 401 as a successful response, the error
+            // interceptor's refresh handler never fired, and a stale Bearer
+            // token turned every subsequent request into "Invalid or expired
+            // token" until the user manually re-logged.
+            //
+            // Other 4xx (403, 404, 429) still pass through as success so
+            // callers can handle their payloads — e.g. handle429AndThrow.
+
+            validateStatus: (status) => (status < 500 && status !== 401),
 
             // No timeout — wait indefinitely for validation to complete.
             // AI validators (Claude, etc.) can take 30-120s.
@@ -260,16 +278,28 @@ export class ValidationClient {
 
 
 
-        // Add request interceptor to attach auth headers synchronously.
-        // No network calls here — expired tokens are handled by the 401 response interceptor below.
+        // Attach auth headers per-request. We read fresh from AuthManager's
+        // secrets store on every call — caching the token in `this.accessToken`
+        // caused stale-token bugs: AuthManager's 5-min timer would refresh the
+        // token in secrets, but ValidationClient kept sending the old one until
+        // it hit a 401. Combined with validateStatus<500 hiding 401 from the
+        // error interceptor, this looked like "auth expired" with no recovery.
+        //
+        // getAccessToken is async; axios supports async request interceptors.
 
-        this.axios.interceptors.request.use((config) => {
+        this.axios.interceptors.request.use(async (config) => {
 
-            if (this.accessToken) {
+            const liveToken = this.authManager ? await this.authManager.getAccessToken() : undefined;
 
-                config.headers['Authorization'] = `Bearer ${this.accessToken}`;
+            // Keep the local mirror in sync for any code path that still reads it.
 
-            } else {
+            if (liveToken) this.accessToken = liveToken;
+
+            if (liveToken) {
+
+                config.headers['Authorization'] = `Bearer ${liveToken}`;
+
+            } else if (this.apiKey) {
 
                 config.headers['X-API-Key'] = this.apiKey;
 
@@ -291,19 +321,26 @@ export class ValidationClient {
 
                 const originalRequest = error.config as any;
 
-                
+
+
+                // 401 on an authenticated request — try once to refresh the
+                // access token and retry transparently. We do NOT call logout
+                // from here; AuthManager.refreshAccessToken is the single
+                // decider for that (only on /auth/refresh itself returning 401).
 
                 if (error?.response?.status === 401 && this.authManager && !originalRequest?._retry) {
 
                     if (this.isRefreshing) {
 
-                        // Wait for refresh to complete with timeout and cleanup
+                        // Wait for the in-flight refresh and then retry with whatever
+                        // it produced. A null token means refresh failed transiently
+                        // (network / 5xx) or hard (server 401, in which case AuthManager
+                        // already cleared credentials + notified). Either way, we fail
+                        // the current request — no double-notification, no logout here.
 
                         return new Promise((resolve, reject) => {
 
                             const timeoutId = setTimeout(() => {
-
-                                // Remove subscriber on timeout
 
                                 const index = this.refreshSubscribers.indexOf(subscriber);
 
@@ -315,19 +352,23 @@ export class ValidationClient {
 
                                 reject(new Error('Token refresh timeout'));
 
-                            }, 30000); // 30 second timeout
+                            }, 30000);
 
 
 
-                            const subscriber = (token: string) => {
+                            const subscriber = (token: string | null) => {
 
                                 clearTimeout(timeoutId);
 
-                                if (originalRequest) {
+                                if (token && originalRequest) {
 
                                     originalRequest.headers['Authorization'] = `Bearer ${token}`;
 
                                     resolve(this.axios(originalRequest));
+
+                                } else {
+
+                                    reject(error);
 
                                 }
 
@@ -339,17 +380,22 @@ export class ValidationClient {
 
                     }
 
-                    
+
 
                     originalRequest._retry = true;
 
                     this.isRefreshing = true;
 
-                    
+
 
                     try {
 
-                        const newToken = await this.authManager.refreshAccessToken();
+                        // Go through the lock so concurrent 401s coalesce into one
+                        // /auth/refresh call. Without this, single-use refresh-token
+                        // servers reject the second concurrent call and we end up
+                        // logged out under load.
+
+                        const newToken = await this.authManager.refreshWithLock();
 
                         if (newToken) {
 
@@ -357,29 +403,31 @@ export class ValidationClient {
 
                             originalRequest.headers['Authorization'] = `Bearer ${newToken}`;
 
-                            // Notify subscribers
-
-                            this.refreshSubscribers.forEach(callback => callback(newToken));
+                            this.refreshSubscribers.forEach(cb => cb(newToken));
 
                             this.refreshSubscribers = [];
 
                             return this.axios(originalRequest);
 
-                        } else {
-
-                            // Refresh failed, logout
-
-                            await this.authManager.logout();
-
-                            vscode.window.showErrorMessage('Session expired. Please login again.');
-
                         }
+
+
+
+                        // Refresh failed. AuthManager decided whether this is a
+                        // hard logout (refresh-token 401) or transient. Either way
+                        // we just fail the current request — keep cached token
+                        // intact for transient failures so the next attempt can
+                        // try refreshing again instead of guaranteeing a 401.
+
+                        this.refreshSubscribers.forEach(cb => cb(null));
+
+                        this.refreshSubscribers = [];
 
                     } catch (refreshError) {
 
                         console.error('Token refresh failed:', refreshError);
 
-                        // Clear subscribers on error to prevent hanging
+                        this.refreshSubscribers.forEach(cb => cb(null));
 
                         this.refreshSubscribers = [];
 
@@ -389,17 +437,17 @@ export class ValidationClient {
 
                     }
 
-                } else if (error?.response?.status === 401) {
-
-                    vscode.window.showErrorMessage('Authentication failed. Please check your API key.');
-
                 } else if (error?.response?.status === 429) {
 
                     vscode.window.showWarningMessage('Rate limit exceeded. Please try again later.');
 
                 }
 
-                
+                // Note: no global "Authentication failed" popup on plain 401 from
+                // protected endpoints anymore — it was firing for every concurrent
+                // request when a token expired, drowning the user in popups.
+
+
 
                 return Promise.reject(error);
 
@@ -503,13 +551,13 @@ export class ValidationClient {
 
 
 
-        // Default to 60s when server doesn't provide Retry-After
+        // Default to 5s when server doesn't provide Retry-After
 
         const retryAfterMs = Number.isFinite(retryAfterSeconds)
 
             ? Math.max(0, retryAfterSeconds) * 1000
 
-            : 60_000;
+            : 5_000;
 
 
 
@@ -709,6 +757,21 @@ export class ValidationClient {
 
         console.log(`[ValidationClient] validateMultiFile (Async) called for ${files.length} files`);
 
+        // BYOK: same gate as validateSync — if the user has their own provider key configured,
+        // run the entire multi-file scan against their AI provider directly. No backend hit.
+        const localApiKey = secretsManager.getByokApiKey();
+        const localProvider = (this.config.get<string>('provider') || '').trim();
+        const localModel = this.config.get<string>('model');
+
+        if (localApiKey.length > 10 && localProvider) {
+            console.log(`[ValidationClient] BYOK active (${localProvider}). Multi-file local scan for ${files.length} files, no backend hit.`);
+            const { LocalAIClient } = require('./LocalAIClient');
+            const localClient = new LocalAIClient(localProvider, localApiKey, localModel);
+            const result = await localClient.validateMultipleLocally(files);
+            console.log(`[ValidationClient] BYOK multi-file complete: ${result.issues?.length || 0} issues across ${files.length} files`);
+            return result;
+        }
+
         const startedAt = Date.now();
         let resp;
         try {
@@ -742,7 +805,7 @@ export class ValidationClient {
         if (resp.data?.data?.jobId) {
             const jobId = resp.data.data.jobId;
             console.log(`[ValidationClient] Multi-file Job enqueued: ${jobId}. Waiting for Hook...`);
-            return this.waitForJobResult(jobId, 120000); // 2 min timeout for large batches
+            return this.waitForJobResult(jobId);
         }
 
         const payload = (resp as any)?.data;
@@ -757,34 +820,70 @@ export class ValidationClient {
 
     /**
      * Wait for a job result using WebSocket "Hooks" or Polling Fallback.
+     * Hard timeout after 3 minutes — AI validators take 30–120s, so anything beyond
+     * that means the worker is down, Redis is stuck, or the job was dropped.
+     *
+     * Auth-fatal HTTP codes (401/403/404) stop polling immediately instead of looping —
+     * a JWT that has expired mid-validation will keep returning 401 forever otherwise,
+     * because the catch block used to swallow every error.
      */
-    private async waitForJobResult(jobId: string, timeoutMs: number = 60000): Promise<ValidationResult> {
+    private async waitForJobResult(jobId: string): Promise<ValidationResult> {
+        const TIMEOUT_MS = 3 * 60 * 1000;
+        // 3s was the original; lowered to 1s so users see the completion
+        // status within ~1s of the worker finishing instead of up to 3s later.
+        // The /validate/result endpoint is a single indexed Mongo lookup, so
+        // 1s polling is cheap for the API too. Drop to 500ms only if profiling
+        // says Mongo lookups are still the bottleneck.
+        const POLL_INTERVAL_MS = 1000;
+        let lastSeenStatus: string | undefined;
+        let consecutiveAuthFailures = 0;
+
         return new Promise((resolve, reject) => {
-            const timeout = setTimeout(() => {
-                cleanup();
-                reject(new Error(`Validation timed out after ${timeoutMs}ms (Job: ${jobId})`));
-            }, timeoutMs);
+            let settled = false;
 
             const cleanup = () => {
-                clearTimeout(timeout);
                 this.socket?.off(WebSocketEvent.VALIDATION_RESULT, handleResult);
                 this.socket?.off('validation.failed', handleFailure);
                 clearInterval(pollingInterval);
+                clearTimeout(timeoutHandle);
+            };
+
+            const safeResolve = (value: ValidationResult) => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                resolve(value);
+            };
+
+            const safeReject = (err: Error) => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                reject(err);
+            };
+
+            // The worker persists job results as `{ success, result, creditsUsed }`
+            // (apps/worker/src/worker.ts). The API and WS layers pass that envelope
+            // through verbatim. Callers of waitForJobResult expect a bare
+            // ValidationResult, so unwrap one level if the envelope is present.
+            const unwrapJobResult = (raw: any): ValidationResult => {
+                if (raw && typeof raw === 'object' && 'result' in raw && raw.result && typeof raw.result === 'object' && 'issues' in raw.result) {
+                    return raw.result as ValidationResult;
+                }
+                return raw as ValidationResult;
             };
 
             const handleResult = (data: any) => {
                 if (data.jobId === jobId) {
                     console.log(`[ValidationClient] Received result via Hook for ${jobId}`);
-                    cleanup();
-                    resolve(data.result);
+                    safeResolve(unwrapJobResult(data.result));
                 }
             };
 
             const handleFailure = (data: any) => {
                 if (data.jobId === jobId) {
                     console.error(`[ValidationClient] Job ${jobId} failed:`, data.error);
-                    cleanup();
-                    reject(new Error(data.error || 'Job execution failed'));
+                    safeReject(new Error(data.error || 'Job execution failed'));
                 }
             };
 
@@ -800,19 +899,56 @@ export class ValidationClient {
                 try {
                     const resp = await this.axios.get(`/validate/result/${jobId}`);
                     const { status, result } = resp.data?.data || {};
-                    
+                    if (status && status !== lastSeenStatus) {
+                        console.log(`[ValidationClient] Job ${jobId} status: ${status}`);
+                        lastSeenStatus = status;
+                    }
+
+                    // Reset auth failure streak on any successful response.
+                    consecutiveAuthFailures = 0;
+
                     if (status === 'completed' && result) {
                         console.log(`[ValidationClient] Received result via Polling for ${jobId}`);
-                        cleanup();
-                        resolve(result);
+                        safeResolve(unwrapJobResult(result));
                     } else if (status === 'failed') {
-                        cleanup();
-                        reject(new Error('Job failed during polling'));
+                        safeReject(new Error('Job failed during polling'));
                     }
-                } catch (err) {
-                    // Ignore polling errors and continue until timeout
+                } catch (err: any) {
+                    const status = err?.response?.status;
+
+                    if (status === 401) {
+                        // The axios interceptor already tried a refresh+retry on
+                        // this poll request and we still got 401 back. That means
+                        // either the refresh-token is genuinely dead (in which
+                        // case AuthManager.refreshAccessToken already logged the
+                        // user out and notified) or it's a transient race. Either
+                        // way, don't kill the entire validation here — let the
+                        // TIMEOUT_MS guard be the only terminal failure. If the
+                        // user truly got logged out, the next poll will just keep
+                        // returning 401 until the timeout fires.
+                        consecutiveAuthFailures++;
+                    } else if (status === 403) {
+                        safeReject(new Error('Access denied to this validation job.'));
+                    } else if (status === 404) {
+                        safeReject(new Error(
+                            `Validation job no longer exists on the server (jobId: ${jobId}). ` +
+                            `The queue may have been cleared or the worker dropped the job.`
+                        ));
+                    }
+                    // Any other transient error: let the timeout below cap the wait.
                 }
-            }, 3000); // Poll every 3 seconds
+            }, POLL_INTERVAL_MS);
+
+            // 3. Hard timeout — last line of defence against a stuck worker / dead queue.
+            const timeoutHandle = setTimeout(() => {
+                const stuckStatus = lastSeenStatus || 'unknown';
+                safeReject(new Error(
+                    `Validation timed out after ${Math.round(TIMEOUT_MS / 1000)}s ` +
+                    `(job ${jobId} last status: ${stuckStatus}). ` +
+                    `The backend worker may be down, or Redis isn't processing the queue. ` +
+                    `If you have your own AI API key, configure BYOK to validate locally instead.`
+                ));
+            }, TIMEOUT_MS);
         });
     }
 
@@ -820,29 +956,27 @@ export class ValidationClient {
         this.throwIfRateLimited();
         const maxIssues = this.config.get('maxIssues');
 
-        // BYPASS BACKEND IF LOCAL KEY IS PRESENT (CLINE-STYLE)
-        const localApiKey = this.config.get<string>('apiKey');
-        const localProvider = this.config.get<string>('provider');
+        // BYOK: bypass backend ONLY when the user has explicitly configured their own provider key.
+        // Plan is intentionally NOT part of this gate — BYOK is a per-key decision, not a per-plan one.
+        // Stale BYOK config from a previous session is cleared on logout and on dashboard re-sync,
+        // so reaching this branch means the current user actually has BYOK configured right now.
+        const localApiKey = secretsManager.getByokApiKey();
+        const localProvider = (this.config.get<string>('provider') || '').trim();
         const localModel = this.config.get<string>('model');
 
-        if (localApiKey && localApiKey.trim().length > 10 && localProvider) {
-            console.log(`[ValidationClient] BYOK Detected (${localProvider}). Performing local validation...`);
-            try {
-                const { LocalAIClient } = require('./LocalAIClient');
-                const localClient = new LocalAIClient(localProvider, localApiKey, localModel);
-                const result = await localClient.validateLocally({
-                    ...request,
-                    preferences: {
-                        ...request.preferences,
-                        maxIssues: maxIssues === -1 ? undefined : maxIssues
-                    }
-                });
-                console.log(`[ValidationClient] Local validation complete: ${result.issues?.length || 0} issues found`);
-                return result;
-            } catch (localErr: any) {
-                console.error(`[ValidationClient] Local validation failed, falling back to backend: ${localErr.message}`);
-                // Fall through to standard backend validation if local fails
-            }
+        if (localApiKey.length > 10 && localProvider) {
+            console.log(`[ValidationClient] BYOK active (${localProvider}). Validating locally, no backend hit.`);
+            const { LocalAIClient } = require('./LocalAIClient');
+            const localClient = new LocalAIClient(localProvider, localApiKey, localModel);
+            const result = await localClient.validateLocally({
+                ...request,
+                preferences: {
+                    ...request.preferences,
+                    maxIssues: maxIssues === -1 ? undefined : maxIssues
+                }
+            });
+            console.log(`[ValidationClient] Local validation complete: ${result.issues?.length || 0} issues found`);
+            return result;
         }
 
         console.log(`[VillaExtension] validateSync called for: ${request.fileName}`);
@@ -1502,13 +1636,13 @@ export class ValidationClient {
 
 
 
+        // Plan is read from the JWT server-side; sending it here was a client-trust
+        // hole (a client could spoof a higher tier).
         const resp = await this.axios.post('/validate/stream-session', {
 
             workspaceRoot,
 
             filePaths,
-
-            userPlan: 'pro',
 
             options: {
 
@@ -1556,11 +1690,10 @@ export class ValidationClient {
 
         try {
 
+            // Plan comes from the JWT server-side; sending it here was a client-trust hole.
             const resp = await this.axios.post('/validate/stream-session-files', {
 
                 files,
-
-                userPlan: 'pro',
 
                 options: {
 

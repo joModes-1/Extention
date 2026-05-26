@@ -7,12 +7,6 @@ export interface ExtendedDiagnostic extends vscode.Diagnostic {
     fix?: {
         replacement: string;
     };
-    // Re-declare inherited properties for TypeScript
-    source?: string;
-    code?: string | number;
-    message: string;
-    range: vscode.Range;
-    tags?: vscode.DiagnosticTag[];
 }
 
 export class DiagnosticsManager {
@@ -31,24 +25,21 @@ export class DiagnosticsManager {
 
         this.diagnosticsMap.set(uri.toString(), diagnostics);
         this.diagnosticsCollection.set(uri, diagnostics);
-        
-        // Note: CodeLens refresh removed - FixCodeLensProvider disabled
-        // Only InlineCodeLensProvider is active (for AI auto-fix only)
     }
 
     private createDiagnostic(issue: Issue): ExtendedDiagnostic {
-        // Handle both formats: issue.range and direct line/column properties
-        const startLineRaw = issue.range?.startLine ?? issue.line ?? 1;
-        const startColRaw = issue.range?.startCol ?? issue.column ?? 1;
-        const endLineRaw = issue.endLine ?? issue.range?.endLine ?? startLineRaw;
-        const endColRaw = issue.endColumn ?? issue.range?.endCol ?? startColRaw;
+        // Validators emit 1-based line/column. Convert to 0-based for VS Code and clamp
+        // to non-negative. Use a small helper so NaN/undefined fall to 1 but a valid 0
+        // is preserved (||-fallback would coerce 0 to 1 incorrectly).
+        const toOneBased = (v: unknown, fallback: number): number => {
+            const n = Number(v);
+            return Number.isFinite(n) && n >= 1 ? n : fallback;
+        };
 
-        // Our validators are inconsistent about 0/1-based columns. VS Code requires 0-based,
-        // but it MUST be non-negative. Clamp everything to safe values.
-        const startLine = Math.max(1, Number(startLineRaw) || 1);
-        const startCol = Math.max(1, Number(startColRaw) || 1);
-        const endLine = Math.max(startLine, Number(endLineRaw) || startLine);
-        const endCol = Math.max(startCol, Number(endColRaw) || startCol);
+        const startLine = toOneBased(issue.range?.startLine ?? issue.line, 1);
+        const startCol = toOneBased(issue.range?.startCol ?? issue.column, 1);
+        const endLine = Math.max(startLine, toOneBased(issue.endLine ?? issue.range?.endLine, startLine));
+        const endCol = Math.max(startCol, toOneBased(issue.endColumn ?? issue.range?.endCol, startCol));
 
         const range = new vscode.Range(
             startLine - 1,
@@ -92,11 +83,11 @@ export class DiagnosticsManager {
             case 'critical':
                 return vscode.DiagnosticSeverity.Error;
             case 'major':
-                return vscode.DiagnosticSeverity.Error;
-            case 'minor':
                 return vscode.DiagnosticSeverity.Warning;
-            case 'info':
+            case 'minor':
                 return vscode.DiagnosticSeverity.Information;
+            case 'info':
+                return vscode.DiagnosticSeverity.Hint;
             default:
                 return vscode.DiagnosticSeverity.Hint;
         }
@@ -120,15 +111,11 @@ export class DiagnosticsManager {
         const filtered = diagnostics.filter(d => d.id !== id);
         this.diagnosticsMap.set(uri.toString(), filtered);
         this.diagnosticsCollection.set(uri, filtered);
-        
-        // Note: CodeLens refresh removed - FixCodeLensProvider disabled
     }
 
     clearDiagnostics(uri: vscode.Uri) {
         this.diagnosticsMap.delete(uri.toString());
         this.diagnosticsCollection.delete(uri);
-        
-        // Note: CodeLens refresh removed - FixCodeLensProvider disabled
     }
 
     clear() {

@@ -10,8 +10,7 @@ import {
   NoSymbolIcon,
   CpuChipIcon,
   CircleStackIcon,
-  QueueListIcon,
-  BoltIcon
+  QueueListIcon
 } from '@heroicons/react/24/outline';
 import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
@@ -136,7 +135,6 @@ export default function HealthPage() {
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4 mb-12">
            {[
               { label: 'Primary DB', id: 'database', status: data?.services?.database, icon: CircleStackIcon },
-              { label: 'Cache (Redis)', id: 'cache', status: data?.services?.cache, icon: BoltIcon },
               { label: 'Work Queue', id: 'queue', status: data?.services?.queue, icon: QueueListIcon },
               { label: 'Claude AI', id: 'ai', status: data?.services?.ai?.claude, icon: CpuChipIcon }
            ].map((service) => (

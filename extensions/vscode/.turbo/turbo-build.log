@@ -1,13 +1,16 @@
 
-> villa-code@1.1.4 build C:\Users\USER\Downloads\New folder\Extention-master\extensions\vscode
+> villa-code@1.6.0 build C:\Users\USER\Downloads\New folder\Extention-master\extensions\vscode
 > node build.js
 
-asset [1m[32mextension.js[39m[22m 469 KiB [1m[33m[compared for emit][39m[22m [1m[32m[minimized][39m[22m (name: main) 2 related assets
-orphan modules 496 KiB [1m[33m[orphan][39m[22m 116 modules
+asset [1m[32mextension.js[39m[22m 518 KiB [1m[33m[compared for emit][39m[22m [1m[32m[minimized][39m[22m (name: main) 2 related assets
+orphan modules 545 KiB [1m[33m[orphan][39m[22m 116 modules
 runtime modules 2.06 KiB 5 modules
-built modules 914 KiB [1m[33m[built][39m[22m
-  cacheable modules 422 KiB 84 modules
-  + 18 modules
+built modules 990 KiB [1m[33m[built][39m[22m
+  modules by path [1m../../node_modules/.pnpm/[39m[22m 560 KiB 85 modules
+  modules by path [1m./src/[39m[22m 429 KiB
+    [1m./src/extension.ts + 44 modules[39m[22m 424 KiB [1m[31m[not cacheable][39m[22m [1m[33m[built][39m[22m [1m[33m[code generated][39m[22m
+    [1m./src/client/LocalAIClient.ts[39m[22m 5.01 KiB [1m[33m[optional][39m[22m [1m[33m[built][39m[22m [1m[33m[code generated][39m[22m
+  + 17 modules
 
 [1m[33mWARNING[39m[22m in [1m../../node_modules/.pnpm/ws@8.17.1/node_modules/ws/lib/buffer-util.js[39m[22m [1m[32m117:23-44[39m[22m
 [1mModule [1m[31mnot found[39m[22m[1m: [1m[31mError[39m[22m[1m: Can't resolve 'bufferutil' in 'C:\Users\USER\Downloads\New folder\Extention-master\node_modules\.pnpm\ws@8.17.1\node_modules\ws\lib'[39m[22m
@@ -16,8 +19,8 @@ built modules 914 KiB [1m[33m[built][39m[22m
  @ ../../node_modules/.pnpm/engine.io-client@6.6.3/node_modules/engine.io-client/build/esm-debug/transports/websocket.node.js 1:0-25 24:19-31
  @ ../../node_modules/.pnpm/engine.io-client@6.6.3/node_modules/engine.io-client/build/esm-debug/index.js 13:0-69 13:0-69
  @ ../../node_modules/.pnpm/socket.io-client@4.8.1/node_modules/socket.io-client/build/esm-debug/index.js 62:0-96 62:0-96 62:0-96 62:0-96 62:0-96 62:0-96 62:0-96
- @ ./src/client/ValidationClient.ts 2:0-38 634:30-32
- @ ./src/extension.ts 10:0-61 103:35-51 245:35-51
+ @ ./src/client/ValidationClient.ts 2:0-38 813:30-32
+ @ ./src/extension.ts 10:0-61 187:35-51 371:35-51
 
 [1m[33mWARNING[39m[22m in [1m../../node_modules/.pnpm/ws@8.17.1/node_modules/ws/lib/validation.js[39m[22m [1m[32m122:24-49[39m[22m
 [1mModule [1m[31mnot found[39m[22m[1m: [1m[31mError[39m[22m[1m: Can't resolve 'utf-8-validate' in 'C:\Users\USER\Downloads\New folder\Extention-master\node_modules\.pnpm\ws@8.17.1\node_modules\ws\lib'[39m[22m
@@ -26,10 +29,10 @@ built modules 914 KiB [1m[33m[built][39m[22m
  @ ../../node_modules/.pnpm/engine.io-client@6.6.3/node_modules/engine.io-client/build/esm-debug/transports/websocket.node.js 1:0-25 24:19-31
  @ ../../node_modules/.pnpm/engine.io-client@6.6.3/node_modules/engine.io-client/build/esm-debug/index.js 13:0-69 13:0-69
  @ ../../node_modules/.pnpm/socket.io-client@4.8.1/node_modules/socket.io-client/build/esm-debug/index.js 62:0-96 62:0-96 62:0-96 62:0-96 62:0-96 62:0-96 62:0-96
- @ ./src/client/ValidationClient.ts 2:0-38 634:30-32
- @ ./src/extension.ts 10:0-61 103:35-51 245:35-51
+ @ ./src/client/ValidationClient.ts 2:0-38 813:30-32
+ @ ./src/extension.ts 10:0-61 187:35-51 371:35-51
 
 2 warnings have detailed information that is not shown.
 Use 'stats.errorDetails: true' resp. '--stats-error-details' to show it.
 
-webpack 5.105.4 compiled with [1m[33m2 warnings[39m[22m in 26180 ms
+webpack 5.105.4 compiled with [1m[33m2 warnings[39m[22m in 26069 ms

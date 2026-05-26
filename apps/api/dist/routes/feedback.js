@@ -7,7 +7,31 @@ const validation_1 = require("../middleware/validation");
 const Feedback_1 = require("../models/Feedback");
 const ValidationResult_1 = require("../models/ValidationResult");
 const errorHandler_1 = require("../middleware/errorHandler");
+const EmailService_1 = require("../services/EmailService");
 const router = (0, express_1.Router)();
+// Report an issue — sends an email to the admin inbox
+const reportSchema = zod_1.z.object({
+    type: zod_1.z.enum(['bug', 'feature', 'billing', 'other']),
+    title: zod_1.z.string().min(1).max(200),
+    description: zod_1.z.string().min(1).max(2000)
+});
+router.post('/report', auth_1.authenticate, (0, validation_1.validateRequest)(reportSchema), async (req, res, next) => {
+    try {
+        const { type, title, description } = req.body;
+        const user = req.user;
+        await EmailService_1.EmailService.sendIssueReport({
+            fromName: user.name || user.email,
+            fromEmail: user.email,
+            type,
+            title,
+            description
+        });
+        res.json({ success: true, data: { message: 'Report sent' } });
+    }
+    catch (error) {
+        next(error);
+    }
+});
 // Submit feedback
 const feedbackSchema = zod_1.z.object({
     validationId: zod_1.z.string(),

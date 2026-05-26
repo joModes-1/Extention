@@ -58,13 +58,6 @@ export const config: Config = {
     mongoUri: process.env.MONGODB_URI || 'mongodb://localhost:27017/ai_validator',
     dbName: process.env.DB_NAME || 'ai_validator'
   },
-  redis: {
-    // Use .env values directly for Redis Cloud connection
-    host: process.env.REDIS_HOST || 'redis-15687.crce214.us-east-1-3.ec2.cloud.redislabs.com',
-    port: parseInt(process.env.REDIS_PORT || '15687'),
-    password: process.env.REDIS_PASSWORD || 'H2o685C6Kx6XLsHMIIpyEbsUxTwMSUGr',
-    db: parseInt(process.env.REDIS_DB || '0')
-  },
   queue: {
     concurrency: parseInt(process.env.QUEUE_CONCURRENCY || '50'),
     maxJobs: parseInt(process.env.MAX_JOBS || '100'),

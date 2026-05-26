@@ -30,8 +30,10 @@ export async function quotaCheckMiddleware(
       return;
     }
 
-    // BYOK: user supplied their own API key → they pay the provider directly, no quota
-    const isByok = await ModelProvider.exists({ userId: req.user.id });
+    // BYOK: only FREE plan users with their own API key bypass quota
+    // Paid plan users (PRO, TEAM, ENTERPRISE) always use backend credentials
+    const plan = req.user.plan || UserPlan.FREE;
+    const isByok = plan === UserPlan.FREE && !!(await ModelProvider.exists({ userId: req.user.id }));
     if (isByok) {
       logger.info('[QuotaCheck] BYOK user — skipping quota', { userId: req.user.id });
       (req as any).isByok = true;
@@ -39,7 +41,6 @@ export async function quotaCheckMiddleware(
       return next();
     }
 
-    const plan = req.user.plan || UserPlan.FREE;
     const result = await CreditService.checkAndConsumeQuota(req.user.id, plan);
 
     if (!result.allowed) {

@@ -23,7 +23,7 @@ export class LocalAIClient {
 
     async validateLocally(request: ValidationRequest): Promise<ValidationResult> {
         const prompt = this.buildPrompt(request);
-        const systemPrompt = `You are an expert software engineer and security researcher. 
+        const systemPrompt = `You are an expert software engineer and security researcher.
 Review the following code and identify bugs, security vulnerabilities, and performance issues.
 Return your response ONLY as a JSON object in this format:
 {
@@ -46,6 +46,92 @@ Return your response ONLY as a JSON object in this format:
             console.error('[LocalAIClient] Direct AI call failed:', error.response?.data || error.message);
             throw new Error(`Local AI validation failed: ${error.message}`);
         }
+    }
+
+    /**
+     * Validate many files using the user's own provider key.
+     * Files are processed with bounded concurrency so we don't blow past the user's
+     * AI provider rate limit. Per-file failures are logged and skipped so one bad
+     * file doesn't kill the whole project scan.
+     *
+     * onFileComplete fires after each file finishes (success or fail) so callers can
+     * update diagnostics / progress UI as the scan runs, mirroring the SSE stream flow.
+     */
+    async validateMultipleLocally(
+        files: Array<{ content: string; fileName: string; language: string; path?: string; relativePath?: string }>,
+        options: {
+            concurrency?: number;
+            onFileComplete?: (info: {
+                file: { content: string; fileName: string; language: string; path?: string; relativePath?: string };
+                issues: Issue[];
+                error?: string;
+                completed: number;
+                total: number;
+            }) => void;
+            shouldCancel?: () => boolean;
+        } = {}
+    ): Promise<ValidationResult> {
+        const concurrency = Math.max(1, options.concurrency ?? 3);
+        const onFileComplete = options.onFileComplete;
+        const shouldCancel = options.shouldCancel;
+        const allIssues: Issue[] = [];
+        const startedAt = Date.now();
+        const failedFiles: string[] = [];
+        let completed = 0;
+        const total = files.length;
+
+        let cursor = 0;
+        const next = () => {
+            if (shouldCancel?.()) return undefined;
+            if (cursor >= files.length) return undefined;
+            return files[cursor++];
+        };
+
+        const worker = async (): Promise<void> => {
+            for (let file = next(); file !== undefined; file = next()) {
+                let issues: Issue[] = [];
+                let errorMsg: string | undefined;
+                try {
+                    const result = await this.validateLocally({
+                        content: file.content,
+                        fileName: file.fileName,
+                        language: file.language
+                    } as ValidationRequest);
+                    issues = result.issues || [];
+                    if (issues.length > 0) {
+                        allIssues.push(...issues);
+                    }
+                } catch (err: any) {
+                    errorMsg = err?.message || 'unknown error';
+                    failedFiles.push(file.fileName);
+                    console.error(`[LocalAIClient] Multi-file: failed for ${file.fileName}: ${errorMsg}`);
+                }
+                completed++;
+                if (onFileComplete) {
+                    try {
+                        onFileComplete({ file, issues, error: errorMsg, completed, total });
+                    } catch (cbErr) {
+                        console.error('[LocalAIClient] onFileComplete callback threw:', cbErr);
+                    }
+                }
+            }
+        };
+
+        await Promise.all(Array.from({ length: Math.min(concurrency, files.length) }, () => worker()));
+
+        if (failedFiles.length > 0) {
+            console.warn(`[LocalAIClient] Multi-file: ${failedFiles.length}/${files.length} files failed`);
+        }
+
+        return {
+            issues: allIssues,
+            rawIssues: [],
+            metadata: {
+                validatorVersion: 'Local-AI-1.0',
+                executionTime: Date.now() - startedAt,
+                validatorsUsed: [`local-${this.provider}`]
+            }
+        };
     }
 
     private async callApi(system: string, user: string): Promise<string> {

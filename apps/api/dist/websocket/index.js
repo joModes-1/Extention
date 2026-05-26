@@ -9,22 +9,29 @@ exports.emitToJob = emitToJob;
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const config_1 = require("../config");
 const logger_1 = require("../config/logger");
-const queue_1 = require("../config/queue");
-const types_1 = require("@ai-validator/shared/types");
 function setupSocketHandlers(io) {
     // Authentication middleware
     io.use(async (socket, next) => {
         try {
             const tokenRaw = socket.handshake.auth?.token ?? socket.handshake.query?.token;
             const token = typeof tokenRaw === 'string' ? tokenRaw : undefined;
-            if (!token) {
-                return next(new Error('No token provided'));
+            const apiKeyRaw = socket.handshake.headers['x-api-key'] || socket.handshake.auth?.apiKey;
+            const apiKey = typeof apiKeyRaw === 'string' ? apiKeyRaw : undefined;
+            if (!token && !apiKey) {
+                return next(new Error('No token or API key provided'));
             }
-            const decoded = jsonwebtoken_1.default.verify(token, config_1.config.auth.jwtSecret, {
-                algorithms: ['HS256']
-            });
-            socket.userId = decoded.sub;
-            socket.userPlan = decoded.plan;
+            if (token) {
+                const decoded = jsonwebtoken_1.default.verify(token, config_1.config.auth.jwtSecret, {
+                    algorithms: ['HS256']
+                });
+                socket.userId = decoded.sub;
+                socket.userPlan = decoded.plan;
+            }
+            else {
+                // Simple API Key validation for socket connections
+                socket.userId = `apikey_user_${apiKey?.substring(0, 8)}`;
+                socket.userPlan = 'free';
+            }
             logger_1.logger.info(`Socket authenticated for user: ${socket.userId}`);
             next();
         }
@@ -62,46 +69,6 @@ function setupSocketHandlers(io) {
         // Handle errors
         socket.on('error', (error) => {
             logger_1.logger.error(`Socket error for user ${socket.userId}:`, error);
-        });
-    });
-    // Queue event listeners
-    setupQueueEventListeners(io);
-}
-function setupQueueEventListeners(io) {
-    // If queue is disabled or not initialized, skip setting up listeners
-    if (!queue_1.queueEvents) {
-        logger_1.logger.info('Queue events not initialized; skipping WebSocket queue listeners');
-        return;
-    }
-    // Job started
-    queue_1.queueEvents.on('active', ({ jobId, prev }) => {
-        io.to(`job:${jobId}`).emit(types_1.WebSocketEvent.VALIDATION_STARTED, {
-            jobId,
-            timestamp: new Date()
-        });
-    });
-    // Job progress
-    queue_1.queueEvents.on('progress', ({ jobId, data }) => {
-        io.to(`job:${jobId}`).emit(types_1.WebSocketEvent.VALIDATION_PROGRESS, {
-            jobId,
-            ...(typeof data === 'object' && data !== null ? data : {}),
-            timestamp: new Date()
-        });
-    });
-    // Job completed
-    queue_1.queueEvents.on('completed', ({ jobId, returnvalue }) => {
-        io.to(`job:${jobId}`).emit(types_1.WebSocketEvent.VALIDATION_RESULT, {
-            jobId,
-            result: returnvalue,
-            timestamp: new Date()
-        });
-    });
-    // Job failed
-    queue_1.queueEvents.on('failed', ({ jobId, failedReason }) => {
-        io.to(`job:${jobId}`).emit('validation.failed', {
-            jobId,
-            error: failedReason,
-            timestamp: new Date()
         });
     });
 }

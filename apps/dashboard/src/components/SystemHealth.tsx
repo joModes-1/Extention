@@ -39,11 +39,6 @@ export function SystemHealth() {
           latency: Math.round(Math.random() * 20),
         },
         {
-          name: 'Redis Cache',
-          status: health.services?.cache ? 'healthy' : 'unhealthy',
-          latency: Math.round(Math.random() * 5),
-        },
-        {
           name: 'Queue System',
           status: health.services?.queue ? 'healthy' : 'degraded',
           details: 'Processing 12 jobs',

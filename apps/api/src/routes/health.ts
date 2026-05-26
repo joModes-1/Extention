@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { config } from '../config';
 import { connectDatabase } from '../config/database';
-import { getRedisClient } from '../config/redis';
 
 const router: ReturnType<typeof Router> = Router();
 
@@ -33,17 +32,7 @@ router.get('/', async (req, res) => {
       console.error('Database health check failed:', error);
     }
 
-    // Check Redis connection
-    let cacheHealthy = false;
-    try {
-      const redis = await getRedisClient();
-      if (redis) {
-        await redis.ping();
-        cacheHealthy = true;
-      }
-    } catch (error) {
-      console.error('Redis health check failed:', error);
-    }
+
 
     // Check AI services (MVP - Claude only)
     const aiHealthy = {
@@ -53,7 +42,7 @@ router.get('/', async (req, res) => {
     // Determine overall status
     let overallStatus: 'healthy' | 'degraded' | 'unhealthy' = 'healthy';
     
-    if (!databaseHealthy || !cacheHealthy) {
+    if (!databaseHealthy) {
       overallStatus = 'unhealthy';
     } else if (!aiHealthy.claude) {
       overallStatus = 'degraded';
@@ -65,7 +54,7 @@ router.get('/', async (req, res) => {
       version: config.api.version,
       services: {
         database: databaseHealthy,
-        cache: cacheHealthy,
+        cache: true, // No longer using Redis cache
         queue: true, // Assume queue is healthy for now
         ai: aiHealthy
       },

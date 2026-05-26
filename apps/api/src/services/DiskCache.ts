@@ -2,7 +2,27 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { logger } from '../config/logger';
 
-const CACHE_DIR = path.join(process.cwd(), '.cache', 'validations');
+/**
+ * Resolve the cache directory once.
+ *
+ * Anchored to __dirname (the location of this module) and walked up to the
+ * repo root, NOT process.cwd(). cwd varies between API (apps/api/) and worker
+ * (apps/worker/) when each runs `pnpm dev` separately — using cwd produced
+ * TWO disconnected cache directories that never shared entries, so every
+ * validation hit the AI again.
+ *
+ * Layout this resolves to in both source and compiled modes:
+ *   src   path: apps/api/src/services/DiskCache.ts  → up 4 → <repo>/
+ *   dist  path: apps/api/dist/services/DiskCache.js → up 4 → <repo>/
+ * The worker imports the compiled dist version via its symlinked node_modules,
+ * so worker and API both land on the same <repo>/.cache/validations folder.
+ *
+ * For production / multi-host deployments, set DISK_CACHE_DIR to a shared
+ * mount (NFS, K8s PVC, etc.) so every API + worker pod sees the same cache.
+ */
+const CACHE_DIR = process.env.DISK_CACHE_DIR
+  ? path.resolve(process.env.DISK_CACHE_DIR)
+  : path.resolve(__dirname, '..', '..', '..', '..', '.cache', 'validations');
 const CACHE_VERSION = 1;
 
 interface CacheEntry {
@@ -31,6 +51,11 @@ export const DiskCache = {
   async init(): Promise<void> {
     await fs.mkdir(CACHE_DIR, { recursive: true });
     logger.info(`Disk cache ready at ${CACHE_DIR}`);
+  },
+
+  /** Inspect-only helper for diagnostics — useful in tests and ops scripts. */
+  getCacheDir(): string {
+    return CACHE_DIR;
   },
 
   async get(key: string): Promise<any | null> {

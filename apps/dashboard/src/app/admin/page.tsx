@@ -55,6 +55,7 @@ export default function AdminPage() {
   const [planEdit, setPlanEdit] = useState<Record<string, string>>({});
   const [actionMsg, setActionMsg] = useState<Record<string, string>>({});
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
 
   const load = () => {
     setLoading(true);
@@ -107,7 +108,8 @@ export default function AdminPage() {
       const data = await res.json();
       if (data.success) {
         setConfirmDelete(null);
-        load();
+        setUsers((prev) => prev.filter((u) => u.id !== userId));
+        setSelectedUsers((prev) => prev.filter((id) => id !== userId));
       } else {
         setActionMsg((prev) => ({ ...prev, [userId]: data.error || 'Delete failed' }));
         setConfirmDelete(null);
@@ -115,6 +117,36 @@ export default function AdminPage() {
     } catch {
       setActionMsg((prev) => ({ ...prev, [userId]: 'Request failed' }));
       setConfirmDelete(null);
+    }
+  };
+
+  const deleteSelected = async () => {
+    if (selectedUsers.length === 0) return;
+    if (!confirm(`Delete ${selectedUsers.length} selected user(s)? This cannot be undone.`)) return;
+    const ids = [...selectedUsers];
+    const results = await Promise.all(ids.map(async (id) => {
+      try {
+        const res = await fetch(`/api/v1/admin/users/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        return { id, success: data?.success, error: data?.error };
+      } catch (err) {
+        return { id, success: false, error: 'Request failed' };
+      }
+    }));
+
+    const failed = results.filter(r => !r.success);
+    if (failed.length > 0) {
+      setActionMsg(prev => {
+        const copy = { ...prev };
+        failed.forEach(f => { copy[f.id] = f.error || 'Delete failed'; });
+        return copy;
+      });
+    }
+
+    const deletedIds = results.filter(r => r.success).map(r => r.id);
+    if (deletedIds.length > 0) {
+      setUsers(prev => prev.filter(u => !deletedIds.includes(u.id)));
+      setSelectedUsers(prev => prev.filter(id => !deletedIds.includes(id)));
     }
   };
 
@@ -205,9 +237,28 @@ export default function AdminPage() {
       <div className="mt-10">
         <h2 className="text-lg font-semibold text-foreground">Users</h2>
         <div className="mt-4 overflow-x-auto rounded-2xl border border-border">
+          <div className="flex items-center justify-between px-4 py-3">
+            <div className="text-sm text-muted-foreground">{selectedUsers.length} selected</div>
+            <div className="flex gap-2">
+              <button
+                onClick={deleteSelected}
+                disabled={selectedUsers.length === 0}
+                className={`rounded-md px-3 py-1 text-sm font-medium ${selectedUsers.length === 0 ? 'bg-secondary/40 text-muted-foreground' : 'bg-red-500 text-white hover:bg-red-600'}`}
+              >
+                Delete selected
+              </button>
+            </div>
+          </div>
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-secondary/40 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                <th className="px-4 py-3">
+                  <input
+                    type="checkbox"
+                    checked={users.length > 0 && selectedUsers.length === users.length}
+                    onChange={() => setSelectedUsers(selectedUsers.length === users.length ? [] : users.map(u => u.id))}
+                  />
+                </th>
                 <th className="px-4 py-3">Email</th>
                 <th className="px-4 py-3">Plan</th>
                 <th className="px-4 py-3">Role</th>
@@ -220,6 +271,13 @@ export default function AdminPage() {
             <tbody>
               {users.map((u) => (
                 <tr key={u.id} className="border-b border-border last:border-0 hover:bg-secondary/20">
+                  <td className="px-4 py-2">
+                    <input
+                      type="checkbox"
+                      checked={selectedUsers.includes(u.id)}
+                      onChange={() => setSelectedUsers(prev => prev.includes(u.id) ? prev.filter(id => id !== u.id) : [...prev, u.id])}
+                    />
+                  </td>
                   <td className="max-w-[200px] truncate px-4 py-2 text-foreground">{u.email}</td>
                   <td className="px-4 py-2">
                     <select

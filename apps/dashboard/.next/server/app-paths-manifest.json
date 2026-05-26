@@ -1,12 +1,8 @@
 {
-  "/_not-found/page": "app/_not-found/page.js",
-  "/page": "app/page.js",
-  "/signup/page": "app/signup/page.js",
-  "/api/auth/verify-email/route": "app/api/auth/verify-email/route.js",
-  "/register/page": "app/register/page.js",
+  "/icon/[[...__metadata_id__]]/route": "app/icon/[[...__metadata_id__]]/route.js",
+  "/login/page": "app/login/page.js",
   "/api/auth/me/route": "app/api/auth/me/route.js",
-  "/api/v1/[...path]/route": "app/api/v1/[...path]/route.js",
-  "/dashboard/page": "app/dashboard/page.js",
-  "/health/page": "app/health/page.js",
-  "/report-issue/page": "app/report-issue/page.js"
+  "/api/auth/login/route": "app/api/auth/login/route.js",
+  "/login/success/page": "app/login/success/page.js",
+  "/dashboard/page": "app/dashboard/page.js"
 }

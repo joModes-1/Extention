@@ -5,10 +5,57 @@ services:
     repo: https://github.com/joModes-1/Extention
     branch: Dashboard
     rootDir: .
-    buildCommand: pnpm install --no-frozen-lockfile && pnpm -r --filter=@ai-validator/shared --filter=@ai-validator/validator-sdk --filter=@ai-validator/api run build
+    buildCommand: pnpm install --no-frozen-lockfile && pnpm -r --filter=@ai-validator/shared --filter=@ai-validator/validator-sdk --filter=@ai-validator/api run build && pnpm -r --filter=@ai-validator/worker run build
     startCommand: node apps/api/dist/server.js
     envVars:
       - key: NODE_ENV
         value: production
       - key: PORT
         value: 3000
+      - key: QUEUE_DRIVER
+        value: agenda
+
+  # Worker replica 1
+  - type: worker
+    name: extention-worker-1
+    runtime: node
+    repo: https://github.com/joModes-1/Extention
+    branch: Dashboard
+    rootDir: .
+    buildCommand: pnpm install --no-frozen-lockfile && pnpm -r --filter=@ai-validator/shared --filter=@ai-validator/validator-sdk --filter=@ai-validator/api --filter=@ai-validator/worker run build
+    startCommand: node apps/worker/dist/worker.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AGENDA_CONCURRENCY
+        value: 5
+
+  # Worker replica 2
+  - type: worker
+    name: extention-worker-2
+    runtime: node
+    repo: https://github.com/joModes-1/Extention
+    branch: Dashboard
+    rootDir: .
+    buildCommand: pnpm install --no-frozen-lockfile && pnpm -r --filter=@ai-validator/shared --filter=@ai-validator/validator-sdk --filter=@ai-validator/api --filter=@ai-validator/worker run build
+    startCommand: node apps/worker/dist/worker.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AGENDA_CONCURRENCY
+        value: 5
+
+  # Worker replica 3
+  - type: worker
+    name: extention-worker-3
+    runtime: node
+    repo: https://github.com/joModes-1/Extention
+    branch: Dashboard
+    rootDir: .
+    buildCommand: pnpm install --no-frozen-lockfile && pnpm -r --filter=@ai-validator/shared --filter=@ai-validator/validator-sdk --filter=@ai-validator/api --filter=@ai-validator/worker run build
+    startCommand: node apps/worker/dist/worker.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AGENDA_CONCURRENCY
+        value: 5

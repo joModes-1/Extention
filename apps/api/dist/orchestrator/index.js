@@ -897,7 +897,7 @@ async function orchestrateValidation(options) {
             logger_1.logger.info(`Redacted ${redactionCount} sensitive items from content`);
         }
         // 2. Generate cache key
-        const contentHash = (0, utils_1.hashContent)(redactedContent, options.language, '1.0.2', // validator version
+        const contentHash = (0, utils_1.hashContent)(options.multiFileMode && options.fileList ? JSON.stringify(options.fileList) : redactedContent, options.language, '1.0.2', // validator version
         undefined, // rules hash
         effectivePrivacyMode);
         const cacheKey = (0, utils_1.generateCacheKey)(contentHash);
@@ -910,7 +910,9 @@ async function orchestrateValidation(options) {
         let storedProvider;
         let storedBaseUrl;
         const aiValidatorsAll = allInstances.filter(v => v.manifest.capabilities?.requiresNetwork);
-        if (aiValidatorsAll.length > 0 && options.userId) {
+        // Only FREE plan users can supply their own API key (BYOK); paid plans always use backend credentials
+        const isFreeUser = !options.userPlan || options.userPlan === types_1.UserPlan.FREE;
+        if (isFreeUser && aiValidatorsAll.length > 0 && options.userId) {
             try {
                 const providers = await ModelProvider_1.ModelProvider.find({ userId: options.userId }).sort({ updatedAt: -1 });
                 const priorityOrder = ['openrouter', 'openai', 'anthropic', 'google', 'azure', 'custom'];
@@ -1038,7 +1040,7 @@ async function orchestrateValidation(options) {
                     const fileInput = {
                         content: normalizeBlankLines(file.content),
                         fileName: file.name,
-                        language: options.language,
+                        language: file.language || options.language,
                         options: { maxIssues: options.preferences?.maxIssues || 200 }
                     };
                     const fileContext = {

@@ -536,5 +536,11 @@ class ProjectCacheService {
 }
 exports.ProjectCacheService = ProjectCacheService;
 // Export singleton instance
-exports.projectCacheService = new ProjectCacheService(process.env.REDIS_URL ? new ioredis_1.default(process.env.REDIS_URL) : new ioredis_1.default());
+exports.projectCacheService = new ProjectCacheService(process.env.REDIS_URL ? new ioredis_1.default(process.env.REDIS_URL, {
+    keepAlive: 10000,
+    family: 4
+}) : new ioredis_1.default({
+    keepAlive: 10000,
+    family: 4
+}));
 //# sourceMappingURL=projectCacheService.js.map

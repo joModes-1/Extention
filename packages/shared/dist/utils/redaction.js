@@ -87,6 +87,10 @@ function getPatternType(pattern) {
 }
 function detectSensitiveContent(content) {
     for (const pattern of SENSITIVE_PATTERNS) {
+        // CRITICAL FIX: Reset lastIndex to prevent state pollution from previous matches
+        // RegExp with 'g' flag maintains state via lastIndex property
+        // Without this reset, subsequent calls may start matching from wrong position
+        pattern.lastIndex = 0;
         if (pattern.test(content)) {
             return true;
         }

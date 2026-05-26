@@ -1060,7 +1060,9 @@ export async function orchestrateValidation(
     let storedBaseUrl: string | undefined;
     
     const aiValidatorsAll = allInstances.filter(v => v.manifest.capabilities?.requiresNetwork);
-    if (aiValidatorsAll.length > 0 && options.userId) {
+    // Only FREE plan users can supply their own API key (BYOK); paid plans always use backend credentials
+    const isFreeUser = !options.userPlan || options.userPlan === UserPlan.FREE;
+    if (isFreeUser && aiValidatorsAll.length > 0 && options.userId) {
       try {
         const providers = await ModelProvider.find({ userId: options.userId }).sort({ updatedAt: -1 });
         const priorityOrder = ['openrouter', 'openai', 'anthropic', 'google', 'azure', 'custom'];

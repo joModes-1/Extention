@@ -49,11 +49,12 @@ const types_1 = require("@ai-validator/shared/types");
 // Valid JWT algorithms whitelist
 const ALLOWED_ALGORITHMS = ['HS256'];
 async function authenticate(req, res, next) {
+    let token;
     try {
         const authHeader = req.headers.authorization;
         const queryToken = typeof req.query?.token === 'string' ? req.query.token : undefined;
         // FIX: Properly extract Bearer token, handling edge cases
-        const token = authHeader?.startsWith('Bearer ')
+        token = authHeader?.startsWith('Bearer ')
             ? authHeader.slice(7).trimStart()
             : (req.cookies && typeof req.cookies === 'object' ? req.cookies.accessToken : undefined)
                 || queryToken; // Support token in query param for SSE
@@ -124,8 +125,19 @@ async function authenticate(req, res, next) {
     }
     catch (error) {
         if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
+            logger_1.logger.warn('Authentication failed: Invalid or expired token', {
+                errorName: error.name,
+                errorMessage: error.message,
+                tokenSnippet: token ? `${token.substring(0, 10)}...${token.substring(token.length - 10)}` : 'null',
+                path: req.path
+            });
             return next(new errorHandler_1.AppError('Invalid or expired token', 401, 'INVALID_TOKEN'));
         }
+        logger_1.logger.error('Authentication error:', {
+            error: error.message,
+            stack: error.stack,
+            path: req.path
+        });
         next(error);
     }
 }

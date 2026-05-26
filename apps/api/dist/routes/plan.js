@@ -15,9 +15,9 @@ const plans_1 = require("../config/plans");
 const logger_1 = require("../config/logger");
 const router = (0, express_1.Router)();
 const PLAN_PRICES = {
-    [types_1.UserPlan.PRO]: 8
+    [types_1.UserPlan.PRO]: 500
 };
-const PLAN_CURRENCY = 'USD';
+const PLAN_CURRENCY = 'UGX';
 /**
  * GET /api/v1/plan/list
  */
@@ -203,7 +203,9 @@ router.get('/verify/:orderTrackingId', auth_1.authenticate, async (req, res, nex
         }
         // Check live status from PesaPal
         const token = await PesaPalService_1.PesaPalService.getToken();
-        const status = await PesaPalService_1.PesaPalService.getTransactionStatus(token, orderTrackingId);
+        const rawStatus = await PesaPalService_1.PesaPalService.getTransactionStatus(token, orderTrackingId);
+        const status = (rawStatus || '').toUpperCase();
+        logger_1.logger.info('PesaPal verify status', { orderTrackingId, rawStatus, status, userId: req.user.id });
         if (status === 'COMPLETED') {
             await User_1.User.findByIdAndUpdate(pending.userId, { plan: pending.targetPlan });
             await CreditService_1.CreditService.setPlan(pending.userId, pending.targetPlan);
@@ -211,11 +213,12 @@ router.get('/verify/:orderTrackingId', auth_1.authenticate, async (req, res, nex
             await pending.save();
             res.json({ success: true, data: { status: 'completed', plan: pending.targetPlan } });
         }
-        else if (status === 'FAILED' || status === 'INVALID') {
+        else if (status === 'FAILED' || status === 'INVALID' || status === 'REVERSED') {
             res.json({ success: true, data: { status: 'failed' } });
         }
         else {
-            res.json({ success: true, data: { status: 'pending' } });
+            // Return the raw status so the client can see what PesaPal is actually saying
+            res.json({ success: true, data: { status: 'pending', rawStatus } });
         }
     }
     catch (err) {

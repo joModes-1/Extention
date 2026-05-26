@@ -1,64 +1,8 @@
 import rateLimit from 'express-rate-limit';
 import { Request, Response } from 'express';
-import { getRedisClient } from '../config/redis';
 import { config } from '../config';
 import { AuthRequest } from './auth';
 import { UserPlan } from '@ai-validator/shared/types';
-
-// Redis store for rate limiting
-class RedisStore {
-  private prefix = 'ratelimit:';
-
-  private getClient() {
-    return getRedisClient();
-  }
-
-  async increment(key: string): Promise<{ totalHits: number; resetTime: Date | undefined }> {
-    const client = await this.getClient();
-    if (!client) {
-      // Fallback to in-memory counting when Redis is not available
-      return { totalHits: 1, resetTime: new Date(Date.now() + 60000) };
-    }
-
-    const fullKey = `${this.prefix}${key}`;
-    const ttl = 60; // 1 minute window
-    
-    try {
-      const multi = client.multi();
-      multi.incr(fullKey);
-      multi.expire(fullKey, ttl);
-      const results = await multi.exec();
-      
-      if (!results) {
-        throw new Error('Redis multi.exec returned null');
-      }
-      
-      const totalHits = results[0] as number || 1;
-      const resetTime = new Date(Date.now() + ttl * 1000);
-      
-      return { totalHits, resetTime };
-    } catch (error) {
-      // Fallback on error
-      return { totalHits: 1, resetTime: new Date(Date.now() + 60000) };
-    }
-  }
-
-  async decrement(key: string): Promise<void> {
-    const client = await this.getClient();
-    if (!client) return; // Skip if Redis not available
-
-    const fullKey = `${this.prefix}${key}`;
-    await client.decr(fullKey);
-  }
-
-  async resetKey(key: string): Promise<void> {
-    const client = await this.getClient();
-    if (!client) return; // Skip if Redis not available
-
-    const fullKey = `${this.prefix}${key}`;
-    await client.del(fullKey);
-  }
-}
 
 // Get rate limit based on user plan
 function getRateLimit(plan?: UserPlan): { rpm: number; burst: number } {
@@ -68,8 +12,6 @@ function getRateLimit(plan?: UserPlan): { rpm: number; burst: number } {
 
 // Create rate limiter with dynamic limits
 export const createRateLimiter = () => {
-  const store = new RedisStore();
-
   return rateLimit({
     windowMs: 60 * 1000, // 1 minute
     max: (req: Request) => {
@@ -102,8 +44,7 @@ export const createRateLimiter = () => {
           }
         }
       });
-    },
-    store: store as any
+    }
   });
 };
 

@@ -12,8 +12,6 @@ const morgan_1 = __importDefault(require("morgan"));
 const http_1 = require("http");
 const socket_io_1 = require("socket.io");
 const database_1 = require("./config/database");
-const redis_1 = require("./config/redis");
-const queue_1 = require("./config/queue");
 const logger_1 = require("./config/logger");
 const errorHandler_1 = require("./middleware/errorHandler");
 const routes_1 = require("./routes");
@@ -38,9 +36,6 @@ async function startServer() {
             }
         });
         const disableDb = process.env.DISABLE_DATABASE === 'true';
-        const disableRedis = process.env.DISABLE_REDIS === 'true';
-        const disableQueue = process.env.DISABLE_QUEUE === 'true';
-        let redisReady = false;
         // Connect to database — required before serving traffic (retry up to 3x for DNS blips)
         if (!disableDb) {
             let dbConnected = false;
@@ -65,33 +60,8 @@ async function startServer() {
         else {
             logger_1.logger.info('Skipping database initialization');
         }
-        // Connect to Redis with timeout
-        if (!disableRedis) {
-            try {
-                const client = await (0, redis_1.connectRedis)();
-                redisReady = !!client?.isReady;
-            }
-            catch (error) {
-                logger_1.logger.warn('⚠️ Redis connection failed, continuing without Redis:', error.message);
-            }
-        }
-        else {
-            logger_1.logger.info('Skipping Redis initialization');
-        }
         // Initialize disk cache (always available, IDE-agnostic)
         await DiskCache_1.DiskCache.init();
-        // Initialize queue (optional, can continue without it)
-        if (!disableQueue && !disableRedis && redisReady) {
-            try {
-                await (0, queue_1.initializeQueue)();
-            }
-            catch (error) {
-                logger_1.logger.warn('⚠️ Queue initialization failed, continuing without queue:', error.message);
-            }
-        }
-        else {
-            logger_1.logger.info('Skipping queue initialization');
-        }
         // Load validator plugins and cache validator instances
         await (0, validators_1.loadValidators)();
         await manager_1.validatorManager.initialize();
@@ -135,9 +105,7 @@ async function startServer() {
             logger_1.logger.info(`${signal} received, shutting down gracefully...`);
             httpServer.close(() => logger_1.logger.info('HTTP server closed'));
             await Promise.allSettled([
-                (0, queue_1.closeQueue)(),
-                (0, database_1.closeDatabase)(),
-                (0, redis_1.closeRedis)()
+                (0, database_1.closeDatabase)()
             ]);
             process.exit(0);
         };

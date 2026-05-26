@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.queueService = exports.StreamingService = exports.TokenOptimizer = exports.ValidationCache = exports.AbuseProtectionService = exports.CreditService = exports.ValidationStreamManager = exports.validationStreamManager = exports.FileDiscoveryService = exports.fileDiscoveryService = exports.FileWatcherService = exports.fileWatcher = void 0;
+exports.BYOK_QUEUED_LIMIT = exports.QUEUED_LIMITS = exports.BYOK_INFLIGHT_LIMIT = exports.INFLIGHT_LIMITS = exports.userConcurrencyService = exports.queueService = exports.StreamingService = exports.TokenOptimizer = exports.ValidationCache = exports.AbuseProtectionService = exports.CreditService = exports.ValidationStreamManager = exports.validationStreamManager = exports.FileDiscoveryService = exports.fileDiscoveryService = exports.FileWatcherService = exports.fileWatcher = void 0;
 var fileWatcher_1 = require("./fileWatcher");
 Object.defineProperty(exports, "fileWatcher", { enumerable: true, get: function () { return fileWatcher_1.fileWatcher; } });
 Object.defineProperty(exports, "FileWatcherService", { enumerable: true, get: function () { return fileWatcher_1.FileWatcherService; } });
@@ -22,4 +22,10 @@ var StreamingService_1 = require("./StreamingService");
 Object.defineProperty(exports, "StreamingService", { enumerable: true, get: function () { return StreamingService_1.StreamingService; } });
 var QueueService_1 = require("./QueueService");
 Object.defineProperty(exports, "queueService", { enumerable: true, get: function () { return QueueService_1.queueService; } });
+var UserConcurrencyService_1 = require("./UserConcurrencyService");
+Object.defineProperty(exports, "userConcurrencyService", { enumerable: true, get: function () { return UserConcurrencyService_1.userConcurrencyService; } });
+Object.defineProperty(exports, "INFLIGHT_LIMITS", { enumerable: true, get: function () { return UserConcurrencyService_1.INFLIGHT_LIMITS; } });
+Object.defineProperty(exports, "BYOK_INFLIGHT_LIMIT", { enumerable: true, get: function () { return UserConcurrencyService_1.BYOK_INFLIGHT_LIMIT; } });
+Object.defineProperty(exports, "QUEUED_LIMITS", { enumerable: true, get: function () { return UserConcurrencyService_1.QUEUED_LIMITS; } });
+Object.defineProperty(exports, "BYOK_QUEUED_LIMIT", { enumerable: true, get: function () { return UserConcurrencyService_1.BYOK_QUEUED_LIMIT; } });
 //# sourceMappingURL=index.js.map

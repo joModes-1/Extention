@@ -1,0 +1,218 @@
+{
+  "name": "villa-code",
+  "displayName": "Villa Code : AI Code Review",
+  "description": "Villa Code is a code Reviewer is a VS Code extension that automatically reviews code to catch bugs early and ensure best practices are followed. It helps developers reduce review noise and maintain code quality across fast-moving projects. The extension allows developers to run self-reviews on local code changes and resolve issues before committing code.",
+  "version": "1.6.0",
+  "publisher": "ai-validator",
+  "license": "UNLICENSED",
+  "icon": "images/villa-code-logo.png",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Linters",
+    "Programming Languages",
+    "Machine Learning",
+    "Snippets",
+    "Validators",
+    "Reveiwer"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onCommand:aiValidator.login",
+    "onCommand:aiValidator.logout",
+    "onCommand:aiValidator.validateSelection",
+    "onCommand:aiValidator.validateFile",
+    "onCommand:aiValidator.validateWorkspace",
+    "onCommand:aiValidator.openPanel",
+    "onCommand:aiValidator.configure",
+    "onUri",
+    "onLanguage:typescript",
+    "onLanguage:javascript",
+    "onLanguage:javascriptreact",
+    "onLanguage:typescriptreact",
+    "onLanguage:python",
+    "onLanguage:java",
+    "onLanguage:csharp",
+    "onLanguage:cpp",
+    "onLanguage:c"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "aiValidator.login",
+        "title": "Villa: Login",
+        "icon": "$(sign-in)"
+      },
+      {
+        "command": "aiValidator.logout",
+        "title": "Villa: Logout",
+        "icon": "$(sign-out)"
+      },
+      {
+        "command": "aiValidator.validateSelection",
+        "title": "Villa: Validate Selection"
+      },
+      {
+        "command": "aiValidator.validateFile",
+        "title": "Villa: Validate File"
+      },
+      {
+        "command": "aiValidator.validateWorkspace",
+        "title": "Villa: Validate Workspace"
+      },
+      {
+        "command": "aiValidator.debugPanel",
+        "title": "Villa: Debug Panel (Synthetic Results)"
+      },
+      {
+        "command": "aiValidator.openPanel",
+        "title": "Villa: Open Validation Panel"
+      },
+      {
+        "command": "aiValidator.configure",
+        "title": "⚙️ Villa: Configure Settings"
+      },
+      {
+        "command": "aiValidator.memory.timeline",
+        "title": "Villa: Memory Timeline"
+      },
+      {
+        "command": "aiValidator.memory.restore",
+        "title": "Villa: Restore Snapshot"
+      },
+      {
+        "command": "aiValidator.memory.stats",
+        "title": "Villa: Memory Stats"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "aiValidator.validateFile",
+        "key": "ctrl+shift+v",
+        "mac": "cmd+shift+v",
+        "when": "editorFocus"
+      }
+    ],
+    "views": {
+      "ai-validator-sidebar-view": [
+        {
+          "id": "ai-validator-sidebar",
+          "name": "Villa",
+          "icon": "$(graph)",
+          "contextualTitle": "Villa Dashboard",
+          "type": "webview"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ai-validator-sidebar-view",
+          "title": "Villa",
+          "icon": "$(graph)"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Villa",
+      "properties": {
+        "aiValidator.apiUrl": {
+          "type": "string",
+          "default": "https://extention-4ky7.onrender.com",
+          "description": "API server URL"
+        },
+        "aiValidator.dashboardUrl": {
+          "type": "string",
+          "default": "https://villacode.site",
+          "description": "Dashboard/frontend URL for browser login"
+        },
+        "aiValidator.productionDashboardUrl": {
+          "type": "string",
+          "default": "",
+          "description": "Production dashboard URL (used when API URL contains render.com or vercel.app)"
+        },
+        "aiValidator.apiKey": {
+          "type": "string",
+          "default": "",
+          "description": "API key for authentication"
+        },
+        "aiValidator.privacyMode": {
+          "type": "string",
+          "enum": [
+            "local-only",
+            "third-party-allowed",
+            "enterprise"
+          ],
+          "default": "third-party-allowed",
+          "description": "Privacy mode for data handling"
+        },
+        "aiValidator.autoValidate": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically validate files on save"
+        },
+        "aiValidator.debounceDelay": {
+          "type": "number",
+          "default": 500,
+          "description": "Delay in milliseconds before triggering validation"
+        },
+        "aiValidator.maxIssues": {
+          "type": "number",
+          "default": -1,
+          "description": "Maximum number of issues to display (-1 for unlimited)"
+        },
+        "aiValidator.httpTimeoutMs": {
+          "type": "number",
+          "default": 60000,
+          "description": "HTTP request timeout (ms) for API calls. Increase for long-running AI validations. Set to 0 to disable timeout."
+        },
+        "aiValidator.wsTimeoutMs": {
+          "type": "number",
+          "default": 20000,
+          "description": "WebSocket connection timeout (ms)."
+        },
+        "aiValidator.enableLocalFallback": {
+          "type": "boolean",
+          "default": false,
+          "description": "If enabled, when the configured API URL is unreachable, fall back to http://localhost:3000."
+        },
+        "aiValidator.provider": {
+          "type": "string",
+          "default": "",
+          "description": "LLM provider used for AI validation (e.g. OpenRouter, Anthropic, OpenAI)"
+        },
+        "aiValidator.model": {
+          "type": "string",
+          "default": "",
+          "description": "LLM model used for AI validation (e.g. anthropic/claude-3-5-sonnet)"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.js",
+    "compile": "tsc -p ./",
+    "watch": "webpack --mode development --watch",
+    "package": "npm run build && vsce package --allow-missing-repository --no-dependencies",
+    "publish": "npm run build && vsce publish --no-dependencies"
+  },
+  "dependencies": {
+    "axios": "^1.6.2",
+    "diff": "^8.0.2",
+    "eventsource": "^2.0.2",
+    "socket.io-client": "^4.6.0"
+  },
+  "devDependencies": {
+    "@types/eventsource": "^3.0.0",
+    "@types/node": "^20.10.0",
+    "@types/vscode": "^1.74.0",
+    "@vscode/vsce": "^3.7.1",
+    "ajv": "^8.17.1",
+    "ts-loader": "^9.5.1",
+    "typescript": "^5.3.0",
+    "webpack": "^5.89.0",
+    "webpack-cli": "^5.1.4"
+  }
+}

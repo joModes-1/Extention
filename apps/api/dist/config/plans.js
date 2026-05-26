@@ -10,10 +10,10 @@ exports.PLAN_CONFIG = {
         name: 'Free',
         priceUsd: 0,
         priceLabel: 'Free',
-        description: 'Try the validator on your own code with limited monthly validations.',
+        description: 'Try the validator on your own code and see what it can do.',
         features: [
-            '100 validations / month',
-            'Basic AI reasoning',
+            '50 credits included',
+            'Standard AI models',
             'Disk caching',
             'Community support'
         ],
@@ -29,19 +29,19 @@ exports.PLAN_CONFIG = {
     [types_1.UserPlan.PRO]: {
         id: types_1.UserPlan.PRO,
         name: 'Pro',
-        priceUsd: 8,
-        priceLabel: '$8 / month',
+        priceUsd: 500,
+        priceLabel: 'UGX 500 / month',
         description: 'For developers who want full validator power on real projects.',
         features: [
-            '2,000 validations / month',
-            'All AI reasoning models',
+            '750 credits included',
+            'High-end AI reasoning models',
             'Priority queue',
             'Higher rate limits',
             'Email support'
         ],
         limits: {
             validationsPerMonth: 2_000,
-            initialCredits: 1_000_000,
+            initialCredits: 1_500_000,
             rpm: 60,
             burst: 120,
             queuePriority: 3,
@@ -55,7 +55,6 @@ exports.PLAN_CONFIG = {
         priceLabel: 'Contact us',
         description: 'Shared workspace for small teams.',
         features: [
-            '10,000 validations / month',
             'All Pro features',
             'Team workspace',
             'Higher rate limits'
@@ -76,7 +75,7 @@ exports.PLAN_CONFIG = {
         priceLabel: 'Contact us',
         description: 'Custom limits, dedicated support, and SLAs for large organizations.',
         features: [
-            'Unlimited validations',
+            'Unlimited credits',
             'All AI reasoning models',
             'Top queue priority',
             'Custom rate limits',

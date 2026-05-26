@@ -15,6 +15,25 @@ const transporter = nodemailer_1.default.createTransport({
     }
 });
 class EmailService {
+    static async sendIssueReport(opts) {
+        const adminEmail = process.env.SMTP_USER || '';
+        const typeLabel = opts.type.charAt(0).toUpperCase() + opts.type.slice(1);
+        await transporter.sendMail({
+            from: `"AI Validator" <${process.env.SMTP_FROM || process.env.SMTP_USER}>`,
+            to: adminEmail,
+            replyTo: opts.fromEmail,
+            subject: `[${typeLabel}] ${opts.title}`,
+            text: `Issue report from ${opts.fromName} (${opts.fromEmail})\n\nType: ${typeLabel}\nTitle: ${opts.title}\n\nDescription:\n${opts.description}`,
+            html: `
+        <div style="font-family:sans-serif;max-width:560px;margin:0 auto;padding:32px 24px">
+          <h2 style="margin:0 0 4px;font-size:20px">[${typeLabel}] ${opts.title}</h2>
+          <p style="color:#888;font-size:13px;margin:0 0 24px">From: ${opts.fromName} &lt;${opts.fromEmail}&gt;</p>
+          <div style="background:#f4f4f5;border-radius:8px;padding:16px 20px;white-space:pre-wrap;font-size:14px;line-height:1.6">${opts.description.replace(/</g, '&lt;')}</div>
+          <p style="color:#aaa;font-size:12px;margin:20px 0 0">Reply to this email to respond directly to the user.</p>
+        </div>
+      `
+        });
+    }
     static async sendVerificationCode(email, code) {
         await transporter.sendMail({
             from: `"AI Validator" <${process.env.SMTP_FROM || process.env.SMTP_USER}>`,

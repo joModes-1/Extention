@@ -3,7 +3,6 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const config_1 = require("../config");
 const database_1 = require("../config/database");
-const redis_1 = require("../config/redis");
 const router = (0, express_1.Router)();
 router.get('/', async (req, res) => {
     try {
@@ -17,25 +16,13 @@ router.get('/', async (req, res) => {
         catch (error) {
             console.error('Database health check failed:', error);
         }
-        // Check Redis connection
-        let cacheHealthy = false;
-        try {
-            const redis = await (0, redis_1.getRedisClient)();
-            if (redis) {
-                await redis.ping();
-                cacheHealthy = true;
-            }
-        }
-        catch (error) {
-            console.error('Redis health check failed:', error);
-        }
         // Check AI services (MVP - Claude only)
         const aiHealthy = {
             claude: !!process.env.ANTHROPIC_API_KEY
         };
         // Determine overall status
         let overallStatus = 'healthy';
-        if (!databaseHealthy || !cacheHealthy) {
+        if (!databaseHealthy) {
             overallStatus = 'unhealthy';
         }
         else if (!aiHealthy.claude) {
@@ -47,7 +34,7 @@ router.get('/', async (req, res) => {
             version: config_1.config.api.version,
             services: {
                 database: databaseHealthy,
-                cache: cacheHealthy,
+                cache: true, // No longer using Redis cache
                 queue: true, // Assume queue is healthy for now
                 ai: aiHealthy
             },

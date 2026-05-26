@@ -71,6 +71,13 @@ async function initializeQueue() {
         logger_1.logger.warn('Queue already initialized, skipping');
         return;
     }
+    // When using Agenda/MongoDB queue, skip Redis entirely.
+    // Jobs are enqueued and processed via agendaAdapter + agendaWorker processes.
+    if (process.env.QUEUE_DRIVER === 'agenda') {
+        logger_1.logger.info('[Queue] QUEUE_DRIVER=agenda — skipping Redis/BullMQ initialization');
+        isInitialized = true;
+        return;
+    }
     try {
         const connectTimeout = Number(process.env.REDIS_CONNECT_TIMEOUT_MS) || 5000;
         // Retry forever with capped exponential backoff.
@@ -82,14 +89,16 @@ async function initializeQueue() {
             enableReadyCheck: false, // don't stall on LOADING; accept connection as soon as TCP is up
             connectTimeout,
             retryStrategy,
-            family: 4 // force IPv4 — Redis Cloud does not listen on IPv6
+            family: 4, // force IPv4 — Redis Cloud does not listen on IPv6
+            keepAlive: 10000 // Prevent Redis Cloud from dropping idle connections
         };
         // Initialize validation queue
         exports.validationQueue = new bullmq_1.Queue('validation', {
             connection: baseConnection,
             defaultJobOptions: {
-                removeOnComplete: 100,
-                removeOnFail: 1000,
+                // Keep only a small number of finished jobs to avoid Redis growth
+                removeOnComplete: { count: 10 },
+                removeOnFail: { count: 10 },
                 attempts: index_1.config.queue.retryAttempts,
                 backoff: {
                     type: 'exponential',
@@ -101,8 +110,14 @@ async function initializeQueue() {
         exports.queueEvents = new bullmq_1.QueueEvents('validation', {
             connection: { ...baseConnection }
         });
-        const onCompleted = ({ jobId, returnvalue }) => {
-            logger_1.logger.info(`Job ${jobId} completed`);
+        const onCompleted = ({ jobId }) => {
+            // NOTE: Do NOT remove the job here.
+            // waitUntilFinished() in the route handler subscribes to this same 'completed'
+            // event and then calls validationQueue.getJob() to read returnvalue as a fallback.
+            // Removing the job here creates a race where the job record is gone before the
+            // route handler can retrieve it — causing false "queue busy" 503 errors.
+            // Cleanup is handled automatically by removeOnComplete: { count: 10 }.
+            logger_1.logger.info(`[Queue] Job ${jobId} completed successfully`);
         };
         const onFailed = ({ jobId, failedReason }) => {
             logger_1.logger.error(`Job ${jobId} failed: ${failedReason}`);
@@ -121,10 +136,33 @@ async function initializeQueue() {
             exports.queueEvents.off('failed', onFailed);
             exports.queueEvents.off('progress', onProgress);
         });
+        // Startup cleanup: remove old/waiting jobs that could be orphaned from prior runs
+        try {
+            const CLEANUP_AGE_MS = Number(process.env.QUEUE_CLEANUP_AGE_MS) || 7 * 24 * 3600 * 1000;
+            // Fetch a bounded number of jobs to avoid blocking startup
+            const completedJobs = await exports.validationQueue.getJobs(['completed'], 0, 1000);
+            for (const job of completedJobs) {
+                if (Date.now() - (job.timestamp || 0) > CLEANUP_AGE_MS) {
+                    if (job.id)
+                        await exports.validationQueue.remove(job.id);
+                }
+            }
+            const waitingJobs = await exports.validationQueue.getJobs(['waiting', 'delayed'], 0, 1000);
+            for (const job of waitingJobs) {
+                if (Date.now() - (job.timestamp || 0) > CLEANUP_AGE_MS) {
+                    if (job.id)
+                        await exports.validationQueue.remove(job.id);
+                }
+            }
+            logger_1.logger.info('[Queue] Startup cleanup completed');
+        }
+        catch (err) {
+            logger_1.logger.error('[Queue] Startup cleanup failed:', err);
+        }
         // Initialize worker to process validation jobs
+        // No execution timeout — let AI validators (Claude, etc.) run to completion
+        // regardless of how long they take. The worker slot stays occupied until done.
         exports.validationWorker = new bullmq_1.Worker('validation', async (job) => {
-            // Use a loose type — BullMQ job data is runtime-only and the queue accepts
-            // fields beyond what ValidationRequest declares (userId, userPlan, etc.)
             const data = job.data;
             logger_1.logger.info(`[Worker] Processing job ${job.id}`, { userId: data.userId });
             await job.updateProgress(10);

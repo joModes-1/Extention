@@ -28,7 +28,9 @@ async function createAdminUser() {
     try {
         // Connect to MongoDB
         console.log('Connecting to database...');
-        await mongoose_1.default.connect(config_1.config.database?.uri || process.env.MONGODB_URI || 'mongodb://localhost:27017/ai-validator');
+        await mongoose_1.default.connect(config_1.config.database?.mongoUri || process.env.MONGODB_URI || 'mongodb://localhost:27017/ai-validator', {
+            dbName: config_1.config.database?.dbName || process.env.DB_NAME || 'ai_validator'
+        });
         console.log('Connected to database');
         // Check if admin user already exists
         const existingUser = await User_1.User.findOne({ email: ADMIN_CONFIG.email.toLowerCase() });

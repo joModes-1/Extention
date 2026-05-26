@@ -1451,9 +1451,9 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         function hideInlineAuthRequired() {
             // Show normal UI
             document.getElementById('issue-list').style.display = 'block';
-            document.querySelector('.stats').style.display = 'flex';
-            document.querySelector('.quick-actions').style.display = 'block';
-            document.querySelector('.input-group').style.display = 'block';
+            document.querySelector('.stats').style.display = 'grid';
+            document.querySelector('.quick-actions').style.display = 'grid';
+            document.querySelector('.input-group').style.display = 'flex';
             
             // Hide auth required message
             const authDiv = document.getElementById('main-auth-required');
@@ -1882,11 +1882,9 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 }
             }
 
-            // AUTO-CLOSE logic: If we are fully authenticated and have a key, close all popups/overlays
+            // If fully authenticated, dismiss the inline auth overlay only — never force-close panels
             if (isAuthenticated && hasApiKey) {
                 hideInlineAuthRequired();
-                hidePanel('account-panel');
-                hidePanel('settings-panel');
             } else if (isAuthenticated && !hasApiKey) {
                 // If logged in but missing key, make sure the overlay is showing the key side
                 showInlineAuthRequired(true, false, false);

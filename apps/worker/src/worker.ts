@@ -116,7 +116,7 @@ async function start() {
   logger.info('[Worker] Initializing validators...');
   validatorsInitPromise = loadValidators()
     .then(() => validatorManager.initialize())
-    .then(() => logger.info('[Worker] Validators ready.'));
+    .then(() => { logger.info('[Worker] Validators ready.'); });
 
   // Start polling immediately so jobs queued during restart aren't stalled.
   // Handlers await validatorsInitPromise and will wait in-place until ready.

@@ -64,13 +64,6 @@ async function startServer() {
     // Initialize disk cache (always available, IDE-agnostic)
     await DiskCache.init();
 
-
-
-    // Load validator plugins and cache validator instances
-    await loadValidators();
-    await validatorManager.initialize();
-
-
     // Middleware
     app.use(helmet());
     app.use(cors({
@@ -80,7 +73,7 @@ async function startServer() {
     app.use(compression());
     app.use(express.json({ limit: '10mb' }));
     app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-    
+
     // Logging
     app.use(morgan('combined', {
       stream: { write: (message) => logger.info(message.trim()) }
@@ -105,13 +98,20 @@ async function startServer() {
     // Error handler (must be last)
     app.use(errorHandler);
 
-    // Start server
+    // Bind to port immediately so Render's port scan succeeds,
+    // then load validators in the background.
     const PORT = config.port;
     httpServer.listen(PORT, () => {
       logger.info(`🚀 Server running on http://localhost:${PORT}`);
       logger.info(`📡 WebSocket server ready`);
       logger.info(`🔐 Environment: ${config.env}`);
     });
+
+    // Load validator plugins after the port is open (non-blocking for startup)
+    loadValidators()
+      .then(() => validatorManager.initialize())
+      .then(() => logger.info('✅ Validators loaded'))
+      .catch((err) => logger.error('Failed to load validators:', err));
 
     // Graceful shutdown
     const shutdown = async (signal: string) => {

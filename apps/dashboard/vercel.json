@@ -1,8 +1,1 @@
-{
-  "rewrites": [
-    {
-      "source": "/api/:path*",
-      "destination": "https://extention-4ky7.onrender.com/api/:path*"
-    }
-  ]
-}
+{}

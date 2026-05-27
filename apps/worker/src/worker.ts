@@ -20,15 +20,30 @@ const agenda = new Agenda({
   defaultConcurrency: parseInt(process.env.AGENDA_CONCURRENCY || '5')
 });
 
-agenda.define('ai-validation', { lockLifetime: 1000 * 60 * 10 }, async (job: any) => {
+// Resolved once validators are loaded — handlers await this before touching AI
+// eslint-disable-next-line prefer-const
+let validatorsInitPromise!: Promise<void>;
+
+agenda.define('ai-validation', { lockLifetime: 1000 * 60 * 2 }, async (job: any) => {
   const data = job.attrs.data || {};
   const userId: string = data.userId || 'anonymous';
   const isByok: boolean = !!data.isByok;
 
-  const { acquired, leaseId } = await userConcurrencyService.acquireSlot(userId, isByok, data.userPlan);
+  // Wait for validators if still loading (~25s window after a cold restart)
+  await validatorsInitPromise;
+
+  // Retry slot acquisition up to 6 times (30s total) before giving up.
+  // Previously this did job.schedule().save(); return — which caused Agenda to
+  // set lastFinishedAt and mark the job "completed" with a null result.
+  let acquired = false;
+  let leaseId: string | undefined;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const slot = await userConcurrencyService.acquireSlot(userId, isByok, data.userPlan);
+    if (slot.acquired) { acquired = true; leaseId = slot.leaseId; break; }
+    if (attempt < 5) await new Promise(r => setTimeout(r, 5000));
+  }
   if (!acquired) {
-    await job.schedule(new Date(Date.now() + 5000)).save();
-    return;
+    throw new Error('Concurrency slot unavailable after 30s');
   }
 
   const renewInterval = setInterval(() => {
@@ -93,18 +108,22 @@ async function start() {
   await connectDatabase();
   logger.info('[Worker] Mongoose connected.');
 
-  logger.info('[Worker] Initializing validators...');
-  await loadValidators();
-  await validatorManager.initialize();
-  logger.info('[Worker] Validators ready.');
-
-  // Initialize disk cache so we log the resolved path. This is the same shared
-  // directory the API also uses (anchored to __dirname, not cwd) — see DiskCache.ts.
   await DiskCache.init();
   logger.info(`[Worker] Disk cache directory: ${DiskCache.getCacheDir()}`);
 
+  // Assign validatorsInitPromise BEFORE agenda.start() so the job handler can
+  // always await it — even for jobs that fire during the ~25s load window.
+  logger.info('[Worker] Initializing validators...');
+  validatorsInitPromise = loadValidators()
+    .then(() => validatorManager.initialize())
+    .then(() => logger.info('[Worker] Validators ready.'));
+
+  // Start polling immediately so jobs queued during restart aren't stalled.
+  // Handlers await validatorsInitPromise and will wait in-place until ready.
   await agenda.start();
   logger.info('[Worker] Started — polling MongoDB for jobs');
+
+  await validatorsInitPromise;
 }
 
 start().catch(err => {

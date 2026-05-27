@@ -994,6 +994,11 @@ export async function activate(context: vscode.ExtensionContext) {
 
             vscode.commands.registerCommand('aiValidator.validateFile', async () => {
 
+                if (!vscode.window.activeTextEditor) {
+                    vscode.window.showInformationMessage('Open a code file first, then click Validate File.');
+                    return;
+                }
+
                 await ensureInitialized(context);
 
                 return validateFile();

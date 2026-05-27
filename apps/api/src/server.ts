@@ -22,11 +22,9 @@ process.on('unhandledRejection', (reason) => {
 
 async function startServer() {
   try {
-    // Initialize Express app
     const app = express();
     const httpServer = createServer(app);
-    
-    // Initialize Socket.IO
+
     const io = new SocketServer(httpServer, {
       cors: {
         origin: config.api.corsOrigins,
@@ -34,37 +32,7 @@ async function startServer() {
       }
     });
 
-    const disableDb = process.env.DISABLE_DATABASE === 'true';
-
-
-    // Connect to database — required before serving traffic (retry up to 3x for DNS blips)
-    if (!disableDb) {
-      let dbConnected = false;
-      for (let attempt = 1; attempt <= 3; attempt++) {
-        try {
-          await connectDatabase();
-          logger.info('✅ Database connected');
-          dbConnected = true;
-          break;
-        } catch (err: any) {
-          if (attempt < 3 && (err?.code === 'ETIMEOUT' || err?.code === 'ENOTFOUND')) {
-            logger.warn(`DB connect attempt ${attempt} failed (${err.code}), retrying in 3s...`);
-            await new Promise(r => setTimeout(r, 3000));
-          } else {
-            throw err;
-          }
-        }
-      }
-    } else {
-      logger.info('Skipping database initialization');
-    }
-
-
-
-    // Initialize disk cache (always available, IDE-agnostic)
-    await DiskCache.init();
-
-    // Middleware
+    // Middleware — all synchronous, set up before listen
     app.use(helmet());
     app.use(cors({
       origin: config.api.corsOrigins,
@@ -73,8 +41,6 @@ async function startServer() {
     app.use(compression());
     app.use(express.json({ limit: '10mb' }));
     app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-
-    // Logging
     app.use(morgan('combined', {
       stream: { write: (message) => logger.info(message.trim()) }
     }));
@@ -89,17 +55,12 @@ async function startServer() {
       });
     });
 
-    // Setup routes
     setupRoutes(app);
-
-    // Setup WebSocket handlers
     setupSocketHandlers(io);
-
-    // Error handler (must be last)
     app.use(errorHandler);
 
-    // Bind to port immediately so Render's port scan succeeds,
-    // then load validators in the background.
+    // Bind port FIRST — before any async I/O — so Render's port scanner succeeds
+    // within seconds of process start rather than after the 20-30s DB connect.
     const PORT = config.port;
     httpServer.listen(PORT, () => {
       logger.info(`🚀 Server running on http://localhost:${PORT}`);
@@ -107,19 +68,45 @@ async function startServer() {
       logger.info(`🔐 Environment: ${config.env}`);
     });
 
-    // Load validator plugins after the port is open (non-blocking for startup)
-    loadValidators()
+    // Database, disk cache, and validators all init in the background.
+    // Routes that need the DB will fail gracefully (Mongoose buffers ops briefly,
+    // then returns an error) during the short window before connection is ready.
+    const disableDb = process.env.DISABLE_DATABASE === 'true';
+
+    const dbInit = disableDb
+      ? Promise.resolve(logger.info('Skipping database initialization'))
+      : (async () => {
+          for (let attempt = 1; attempt <= 3; attempt++) {
+            try {
+              await connectDatabase();
+              logger.info('✅ Database connected');
+              return;
+            } catch (err: any) {
+              if (attempt < 3 && (err?.code === 'ETIMEOUT' || err?.code === 'ENOTFOUND')) {
+                logger.warn(`DB connect attempt ${attempt} failed (${err.code}), retrying in 3s...`);
+                await new Promise(r => setTimeout(r, 3000));
+              } else {
+                throw err;
+              }
+            }
+          }
+        })();
+
+    dbInit.catch((err) => {
+      logger.error('Database connection failed, exiting:', err);
+      process.exit(1);
+    });
+
+    DiskCache.init()
+      .then(() => loadValidators())
       .then(() => validatorManager.initialize())
       .then(() => logger.info('✅ Validators loaded'))
-      .catch((err) => logger.error('Failed to load validators:', err));
+      .catch((err) => logger.error('Background init failed:', err));
 
-    // Graceful shutdown
     const shutdown = async (signal: string) => {
       logger.info(`${signal} received, shutting down gracefully...`);
       httpServer.close(() => logger.info('HTTP server closed'));
-      await Promise.allSettled([
-        closeDatabase()
-      ]);
+      await Promise.allSettled([closeDatabase()]);
       process.exit(0);
     };
 

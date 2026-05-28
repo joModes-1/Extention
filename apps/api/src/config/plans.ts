@@ -44,8 +44,8 @@ export const PLAN_CONFIG: Record<UserPlan, PlanInfo> = {
   [UserPlan.PRO]: {
     id: UserPlan.PRO,
     name: 'Pro',
-    priceUsd: 500,
-    priceLabel: 'UGX 500 / month',
+    priceUsd: 10,
+    priceLabel: '$10 / month',
     description: 'For developers who want full validator power on real projects.',
     features: [
       '750 credits included',

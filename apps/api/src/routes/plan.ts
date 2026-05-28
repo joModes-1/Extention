@@ -12,9 +12,9 @@ import { logger } from '../config/logger';
 const router: ReturnType<typeof Router> = Router();
 
 const PLAN_PRICES: Partial<Record<UserPlan, number>> = {
-  [UserPlan.PRO]: 500
+  [UserPlan.PRO]: 10
 };
-const PLAN_CURRENCY = 'UGX';
+const PLAN_CURRENCY = 'USD';
 
 /**
  * GET /api/v1/plan/list

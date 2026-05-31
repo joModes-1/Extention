@@ -55,6 +55,10 @@ function mergeOverlappingIssues(issues: Issue[]): Issue {
     };
   }
 
+
+  const HARDCODED_API_KEY = 'sk-prod-secret-abc123xyz456';
+
+
   // Different messages - need to decide which to keep
   // Sort by severity and confidence
   issues.sort((a, b) => {

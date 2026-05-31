@@ -23,9 +23,9 @@ export function AppLayout({ children }: AppLayoutProps) {
         } as React.CSSProperties}
       >
         <AppSidebar />
-        <SidebarInset className={clsx("bg-bg-3 flex flex-col h-screen relative", pathname !== "/" && "overflow-hidden")}>
+        <SidebarInset className={clsx("flex flex-col h-screen relative", pathname === "/" ? "bg-transparent" : "bg-bg-3 overflow-hidden")}>
           <GlobalHeader />
-          <div className={clsx("flex-1 bg-bg-3", pathname !== "/" && "min-h-0 overflow-auto")}>
+          <div className={clsx("flex-1", pathname === "/" ? "bg-transparent" : "bg-bg-3 min-h-0 overflow-auto")}>
             {children || <Outlet />}
           </div>
         </SidebarInset>

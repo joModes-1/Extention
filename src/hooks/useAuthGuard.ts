@@ -4,8 +4,8 @@
  */
 
 import { useCallback } from 'react';
+import { useNavigate } from 'react-router';
 import { useAuth } from '../contexts/auth-context';
-import { useAuthModal } from '../components/auth/AuthModalProvider';
 import { AuthUser } from '@/api-types';
 
 export interface AuthGuardOptions {
@@ -25,14 +25,16 @@ export interface AuthGuardReturn {
  * Hook that provides authentication guard functionality
  */
 export function useAuthGuard(): AuthGuardReturn {
-  const { isAuthenticated, user } = useAuth();
-  const { showAuthModal } = useAuthModal();
+  const { isAuthenticated, user, setIntendedUrl } = useAuth();
+  const navigate = useNavigate();
 
   const requireAuth = useCallback((options: AuthGuardOptions = {}) => {
     // If already authenticated, check if anonymous users are allowed
     if (isAuthenticated) {
       if (options.requireFullAuth && user?.isAnonymous) {
-        showAuthModal(options.actionContext, options.onSuccess, options.intendedUrl);
+        const currentUrl = options.intendedUrl || window.location.pathname + window.location.search;
+        setIntendedUrl(currentUrl);
+        navigate('/login', { replace: true });
         return false;
       }
       // User is authenticated and meets requirements, execute success callback immediately
@@ -42,10 +44,12 @@ export function useAuthGuard(): AuthGuardReturn {
       return true;
     }
 
-    // Show login modal with context, pending action, and intended URL
-    showAuthModal(options.actionContext, options.onSuccess, options.intendedUrl);
+    // Store intended URL and redirect to login for consistency with ProtectedRoute
+    const currentUrl = options.intendedUrl || window.location.pathname + window.location.search;
+    setIntendedUrl(currentUrl);
+    navigate('/login', { replace: true });
     return false;
-  }, [isAuthenticated, user?.isAnonymous, showAuthModal]);
+  }, [isAuthenticated, user?.isAnonymous, setIntendedUrl, navigate]);
 
   return {
     isAuthenticated,

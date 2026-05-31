@@ -39,11 +39,14 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-bg-3">
-      <Card className="w-full max-w-md bg-bg-2 border-border-primary">
+    <div
+      className="min-h-screen flex items-center justify-center p-4"
+      style={{ background: 'linear-gradient(135deg, #0a0a0f 0%, #0d0d1a 50%, #0a0f0a 100%)' }}
+    >
+      <Card className="w-full max-w-md border-border-primary" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)' }}>
         <CardHeader className="text-center">
-          <CardTitle className="text-2xl">Welcome to Villa</CardTitle>
-          <CardDescription>
+          <CardTitle className="text-2xl text-white">Welcome to Villa</CardTitle>
+          <CardDescription className="text-white/50">
             AI-powered code review platform
           </CardDescription>
         </CardHeader>
@@ -89,7 +92,7 @@ export default function Login() {
                   <span className="w-full border-t border-border-primary" />
                 </div>
                 <div className="relative flex justify-center text-xs uppercase">
-                  <span className="bg-bg-2 px-2 text-text-secondary">
+                  <span className="px-2 text-white/50" style={{ background: 'rgba(20,20,36,0.95)' }}>
                     Or continue with email
                   </span>
                 </div>

@@ -108,7 +108,11 @@ export default function IssuesPage() {
     try {
       const response = await apiClient.autofix(repoId, issue);
       if (response.success) {
-        toast.success(`Auto-fix started (task ${response.data?.taskId ?? "unknown"})`);
+        if ((response.data as any)?.alreadyResolved) {
+          toast.success((response.data as any)?.message || 'This issue is already resolved');
+        } else {
+          toast.success(`Auto-fix started (task ${response.data?.taskId ?? "unknown"})`);
+        }
         issue.fixed = true;
         setSelectedIssue({ ...issue });
       } else {

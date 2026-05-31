@@ -1,16 +1,19 @@
 import { useAuth } from "@/contexts/auth-context";
 import { Button } from "@/components/ui/button";
 import { User, LogOut } from "lucide-react";
+import { Link } from "react-router";
 
 export function AuthButton() {
   const { isAuthenticated, user, logout } = useAuth();
 
   if (!isAuthenticated) {
     return (
-      <Button variant="ghost" size="sm">
-        <User className="h-4 w-4 mr-2" />
-        Sign In
-      </Button>
+      <Link to="/login">
+        <Button variant="ghost" size="sm">
+          <User className="h-4 w-4 mr-2" />
+          Sign In
+        </Button>
+      </Link>
     );
   }
 

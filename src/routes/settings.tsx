@@ -137,14 +137,19 @@ export default function Settings() {
             </div>
 
             <div className="space-y-2">
-              <Label>Model (optional)</Label>
+              <Label>Model</Label>
               <Input
-                placeholder="e.g., anthropic/claude-3.5-sonnet"
+                placeholder="e.g., deepseek/deepseek-chat:free"
                 value={apiModel}
                 onChange={(e) => setApiModel(e.target.value)}
                 className="bg-bg-3 border-border-primary"
                 disabled={isLoading}
               />
+              <p className="text-xs text-text-secondary">
+                {apiProvider === 'openrouter'
+                  ? 'OpenRouter model in vendor/model format. Free: deepseek/deepseek-chat:free, meta-llama/llama-3.3-70b-instruct:free. Paid: anthropic/claude-sonnet-4.5, deepseek/deepseek-chat.'
+                  : 'Model ID for the selected provider (e.g., claude-sonnet-4-5, gpt-4o, deepseek-chat).'}
+              </p>
             </div>
 
             <Button 

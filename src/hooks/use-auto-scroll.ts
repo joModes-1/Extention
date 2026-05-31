@@ -1,56 +1,45 @@
-import { RefObject, useCallback, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 
-type AutoScrollOptions = {
+interface UseAutoScrollOptions {
   enabled?: boolean;
-  behavior?: ScrollBehavior;
-  bottomThreshold?: number; // px distance considered "at bottom"
-  watch?: ReadonlyArray<unknown>;
-};
+  smooth?: boolean;
+  threshold?: number;
+}
 
+/**
+ * Hook to automatically scroll to bottom when content changes
+ * Useful for chat interfaces and logs
+ */
 export function useAutoScroll<T extends HTMLElement>(
-  containerRef: RefObject<T | null>,
-  { enabled = true, behavior = 'auto', bottomThreshold = 128, watch }: AutoScrollOptions = {}
-): { scrollToBottom: () => void } {
-  const isAtBottomRef = useRef(true);
-
-  const scrollToBottom = useCallback(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior });
-  }, [behavior, containerRef]);
+  deps: React.DependencyList,
+  options: UseAutoScrollOptions = {}
+) {
+  const { enabled = true, smooth = true, threshold = 100 } = options;
+  const elementRef = useRef<T>(null);
+  const shouldScrollRef = useRef(true);
 
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el || !enabled) return;
+    if (!enabled || !elementRef.current) return;
 
-    const onScroll = () => {
-      const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-      isAtBottomRef.current = distance <= bottomThreshold;
-    };
+    const element = elementRef.current;
+    const { scrollTop, scrollHeight, clientHeight } = element;
+    const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
 
-    // initial stick
-    isAtBottomRef.current = true;
-    Promise.resolve().then(scrollToBottom);
+    // Only auto-scroll if user is near the bottom
+    if (shouldScrollRef.current && distanceFromBottom < threshold) {
+      element.scrollTo({
+        top: scrollHeight,
+        behavior: smooth ? 'smooth' : 'auto',
+      });
+    }
+  }, [deps, enabled, smooth, threshold]);
 
-    el.addEventListener('scroll', onScroll, { passive: true });
+  const onScroll = () => {
+    if (!elementRef.current) return;
+    const { scrollTop, scrollHeight, clientHeight } = elementRef.current;
+    const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
+    shouldScrollRef.current = distanceFromBottom < threshold;
+  };
 
-    const ro = new ResizeObserver(() => {
-      if (isAtBottomRef.current) scrollToBottom();
-    });
-    ro.observe(el);
-
-    return () => {
-      el.removeEventListener('scroll', onScroll);
-      ro.disconnect();
-    };
-  }, [containerRef, enabled, bottomThreshold, scrollToBottom]);
-
-  // Trigger scroll when watched values change, but only if user is near bottom
-  useEffect(() => {
-    if (!enabled) return;
-    if (watch === undefined) return;
-    if (isAtBottomRef.current) scrollToBottom();
-  }, [enabled, watch, scrollToBottom]);
-
-  return { scrollToBottom };
+  return { ref: elementRef, onScroll };
 }

@@ -36,7 +36,6 @@ import { useAppsData } from '@/contexts/apps-data-context';
 // Simple navigation items for Villa Code Reviewer
 const navigationItems = [
 	{ id: 'home', label: 'Home', icon: Home, path: '/' },
-	{ id: 'repositories', label: 'Repositories', icon: FolderGit2, path: '/repositories' },
 	{ id: 'review', label: 'Code Review', icon: Code2, path: '/review' },
 ];
 

@@ -19,6 +19,9 @@ export function mergeResults(results: ValidatorResult[]): Issue[] {
     }
   }
 
+  const PASSWORD = 'admin123';  // another villa test
+
+
   // Merge issues at same location
   for (const [rangeKey, issues] of issuesByRange.entries()) {
     if (issues.length === 1) {

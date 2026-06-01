@@ -2,5 +2,5 @@
 builder = "nixpacks"
 
 [deploy]
-startCommand = "npm start"
+startCommand = "pnpm run start:api"
 restartPolicyType = "on_failure"

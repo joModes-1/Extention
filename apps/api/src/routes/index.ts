@@ -8,9 +8,27 @@ import adminRoutes from './admin';
 import modelProvidersRoutes from './modelProviders';
 import planRoutes from './plan';
 import { config } from '../config';
+import { createGitHubPRReviewer } from '../integrations/github-pr-review';
+import { prValidateBridge } from '../integrations/pr-validate-bridge';
 
 export function setupRoutes(app: Express): void {
   const apiPrefix = `/api/${config.api.version}`;
+
+  // GitHub PR Review pipeline (GitHub App webhook — no auth middleware)
+  if (
+    process.env.GITHUB_APP_ID &&
+    process.env.GITHUB_APP_PRIVATE_KEY &&
+    process.env.GITHUB_WEBHOOK_SECRET
+  ) {
+    const prReviewer = createGitHubPRReviewer({
+      appId: process.env.GITHUB_APP_ID,
+      privateKey: process.env.GITHUB_APP_PRIVATE_KEY.replace(/\\n/g, '\n'),
+      webhookSecret: process.env.GITHUB_WEBHOOK_SECRET,
+      checkName: process.env.GITHUB_APP_CHECK_NAME || 'Villa AI',
+      validate: prValidateBridge,
+    });
+    app.use('/api/github-pr', prReviewer.router);
+  }
 
   // Auth routes
   app.use(`${apiPrefix}/auth`, authRoutes);

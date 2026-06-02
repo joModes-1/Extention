@@ -268,10 +268,20 @@ class AnthropicClaudeValidator extends Validator {
       },
       confidence: issue.confidence ?? 0.8,
       problemCode,
+      // Populate suggestedFix.replacement so the GitHub PR bridge can render
+      // a clickable "Apply suggestion" block. fixedLine is the verbatim
+      // replacement line returned by the AI.
+      ...(issue.fixedLine && {
+        suggestedFix: {
+          description: issue.fix || '',
+          replacement: issue.fixedLine,
+          range: { startLine, startCol: 1, endLine: startLine, endCol: 999 }
+        }
+      }),
       metadata: {
         aiValidator: this.manifest.name,
         originalSeverity: issue.severity,
-        ...(issue.fix && { suggestedFix: issue.fix })
+        ...(issue.fix && { fix: issue.fix })
       }
     };
   }
@@ -391,6 +401,7 @@ Return ONLY this JSON structure:
       "endLine": 1,
       "explanation": "What the code does wrong, what breaks at runtime, under what conditions. Be specific — name the variable/function involved.",
       "fix": "Concrete description of what to change. No full code blocks needed.",
+      "fixedLine": "The exact verbatim replacement for startLine — copy the original line and apply only the minimal change needed. Must be a single line. Omit if the fix spans multiple lines.",
       "confidence": 85
     }
   ],

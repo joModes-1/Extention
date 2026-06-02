@@ -51,8 +51,12 @@ export interface InlineComment {
   path: string
   // GitHub accepts either `position` (line number in the patch) or
   // `line` (line number in the file at PR head). We always use `line`.
+  // `line` is the LAST line of the range (the line the comment anchors to).
   line: number
-  // For multi-line comments we'd use start_line + line; not used in MVP.
+  // For multi-line comments: the FIRST line of the range. When set and less
+  // than `line`, GitHub renders the comment (and any suggestion block) spanning
+  // startLine..line. Must be in the same diff hunk as `line`.
+  startLine?: number
   body: string
   side?: 'LEFT' | 'RIGHT'   // RIGHT = NEW file (our default)
 }
@@ -170,12 +174,22 @@ export class GitHubClient {
       commit_id: opts.commitId,
       body: opts.body,
       event: opts.event,
-      comments: opts.comments.map((c) => ({
-        path: c.path,
-        line: c.line,
-        side: c.side ?? 'RIGHT',
-        body: c.body,
-      })),
+      comments: opts.comments.map((c) => {
+        const side = c.side ?? 'RIGHT'
+        const base: Record<string, unknown> = {
+          path: c.path,
+          line: c.line,
+          side,
+          body: c.body,
+        }
+        // Multi-line span: GitHub requires start_line < line and both in the
+        // same hunk. start_side must accompany start_line.
+        if (typeof c.startLine === 'number' && c.startLine < c.line) {
+          base.start_line = c.startLine
+          base.start_side = side
+        }
+        return base
+      }),
     })
   }
 

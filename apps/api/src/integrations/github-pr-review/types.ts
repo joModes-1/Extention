@@ -18,8 +18,13 @@ export interface PRReviewFinding {
   message: string
   /** Severity → emoji + label on the comment. */
   severity: FindingSeverity
-  /** 1-indexed line in the NEW (post-PR) file. Required to post inline. */
+  /** 1-indexed line in the NEW (post-PR) file. Required to post inline. For a
+   *  multi-line finding this is the FIRST line of the range. */
   line: number
+  /** Optional: 1-indexed LAST line of a multi-line range (>= line). When set
+   *  and greater than `line`, the inline comment (and any suggestion block)
+   *  spans line..endLine. Defaults to `line` (single line). */
+  endLine?: number
   /** Optional: column. */
   column?: number
   /** Optional: rule slug, e.g. "security/sql-injection". */

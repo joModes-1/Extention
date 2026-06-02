@@ -268,14 +268,18 @@ class AnthropicClaudeValidator extends Validator {
       },
       confidence: issue.confidence ?? 0.8,
       problemCode,
-      // Populate suggestedFix.replacement so the GitHub PR bridge can render
-      // a clickable "Apply suggestion" block. fixedLine is the verbatim
-      // replacement line returned by the AI.
-      ...(issue.fixedLine && {
+      // Populate suggestedFix.replacement so the GitHub PR bridge can render a
+      // clickable "Apply suggestion" block. improvedCode is the verbatim
+      // replacement for lines startLine..endLine. We only attach it when the
+      // AI produced a concrete change that actually differs from the original
+      // (otherwise GitHub greys out the Apply button as "no changes made").
+      ...(issue.improvedCode &&
+        String(issue.improvedCode).trim() !== String(issue.existingCode ?? '').trim() && {
         suggestedFix: {
           description: issue.fix || '',
-          replacement: issue.fixedLine,
-          range: { startLine, startCol: 1, endLine: startLine, endCol: 999 }
+          replacement: issue.improvedCode,
+          existingCode: issue.existingCode || problemCode,
+          range: { startLine, startCol: 1, endLine, endCol: 999 }
         }
       }),
       metadata: {
@@ -401,7 +405,8 @@ Return ONLY this JSON structure:
       "endLine": 1,
       "explanation": "What the code does wrong, what breaks at runtime, under what conditions. Be specific — name the variable/function involved.",
       "fix": "Concrete description of what to change. No full code blocks needed.",
-      "fixedLine": "The exact verbatim replacement for startLine — copy the original line and apply only the minimal change needed. Must be a single line. Omit if the fix spans multiple lines.",
+      "existingCode": "The EXACT original code on lines startLine..endLine, copied verbatim from the source above INCLUDING its leading indentation. Must match the source character-for-character.",
+      "improvedCode": "The corrected replacement for lines startLine..endLine, ready to commit as-is. Copy existingCode and apply ONLY the minimal change that fixes the bug. Preserve the exact original indentation. It MUST differ from existingCode. Omit this field entirely if you cannot produce a concrete, committable code change.",
       "confidence": 85
     }
   ],
@@ -410,6 +415,7 @@ Return ONLY this JSON structure:
 }
 
 If no issues found in a category return []. Do not fabricate issues.
+For improvedCode: startLine/endLine MUST tightly bound exactly the lines you are replacing — do not include surrounding unchanged lines. Keep the range as small as possible (ideally one line).
 
 Per issue: keep explanation to 2–3 focused sentences — name the variable/function, state what breaks and when. Do not pad or repeat. Report every issue you find; do not omit or merge issues to save space.`;
 

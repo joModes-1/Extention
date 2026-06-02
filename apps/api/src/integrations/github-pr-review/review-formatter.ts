@@ -61,10 +61,18 @@ export function formatReview(opts: {
 
   for (const [key, findings] of byFileLine) {
     const [path, lineStr] = key.split('::')
-    const line = parseInt(lineStr, 10)
+    const startLine = parseInt(lineStr, 10)
+    // Our findings carry `line` = first line, `endLine` = last line. GitHub's
+    // review API wants `line` = LAST line and `start_line` = FIRST line of the
+    // span, so we translate here. Use the widest endLine among grouped findings.
+    const endLine = findings.reduce(
+      (max, f) => Math.max(max, f.endLine ?? f.line),
+      startLine,
+    )
     inlineComments.push({
       path,
-      line,
+      line: endLine,
+      startLine: endLine > startLine ? startLine : undefined,
       body: renderInlineCommentBody(findings, appLabel),
     })
   }

@@ -166,6 +166,26 @@ export async function runPRReview(
     if (raw.length !== filtered.length) {
       log.debug(`[github-pr-review] ${file.filename}: ${raw.length - filtered.length} finding(s) dropped — outside PR diff`)
     }
+
+    // Validate multi-line spans: a suggestion that spans line..endLine requires
+    // EVERY line in the range to be in the same diff hunk (i.e. all
+    // commentable). If any line in the range is off-diff, GitHub rejects the
+    // whole review — so we degrade that finding to a single-line comment and
+    // drop its (now-misaligned) suggestion block rather than risk it.
+    for (const f of filtered) {
+      if (f.endLine && f.endLine > f.line) {
+        let fullRangeCommentable = true
+        for (let ln = f.line; ln <= f.endLine; ln++) {
+          if (!range.lines.has(ln)) { fullRangeCommentable = false; break }
+        }
+        if (!fullRangeCommentable) {
+          log.debug(`[github-pr-review] ${file.filename}: span L${f.line}-L${f.endLine} not fully in diff — collapsing to single line, dropping suggestion`)
+          f.endLine = undefined
+          f.suggestion = undefined
+        }
+      }
+    }
+
     if (filtered.length > 0) findingsByFile.set(file.filename, filtered)
     reviewed++
   }

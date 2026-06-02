@@ -27,7 +27,7 @@ module.exports = {
       // Number of independent worker processes.
       // Each polls MongoDB and locks jobs; Agenda prevents double-processing.
       // Start with 3 and raise if queue depth stays high.
-      instances: parseInt(process.env.WORKER_REPLICAS || '3'),
+      instances: parseInt(process.env.WORKER_REPLICAS || '1'),
       exec_mode: 'fork', // NOT cluster — each worker is a full independent process
       watch: false,
       env: {

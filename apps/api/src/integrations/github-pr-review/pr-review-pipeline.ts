@@ -179,9 +179,18 @@ export async function runPRReview(
           if (!range.lines.has(ln)) { fullRangeCommentable = false; break }
         }
         if (!fullRangeCommentable) {
-          log.debug(`[github-pr-review] ${file.filename}: span L${f.line}-L${f.endLine} not fully in diff — collapsing to single line, dropping suggestion`)
+          // The span leaves the diff hunk, so we can't post a multi-line
+          // comment. Collapse to the first (commentable) line. A SINGLE-LINE
+          // suggestion can survive — replacing that one line is sound. A
+          // multi-line suggestion cannot: applying it to one line would leave
+          // the rest of its content orphaned, so we drop it.
+          const suggestionIsSingleLine =
+            typeof f.suggestion === 'string' && !f.suggestion.includes('\n')
+          log.debug(
+            `[github-pr-review] ${file.filename}: span L${f.line}-L${f.endLine} not fully in diff — collapsing to single line${suggestionIsSingleLine ? ' (keeping single-line suggestion)' : ', dropping suggestion'}`,
+          )
           f.endLine = undefined
-          f.suggestion = undefined
+          if (!suggestionIsSingleLine) f.suggestion = undefined
         }
       }
     }

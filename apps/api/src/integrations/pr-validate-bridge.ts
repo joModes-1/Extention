@@ -25,6 +25,35 @@ function normalizeLine(s: string): string {
   return s.replace(/\r$/, '').replace(/[ \t]+$/, '')
 }
 
+/** Leading whitespace (spaces/tabs) of a line. */
+function leadingWs(s: string): string {
+  const m = /^[ \t]*/.exec(s)
+  return m ? m[0] : ''
+}
+
+/**
+ * Reindent `block` so its first line carries `targetIndent`, shifting every
+ * subsequent line by the same delta. The AI frequently quotes `improvedCode`
+ * with its own idea of indentation (or none); committing that verbatim would
+ * mangle the file's formatting. We strip the block's own first-line indent and
+ * reapply the file's actual indent, preserving relative nesting between lines.
+ */
+function reindentBlock(block: string, targetIndent: string): string {
+  const lines = block.replace(/\r\n/g, '\n').split('\n')
+  if (lines.length === 0) return block
+  const firstIndent = leadingWs(lines[0])
+  return lines
+    .map((ln, i) => {
+      if (ln.trim() === '') return ln // leave blank lines untouched
+      if (i === 0) return targetIndent + ln.slice(firstIndent.length)
+      // Re-base lines that shared the first line's indent; leave deeper/odd
+      // indentation alone so we don't flatten intentional nesting.
+      if (ln.startsWith(firstIndent)) return targetIndent + ln.slice(firstIndent.length)
+      return ln
+    })
+    .join('\n')
+}
+
 /** Normalize a block for comparison: per-line trim of trailing ws, drop a
  *  trailing empty line, ignore leading/trailing blank lines. */
 function normalizeForCompare(s: string): string {
@@ -46,22 +75,26 @@ function locateBlock(
   existingCode: string,
   hintLine: number,
 ): { start: number; end: number } | null {
-  const fileLines = content.split('\n').map(normalizeLine)
-  let blockLines = existingCode.split('\n').map(normalizeLine)
-  // Drop a trailing empty line that often comes from the AI's quoting.
+  // Compare on TRIMMED content. The AI's `existingCode` quote routinely drifts
+  // in leading indentation (it re-indents, or quotes from a chunk), which made
+  // an exact match fail and forced a fallback to the AI's (often wrong) line —
+  // the single biggest cause of mis-anchored / dropped suggestions.
+  const fileTrim = content.split('\n').map((l) => normalizeLine(l).trim())
+  let blockLines = existingCode.split('\n').map((l) => normalizeLine(l).trim())
+  // Drop trailing empty lines that often come from the AI's quoting.
   while (blockLines.length > 1 && blockLines[blockLines.length - 1] === '') {
     blockLines = blockLines.slice(0, -1)
   }
-  if (blockLines.length === 0 || blockLines.every((l) => l.trim() === '')) return null
+  if (blockLines.length === 0 || blockLines.every((l) => l === '')) return null
 
   const first = blockLines[0]
   let best: { start: number; end: number } | null = null
   let bestDist = Infinity
-  for (let i = 0; i + blockLines.length <= fileLines.length + 0; i++) {
-    if (fileLines[i] !== first) continue
+  for (let i = 0; i + blockLines.length <= fileTrim.length; i++) {
+    if (fileTrim[i] !== first) continue
     let ok = true
     for (let j = 1; j < blockLines.length; j++) {
-      if (fileLines[i + j] !== blockLines[j]) { ok = false; break }
+      if (fileTrim[i + j] !== blockLines[j]) { ok = false; break }
     }
     if (!ok) continue
     const start = i + 1 // 1-indexed
@@ -74,7 +107,7 @@ function locateBlock(
   return best
 }
 
-export const prValidateBridge: ValidateFn = async ({ path, content, changedLines }) => {
+export const prValidateBridge: ValidateFn = async ({ path, content }) => {
   const result = await orchestrateValidation({
     content,
     fileName: path,
@@ -92,7 +125,7 @@ export const prValidateBridge: ValidateFn = async ({ path, content, changedLines
     let line = issue.range?.startLine ?? 1
     let endLine = Math.max(line, issue.range?.endLine ?? line)
 
-    const replacement = issue.suggestedFix?.replacement
+    let replacement = issue.suggestedFix?.replacement
     const existingCode = issue.suggestedFix?.existingCode
     let suggestion: string | undefined
 
@@ -106,6 +139,14 @@ export const prValidateBridge: ValidateFn = async ({ path, content, changedLines
         if (loc) {
           line = loc.start
           endLine = loc.end
+          // Now that locateBlock matches trim-insensitively, the AI's quoted
+          // indentation may not match the file's. Reindent the replacement to
+          // the anchored line's real indentation so the committed suggestion
+          // keeps the file's formatting (and so our equality check below
+          // compares like-for-like against the real source).
+          const fileLines = content.split('\n')
+          const targetIndent = leadingWs(fileLines[line - 1] ?? '')
+          replacement = reindentBlock(replacement, targetIndent)
         }
       }
       // Only attach the ```suggestion``` block when it genuinely differs from
@@ -116,9 +157,12 @@ export const prValidateBridge: ValidateFn = async ({ path, content, changedLines
       }
     }
 
-    // Comment must land on a line in the PR diff, else GitHub rejects it.
-    // (Filter AFTER re-anchoring, since the anchor line may have moved.)
-    if (changedLines.length > 0 && !changedLines.includes(line)) continue
+    // NOTE: we deliberately do NOT filter on changed/added lines here. GitHub
+    // allows comments and suggestions on any line within a diff hunk —
+    // including context lines (e.g. a typo on an unchanged line shown in the
+    // hunk). The pipeline applies the authoritative `range.lines` filter
+    // (added + context) after this, so pre-filtering to added-only here just
+    // silently dropped valid context-line suggestions.
 
     findings.push({
       id: issue.id,

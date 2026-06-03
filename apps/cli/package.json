@@ -3,9 +3,7 @@
   "version": "1.0.0",
   "description": "Villa AI — an AI code reviewer in your terminal. Ask it to review files, your project, or git changes in plain language.",
   "main": "dist/index.js",
-  "bin": {
-    "villacode": "./dist/index.js"
-  },
+  "bin": "dist/index.js",
   "files": [
     "dist/index.js",
     "README.md",

@@ -164,7 +164,12 @@ export async function runPRReview(
     // entire review (with all comments) if any one comment is off-diff.
     const filtered = raw.filter((f) => range.lines.has(f.line))
     if (raw.length !== filtered.length) {
-      log.debug(`[github-pr-review] ${file.filename}: ${raw.length - filtered.length} finding(s) dropped — outside PR diff`)
+      const droppedLines = raw.filter((f) => !range.lines.has(f.line)).map((f) => f.line)
+      const commentable = Array.from(range.lines).sort((a, b) => a - b)
+      log.info(
+        `[github-pr-review] ${file.filename}: ${raw.length - filtered.length}/${raw.length} finding(s) dropped — outside PR diff. ` +
+          `dropped lines=[${droppedLines.join(', ')}] commentable lines=[${commentable.join(', ')}]`,
+      )
     }
 
     // Validate multi-line spans: a suggestion that spans line..endLine requires

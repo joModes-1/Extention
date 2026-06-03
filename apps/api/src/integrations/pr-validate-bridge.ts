@@ -177,5 +177,14 @@ export const prValidateBridge: ValidateFn = async ({ path, content }) => {
     })
   }
 
+  // Diagnostic: how many issues came back vs. findings emitted, and on which
+  // lines. The pipeline's diff filter runs AFTER this, so if findings land on
+  // lines outside the PR's hunks they'll still be dropped downstream.
+  console.log(
+    `[pr-validate-bridge] ${path}: ${issues.length} issue(s) → ${findings.length} finding(s); ` +
+      `lines=[${findings.map((f) => (f.endLine ? `${f.line}-${f.endLine}` : f.line)).join(', ')}] ` +
+      `withSuggestion=${findings.filter((f) => f.suggestion).length}`,
+  )
+
   return findings
 }

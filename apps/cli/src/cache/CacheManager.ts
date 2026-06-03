@@ -35,8 +35,8 @@ export function saveToHistory(result: ValidationResult): void {
 
     const history = loadHistory();
     const entry: HistoryEntry = {
-      timestamp: result.timestamp,
-      fileName: result.fileName,
+      timestamp: result.timestamp ?? new Date().toISOString(),
+      fileName: result.fileName ?? 'unknown',
       issueCount: result.issues.length,
       errorCount: result.issues.filter(i => i.severity === 'error').length,
       warningCount: result.issues.filter(i => i.severity === 'warning').length,

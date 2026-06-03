@@ -1,237 +1,219 @@
 import axios from 'axios';
 import { loadConfig } from '../utils/config.js';
 import { ValidationCache } from '../cache/ValidationCache.js';
+import { authManager } from '../auth/AuthManager.js';
+import { LocalAIClient } from './LocalAIClient.js';
+import { Issue, ValidationResult, Severity } from '../types/shared.js';
 
-export interface ValidationIssue {
-  severity: 'error' | 'warning' | 'info' | 'hint';
-  message: string;
-  line?: number;
-  column?: number;
-  range?: {
-    startLine: number;
-    startCol: number;
-    endLine: number;
-    endCol: number;
-  };
-  ruleId: string;
-  source: string;
-  fix?: {
-    description: string;
-    edits: Array<{
-      range: { start: number; end: number };
-      newText: string;
-    }>;
-  };
-}
+// Re-export for the formatters/commands that import these from here.
+export type { Issue, ValidationResult } from '../types/shared.js';
+// Back-compat alias — older command/formatter code imports `ValidationIssue`.
+export type ValidationIssue = Issue;
 
-export interface ValidationResult {
-  issues: ValidationIssue[];
-  fileName: string;
-  timestamp: string;
-  duration: number;
-  metadata?: {
-    totalFiles?: number;
-    totalNodes?: number;
-    totalEdges?: number;
-    workspaceGraphStats?: any;
-    cached?: boolean;
-    cacheHit?: boolean;
-  };
-}
-
-function getLineCol(issue: ValidationIssue): { line: number; column: number } {
-  if (issue.range) {
-    return { line: issue.range.startLine, column: issue.range.startCol };
+/** Map backend severities (critical/major/minor/info) to the CLI display set. */
+export function displaySeverity(s: Severity | string | undefined): 'error' | 'warning' | 'info' {
+  switch ((s || '').toLowerCase()) {
+    case 'critical':
+    case 'major':
+    case 'error':
+      return 'error';
+    case 'minor':
+    case 'warning':
+      return 'warning';
+    default:
+      return 'info';
   }
-  return { line: 1, column: 1 };
+}
+
+/** Normalize backend severities (critical/major/minor/info) to the CLI's
+ *  three-level display set so existing `severity === 'error'` filters across
+ *  the commands keep working unchanged. */
+function normalizeIssues(issues: Issue[]): Issue[] {
+  return (issues ?? []).map((i) => ({ ...i, severity: displaySeverity(i.severity) }));
+}
+
+function issueLine(issue: Issue): number {
+  return issue.range?.startLine ?? issue.line ?? 1;
+}
+
+function issueCol(issue: Issue): number {
+  return issue.range?.startCol ?? issue.column ?? 1;
 }
 
 export function formatTable(result: ValidationResult): string {
-  const { issues, fileName } = result;
+  const issues = result.issues ?? [];
+  const fileName = result.fileName ?? 'file';
+  if (issues.length === 0) return `No issues found in ${fileName}`;
 
-  if (issues.length === 0) {
-    return `No issues found in ${fileName}`;
-  }
-
-  // Calculate column widths
-  const severityWidth = 10;
-  const lineWidth = 10;
-  const ruleWidth = 20;
-  const messageWidth = 50;
-
-  // Header
-  let output = '\n';
-  output += `Validation Results: ${fileName}\n`;
-  output += '─'.repeat(severityWidth + lineWidth + ruleWidth + messageWidth + 10) + '\n';
-  output += `Severity${' '.repeat(severityWidth - 8)} │ Line:Col${' '.repeat(lineWidth - 7)} │ Rule${' '.repeat(ruleWidth - 4)} │ Message\n`;
-  output += '─'.repeat(severityWidth + lineWidth + ruleWidth + messageWidth + 10) + '\n';
-
-  // Issues
+  let output = `\nValidation Results: ${fileName}\n`;
+  output += '─'.repeat(90) + '\n';
+  output += `Severity   │ Line:Col  │ Rule                 │ Message\n`;
+  output += '─'.repeat(90) + '\n';
   for (const issue of issues) {
-    const { line, column } = getLineCol(issue);
-    const severity = issue.severity.padEnd(severityWidth);
-    const lineCol = `${line}:${column}`.padEnd(lineWidth);
-    const rule = (issue.ruleId?.substring(0, ruleWidth - 1) || 'unknown').padEnd(ruleWidth);
-    const message = (issue.message?.substring(0, messageWidth - 1) || 'No message');
-
-    output += `${severity} │ ${lineCol} │ ${rule} │ ${message}\n`;
+    const sev = displaySeverity(issue.severity).padEnd(10);
+    const lc = `${issueLine(issue)}:${issueCol(issue)}`.padEnd(9);
+    const rule = (issue.ruleId?.substring(0, 19) || 'ai-reasoning').padEnd(20);
+    const msg = issue.message?.substring(0, 60) || 'No message';
+    output += `${sev} │ ${lc} │ ${rule} │ ${msg}\n`;
   }
-
-  output += '─'.repeat(severityWidth + lineWidth + ruleWidth + messageWidth + 10) + '\n';
-
+  output += '─'.repeat(90) + '\n';
   return output;
 }
 
-export function formatIssue(fileName: string, issue: ValidationIssue): string {
-  const line = issue.range?.startLine || 1;
-  const column = issue.range?.startCol || 1;
-  return `${fileName}:${line}:${column} - ${issue.severity} - ${issue.message} (${issue.ruleId || 'unknown'})`;
+export function formatIssue(fileName: string, issue: Issue): string {
+  return `${fileName}:${issueLine(issue)}:${issueCol(issue)} - ${displaySeverity(issue.severity)} - ${issue.message} (${issue.ruleId || 'unknown'})`;
 }
 
 export class ValidationClient {
   private apiUrl: string;
-  private apiKey: string;
-  private userId: string;
   private cache: ValidationCache;
 
   constructor() {
-    const config = loadConfig();
-    this.apiUrl = config.apiUrl || 'http://localhost:3000';
-    this.apiKey = config.apiKey || 'test-api-key';
-    this.userId = config.userId || 'cli-user';
+    this.apiUrl = loadConfig().apiUrl;
     this.cache = new ValidationCache();
   }
 
-  /**
-   * Get cache statistics
-   */
   getCacheStats() {
     return this.cache.getStats();
   }
 
-  /**
-   * Clear validation cache
-   */
   clearCache(): void {
     this.cache.clear();
   }
 
-  async validateFile(content: string, fileName: string, options: {
-    language?: string;
-    skipCache?: boolean;
-    autoFix?: boolean;
-  } = {}): Promise<ValidationResult> {
-    // Check cache first (unless skipCache)
+  /**
+   * True when the user has configured BYOK (their own provider key) — the CLI
+   * then calls the provider directly, mirroring the extension's behaviour.
+   */
+  private byok(): LocalAIClient | null {
+    const cfg = loadConfig();
+    if (cfg.byokApiKey && cfg.byokApiKey.length > 10 && cfg.provider) {
+      return new LocalAIClient(cfg.provider, cfg.byokApiKey, cfg.model);
+    }
+    return null;
+  }
+
+  async validateFile(
+    content: string,
+    fileName: string,
+    options: { language?: string; skipCache?: boolean; autoFix?: boolean } = {},
+  ): Promise<ValidationResult> {
     if (!options.skipCache) {
       const cached = this.cache.get(fileName, content);
       if (cached) {
-        return {
-          ...cached,
-          metadata: {
-            ...cached.metadata,
-            cached: true,
-            cacheHit: true,
-          }
-        };
+        return { ...cached, metadata: { ...cached.metadata, cached: true, cacheHit: true } };
       }
     }
 
+    const cfg = loadConfig();
+    const language = options.language || this.detectLanguage(fileName);
+
+    let result: ValidationResult;
+
+    const local = this.byok();
+    if (local) {
+      // BYOK: call the user's provider directly (no backend, no credits).
+      const r = await local.validateLocally({ content, fileName, language, fileType: 'code' });
+      result = { ...r, fileName };
+    } else {
+      result = await this.validateViaBackend(content, fileName, language, cfg.maxIssues, cfg.privacyMode);
+    }
+
+    result.fileName = fileName;
+    result.issues = normalizeIssues(result.issues);
+    result.metadata = { ...result.metadata, cached: false, cacheHit: false };
+
+    if (!options.skipCache) {
+      this.cache.set(fileName, content, result, { language });
+    }
+    return result;
+  }
+
+  private async validateViaBackend(
+    content: string,
+    fileName: string,
+    language: string,
+    maxIssues?: number,
+    privacyMode?: string,
+  ): Promise<ValidationResult> {
+    const headers = await this.authHeaders();
     try {
       const response = await axios.post(
         `${this.apiUrl}/api/v1/validate/sync`,
         {
           content,
           fileName,
-          language: options.language || this.detectLanguage(fileName),
-          userId: this.userId,
-          userPlan: 'pro',
-          mode: 'sync',
+          fileType: 'code',
+          language,
           preferences: {
-            maxIssues: 100,
-            autoFix: options.autoFix || false,
+            maxIssues: maxIssues ?? 100,
+            ...(privacyMode ? { privacyMode } : {}),
           },
-          skipCache: options.skipCache,
         },
-        {
-          headers: {
-            'X-API-Key': this.apiKey,
-            'Content-Type': 'application/json',
-          },
-          timeout: 60000,
-        }
+        { headers, timeout: 180000 },
       );
 
-      const result = response.data?.data || response.data;
-      
-      const validationResult: ValidationResult = {
-        issues: result.issues || [],
+      const data = response.data?.data ?? response.data;
+      return {
+        issues: (data?.issues ?? []) as Issue[],
         fileName,
         timestamp: new Date().toISOString(),
-        duration: result.duration || 0,
-        metadata: {
-          ...result.metadata,
-          cached: false,
-          cacheHit: false,
-        },
+        duration: data?.duration ?? 0,
+        stats: data?.stats,
+        metadata: data?.metadata ?? {},
       };
-
-      // Store in cache (unless skipCache)
-      if (!options.skipCache) {
-        this.cache.set(fileName, content, validationResult, {
-          language: options.language || this.detectLanguage(fileName),
-        });
-      }
-
-      return validationResult;
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        throw new Error(`Validation failed: ${error.message}`);
-      }
-      throw error;
+      throw normalizeAxiosError(error, 'Validation');
     }
+  }
+
+  /** Build auth headers: prefer a (refreshed) JWT, else fall back to X-API-Key. */
+  private async authHeaders(): Promise<Record<string, string>> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const token = await authManager.ensureValidToken();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    } else {
+      const apiKey = authManager.getApiKey();
+      if (apiKey) headers['X-API-Key'] = apiKey;
+    }
+    return headers;
   }
 
   private detectLanguage(fileName: string): string {
     const ext = fileName.split('.').pop()?.toLowerCase();
-    const langMap: Record<string, string> = {
-      'ts': 'typescript',
-      'tsx': 'typescript',
-      'js': 'javascript',
-      'jsx': 'javascript',
-      'py': 'python',
-      'java': 'java',
-      'go': 'go',
-      'rs': 'rust',
+    const map: Record<string, string> = {
+      ts: 'typescript',
+      tsx: 'typescript',
+      js: 'javascript',
+      jsx: 'javascript',
+      mjs: 'javascript',
+      cjs: 'javascript',
+      py: 'python',
+      java: 'java',
+      go: 'go',
+      rs: 'rust',
+      rb: 'ruby',
+      php: 'php',
+      cs: 'csharp',
+      cpp: 'cpp',
+      c: 'c',
     };
-    return langMap[ext || ''] || 'typescript';
+    return map[ext || ''] || 'typescript';
   }
+}
 
-  async chatWithAI(fileContent: string, fileName: string, message: string, history: any[] = []): Promise<string> {
-    try {
-      const response = await axios.post(
-        `${this.apiUrl}/api/v1/chat`,
-        {
-          fileContent,
-          fileName,
-          message,
-          history,
-          userId: this.userId,
-        },
-        {
-          headers: {
-            'X-API-Key': this.apiKey,
-            'Content-Type': 'application/json',
-          },
-          timeout: 60000,
-        }
-      );
-
-      return response.data?.response || response.data?.message || 'No response from AI';
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        throw new Error(`Chat failed: ${error.message}`);
-      }
-      throw error;
+function normalizeAxiosError(error: unknown, label: string): Error {
+  if (axios.isAxiosError(error)) {
+    const status = error.response?.status;
+    const serverMsg = (error.response?.data as any)?.error?.message;
+    if (status === 401) {
+      return new Error('Not authenticated. Run `ai-validator login` (or set an API key with `ai-validator config --set apiKey=...`).');
     }
+    if (status === 402 || status === 429) {
+      return new Error(serverMsg || 'Quota or credit limit reached. Check your plan, or configure BYOK.');
+    }
+    return new Error(`${label} failed: ${serverMsg || error.message}`);
   }
+  return error instanceof Error ? error : new Error(String(error));
 }

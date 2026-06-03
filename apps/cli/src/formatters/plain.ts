@@ -15,7 +15,7 @@ export function formatPlain(result: ValidationResult): string {
     return `${fileName}: No issues found`;
   }
 
-  return issues.map(issue => formatIssue(fileName, issue)).join('\n');
+  return issues.map(issue => formatIssue(fileName ?? 'file', issue)).join('\n');
 }
 
 function formatIssue(fileName: string, issue: ValidationIssue): string {

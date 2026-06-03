@@ -1,5 +1,5 @@
 import chalk from 'chalk';
-import { loadConfig, saveConfig, getConfigValue, setConfigValue, listConfig, CliConfig } from '../utils/config.js';
+import { loadConfig, saveConfig, getConfigValue, setConfigValue, listConfig, maskSecret, SECRET_KEYS, CliConfig } from '../utils/config.js';
 
 export async function configCommand(options: {
   get?: string;
@@ -17,7 +17,11 @@ export async function configCommand(options: {
   }
 
   if (options.get) {
-    const value = getConfigValue(options.get as keyof CliConfig);
+    const key = options.get as keyof CliConfig;
+    let value: any = getConfigValue(key);
+    if (SECRET_KEYS.includes(key) && typeof value === 'string' && value.length > 0) {
+      value = maskSecret(value);
+    }
     console.log(chalk.blue(`\n${options.get}:`) + ` ${value}\n`);
     return;
   }
@@ -45,6 +49,11 @@ export async function configCommand(options: {
   console.log('Examples:');
   console.log(chalk.gray('  ai-validator config --list'));
   console.log(chalk.gray('  ai-validator config --get apiUrl'));
-  console.log(chalk.gray('  ai-validator config --set apiUrl=http://localhost:3000'));
-  console.log(chalk.gray('  ai-validator config --set cacheEnabled=false\n'));
+  console.log(chalk.gray('  ai-validator config --set apiUrl=https://your-api.up.railway.app'));
+  console.log(chalk.gray('  ai-validator config --set provider=openrouter'));
+  console.log(chalk.gray('  ai-validator config --set model=anthropic/claude-3.5-sonnet'));
+  console.log(chalk.gray('  ai-validator config --set byokApiKey=sk-or-...   # your own key (BYOK)'));
+  console.log(chalk.gray('  ai-validator config --set privacyMode=local-only'));
+  console.log(chalk.gray('  ai-validator config --set maxIssues=50\n'));
+  console.log(chalk.gray('  (or just run `ai-validator` and use /login, /provider, /key)\n'));
 }

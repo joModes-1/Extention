@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
 import { Command } from 'commander';
-import chalk from 'chalk';
 import { validateCommand } from './commands/validate.js';
 import { chatCommand } from './commands/chat.js';
 import { watchCommand } from './commands/watch.js';
@@ -9,31 +8,55 @@ import { configCommand } from './commands/config.js';
 import { historyCommand } from './commands/history.js';
 import { registerMemoryCommands } from './commands/memory.js';
 import { registerCacheCommands } from './commands/cache.js';
-import { loadConfig } from './utils/config.js';
-
+import { loginCommand, logoutCommand, whoamiCommand } from './commands/login.js';
 import { projectCommand } from './commands/project.js';
 
 const program = new Command();
 
 program
   .name('ai-validator')
-  .description('AI-powered code validator CLI')
+  .description('Villa AI — AI-powered code reviewer in your terminal')
   .version('1.0.0')
   .option('-v, --verbose', 'verbose output')
   .hook('preAction', (thisCommand) => {
-    // Load config before any command runs
     const globalOpts = thisCommand.opts();
     if (globalOpts.verbose) {
       process.env.AI_VALIDATOR_VERBOSE = 'true';
     }
   });
 
+// ── Interactive assistant (the default experience) ──
+program
+  .command('chat')
+  .alias('ask')
+  .description('Start the interactive Villa AI assistant (default)')
+  .action(chatCommand);
+
+// ── Auth ──
+program
+  .command('login')
+  .description('Log in with your Villa AI account')
+  .option('-e, --email <email>', 'account email')
+  .option('-p, --password <password>', 'account password')
+  .action(loginCommand);
+
+program
+  .command('logout')
+  .description('Clear stored credentials')
+  .action(logoutCommand);
+
+program
+  .command('whoami')
+  .description('Show the currently logged-in user')
+  .action(whoamiCommand);
+
+// ── One-shot validation ──
 program
   .command('validate <file>')
-  .description('Validate a code file')
+  .description('Validate a single code file')
   .option('-f, --format <format>', 'output format (json|table|plain)', 'table')
   .option('-o, --output <file>', 'output file (default: stdout)')
-  .option('--fix', 'auto-fix issues where possible')
+  .option('--fix', 'request fixes where possible')
   .option('--no-cache', 'skip cache and force re-validation')
   .action(validateCommand);
 
@@ -48,21 +71,16 @@ program
   .action(projectCommand);
 
 program
-  .command('chat <file>')
-  .description('Chat with AI about code issues')
-  .option('-c, --context <lines>', 'context lines around issues', '5')
-  .action(chatCommand);
-
-program
   .command('watch [directory]')
   .description('Watch files for changes and auto-validate')
   .option('-p, --pattern <pattern>', 'file pattern to watch', '*.ts,*.js')
   .option('-d, --debounce <ms>', 'debounce delay in ms', '500')
   .action(watchCommand);
 
+// ── Config / history ──
 program
   .command('config')
-  .description('Manage CLI configuration')
+  .description('Manage CLI configuration (apiUrl, provider, model, BYOK key, etc.)')
   .option('--get <key>', 'get config value')
   .option('--set <key=value>', 'set config value')
   .option('--list', 'list all config')
@@ -75,14 +93,12 @@ program
   .option('-f, --file <path>', 'filter by file path')
   .action(historyCommand);
 
-// Register memory and cache commands
 registerMemoryCommands(program);
 registerCacheCommands(program);
 
-// Default command (show help if no command provided)
+// Running with no command at all → launch the interactive assistant.
 if (process.argv.length === 2) {
-  console.log(chalk.blue.bold('\n🤖 AI Validator CLI\n'));
-  console.log(chalk.gray('Validate your code with AI-powered insights.\n'));
+  chatCommand();
+} else {
+  program.parse();
 }
-
-program.parse();

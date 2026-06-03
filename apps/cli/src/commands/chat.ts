@@ -1,121 +1,265 @@
 import * as fs from 'fs';
+import * as path from 'path';
+import * as readline from 'readline';
 import chalk from 'chalk';
-import inquirer from 'inquirer';
+import ora from 'ora';
 import { ValidationClient } from '../client/ValidationClient.js';
+import { ChatAgent } from '../agent/ChatAgent.js';
+import { authManager } from '../auth/AuthManager.js';
+import { loadConfig, saveConfig, listConfig } from '../utils/config.js';
+import { scanSourceFiles, filterByPatterns, gitChangedFiles, resolvePaths } from '../agent/fileScan.js';
+import { renderFileResult, countSeverities, renderSummary, SeverityCounts } from '../ui/render.js';
+import { ChatPlan, Issue } from '../types/shared.js';
+import { loginCommand, logoutCommand, whoamiCommand } from './login.js';
 
-interface ChatMessage {
-  role: 'user' | 'assistant';
-  content: string;
-}
+const PROJECT_FILE_CAP = 30;
 
-export async function chatCommand(filePath: string, options: { context: string }) {
-  console.log(chalk.blue.bold('\n🤖 AI Validator Chat\n'));
-  console.log(chalk.gray(`File: ${filePath}\n`));
-
-  // Read file
-  if (!fs.existsSync(filePath)) {
-    console.log(chalk.red(`File not found: ${filePath}`));
-    process.exit(1);
-  }
-
-  const content = fs.readFileSync(filePath, 'utf-8');
+/**
+ * Interactive chatbot. You type a request in plain language ("review my auth
+ * file", "check src/a.ts, src/b.ts", "review the whole project", "review
+ * changed files"); the agent routes it to our existing validation pipeline and
+ * reports the issues below. Slash commands handle auth + settings.
+ */
+export async function chatCommand() {
+  const root = process.cwd();
+  const agent = new ChatAgent();
   const client = new ValidationClient();
 
-  // First validate the file
-  console.log(chalk.yellow('Analyzing code...'));
-  const result = await client.validateFile(content, filePath);
+  printBanner();
 
-  if (result.issues.length > 0) {
-    console.log(chalk.yellow(`\nFound ${result.issues.length} issues:\n`));
-    result.issues.slice(0, 5).forEach((issue, i) => {
-      const color = issue.severity === 'error' ? chalk.red : issue.severity === 'warning' ? chalk.yellow : chalk.blue;
-      console.log(`${i + 1}. ${color(`[${issue.severity}]`)} Line ${issue.line}: ${issue.message}`);
-    });
-    if (result.issues.length > 5) {
-      console.log(chalk.gray(`... and ${result.issues.length - 5} more issues`));
-    }
-  } else {
-    console.log(chalk.green('\nNo issues found!'));
+  if (!authManager.hasCredential()) {
+    console.log(
+      chalk.yellow(
+        '\n  You are not logged in. Run /login (or set BYOK with /key), then ask me to review code.\n',
+      ),
+    );
   }
 
-  console.log(chalk.gray('\nType your questions about the code. Commands: /help, /clear, /exit\n'));
+  const rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout,
+    prompt: chalk.green('› '),
+  });
 
-  const history: ChatMessage[] = [];
+  rl.prompt();
 
-  // Chat loop
-  while (true) {
-    const { message } = await inquirer.prompt([{
-      type: 'input',
-      name: 'message',
-      message: chalk.blue('You:'),
-      prefix: '',
-    }]);
-
-    const userInput = message.trim();
-
-    // Handle commands
-    if (userInput === '/exit' || userInput === '/quit') {
-      console.log(chalk.gray('\nGoodbye! 👋\n'));
-      break;
+  rl.on('line', async (line) => {
+    const input = line.trim();
+    if (!input) {
+      rl.prompt();
+      return;
     }
 
-    if (userInput === '/help') {
-      console.log(chalk.gray(`
-Commands:
-  /help     Show this help message
-  /clear    Clear conversation history
-  /fix      Apply AI-suggested fixes
-  /exit     Exit chat
-
-Ask me anything about your code!
-      `));
-      continue;
-    }
-
-    if (userInput === '/clear') {
-      history.length = 0;
-      console.log(chalk.gray('Conversation history cleared.\n'));
-      continue;
-    }
-
-    if (userInput === '/fix') {
-      console.log(chalk.yellow('\n🛠️  Applying fixes...\n'));
-      // TODO: Implement auto-fix
-      console.log(chalk.gray('Auto-fix not yet implemented in CLI.\n'));
-      continue;
-    }
-
-    if (!userInput) {
-      continue;
-    }
-
-    // Send to AI
+    rl.pause();
     try {
-      const spinner = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-      let i = 0;
-      const interval = setInterval(() => {
-        process.stdout.write(`\r${chalk.gray(spinner[i % spinner.length])} AI is thinking...`);
-        i++;
-      }, 80);
-
-      const response = await client.chatWithAI(content, filePath, userInput, history);
-
-      clearInterval(interval);
-      process.stdout.write('\r' + ' '.repeat(30) + '\r');
-
-      // Add to history
-      history.push({ role: 'user', content: userInput });
-      history.push({ role: 'assistant', content: response });
-
-      // Keep only last 10 exchanges
-      if (history.length > 20) {
-        history.splice(0, 2);
+      if (input.startsWith('/')) {
+        const keepGoing = await handleSlash(input);
+        if (!keepGoing) {
+          rl.close();
+          return;
+        }
+      } else {
+        await handleMessage(input, agent, client, root);
       }
+    } catch (err: any) {
+      console.log(chalk.red(`  ✖ ${err?.message || err}`));
+    }
+    console.log('');
+    rl.resume();
+    rl.prompt();
+  });
 
-      console.log(chalk.green('\n🤖 AI:'));
-      console.log(response + '\n');
-    } catch (error) {
-      console.log(chalk.red(`\nError: ${error instanceof Error ? error.message : error}\n`));
+  rl.on('close', () => {
+    console.log(chalk.gray('\nBye 👋'));
+    process.exit(0);
+  });
+}
+
+function printBanner() {
+  const cfg = loadConfig();
+  console.log(chalk.blue.bold('\n  Villa AI  ') + chalk.gray('· terminal code reviewer'));
+  console.log(chalk.gray(`  connected to ${cfg.apiUrl}`));
+  if (cfg.byokApiKey && cfg.provider) {
+    console.log(chalk.gray(`  BYOK: ${cfg.provider}${cfg.model ? ` · ${cfg.model}` : ''}`));
+  } else if (cfg.email) {
+    console.log(chalk.gray(`  logged in as ${cfg.email}`));
+  }
+  console.log(
+    chalk.gray('\n  Ask me to review code — a file, several files, the whole project, or changed files.'),
+  );
+  console.log(chalk.gray('  Type /help for commands, /exit to quit.\n'));
+}
+
+async function handleMessage(
+  message: string,
+  agent: ChatAgent,
+  client: ValidationClient,
+  root: string,
+) {
+  const known = scanSourceFiles(root);
+  const planSpinner = ora({ text: 'thinking…', color: 'cyan' }).start();
+  let plan: ChatPlan;
+  try {
+    plan = await agent.plan(message, known);
+  } finally {
+    planSpinner.stop();
+  }
+
+  // Conversational reply line.
+  console.log(chalk.cyan(`  ${plan.reply}`));
+
+  const targets = resolveTargets(plan, root, known);
+  if (targets.length === 0) {
+    if (plan.scope !== 'none') {
+      console.log(chalk.yellow('  No matching files found to review.'));
+    }
+    return;
+  }
+
+  if (plan.scope === 'project' && targets.length > PROJECT_FILE_CAP) {
+    console.log(
+      chalk.yellow(
+        `  ${targets.length} files matched — reviewing the first ${PROJECT_FILE_CAP} (name files explicitly to review specific ones).`,
+      ),
+    );
+    targets.length = PROJECT_FILE_CAP;
+  }
+
+  console.log('');
+  const totals: SeverityCounts = { error: 0, warning: 0, info: 0 };
+  let reviewed = 0;
+
+  for (let i = 0; i < targets.length; i++) {
+    const rel = targets[i];
+    const abs = path.resolve(root, rel);
+    const spinner = ora({ text: `reviewing ${rel} (${i + 1}/${targets.length})`, color: 'cyan' }).start();
+    try {
+      const content = fs.readFileSync(abs, 'utf-8');
+      const result = await client.validateFile(content, rel, {});
+      spinner.stop();
+      const issues: Issue[] = result.issues ?? [];
+      console.log(renderFileResult(rel, issues));
+      const c = countSeverities(issues);
+      totals.error += c.error;
+      totals.warning += c.warning;
+      totals.info += c.info;
+      reviewed++;
+    } catch (err: any) {
+      spinner.fail(chalk.red(`${rel} — ${err?.message || err}`));
     }
   }
+
+  if (reviewed > 1) {
+    console.log(chalk.bold(`\n  ${reviewed} files reviewed · `) + renderSummary(totals));
+  } else if (reviewed === 1) {
+    console.log('  ' + renderSummary(totals));
+  }
+}
+
+function resolveTargets(plan: ChatPlan, root: string, known: string[]): string[] {
+  switch (plan.scope) {
+    case 'none':
+      return [];
+    case 'git-changed':
+      return gitChangedFiles(root);
+    case 'project':
+      return filterByPatterns(known, plan.patterns);
+    case 'file':
+    case 'files': {
+      const { resolved, missing } = resolvePaths(root, plan.paths ?? [], known);
+      if (missing.length) {
+        console.log(chalk.yellow(`  Couldn't find: ${missing.join(', ')}`));
+      }
+      return resolved;
+    }
+    default:
+      return [];
+  }
+}
+
+// ── Slash commands ────────────────────────────────────────────────────────
+async function handleSlash(input: string): Promise<boolean> {
+  const [cmd, ...rest] = input.slice(1).split(/\s+/);
+  const arg = rest.join(' ').trim();
+
+  switch (cmd.toLowerCase()) {
+    case 'help':
+      printHelp();
+      return true;
+    case 'exit':
+    case 'quit':
+    case 'q':
+      return false;
+    case 'login':
+      await loginCommand();
+      return true;
+    case 'logout':
+      logoutCommand();
+      return true;
+    case 'whoami':
+      await whoamiCommand();
+      return true;
+    case 'config':
+      console.log(JSON.stringify(listConfig(), null, 2));
+      return true;
+    case 'url':
+      if (arg) {
+        saveConfig({ apiUrl: arg });
+        console.log(chalk.green(`  API URL set to ${arg}`));
+      } else console.log(chalk.gray(`  current: ${loadConfig().apiUrl}`));
+      return true;
+    case 'provider':
+      if (arg) {
+        saveConfig({ provider: arg.toLowerCase() });
+        console.log(chalk.green(`  provider set to ${arg.toLowerCase()} (BYOK)`));
+      } else console.log(chalk.gray(`  current: ${loadConfig().provider ?? '(none)'}`));
+      return true;
+    case 'model':
+      if (arg) {
+        saveConfig({ model: arg });
+        console.log(chalk.green(`  model set to ${arg}`));
+      } else console.log(chalk.gray(`  current: ${loadConfig().model ?? '(default)'}`));
+      return true;
+    case 'key': // BYOK provider key
+      if (arg) {
+        saveConfig({ byokApiKey: arg });
+        console.log(chalk.green('  BYOK key saved. Reviews will use your provider directly.'));
+      } else console.log(chalk.yellow('  usage: /key <your-provider-api-key>'));
+      return true;
+    case 'apikey': // backend API key
+      if (arg) {
+        saveConfig({ apiKey: arg });
+        console.log(chalk.green('  backend API key saved.'));
+      } else console.log(chalk.yellow('  usage: /apikey <backend-api-key>'));
+      return true;
+    case 'clear':
+      console.clear();
+      return true;
+    default:
+      console.log(chalk.yellow(`  Unknown command: /${cmd}. Type /help.`));
+      return true;
+  }
+}
+
+function printHelp() {
+  console.log(`
+  ${chalk.bold('Ask me things like:')}
+    review src/auth.ts
+    check src/a.ts, src/b.ts
+    review the whole project
+    review my changed files
+
+  ${chalk.bold('Commands:')}
+    /login            log in with email + password
+    /logout           clear credentials
+    /whoami           show current user / plan
+    /config           show current settings (secrets masked)
+    /url <url>        set the backend API URL
+    /apikey <key>     set a backend API key (instead of login)
+    /provider <name>  set BYOK provider (openrouter|openai|anthropic)
+    /model <name>     set BYOK model (e.g. anthropic/claude-3.5-sonnet)
+    /key <key>        set your BYOK provider key (reviews bypass the backend)
+    /clear            clear the screen
+    /exit             quit
+`);
 }

@@ -46,6 +46,9 @@ export interface SuggestedFix {
   description: string;
   replacement: string;
   range: Range;
+  /** The exact original source the replacement is meant to replace. Used to
+   *  re-anchor a fix to where it actually appears (AI line numbers drift). */
+  existingCode?: string;
 }
 
 // Issue types (more granular than ValidatorType)

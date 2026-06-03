@@ -38,23 +38,38 @@ export class AuthManager {
 
   /** Interactive/credential login. Returns the user on success. */
   async login(email: string, password: string): Promise<UserInfo> {
-    const response = await axios.post(`${this.apiUrl}/api/v1/auth/login`, {
-      email,
-      password,
-    });
-
-    if (response.data?.success && response.data?.data) {
-      const { accessToken, refreshToken, user } = response.data.data;
-      saveConfig({
-        accessToken,
-        refreshToken,
-        email: user?.email ?? email,
-        userPlan: user?.plan,
+    try {
+      const response = await axios.post(`${this.apiUrl}/api/v1/auth/login`, {
+        email,
+        password,
       });
-      return user as UserInfo;
-    }
 
-    throw new Error(response.data?.error?.message || 'Login failed');
+      if (response.data?.success && response.data?.data) {
+        const { accessToken, refreshToken, user } = response.data.data;
+        saveConfig({
+          accessToken,
+          refreshToken,
+          email: user?.email ?? email,
+          userPlan: user?.plan,
+        });
+        return user as UserInfo;
+      }
+
+      throw new Error(response.data?.error?.message || 'Login failed');
+    } catch (error: any) {
+      // Surface the backend's real reason (e.g. "Invalid credentials",
+      // "Please verify your email") rather than a generic axios message.
+      const data = error.response?.data;
+      const serverMsg = data?.error?.message || data?.message;
+      const code = data?.error?.code;
+      if (serverMsg) {
+        throw new Error(code ? `${serverMsg} (${code})` : serverMsg);
+      }
+      if (error.code === 'ECONNREFUSED' || error.code === 'ECONNABORTED') {
+        throw new Error(`Cannot reach the API at ${this.apiUrl}. Is it running?`);
+      }
+      throw new Error(error.message || 'Login failed');
+    }
   }
 
   logout(): void {
@@ -80,6 +95,19 @@ export class AuthManager {
 
   getApiKey(): string | undefined {
     return loadConfig().apiKey;
+  }
+
+  /** Auth headers for backend calls: a refreshed JWT, else X-API-Key. */
+  async authHeaders(): Promise<Record<string, string>> {
+    const headers: Record<string, string> = {};
+    const token = await this.ensureValidToken();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    } else {
+      const apiKey = this.getApiKey();
+      if (apiKey) headers['X-API-Key'] = apiKey;
+    }
+    return headers;
   }
 
   /** True if we have any usable credential (JWT, API key, or BYOK). */

@@ -1,5 +1,8 @@
-import { loadConfig } from '../utils/config.js';
+import axios from 'axios';
 import { LocalAIClient } from '../client/LocalAIClient.js';
+import { byokClient, isPlatformUser } from '../client/aiMode.js';
+import { authManager } from '../auth/AuthManager.js';
+import { loadConfig } from '../utils/config.js';
 import { ChatPlan, PlanScope } from '../types/shared.js';
 
 /**
@@ -21,23 +24,56 @@ export class ChatAgent {
    * @param candidateFiles relative source paths in the cwd (for the AI to choose from)
    */
   async plan(message: string, candidateFiles: string[]): Promise<ChatPlan> {
+    // 1. BYOK mode (not logged in): route with the user's own provider/model.
     const ai = this.aiClient();
     if (ai) {
       try {
         return await this.planWithAI(ai, message, candidateFiles);
       } catch {
-        // Fall through to heuristics if the AI call fails.
+        /* fall through */
       }
     }
-    return this.planHeuristic(message);
+    // 2. Platform mode (logged in): route through the account's AI on the backend.
+    if (isPlatformUser()) {
+      try {
+        const backend = await this.planViaBackend(message, candidateFiles);
+        if (backend) return backend;
+      } catch {
+        /* fall through */
+      }
+    }
+    // 3. Offline / no AI available: deterministic parsing.
+    return this.planHeuristic(message, candidateFiles);
   }
 
-  private aiClient(): LocalAIClient | null {
+  /** Platform routing — uses the backend /agent/plan (account's Claude). */
+  private async planViaBackend(message: string, candidateFiles: string[]): Promise<ChatPlan | null> {
     const cfg = loadConfig();
-    if (cfg.byokApiKey && cfg.byokApiKey.length > 10 && cfg.provider) {
-      return new LocalAIClient(cfg.provider, cfg.byokApiKey, cfg.model);
-    }
-    return null;
+    const headers = await authManager.authHeaders();
+    const resp = await axios.post(
+      `${cfg.apiUrl}/api/v1/agent/plan`,
+      { message, candidateFiles: candidateFiles.slice(0, 300) },
+      { headers, timeout: 60000 },
+    );
+    const data = resp.data?.data ?? resp.data;
+    if (!data || data.fallback) return null; // backend asked us to use heuristics
+    const scope: PlanScope = ['file', 'files', 'project', 'git-changed', 'none'].includes(data.scope)
+      ? data.scope
+      : 'none';
+    return {
+      scope,
+      paths: Array.isArray(data.paths) ? data.paths.map(String) : undefined,
+      patterns: Array.isArray(data.patterns) ? data.patterns.map(String) : undefined,
+      reply: typeof data.reply === 'string' && data.reply.trim() ? data.reply.trim() : 'On it.',
+    };
+  }
+
+  // AI routing only when in BYOK mode (not logged in). Platform users route via
+  // the deterministic heuristic parser — no external AI call for routing.
+  private aiClient(): LocalAIClient | null {
+    const client = byokClient();
+    // Need a chosen model to plan with; otherwise fall back to heuristics.
+    return client && client.hasModel() ? client : null;
   }
 
   private async planWithAI(ai: LocalAIClient, message: string, candidateFiles: string[]): Promise<ChatPlan> {
@@ -73,17 +109,14 @@ Return ONLY JSON:
   }
 
   /** Deterministic intent parsing — no AI required. */
-  planHeuristic(message: string): ChatPlan {
+  planHeuristic(message: string, candidateFiles: string[] = []): ChatPlan {
     const lower = message.toLowerCase();
 
     if (GIT_WORDS.some((w) => lower.includes(w))) {
       return { scope: 'git-changed', reply: 'Reviewing your changed files…' };
     }
-    if (PROJECT_WORDS.some((w) => lower.includes(w))) {
-      const patterns = this.extractPatterns(message);
-      return { scope: 'project', patterns, reply: 'Reviewing the project…' };
-    }
 
+    // Explicit paths win over everything else.
     const paths = this.extractPaths(message);
     if (paths.length === 1) {
       return { scope: 'file', paths, reply: `Reviewing ${paths[0]}…` };
@@ -92,12 +125,42 @@ Return ONLY JSON:
       return { scope: 'files', paths, reply: `Reviewing ${paths.length} files…` };
     }
 
+    if (PROJECT_WORDS.some((w) => lower.includes(w))) {
+      const patterns = this.extractPatterns(message);
+      return { scope: 'project', patterns, reply: 'Reviewing the project…' };
+    }
+
+    // "choose / pick a (new) file for me" — let the assistant select one.
+    if (this.isChooseIntent(lower) && candidateFiles.length > 0) {
+      const chosen = this.pickFile(message, candidateFiles);
+      return { scope: 'file', paths: [chosen], reply: `Picking ${chosen} to review…` };
+    }
+
     // Nothing actionable — treat as a question / greeting.
     return {
       scope: 'none',
       reply:
-        "Tell me what to review — a file (e.g. `src/auth.ts`), a few comma-separated files, `the whole project`, or `changed files`. Type /help for commands.",
+        "Tell me what to review — a file (e.g. `src/auth.ts`), a few comma-separated files, `the whole project`, `changed files`, or just say `pick a file`. Type /help for commands.",
     };
+  }
+
+  private isChooseIntent(lower: string): boolean {
+    return /\b(choose|pick|select|surprise me|any file|some file|a file|new file|you (choose|pick|decide|select))\b/.test(
+      lower,
+    );
+  }
+
+  /** Pick a source file from the candidates. Prefers app/src code; varies the
+   *  choice so repeated "pick a file" calls don't always return the same one. */
+  private pickFile(message: string, candidates: string[]): string {
+    const preferred = candidates.filter(
+      (f) => !/(^|\/)(index|main|config|types?)\.[a-z]+$/i.test(f),
+    );
+    const pool = preferred.length ? preferred : candidates;
+    // Seed the index off the message length so it differs run-to-run without
+    // relying on Math.random (keeps behaviour reproducible per phrasing).
+    const idx = (message.length * 7 + pool.length) % pool.length;
+    return pool[idx];
   }
 
   /** Pull file-path-looking tokens out of free text (comma/space separated). */

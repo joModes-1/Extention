@@ -18,28 +18,88 @@ export class LocalAIClient {
   constructor(provider: string, apiKey: string, model?: string) {
     this.provider = provider.toLowerCase();
     this.apiKey = apiKey;
-    this.model = model || this.getDefaultModel(this.provider);
+    // No hardcoded default — a BYOK user chooses their own model.
+    this.model = (model || '').trim();
   }
 
-  private getDefaultModel(provider: string): string {
-    switch (provider) {
-      case 'anthropic':
-        return 'claude-3-5-sonnet-20240620';
-      case 'openai':
-        return 'gpt-4o';
-      case 'openrouter':
-        return 'anthropic/claude-3.5-sonnet';
-      default:
-        return 'gpt-4o';
+  /** True once the user has chosen a model. */
+  hasModel(): boolean {
+    return this.model.length > 0;
+  }
+
+  /** Fetch the list of model ids available for this provider/key. */
+  async listModels(): Promise<string[]> {
+    if (this.provider === 'openrouter') {
+      const resp = await axios.get('https://openrouter.ai/api/v1/models', {
+        headers: { Authorization: `Bearer ${this.apiKey}` },
+        timeout: 30000,
+      });
+      return (resp.data?.data || []).map((m: any) => m.id).filter(Boolean);
     }
+    if (this.provider === 'openai') {
+      const resp = await axios.get('https://api.openai.com/v1/models', {
+        headers: { Authorization: `Bearer ${this.apiKey}` },
+        timeout: 30000,
+      });
+      return (resp.data?.data || []).map((m: any) => m.id).filter(Boolean);
+    }
+    if (this.provider === 'anthropic') {
+      const resp = await axios.get('https://api.anthropic.com/v1/models', {
+        headers: { 'x-api-key': this.apiKey, 'anthropic-version': '2023-06-01' },
+        timeout: 30000,
+      });
+      return (resp.data?.data || []).map((m: any) => m.id).filter(Boolean);
+    }
+    return [];
+  }
+
+  /** Retry transient provider failures (429 rate-limit, 5xx) with backoff. */
+  private async withRetry<T>(fn: () => Promise<T>): Promise<T> {
+    const delays = [1500, 4000, 8000];
+    let lastErr: any;
+    for (let attempt = 0; attempt <= delays.length; attempt++) {
+      try {
+        return await fn();
+      } catch (e: any) {
+        lastErr = e;
+        const status = e?.response?.status;
+        const netErr =
+          !e?.response &&
+          ['ENOTFOUND', 'EAI_AGAIN', 'ECONNRESET', 'ETIMEDOUT'].includes(e?.code);
+        const retryable = status === 429 || (status >= 500 && status < 600) || netErr;
+        if (retryable && attempt < delays.length) {
+          await new Promise((r) => setTimeout(r, delays[attempt]));
+          continue;
+        }
+        throw e;
+      }
+    }
+    throw lastErr;
   }
 
   /** Low-level completion — returns the raw assistant text. */
   async complete(system: string, user: string, jsonMode = true): Promise<string> {
-    if (this.provider === 'openrouter') return this.callOpenRouter(system, user, jsonMode);
-    if (this.provider === 'openai') return this.callOpenAI(system, user, jsonMode);
-    if (this.provider === 'anthropic') return this.callAnthropic(system, user);
-    throw new Error(`Provider "${this.provider}" not supported for local/BYOK calls.`);
+    if (!this.model) {
+      throw new Error('No model selected — run /models to pick one (or /model <slug>).');
+    }
+    try {
+      if (this.provider === 'openrouter')
+        return await this.withRetry(() => this.callOpenRouter(system, user, jsonMode));
+      if (this.provider === 'openai')
+        return await this.withRetry(() => this.callOpenAI(system, user, jsonMode));
+      if (this.provider === 'anthropic')
+        return await this.withRetry(() => this.callAnthropic(system, user));
+      throw new Error(`Provider "${this.provider}" not supported for local/BYOK calls.`);
+    } catch (error: any) {
+      // Surface the provider's real error (e.g. "No endpoints found for
+      // <model>", "Insufficient credits") instead of a bare axios message.
+      const data = error?.response?.data;
+      const status = error?.response?.status;
+      const providerMsg =
+        data?.error?.message || data?.error || data?.message || error?.message || 'unknown error';
+      const detail = typeof providerMsg === 'string' ? providerMsg : JSON.stringify(providerMsg);
+      throw new Error(`${this.provider} model "${this.model}"${status ? ` [HTTP ${status}]` : ''}: ${detail}`);
+    }
   }
 
   async validateLocally(request: ValidationRequest): Promise<ValidationResult> {

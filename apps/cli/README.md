@@ -1,144 +1,84 @@
-# AI Validator CLI
+# villacode
 
-Command-line interface for AI-powered code validation. Validate your code from the terminal with AI assistance.
+**Villa AI — an AI code reviewer in your terminal.**
 
-## Installation
+Ask it, in plain language, to review a file, several files, your whole project, or your git changes. It finds real bugs, security issues, and risky patterns, and shows fix suggestions inline.
 
-```bash
-# From project root
-pnpm install
-pnpm --filter @ai-validator/cli build
-
-# Or install globally
-npm i -g @ai-validator/cli
-```
-
-## Quick Start
+## Install
 
 ```bash
-# Validate a file
-ai-validator validate src/app.ts
-
-# Interactive chat about code
-ai-validator chat src/app.ts
-
-# Watch files for changes
-ai-validator watch src/ --pattern "*.ts"
+npm install -g villacode
 ```
 
-## Commands
-
-### `validate <file>`
-Validate a code file with AI-powered analysis.
+## Quick start
 
 ```bash
-ai-validator validate src/app.ts
-ai-validator validate src/app.ts --format json
-ai-validator validate src/app.ts --output results.json
+villacode
 ```
 
-Options:
-- `-f, --format <format>` - Output format: `table` (default), `json`, `plain`
-- `-o, --output <file>` - Save results to file
-- `--fix` - Auto-fix issues where possible
-- `--no-cache` - Skip cache and force re-validation
+That launches the interactive assistant. Then just talk to it:
 
-### `chat <file>`
-Interactive chat with AI about code issues.
+```
+❯ review src/auth.ts
+❯ check src/a.ts, src/b.ts
+❯ review the whole project
+❯ review my changed files
+❯ pick a file
+❯ summary
+```
+
+## Logging in
+
+Use your Villa AI account (reviews run on the platform, model managed for you):
+
+```
+villacode login
+```
+
+…or inside the chat: `/login`.
+
+## Bring your own key (BYOK)
+
+Prefer your own provider? Log out and point it at OpenRouter / OpenAI / Anthropic with your own key and model:
+
+```
+/logout
+/provider openrouter
+/key sk-or-...
+/models deepseek        # pick a model from the list
+```
+
+BYOK calls your provider directly — no platform account or credits needed.
+
+## Commands (inside the chat)
+
+| Command | What it does |
+|---|---|
+| `/login` `/logout` `/whoami` | account auth |
+| `/config` | show settings (secrets masked) |
+| `/url <url>` | point at a different API |
+| `/apikey <key>` | use a backend API key instead of login |
+| `/provider <name>` | set BYOK provider (openrouter \| openai \| anthropic) |
+| `/models [search]` | pick a model from your provider |
+| `/model <slug>` | set a model directly |
+| `/key <key>` | set your BYOK provider key |
+| `/clear` `/exit` | clear screen / quit |
+
+## One-shot (non-interactive)
 
 ```bash
-ai-validator chat src/app.ts
+villacode validate src/auth.ts
+villacode project ./src
 ```
 
-Commands in chat mode:
-- `/help` - Show help
-- `/clear` - Clear conversation
-- `/fix` - Apply AI-suggested fixes
-- `/exit` - Exit chat
+## Config
 
-### `watch [directory]`
-Watch files for changes and auto-validate.
+Settings live in `~/.ai-validator/config.json` (chmod 600). Inspect or change them:
 
 ```bash
-ai-validator watch
-ai-validator watch src/ --pattern "*.ts,*.js"
-ai-validator watch . --debounce 1000
+villacode config --list
+villacode config --set apiUrl=https://your-api.example.com
 ```
-
-Options:
-- `-p, --pattern <pattern>` - File patterns to watch (default: `*.ts,*.js`)
-- `-d, --debounce <ms>` - Debounce delay in milliseconds (default: 500)
-
-### `config`
-Manage CLI configuration.
-
-```bash
-ai-validator config --list
-ai-validator config --get apiUrl
-ai-validator config --set apiUrl=http://localhost:3000
-ai-validator config --set apiKey=your-key
-```
-
-### `history`
-Show validation history.
-
-```bash
-ai-validator history
-ai-validator history --limit 20
-ai-validator history --file "app.ts"
-```
-
-## Configuration
-
-Config is stored in `~/.ai-validator/config.json`:
-
-```json
-{
-  "apiUrl": "http://localhost:3000",
-  "apiKey": "test-api-key",
-  "userId": "cli-user",
-  "defaultFormat": "table",
-  "cacheEnabled": true,
-  "watchDebounceMs": 500
-}
-```
-
-## Output Formats
-
-### Table (default)
-```
-┌──────────┬─────────────────────────────┬────────┬──────┐
-│ Severity │ Message                     │ Line   │ Rule │
-├──────────┼─────────────────────────────┼────────┼──────┤
-│ ● error  │ Unused variable 'foo'       │ 15:3   │ TS6133│
-│ ● warning│ Consider using const        │ 22:1   │ prefer-const│
-└──────────┴─────────────────────────────┴────────┴──────┘
-```
-
-### JSON
-```json
-{
-  "file": "src/app.ts",
-  "timestamp": "2024-01-15T10:30:00Z",
-  "issues": [...]
-}
-```
-
-### Plain
-```
-src/app.ts:15:3 - error - Unused variable 'foo' (TS6133)
-src/app.ts:22:1 - warning - Consider using const (prefer-const)
-```
-
-## Environment Variables
-
-- `AI_VALIDATOR_API_URL` - Override API URL
-- `AI_VALIDATOR_API_KEY` - Override API key
-- `AI_VALIDATOR_VERBOSE` - Enable verbose output
-
-## Integration with VS Code Extension
-
-The CLI shares validation cache and history with the VS Code extension. Validations performed in the CLI appear in the extension's history and vice versa.
 
 ## License
 

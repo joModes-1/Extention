@@ -50,9 +50,8 @@ export const SECRET_KEYS: (keyof CliConfig)[] = [
 ];
 
 export const defaultConfig: CliConfig = {
-  // Defaults to the same backend the shipping extension points at; override
-  // with `ai-validator config --set apiUrl=<url>` (e.g. your Railway URL).
-  apiUrl: 'https://extention-4ky7.onrender.com',
+  // Production API. Override with `villacode config --set apiUrl=<url>`.
+  apiUrl: 'https://upgrade-h1j0.onrender.com',
   defaultFormat: 'table',
   cacheEnabled: true,
   watchDebounceMs: 500,

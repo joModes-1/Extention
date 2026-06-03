@@ -2,7 +2,7 @@ import axios from 'axios';
 import { loadConfig } from '../utils/config.js';
 import { ValidationCache } from '../cache/ValidationCache.js';
 import { authManager } from '../auth/AuthManager.js';
-import { LocalAIClient } from './LocalAIClient.js';
+import { byokClient } from './aiMode.js';
 import { Issue, ValidationResult, Severity } from '../types/shared.js';
 
 // Re-export for the formatters/commands that import these from here.
@@ -81,18 +81,6 @@ export class ValidationClient {
     this.cache.clear();
   }
 
-  /**
-   * True when the user has configured BYOK (their own provider key) — the CLI
-   * then calls the provider directly, mirroring the extension's behaviour.
-   */
-  private byok(): LocalAIClient | null {
-    const cfg = loadConfig();
-    if (cfg.byokApiKey && cfg.byokApiKey.length > 10 && cfg.provider) {
-      return new LocalAIClient(cfg.provider, cfg.byokApiKey, cfg.model);
-    }
-    return null;
-  }
-
   async validateFile(
     content: string,
     fileName: string,
@@ -110,12 +98,14 @@ export class ValidationClient {
 
     let result: ValidationResult;
 
-    const local = this.byok();
+    const local = byokClient();
     if (local) {
-      // BYOK: call the user's provider directly (no backend, no credits).
+      // BYOK (not logged in): call the user's provider directly with the model
+      // they chose — no backend, no credits.
       const r = await local.validateLocally({ content, fileName, language, fileType: 'code' });
       result = { ...r, fileName };
     } else {
+      // Platform user: the backend/account assigns the model.
       result = await this.validateViaBackend(content, fileName, language, cfg.maxIssues, cfg.privacyMode);
     }
 
@@ -153,14 +143,18 @@ export class ValidationClient {
         { headers, timeout: 180000 },
       );
 
-      const data = response.data?.data ?? response.data;
+      // Response shape: { success, data: <envelope> }
+      // The worker wraps the ValidationResult as { success, result, creditsUsed }
+      // (apps/worker/src/worker.ts), so unwrap one more level when present.
+      const envelope = response.data?.data ?? response.data;
+      const vr = envelope?.result ?? envelope;
       return {
-        issues: (data?.issues ?? []) as Issue[],
+        issues: (vr?.issues ?? []) as Issue[],
         fileName,
         timestamp: new Date().toISOString(),
-        duration: data?.duration ?? 0,
-        stats: data?.stats,
-        metadata: data?.metadata ?? {},
+        duration: vr?.duration ?? 0,
+        stats: vr?.stats,
+        metadata: vr?.metadata ?? {},
       };
     } catch (error) {
       throw normalizeAxiosError(error, 'Validation');

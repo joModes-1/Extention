@@ -1,48 +1,61 @@
 {
-  "name": "@ai-validator/cli",
+  "name": "villacode",
   "version": "1.0.0",
-  "description": "AI-powered code validator CLI - validate code from your terminal",
+  "description": "Villa AI — an AI code reviewer in your terminal. Ask it to review files, your project, or git changes in plain language.",
   "main": "dist/index.js",
-  "types": "dist/index.d.ts",
   "bin": {
-    "ai-validator": "./dist/index.js",
-    "av": "./dist/index.js"
+    "villacode": "./dist/index.js"
   },
+  "files": [
+    "dist/index.js",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
-    "build": "tsx esbuild.mjs",
-    "dev": "tsx esbuild.mjs --watch",
+    "build": "node esbuild.mjs",
+    "build:prod": "node esbuild.mjs --production",
+    "dev": "node esbuild.mjs --watch",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "clean": "rimraf dist"
-  },
-  "dependencies": {
-    "commander": "^12.0.0",
-    "chalk": "^5.3.0",
-    "ora": "^8.0.1",
-    "inquirer": "^9.2.12",
-    "axios": "^1.6.2",
-    "chokidar": "^3.5.3",
-    "@ai-validator/shared": "workspace:*"
+    "clean": "rimraf dist",
+    "prepublishOnly": "node esbuild.mjs --production"
   },
   "devDependencies": {
-    "@types/node": "^20.10.0",
     "@types/inquirer": "^9.0.7",
+    "@types/node": "^20.10.0",
+    "axios": "^1.6.2",
+    "chalk": "^5.3.0",
+    "chokidar": "^3.5.3",
+    "commander": "^12.0.0",
     "esbuild": "^0.19.8",
+    "inquirer": "^9.2.12",
+    "ora": "^8.0.1",
+    "rimraf": "^5.0.5",
     "tsx": "^4.7.0",
-    "typescript": "^5.3.0",
-    "rimraf": "^5.0.5"
+    "typescript": "^5.3.0"
   },
   "engines": {
     "node": ">=18.0.0"
   },
   "keywords": [
     "ai",
-    "validator",
     "code-review",
     "cli",
-    "typescript",
-    "eslint"
+    "chatbot",
+    "validator",
+    "openrouter",
+    "villa",
+    "villacode"
   ],
-  "author": "AI Validator Team",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joModes-2/extension-upgrade.git",
+    "directory": "apps/cli"
+  },
+  "homepage": "https://villacode.site",
+  "bugs": {
+    "url": "https://github.com/joModes-2/extension-upgrade/issues"
+  },
+  "author": "Villa AI",
   "license": "MIT"
 }

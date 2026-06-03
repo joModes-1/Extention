@@ -1,5 +1,9 @@
 #!/usr/bin/env node
 
+// Quiet the noisy Node deprecation warnings (e.g. DEP0169 url.parse from deps)
+// so they don't interleave with the chatbot's output.
+(process as any).noDeprecation = true;
+
 import { Command } from 'commander';
 import { validateCommand } from './commands/validate.js';
 import { chatCommand } from './commands/chat.js';

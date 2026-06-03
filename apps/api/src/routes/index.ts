@@ -7,6 +7,7 @@ import healthRoutes from './health';
 import adminRoutes from './admin';
 import modelProvidersRoutes from './modelProviders';
 import planRoutes from './plan';
+import agentRoutes from './agent';
 import { config } from '../config';
 import { createGitHubPRReviewer } from '../integrations/github-pr-review';
 import { prValidateBridge } from '../integrations/pr-validate-bridge';
@@ -50,6 +51,9 @@ export function setupRoutes(app: Express): void {
 
   // Plan routes
   app.use(`${apiPrefix}/plan`, planRoutes);
+
+  // Agent routes (CLI chatbot request routing)
+  app.use(`${apiPrefix}/agent`, agentRoutes);
 
   // Admin routes
   app.use(`${apiPrefix}/admin`, adminRoutes);

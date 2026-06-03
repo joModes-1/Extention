@@ -107,7 +107,7 @@ function locateBlock(
   return best
 }
 
-export const prValidateBridge: ValidateFn = async ({ path, content }) => {
+export const prValidateBridge: ValidateFn = async ({ path, content, changedLines }) => {
   const result = await orchestrateValidation({
     content,
     fileName: path,
@@ -130,23 +130,24 @@ export const prValidateBridge: ValidateFn = async ({ path, content }) => {
     let suggestion: string | undefined
 
     if (typeof replacement === 'string' && replacement.length > 0) {
-      // Re-anchor to where existingCode ACTUALLY appears in the file. This
-      // fixes both failure modes: (a) the comment landing on the wrong line,
-      // and (b) the suggestion block matching the displayed line (which makes
-      // GitHub grey out "Apply suggestion" as "no changes were made").
       if (existingCode && existingCode.trim()) {
         const loc = locateBlock(content, existingCode, line)
         if (loc) {
-          line = loc.start
-          endLine = loc.end
-          // Now that locateBlock matches trim-insensitively, the AI's quoted
-          // indentation may not match the file's. Reindent the replacement to
-          // the anchored line's real indentation so the committed suggestion
-          // keeps the file's formatting (and so our equality check below
-          // compares like-for-like against the real source).
-          const fileLines = content.split('\n')
-          const targetIndent = leadingWs(fileLines[line - 1] ?? '')
-          replacement = reindentBlock(replacement, targetIndent)
+          // Only move the anchor if the re-anchored line is actually in the
+          // diff. If locateBlock found the code but it's on an unchanged line
+          // outside the diff hunks, stay on the AI's original (in-diff) line
+          // so the comment is still visible — just without a suggestion block.
+          const anchorInDiff =
+            changedLines.length === 0 || changedLines.includes(loc.start)
+          if (anchorInDiff) {
+            line = loc.start
+            endLine = loc.end
+            const fileLines = content.split('\n')
+            const targetIndent = leadingWs(fileLines[line - 1] ?? '')
+            replacement = reindentBlock(replacement, targetIndent)
+          }
+          // If anchor is off-diff we fall through with the original line and
+          // drop the suggestion below (currentSource won't match).
         }
       }
       // Only attach the ```suggestion``` block when it genuinely differs from
@@ -157,12 +158,10 @@ export const prValidateBridge: ValidateFn = async ({ path, content }) => {
       }
     }
 
-    // NOTE: we deliberately do NOT filter on changed/added lines here. GitHub
-    // allows comments and suggestions on any line within a diff hunk —
-    // including context lines (e.g. a typo on an unchanged line shown in the
-    // hunk). The pipeline applies the authoritative `range.lines` filter
-    // (added + context) after this, so pre-filtering to added-only here just
-    // silently dropped valid context-line suggestions.
+    // Drop findings whose line is entirely outside the diff — GitHub rejects
+    // the whole review if any comment is off-diff. Context lines (unchanged
+    // lines visible in the hunk) are included in changedLines by the pipeline.
+    if (changedLines.length > 0 && !changedLines.includes(line)) continue
 
     findings.push({
       id: issue.id,

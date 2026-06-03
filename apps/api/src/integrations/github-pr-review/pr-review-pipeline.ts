@@ -141,7 +141,9 @@ export async function runPRReview(
     }
 
     const range = extractCommentableLines(file.patch)
-    const changedLines = Array.from(range.added).sort((a, b) => a - b)
+    // Pass ALL commentable lines (added + context) to the bridge so it can
+    // anchor findings to any line visible in the diff hunk, not just added ones.
+    const changedLines = Array.from(range.lines).sort((a, b) => a - b)
 
     let raw: PRReviewFinding[]
     try {

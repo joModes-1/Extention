@@ -312,6 +312,44 @@ console.log('CASE 7 — commentable lines come from a real diff patch:')
   check('suggestion attached with === fix', findings[0]?.suggestion === '  if (a === b) return []', JSON.stringify(findings[0]?.suggestion))
 }
 
+// ─────────────────────────────────────────────────────────────────────────
+// CASE 8 — THE PR #3 SCENARIO: explanation-only finding (NO improvedCode), AI
+// reports a wrong line (an import line that is in the diff), but quotes the real
+// buggy body line in existingCode/problemCode. Must re-anchor to the real line
+// with a PLAIN comment — NOT misanchor onto the import line.
+// ─────────────────────────────────────────────────────────────────────────
+console.log('CASE 8 — PR #3: comment-only finding re-anchors instead of misanchoring:')
+{
+  const content = [
+    'import React from "react"',                              // 1 (in diff)
+    'import { Box, Text } from "ink"',                        // 2 (in diff)
+    '',                                                        // 3
+    'export const ActionButtons = ({ config, mode }) => {',  // 4
+    '  if (config.enableButtons) {',                          // 5 (real bug line, in diff)
+    '    return <Box />',                                      // 6
+    '  }',                                                     // 7
+    '  return null',                                          // 8
+    '}',                                                       // 9
+  ].join('\n')
+
+  // No suggestedFix at all — the validator instead surfaces top-level
+  // existingCode/problemCode (as it now does). AI mislabeled the line as 2.
+  const issue: any = {
+    id: 'pr3-1',
+    message: 'Directly accesses config.enableButtons without a default — crashes if config is undefined',
+    severity: 'critical',
+    range: { startLine: 2, startCol: 1, endLine: 2, endCol: 1 }, // WRONG (import line)
+    existingCode: '  if (config.enableButtons) {',               // AI's verbatim quote
+    problemCode: 'import { Box, Text } from "ink"',              // drifted slice (would misanchor)
+  }
+  const changedLines = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+  const findings = mapIssuesToFindings([issue], content, changedLines)
+
+  check('one finding produced', findings.length === 1)
+  check('re-anchored to the REAL bug line 5 (not import line 2)', findings[0]?.line === 5, `line=${findings[0]?.line}`)
+  check('plain comment (no fix → no suggestion)', findings[0]?.suggestion === undefined)
+}
+
 console.log('\n══════════════════════════════════════════════════════════════')
 console.log(` RESULT: ${pass} passed, ${fail} failed`)
 console.log('══════════════════════════════════════════════════════════════\n')

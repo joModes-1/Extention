@@ -268,6 +268,12 @@ class AnthropicClaudeValidator extends Validator {
       },
       confidence: issue.confidence ?? 0.8,
       problemCode,
+      // Surface the AI's VERBATIM quote of the buggy code at the top level,
+      // independent of whether a fix (improvedCode) exists. The PR bridge uses
+      // this to re-anchor the comment to where the code actually lives — even
+      // for explanation-only findings with no suggestion. Without this, a
+      // comment-only finding falls back to the AI's drifted line and misanchors.
+      existingCode: issue.existingCode || problemCode,
       // Populate suggestedFix.replacement so the GitHub PR bridge can render a
       // clickable "Apply suggestion" block. improvedCode is the verbatim
       // replacement for lines startLine..endLine. We only attach it when the

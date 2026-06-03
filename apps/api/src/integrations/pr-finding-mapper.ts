@@ -160,7 +160,15 @@ export function mapIssuesToFindings(
     let line = aiLine
     let endLine = aiEndLine
     const replacement = issue.suggestedFix?.replacement
-    const existingCode = (issue.suggestedFix as { existingCode?: string } | undefined)?.existingCode
+    // Re-anchoring is DECOUPLED from having a fix: use the AI's verbatim quote
+    // wherever it lives — inside suggestedFix (when there's a fix), or the
+    // top-level existingCode/problemCode the validator now always emits. This
+    // lets explanation-only findings (no improvedCode) still anchor to the
+    // real line instead of the AI's drifted one.
+    const existingCode =
+      (issue.suggestedFix as { existingCode?: string } | undefined)?.existingCode ??
+      (issue as { existingCode?: string }).existingCode ??
+      (issue as { problemCode?: string }).problemCode
     let suggestion: string | undefined
 
     const located =

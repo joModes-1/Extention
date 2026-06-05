@@ -11,6 +11,7 @@ import agentRoutes from './agent';
 import { config } from '../config';
 import { createGitHubPRReviewer } from '../integrations/github-pr-review';
 import { prValidateBridge } from '../integrations/pr-validate-bridge';
+import { autofixRouter } from '../integrations/autofix';
 
 export function setupRoutes(app: Express): void {
   const apiPrefix = `/api/${config.api.version}`;
@@ -58,6 +59,9 @@ export function setupRoutes(app: Express): void {
   // Admin routes
   app.use(`${apiPrefix}/admin`, adminRoutes);
 
+  // Autofix routes — Cline-powered AI edit pipeline
+  app.use(`${apiPrefix}/autofix`, autofixRouter);
+
 
   // API documentation
   app.get(`${apiPrefix}`, (req, res) => {
@@ -100,6 +104,14 @@ export function setupRoutes(app: Express): void {
           recentValidations: `GET ${apiPrefix}/admin/validations/recent`,
           validationDetails: `GET ${apiPrefix}/admin/validations/:id`,
           analytics: `GET ${apiPrefix}/admin/analytics/usage`
+        },
+        autofix: {
+          start: `POST ${apiPrefix}/autofix`,
+          status: `GET ${apiPrefix}/autofix/:taskId/status`,
+          diff: `GET ${apiPrefix}/autofix/:taskId/diff`,
+          snapshot: `GET ${apiPrefix}/autofix/:taskId/snapshot`,
+          accept: `POST ${apiPrefix}/autofix/:taskId/accept`,
+          reject: `POST ${apiPrefix}/autofix/:taskId/reject`,
         }
       }
     });

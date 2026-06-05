@@ -1,0 +1,11 @@
+{
+  "backgroundEditEnabled": true,
+  "autoApprovalSettings": {
+    "actions": {
+      "editFiles": true,
+      "editFilesExternally": true,
+      "readFiles": true,
+      "readFilesExternally": true
+    }
+  }
+}

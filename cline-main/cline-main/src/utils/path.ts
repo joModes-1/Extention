@@ -103,9 +103,12 @@ export function getReadablePath(cwd: string, relPath?: string): string {
 }
 
 // Returns the path of the first workspace directory, or the defaultCwdPath if there is no workspace open.
+// NOTE: Read index 0 without mutating. The array is the same reference as
+// HostProvider.overriddenWorkspacePaths — .shift() permanently empties the global
+// override and breaks every subsequent isLocatedInWorkspace() check.
 export async function getCwd(defaultCwd = ""): Promise<string> {
 	const workspacePaths = await HostProvider.workspace.getWorkspacePaths({})
-	return workspacePaths.paths.shift() || defaultCwd
+	return workspacePaths.paths[0] || defaultCwd
 }
 
 export function getDesktopDir() {

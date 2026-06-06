@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type IRouter } from 'express';
 import { sign, verify, type Secret, type SignOptions } from 'jsonwebtoken';
 import crypto from 'crypto';
 import { z } from 'zod';
@@ -13,7 +13,7 @@ import { hashApiKey, generateApiKey } from '../utils/crypto';
 import { CreditService } from '../services/CreditService';
 import { EmailService } from '../services/EmailService';
 
-const router = Router();
+const router: IRouter = Router();
 
 const updateProfileSchema = z.object({
   name: z.string().min(1).max(80)

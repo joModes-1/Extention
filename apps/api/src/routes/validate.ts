@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type IRouter } from 'express';
 import { z } from 'zod';
 import * as fs from 'fs/promises';
 import * as path from 'path';
@@ -30,7 +30,7 @@ import { validationStreamManager } from '../services/ValidationStreamManager';
 import { StreamingService } from '../services/StreamingService';
 import { userConcurrencyService } from '../services/UserConcurrencyService';
 
-const router = Router();
+const router: IRouter = Router();
 
 const execFileAsync = promisify(execFile);
 

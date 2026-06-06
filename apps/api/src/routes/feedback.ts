@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type IRouter } from 'express';
 import { z } from 'zod';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { validateRequest } from '../middleware/validation';
@@ -7,7 +7,7 @@ import { ValidationResult } from '../models/ValidationResult';
 import { AppError } from '../middleware/errorHandler';
 import { EmailService } from '../services/EmailService';
 
-const router = Router();
+const router: IRouter = Router();
 
 // Report an issue — sends an email to the admin inbox
 const reportSchema = z.object({

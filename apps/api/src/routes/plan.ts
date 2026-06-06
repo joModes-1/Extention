@@ -1,4 +1,4 @@
-import { Router, type Request, type Response } from 'express';
+import { Router, type IRouter, type Request, type Response } from 'express';
 import crypto from 'crypto';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { CreditService } from '../services/CreditService';
@@ -9,7 +9,7 @@ import { UserPlan } from '@ai-validator/shared/types';
 import { PLAN_CONFIG, PUBLIC_PLANS, getPlanInfo } from '../config/plans';
 import { logger } from '../config/logger';
 
-const router = Router();
+const router: IRouter = Router();
 
 const PLAN_PRICES: Partial<Record<UserPlan, number>> = {
   [UserPlan.PRO]: 10

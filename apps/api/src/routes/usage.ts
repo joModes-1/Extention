@@ -1,10 +1,10 @@
-import { Router } from 'express';
+import { Router, type IRouter } from 'express';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { Validation } from '../models/Validation';
 import { config } from '../config';
 import { CreditService } from '../services/CreditService';
 
-const router = Router();
+const router: IRouter = Router();
 
 // Get current usage
 router.get('/', authenticate, async (req: AuthRequest, res, next) => {

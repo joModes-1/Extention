@@ -1,11 +1,11 @@
-import { Router } from 'express';
+import { Router, type IRouter } from 'express';
 import { z } from 'zod';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { validateRequest } from '../middleware/validation';
 import { AppError } from '../middleware/errorHandler';
 import { ModelProvider } from '../models/ModelProvider';
 
-const router = Router();
+const router: IRouter = Router();
 
 const ProviderSchema = z.object({
   provider: z.enum(['openai', 'anthropic', 'google', 'azure', 'openrouter', 'custom']),

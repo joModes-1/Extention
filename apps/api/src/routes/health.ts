@@ -1,8 +1,8 @@
-import { Router } from 'express';
+import { Router, type IRouter } from 'express';
 import { config } from '../config';
 import { connectDatabase } from '../config/database';
 
-const router = Router();
+const router: IRouter = Router();
 
 interface HealthStatus {
   status: 'healthy' | 'degraded' | 'unhealthy';

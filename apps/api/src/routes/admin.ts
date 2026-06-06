@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type IRouter } from 'express';
 import { Validation } from '../models/Validation';
 import { ValidationResult } from '../models/ValidationResult';
 import { User } from '../models/User';
@@ -9,7 +9,7 @@ import { CreditService } from '../services/CreditService';
 import { UserPlan, UserRole } from '@ai-validator/shared/types';
 import { logger } from '../config/logger';
 
-const router = Router();
+const router: IRouter = Router();
 
 // All admin routes require auth + admin role
 router.use(authenticate, requireAdmin);

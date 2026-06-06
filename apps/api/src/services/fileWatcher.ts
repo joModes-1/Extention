@@ -115,7 +115,7 @@ export class FileWatcherService extends EventEmitter {
       // Track watched paths
       const watched = this.watcher.getWatched();
       for (const dir in watched) {
-        watched[dir].forEach(file => {
+        watched[dir].forEach((file: string) => {
           this.watchedPaths.add(path.join(dir, file));
         });
       }

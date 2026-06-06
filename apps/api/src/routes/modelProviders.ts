@@ -5,7 +5,7 @@ import { validateRequest } from '../middleware/validation';
 import { AppError } from '../middleware/errorHandler';
 import { ModelProvider } from '../models/ModelProvider';
 
-const router: ReturnType<typeof Router> = Router();
+const router = Router();
 
 const ProviderSchema = z.object({
   provider: z.enum(['openai', 'anthropic', 'google', 'azure', 'openrouter', 'custom']),

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { config } from '../config';
 import { connectDatabase } from '../config/database';
 
-const router: ReturnType<typeof Router> = Router();
+const router = Router();
 
 interface HealthStatus {
   status: 'healthy' | 'degraded' | 'unhealthy';

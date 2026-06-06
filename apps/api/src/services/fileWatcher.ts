@@ -1,4 +1,3 @@
-import type { FSWatcher } from 'chokidar';
 import * as path from 'path';
 import * as fs from 'fs/promises';
 import { EventEmitter } from 'events';
@@ -34,7 +33,7 @@ export interface WatcherConfig {
  * Monitors file system changes for auto-validation
  */
 export class FileWatcherService extends EventEmitter {
-  private watcher: FSWatcher | null = null;
+  private watcher: any = null;
   private isWatching: boolean = false;
   private watchedPaths: Set<string> = new Set();
   private changeQueue: FileChangeEvent[] = [];

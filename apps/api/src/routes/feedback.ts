@@ -7,7 +7,7 @@ import { ValidationResult } from '../models/ValidationResult';
 import { AppError } from '../middleware/errorHandler';
 import { EmailService } from '../services/EmailService';
 
-const router: ReturnType<typeof Router> = Router();
+const router = Router();
 
 // Report an issue — sends an email to the admin inbox
 const reportSchema = z.object({

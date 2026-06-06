@@ -30,7 +30,7 @@ import { validationStreamManager } from '../services/ValidationStreamManager';
 import { StreamingService } from '../services/StreamingService';
 import { userConcurrencyService } from '../services/UserConcurrencyService';
 
-const router: ReturnType<typeof Router> = Router();
+const router = Router();
 
 const execFileAsync = promisify(execFile);
 

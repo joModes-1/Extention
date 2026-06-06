@@ -9,7 +9,7 @@ import { UserPlan } from '@ai-validator/shared/types';
 import { PLAN_CONFIG, PUBLIC_PLANS, getPlanInfo } from '../config/plans';
 import { logger } from '../config/logger';
 
-const router: ReturnType<typeof Router> = Router();
+const router = Router();
 
 const PLAN_PRICES: Partial<Record<UserPlan, number>> = {
   [UserPlan.PRO]: 10

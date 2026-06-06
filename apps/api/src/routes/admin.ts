@@ -9,7 +9,7 @@ import { CreditService } from '../services/CreditService';
 import { UserPlan, UserRole } from '@ai-validator/shared/types';
 import { logger } from '../config/logger';
 
-const router: ReturnType<typeof Router> = Router();
+const router = Router();
 
 // All admin routes require auth + admin role
 router.use(authenticate, requireAdmin);

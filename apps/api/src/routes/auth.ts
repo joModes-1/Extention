@@ -13,7 +13,7 @@ import { hashApiKey, generateApiKey } from '../utils/crypto';
 import { CreditService } from '../services/CreditService';
 import { EmailService } from '../services/EmailService';
 
-const router: ReturnType<typeof Router> = Router();
+const router = Router();
 
 const updateProfileSchema = z.object({
   name: z.string().min(1).max(80)

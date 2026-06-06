@@ -4,7 +4,7 @@ import { Validation } from '../models/Validation';
 import { config } from '../config';
 import { CreditService } from '../services/CreditService';
 
-const router: ReturnType<typeof Router> = Router();
+const router = Router();
 
 // Get current usage
 router.get('/', authenticate, async (req: AuthRequest, res, next) => {

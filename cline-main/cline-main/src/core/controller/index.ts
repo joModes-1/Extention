@@ -233,6 +233,7 @@ export class Controller {
 		files?: string[],
 		historyItem?: HistoryItem,
 		taskSettings?: Partial<Settings>,
+		cwdOverride?: string,
 	) {
 		// Fire-and-forget: We intentionally don't await fetchRemoteConfig here.
 		// Remote config is already fetched in startRemoteConfigTimer() which runs in the constructor,
@@ -271,12 +272,17 @@ export class Controller {
 		}
 
 		// Initialize and persist the workspace manager (multi-root or single-root) with telemetry + fallback
+		if (cwdOverride) {
+			HostProvider.overrideWorkspacePaths([cwdOverride])
+		}
 		this.workspaceManager = await setupWorkspaceManager({
 			stateManager: this.stateManager,
-			detectRoots: detectWorkspaceRoots,
+			detectRoots: cwdOverride
+				? async () => [{ path: cwdOverride, vcs: "none" as any, isPrimary: true }]
+				: detectWorkspaceRoots,
 		})
 
-		const cwd = this.workspaceManager?.getPrimaryRoot()?.path || (await getCwd(getDesktopDir()))
+		const cwd = cwdOverride || this.workspaceManager?.getPrimaryRoot()?.path || (await getCwd(getDesktopDir()))
 
 		const taskId = historyItem?.id || Date.now().toString()
 

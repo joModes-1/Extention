@@ -13,10 +13,12 @@ export interface IPendingPayment extends Document {
 
 const pendingPaymentSchema = new Schema<IPendingPayment>(
   {
-    userId: { type: String, required: true, index: true },
+    userId: { type: String, required: true, index: true, ref: 'User' },
     targetPlan: { type: String, enum: Object.values(UserPlan), required: true },
     orderTrackingId: { type: String, required: true, unique: true, index: true },
-    amount: { type: Number, required: true },
+    // DI-01: stored as integer cents to avoid IEEE 754 rounding on monetary values.
+    // Writers must multiply by 100; readers divide by 100 for display.
+    amount: { type: Number, required: true, validate: { validator: Number.isInteger, message: 'amount must be integer cents' } },
     currency: { type: String, default: 'USD' },
     paidAt: { type: Date }
   },
@@ -25,7 +27,12 @@ const pendingPaymentSchema = new Schema<IPendingPayment>(
   }
 );
 
-// Auto-expire documents after 24 hours
-pendingPaymentSchema.index({ createdAt: 1 }, { expireAfterSeconds: 86400 });
+// Auto-expire documents after 72 hours (DI-06).
+// 24h was too short — PesaPal IPN delivery is not guaranteed within 24h.
+// A late IPN after TTL expiry means the user paid but was never upgraded.
+// NOTE: to apply this change on an existing collection you must drop the old index:
+//   db.pendingpayments.dropIndex("createdAt_1")
+// Mongoose will recreate it at next startup with the new TTL.
+pendingPaymentSchema.index({ createdAt: 1 }, { expireAfterSeconds: 259200 });
 
 export const PendingPayment = model<IPendingPayment>('PendingPayment', pendingPaymentSchema);

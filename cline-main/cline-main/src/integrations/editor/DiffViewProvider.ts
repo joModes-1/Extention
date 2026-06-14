@@ -352,7 +352,10 @@ export abstract class DiffViewProvider {
 			}
 		}
 
-		await this.saveDocument()
+		const saveResult = await this.saveDocument()
+		if (saveResult === false) {
+			throw new Error(`Failed to save changes to ${this.absolutePath}: saveDocument() returned false`)
+		}
 		// get text after save in case there is any auto-formatting done by the editor
 		const postSaveContent = (await this.getDocumentText()) || ""
 

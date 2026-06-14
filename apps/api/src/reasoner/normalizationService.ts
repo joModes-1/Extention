@@ -1235,15 +1235,12 @@ export class NormalizationService {
    * @param validatorResults - The raw output from the static analysis validators.
    * @returns A list of normalized issues and the updated project graph.
    */
+  // STUB (D-02): normalizedIssues is real; `graph` is a placeholder object whose
+  // symbols are always 'placeholder_symbol'. AI reasoning rules that depend on
+  // graph.symbols or graph.hasDirectDbAccessFromApi never fire as a result.
   async normalizeAndBuildGraph(validatorResults: any[]): Promise<{ normalizedIssues: any[], graph: any }> {
-    console.log('🧠 [Normalizer] Normalizing issues and building project graph...');
-
     const normalizedIssues = this.normalizeIssues(validatorResults);
     const graph = this.updateProjectGraph(normalizedIssues);
-
-    console.log(`   📊 Normalized ${normalizedIssues.length} issues`);
-    console.log('   ✅ Project graph updated');
-
     return { normalizedIssues, graph };
   }
 

@@ -138,7 +138,8 @@ router.get('/users', async (req, res) => {
     const offset = parseInt(req.query.offset as string) || 0;
 
     const [users, total] = await Promise.all([
-      User.find({}).select('-password -apiKeyHashes -apiKeys').sort({ createdAt: -1 }).skip(offset).limit(limit),
+      // Exclude sensitive credential fields from admin response (S-32).
+      User.find({}).select('-password -apiKeyHashes -apiKeys -emailVerificationCode -emailVerificationExpiry').sort({ createdAt: -1 }).skip(offset).limit(limit),
       User.countDocuments()
     ]);
 

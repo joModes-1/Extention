@@ -76,6 +76,11 @@ export class QueueService {
     // immediately. Without this, save() writes the job with no nextRunAt and it
     // sits in MongoDB forever — Agenda only dequeues jobs where nextRunAt <= now.
     job.schedule(new Date());
+    // Retry config (A-P2-03): Agenda has NO BullMQ-style attempts()/backoff()
+    // builder methods — calling them throws. Instead we carry retry settings in
+    // job data; the worker reads maxRetries and reschedules on transient failure.
+    (job.attrs.data as any).maxRetries = 3;
+    (job.attrs.data as any).retryDelayMs = 5000;
     await job.save();
     logger.info(`[QueueService] Job queued ${data.requestId}`);
     return job;
@@ -137,7 +142,16 @@ export class QueueService {
    * Get queue statistics
    */
   async getQueueStats(): Promise<{ waiting: number; active: number; completed: number; failed: number }> {
-    const jobs = await this.agenda.jobs({});
+    // Limit to jobs from the last 24 h — an unbounded query scans the entire
+    // agendaJobs collection which grows indefinitely without cleanup (A-P2-04).
+    const since = new Date(Date.now() - 24 * 3600 * 1000);
+    const jobs = await this.agenda.jobs({
+      $or: [
+        { nextRunAt: { $gte: since } },      // pending/active jobs
+        { lastFinishedAt: { $gte: since } },  // recently completed
+        { failedAt: { $gte: since } }         // recently failed
+      ]
+    } as any);
     const stats = { waiting: 0, active: 0, completed: 0, failed: 0 };
     for (const j of jobs) {
       if (j.attrs.failedAt) stats.failed++;
@@ -152,7 +166,9 @@ export class QueueService {
    * Clean up old jobs
    */
   async cleanup(): Promise<void> {
-    const cutoff = new Date(Date.now() - 24 * 3600 * 1000); // 24 hours
+    // L-07: 24h was too short — late-polling clients lose results before they
+    // can retrieve them. 7 days matches the refresh-token lifetime.
+    const cutoff = new Date(Date.now() - 7 * 24 * 3600 * 1000);
     await this.agenda.cancel({ lastFinishedAt: { $lt: cutoff } } as any);
   }
 }

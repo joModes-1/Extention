@@ -1,5 +1,6 @@
 import path from "node:path"
 import { setTimeout as setTimeoutPromise } from "node:timers/promises"
+import { Logger } from "@/shared/services/Logger"
 import type { ToolUse } from "@core/assistant-message"
 import { constructNewFileContent, getLineNumberFromCharIndex } from "@core/assistant-message/diff"
 import { formatResponse } from "@core/prompts/responses"
@@ -356,6 +357,19 @@ export class WriteToFileToolHandler implements IFullyManagedTool {
 			const { newProblemsMessage, userEdits, autoFormattingEdits, finalContent } =
 				await config.services.diffViewProvider.saveChanges()
 
+			// Guard: if finalContent is undefined, the save silently no-op'd
+			if (finalContent === undefined) {
+				throw new Error(
+					`File save did not persist for ${relPath}: saveChanges() returned undefined finalContent. ` +
+						`This usually means the diff view provider is misconfigured.`,
+				)
+			}
+
+			// Confirm the write landed on disk
+			Logger.info(
+				`[WriteToFileTool] ✓ Saved ${block.name} for ${relPath} (bytes=${finalContent.length})`,
+			)
+
 			// Reset consecutive mistake counter on successful file operation
 			config.taskState.consecutiveMistakeCount = 0
 
@@ -405,6 +419,8 @@ export class WriteToFileToolHandler implements IFullyManagedTool {
 			}
 			return formatResponse.fileEditWithoutUserChanges(relPath, autoFormattingEdits, finalContent, newProblemsMessage)
 		} catch (error) {
+			// Log exact error so we can diagnose the revert cause
+			Logger.error(`[WriteToFileTool] CATCH — reverting due to: ${error instanceof Error ? error.message : String(error)}`)
 			// Reset diff view on error
 			await config.services.diffViewProvider.revertChanges()
 			await config.services.diffViewProvider.reset()

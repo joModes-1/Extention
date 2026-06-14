@@ -42,7 +42,7 @@ export class HostProvider {
 			}),
 			openClineSidebarPanel: async (_?: any) => ({}),
 			saveOpenDocumentIfDirty: async (_?: any) => ({}),
-			getDiagnostics: async (_?: any) => ({ diagnostics: [] }),
+			getDiagnostics: async (_?: any) => ({ fileDiagnostics: [] }),
 			openProblemsPanel: async (_?: any) => ({}),
 			openInFileExplorerPanel: async (_?: any) => ({}),
 			openTerminalPanel: async (_?: any) => ({}),

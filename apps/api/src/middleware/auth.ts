@@ -29,12 +29,19 @@ export async function authenticate(
   let token: string | undefined;
   try {
     const authHeader = req.headers.authorization;
-    const queryToken = typeof req.query?.token === 'string' ? req.query.token : undefined;
-    // FIX: Properly extract Bearer token, handling edge cases
-    token = authHeader?.startsWith('Bearer ') 
-      ? authHeader.slice(7).trimStart() 
+    // SEC-P2-01: tokens in the URL leak into access/CDN logs, so we do NOT accept
+    // ?token= on state-changing requests. BUT Server-Sent Events (EventSource)
+    // cannot send an Authorization header — the ONLY way it can authenticate is a
+    // query param or cookie. So we allow ?token= for GET requests only (all SSE
+    // stream endpoints are GET). POST/PUT/DELETE still require header or cookie.
+    const queryToken =
+      req.method === 'GET' && typeof req.query?.token === 'string'
+        ? (req.query.token as string)
+        : undefined;
+    token = authHeader?.startsWith('Bearer ')
+      ? authHeader.slice(7).trimStart()
       : (req.cookies && typeof req.cookies === 'object' ? req.cookies.accessToken : undefined)
-      || queryToken; // Support token in query param for SSE
+        || queryToken;
     // FIX: Handle x-api-key as string or string[]
     const rawApiKey = req.headers['x-api-key'];
     const apiKey = Array.isArray(rawApiKey) ? rawApiKey[0] : (rawApiKey as string | undefined);
@@ -45,15 +52,21 @@ export async function authenticate(
       const { hashApiKey } = await import('../utils/crypto');
       const hashedKey = hashApiKey(apiKey);
       
-      // FIX: Handle both legacy string array and new object format with metadata
-      const user = await User.findOne({
-        $or: [
-          // Legacy: plaintext in apiKeys array (will be migrated)
-          { apiKeys: apiKey },
-          // New format: query subdocument array using $elemMatch
-          { apiKeyHashes: { $elemMatch: { hash: hashedKey, revokedAt: { $exists: false } } } }
-        ]
-      });
+      // Migration gate (S-03):
+      // - While LEGACY_API_KEYS_MIGRATED is unset: query BOTH arrays so existing
+      //   plaintext keys keep working during the migration window.
+      // - After running scripts/migrate-api-keys.ts and confirming all users are
+      //   migrated, set LEGACY_API_KEYS_MIGRATED=true to drop the plaintext branch.
+      const legacyMigrated = process.env.LEGACY_API_KEYS_MIGRATED === 'true';
+      const query = legacyMigrated
+        ? { apiKeyHashes: { $elemMatch: { hash: hashedKey, revokedAt: { $exists: false } } } }
+        : {
+            $or: [
+              { apiKeys: apiKey },   // legacy plaintext — safe to drop after migration
+              { apiKeyHashes: { $elemMatch: { hash: hashedKey, revokedAt: { $exists: false } } } }
+            ]
+          };
+      const user = await User.findOne(query);
       
       if (user) {
         // FIX: Check user status is active

@@ -64,8 +64,8 @@ router.post('/', authenticate, validateRequest(feedbackSchema), async (req: Auth
         issueId,
         accepted,
         rating,
-        comment,
-        timestamp: new Date()
+        comment
+        // timestamp removed — createdAt/updatedAt handled by timestamps:true (DI-P2-01)
       },
       { upsert: true, new: true }
     );
@@ -79,34 +79,18 @@ router.post('/', authenticate, validateRequest(feedbackSchema), async (req: Auth
   }
 });
 
-// Get feedback for an issue
-router.get('/:issueId', authenticate, async (req: AuthRequest, res, next) => {
-  try {
-    const { issueId } = req.params;
-
-    const feedback = await Feedback.findOne({
-      userId: req.user!.id,
-      issueId
-    });
-
-    res.json({
-      success: true,
-      data: { feedback }
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
 // Get user's feedback history
 router.get('/', authenticate, async (req: AuthRequest, res, next) => {
   try {
-    const { limit = 100, offset = 0 } = req.query;
+    // A-14: cap limit to prevent unbounded result sets.
+    const rawLimit  = Math.min(Math.max(1, Number(req.query.limit)  || 100), 500);
+    const rawOffset = Math.max(0, Number(req.query.offset) || 0);
+    const { limit, offset } = { limit: rawLimit, offset: rawOffset };
 
     const feedbacks = await Feedback.find({
       userId: req.user!.id
     })
-      .sort({ timestamp: -1 })
+      .sort({ createdAt: -1 })
       .limit(Number(limit))
       .skip(Number(offset));
 
@@ -128,7 +112,9 @@ router.get('/', authenticate, async (req: AuthRequest, res, next) => {
   }
 });
 
-// Get feedback statistics
+// IMPORTANT: /stats/summary MUST be registered before /:issueId.
+// Express matches routes in registration order; putting /:issueId first would
+// capture "stats" as the issueId param and return 404 instead of summary stats.
 router.get('/stats/summary', authenticate, async (req: AuthRequest, res, next) => {
   try {
     const stats = await Feedback.aggregate([
@@ -157,6 +143,25 @@ router.get('/stats/summary', authenticate, async (req: AuthRequest, res, next) =
         ...result,
         acceptanceRate: result.total > 0 ? result.accepted / result.total : 0
       }
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Get feedback for a specific issue — registered AFTER /stats/summary to avoid shadowing it.
+router.get('/:issueId', authenticate, async (req: AuthRequest, res, next) => {
+  try {
+    const { issueId } = req.params;
+
+    const feedback = await Feedback.findOne({
+      userId: req.user!.id,
+      issueId
+    });
+
+    res.json({
+      success: true,
+      data: { feedback }
     });
   } catch (error) {
     next(error);

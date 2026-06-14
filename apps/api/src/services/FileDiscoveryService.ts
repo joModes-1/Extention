@@ -423,8 +423,7 @@ export class FileDiscoveryService {
     await this.scanDirectory(workspaceRoot, '', files, largeFiles, languages, {
       excludePatterns,
       maxFileSizeBytes,
-      maxFiles,
-      currentCount: 0
+      maxFiles
     });
 
     const totalLines = files.reduce((sum, f) => sum + f.lineCount, 0);
@@ -516,10 +515,12 @@ export class FileDiscoveryService {
       excludePatterns: string[];
       maxFileSizeBytes: number;
       maxFiles: number;
-      currentCount: number;
+      // currentCount removed (R-08): was a mutable field on a shared config object,
+      // unsafe under concurrent scans. Use files.length instead — it always reflects
+      // the exact count of discovered files without requiring mutation.
     }
   ): Promise<void> {
-    if (config.currentCount >= config.maxFiles) {
+    if (files.length >= config.maxFiles) {
       return;
     }
 
@@ -575,12 +576,11 @@ export class FileDiscoveryService {
           };
 
           files.push(discoveredFile);
-          config.currentCount++;
 
           // Track language counts
           languages.set(language, (languages.get(language) || 0) + 1);
 
-          if (config.currentCount >= config.maxFiles) {
+          if (files.length >= config.maxFiles) {
             logger.warn('[FileDiscovery] Max files limit reached', { maxFiles: config.maxFiles });
             return;
           }

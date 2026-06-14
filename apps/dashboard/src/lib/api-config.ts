@@ -6,8 +6,10 @@
 // API Base URL - configurable via environment variable
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
 
-// API Key - should be set via environment variable in production
-export const API_KEY = process.env.NEXT_PUBLIC_API_KEY || 'dashboard-key';
+// Dashboard authentication uses JWT cookies (set by Next.js API route handlers),
+// NOT an API key. This constant is kept for backward compatibility only.
+// The 'dashboard-key' fallback was removed — it was a committed known credential (S-28 / CF-05).
+export const API_KEY = process.env.NEXT_PUBLIC_API_KEY || '';
 
 // API Endpoints
 export const API_ENDPOINTS = {

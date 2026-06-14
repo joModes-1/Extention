@@ -12,10 +12,13 @@ export interface IDeviceFingerprint extends Document {
 }
 
 const DeviceFingerprintSchema: Schema = new Schema({
-  userId: { type: String, required: true, index: true },
+  userId: { type: String, required: true, index: true, ref: 'User' },
   deviceId: { type: String, required: true, index: true },
   ipAddress: { type: String, required: true },
   userAgent: { type: String },
+  // lastSeen was declared in IDeviceFingerprint but missing from the schema —
+  // writes to doc.lastSeen were silently discarded (DI-P1-01).
+  lastSeen: { type: Date, default: Date.now },
   isBlocked: { type: Boolean, default: false },
   blockReason: { type: String }
 }, {

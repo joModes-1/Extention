@@ -35,6 +35,7 @@ import * as path from 'path';
 import * as fs from 'fs/promises';
 import * as crypto from 'crypto';
 import { ModelProvider } from '../models/ModelProvider';
+import { decrypt as decryptKey } from '../utils/encryption';
 import { getWorkspaceGraphManager } from '../services/WorkspaceGraphManager';
 
 export interface OrchestrationOptions {
@@ -54,6 +55,7 @@ export interface OrchestrationOptions {
   selectionLineRange?: { startLine: number; endLine: number };
   source?: 'manual' | 'auto' | 'ai-generated' | 'human';
   aiTool?: 'windsurf' | 'cursor' | 'copilot' | 'other';
+  privacyMode?: 'local-only' | 'third-party-allowed' | 'enterprise';
   sequential?: boolean;
   chunkedMode?: boolean;
   multiFileMode?: boolean;
@@ -843,7 +845,7 @@ class EnhancedOrchestrator extends EventEmitter implements ValidationOrchestrato
         aiTool: change.aiTool,
         preferences: {
           maxIssues: 50,
-          privacyMode: 'third-party-allowed'
+          privacyMode: change.preferences?.privacyMode ?? 'third-party-allowed'
         }
       };
 
@@ -976,11 +978,8 @@ class EnhancedOrchestrator extends EventEmitter implements ValidationOrchestrato
   }
 }
 
-// Global instance
+// Single authoritative instance — validationOrchestrator alias removed (C-09/D-19).
 export const enhancedOrchestrator = new EnhancedOrchestrator();
-
-// Export for use in API routes (MVP: renamed from autoFixOrchestrator)
-export { enhancedOrchestrator as validationOrchestrator };
 
 export async function orchestrateValidation(
   options: OrchestrationOptions
@@ -1026,12 +1025,18 @@ export async function orchestrateValidation(
   }
   
   try {
-    const effectivePrivacyMode: 'third-party-allowed' = 'third-party-allowed';
+    // Respect the user's privacy preference — 'local-only' must never send code to
+    // third-party AI providers. Previously this was hardcoded to 'third-party-allowed'
+    // regardless of what the user chose (S-27 / L-01).
+    const effectivePrivacyMode: 'local-only' | 'third-party-allowed' | 'enterprise' =
+      options.privacyMode === 'local-only' ? 'local-only' : (options.privacyMode ?? 'third-party-allowed');
 
-    // 1. Redact sensitive data, then normalize whitespace
+    // 1. Redact sensitive data, then normalize whitespace.
+    // redactEmails: true — user code containing email addresses must not be forwarded
+    // to AI providers (SEC-P1-15).
     const { content: rawRedacted, redactionCount } = redactSensitiveData(
       options.content,
-      { redactEmails: false, redactPhones: true }
+      { redactEmails: true, redactPhones: true }
     );
     const redactedContent = normalizeBlankLines(rawRedacted);
 
@@ -1071,7 +1076,8 @@ export async function orchestrateValidation(
           provider = providers[0];
         }
         if (provider) {
-          storedApiKey = provider.apiKey;
+          // Decrypt the stored key — may be plaintext (legacy) or AES-256-GCM encrypted (S-07).
+          storedApiKey = decryptKey(provider.apiKey);
           storedModel = provider.defaultModel;
           storedProvider = provider.provider;
           storedBaseUrl = provider.baseUrl || (provider.provider === 'openrouter' ? 'https://openrouter.ai/api/v1' : undefined);
@@ -1691,7 +1697,10 @@ async function logValidation(
         
         // MAJOR FIX #27: Clear timeout in both race participants
         const insertWithTimeout = Promise.race([
-          ValidationResultModel.insertMany(resultDocs, { ordered: false })
+          // DI-09: ordered:false meant partial-batch failures were swallowed silently.
+          // Use ordered:true so the first failure throws and we can log and count it.
+          // Duplicate-key errors (11000) are caught below and treated as warnings.
+          ValidationResultModel.insertMany(resultDocs, { ordered: true })
             .then((docs: any) => {
               insertCompleted = true;
               clearInsertTimeout();

@@ -7,7 +7,13 @@ import { User } from '../models/User';
 import { Credit } from '../models/Credit';
 import { UserPlan } from '@ai-validator/shared/types';
 
-const TARGET_EMAIL = 'jomodes777@gmail.com';
+// Read target from env — never hardcode personal/production emails in source (SEC-P1-12).
+// Usage: TARGET_EMAIL=user@example.com npx ts-node src/scripts/reset-credits.ts
+const TARGET_EMAIL = (() => {
+  const e = process.env.TARGET_EMAIL;
+  if (!e) throw new Error('TARGET_EMAIL env var is required');
+  return e;
+})();
 const MONGO_URI = process.env.MONGODB_URI || '';
 console.log('Using URI:', MONGO_URI.substring(0, 40) + '...');
 

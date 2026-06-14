@@ -60,11 +60,12 @@ router.get('/', authenticate, async (req: AuthRequest, res, next) => {
 // Get usage history
 router.get('/history', authenticate, async (req: AuthRequest, res, next) => {
   try {
-    const { days = 30 } = req.query;
+    // A-15: cap days to prevent unbounded aggregate queries (max 365).
+    const days = Math.min(Math.max(1, Number(req.query.days) || 30), 365);
     const userId = req.user!.id;
 
     const startDate = new Date();
-    startDate.setDate(startDate.getDate() - Number(days));
+    startDate.setDate(startDate.getDate() - days);
 
     // Aggregate daily usage
     const history = await Validation.aggregate([

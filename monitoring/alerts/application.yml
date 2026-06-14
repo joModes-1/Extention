@@ -33,26 +33,28 @@ groups:
           summary: "High API error rate"
           description: "API error rate is above 5% (current: {{ $value }})"
 
-      # Worker Health
+      # Worker Health — AR-05: replaced bullmq_* metrics with Agenda/MongoDB counters.
+      # BullMQ was removed; the queue uses Agenda.js backed by MongoDB.
+      # Expose these custom metrics from the worker process via a /metrics endpoint.
       - alert: WorkerQueueBacklog
-        expr: bullmq_queue_waiting{queue="validation"} > 1000
+        expr: agenda_jobs_waiting{queue="ai-validation"} > 1000
         for: 10m
         labels:
           severity: warning
           service: worker
         annotations:
           summary: "Worker queue backlog"
-          description: "Validation queue has more than 1000 waiting jobs"
+          description: "Validation queue has more than 1000 waiting Agenda jobs"
 
       - alert: WorkerHighFailureRate
-        expr: rate(bullmq_job_failed_total[5m]) / rate(bullmq_job_completed_total[5m]) > 0.1
+        expr: rate(agenda_job_failed_total{name="ai-validation"}[5m]) / rate(agenda_job_completed_total{name="ai-validation"}[5m]) > 0.1
         for: 5m
         labels:
           severity: warning
           service: worker
         annotations:
           summary: "High worker failure rate"
-          description: "Worker job failure rate is above 10%"
+          description: "Agenda job failure rate is above 10%"
 
       # Database Health
       - alert: MongoDBDown
@@ -75,25 +77,8 @@ groups:
           summary: "MongoDB high connection usage"
           description: "MongoDB is using more than 80% of available connections"
 
-      - alert: RedisDown
-        expr: redis_up == 0
-        for: 2m
-        labels:
-          severity: critical
-          service: redis
-        annotations:
-          summary: "Redis is down"
-          description: "Redis instance {{ $labels.instance }} is down"
-
-      - alert: RedisHighMemory
-        expr: redis_memory_used_bytes / redis_memory_max_bytes > 0.9
-        for: 5m
-        labels:
-          severity: warning
-          service: redis
-        annotations:
-          summary: "Redis high memory usage"
-          description: "Redis is using more than 90% of max memory"
+      # Redis alerts removed — Redis is not used in this deployment.
+      # The cache layer is DiskCache (filesystem); the queue is Agenda/MongoDB.
 
       # Resource Alerts
       - alert: HighCPUUsage

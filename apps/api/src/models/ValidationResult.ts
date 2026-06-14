@@ -44,7 +44,8 @@ const validationResultSchema = new Schema<ValidationResultDocument>({
   validationId: {
     type: String,
     required: true,
-    index: true
+    index: true,
+    ref: 'Validation'
   },
   issueId: {
     type: String,

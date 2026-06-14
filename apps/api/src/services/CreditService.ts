@@ -76,7 +76,10 @@ export class CreditService {
 
   /**
    * Set the user's plan and top up their balance to the new plan's initial allotment
-   * if the new allotment is higher. Resets the monthly validation counter.
+   * if the new allotment is higher. Resets only the monthly counter.
+   *
+   * NOTE: totalUsed is intentionally NOT reset — it is a cumulative lifetime counter
+   * used for billing history. Resetting it on plan change destroys the audit trail (DI-P0-03).
    */
   static async setPlan(userId: string, plan: PlanType): Promise<ICredit | null> {
     const newAllotment = this.initialCreditsFor(plan);
@@ -91,8 +94,8 @@ export class CreditService {
           planType: plan,
           creditBalance: targetBalance,
           validationsThisMonth: 0,
-          totalUsed: 0,
           monthAnchor: new Date()
+          // totalUsed intentionally omitted — never reset; it accumulates lifetime usage.
         }
       },
       { new: true, upsert: true }
@@ -115,39 +118,34 @@ export class CreditService {
       await this.initializeUser(userId, plan);
     }
 
-    const credit = await Credit.findOne({ userId });
-    if (!credit) {
-      return { allowed: false, count: 0, limit: limits.validationsPerMonth, reason: 'Failed to initialize credit record.' };
-    }
-
     const now = new Date();
-    const anchor: Date | undefined = credit.monthAnchor || (credit as any).createdAt;
-    const sameMonth = !!anchor &&
-      anchor.getFullYear() === now.getFullYear() &&
-      anchor.getMonth() === now.getMonth();
+    // First day of the current month at 00:00:00 UTC — used as the boundary.
+    const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 
-    if (!sameMonth) {
-      const reset = await Credit.findOneAndUpdate(
-        { userId },
-        { $set: { validationsThisMonth: 1, monthAnchor: now } },
-        { new: true }
-      );
-      return {
-        allowed: true,
-        count: reset?.validationsThisMonth ?? 1,
-        limit: limits.validationsPerMonth
-      };
+    // ATOMIC month-boundary reset (L-04).
+    // Previous code: findOne + separate findOneAndUpdate = TOCTOU — two concurrent requests
+    // could both read an old monthAnchor and both win the reset, counting as only 1 usage.
+    // Fix: embed the boundary check inside the findOneAndUpdate filter so only ONE request
+    // wins the atomic reset; all others fall through to the normal increment path.
+    const monthReset = await Credit.findOneAndUpdate(
+      {
+        userId,
+        $or: [
+          { monthAnchor: null },
+          { monthAnchor: { $exists: false } },
+          { monthAnchor: { $lt: startOfMonth } }
+        ]
+      },
+      { $set: { validationsThisMonth: 1, monthAnchor: now } },
+      { new: true }
+    );
+
+    if (monthReset) {
+      // This request won the boundary race and has been counted as usage #1.
+      return { allowed: true, count: 1, limit: limits.validationsPerMonth };
     }
 
-    if (credit.validationsThisMonth >= limits.validationsPerMonth) {
-      return {
-        allowed: false,
-        count: credit.validationsThisMonth,
-        limit: limits.validationsPerMonth,
-        reason: `Monthly validation quota exceeded (${credit.validationsThisMonth}/${limits.validationsPerMonth}). Upgrade your plan to continue.`
-      };
-    }
-
+    // Same month — atomically increment if under limit.
     const updated = await Credit.findOneAndUpdate(
       { userId, validationsThisMonth: { $lt: limits.validationsPerMonth } },
       { $inc: { validationsThisMonth: 1 } },
@@ -160,7 +158,7 @@ export class CreditService {
         allowed: false,
         count: fresh?.validationsThisMonth ?? limits.validationsPerMonth,
         limit: limits.validationsPerMonth,
-        reason: `Monthly validation quota exceeded. Upgrade your plan to continue.`
+        reason: `Monthly validation quota exceeded (${fresh?.validationsThisMonth ?? '?'}/${limits.validationsPerMonth}). Upgrade your plan to continue.`
       };
     }
 
@@ -360,54 +358,29 @@ export class CreditService {
   }
 
   /**
-   * Deduct credits after successful AI call
-   */
-  static async deductCredits(
-    userId: string,
-    inputTokens: number,
-    outputTokens: number
-  ): Promise<{ success: boolean; newBalance: number; deducted: number }> {
-    const cost = inputTokens + outputTokens;
-
-    const credit = await Credit.findOneAndUpdate(
-      { userId, creditBalance: { $gte: cost } },
-      { 
-        $inc: { 
-          creditBalance: -cost,
-          totalUsed: cost
-        }
-      },
-      { new: true }
-    );
-
-    if (!credit) {
-      // Fix #4: Return actual balance instead of 0
-      const userCredit = await Credit.findOne({ userId });
-      return { 
-        success: false, 
-        newBalance: userCredit?.creditBalance ?? 0, 
-        deducted: 0 
-      };
-    }
-
-    return {
-      success: true,
-      newBalance: credit.creditBalance,
-      deducted: cost
-    };
-  }
-
-  /**
    * Deduct exact token count reported by the AI API after a completed call.
    * Stores raw tokens — display layer divides by TOKENS_PER_CREDIT (2000).
    * Floor display creates a natural "bank": use 2.7 credits → shows −3, the 0.3 carried forward.
    */
   static async deductActual(userId: string, tokensUsed: number): Promise<void> {
     if (!tokensUsed || tokensUsed <= 0) return;
-    await Credit.findOneAndUpdate(
-      { userId },
-      { $inc: { creditBalance: -tokensUsed, totalUsed: tokensUsed } }
+
+    // Floor guard: only deduct if balance won't go negative (DI-P0-02).
+    // If the user has less remaining than tokensUsed (e.g. concurrent validations
+    // drained the balance), zero out rather than going negative.
+    const result = await Credit.findOneAndUpdate(
+      { userId, creditBalance: { $gte: tokensUsed } },
+      { $inc: { creditBalance: -tokensUsed, totalUsed: tokensUsed } },
+      { new: true }
     );
+
+    if (!result) {
+      // Balance was insufficient — zero it out and still record the usage.
+      await Credit.findOneAndUpdate(
+        { userId },
+        { $set: { creditBalance: 0 }, $inc: { totalUsed: tokensUsed } }
+      );
+    }
   }
 
   /**
@@ -435,13 +408,6 @@ export class CreditService {
       { $inc: { creditBalance: amount } },
       { new: true, upsert: true }
     );
-  }
-
-  /**
-   * Upgrade user to Pro plan (legacy convenience wrapper around setPlan)
-   */
-  static async upgradeToPro(userId: string): Promise<ICredit | null> {
-    return this.setPlan(userId, UserPlan.PRO);
   }
 
   /**

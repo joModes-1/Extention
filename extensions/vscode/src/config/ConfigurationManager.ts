@@ -23,9 +23,11 @@ export class ConfigurationManager {
     }
 
     getAll(): Record<string, any> {
+        // apiKey intentionally excluded (SEC-P2-04): keys must only be read via
+        // SecretsManager.getApiKey() which uses VS Code's SecretStorage (encrypted).
+        // Returning it here exposes the plaintext key to any code that calls getAll().
         return {
             apiUrl: this.get('apiUrl'),
-            apiKey: this.get('apiKey'),
             privacyMode: this.get('privacyMode'),
             autoValidate: this.get('autoValidate'),
             debounceDelay: this.get('debounceDelay'),

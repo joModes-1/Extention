@@ -83,6 +83,10 @@ export const DiskCache = {
   async set(key: string, data: any, ttlSeconds: number): Promise<void> {
     const shard = shardFromKey(key);
     const filePath = filePathForKey(key);
+    // Write atomically: write to a .tmp file then rename into place.
+    // A crash during plain writeFile leaves a partial/corrupt JSON file that
+    // silently returns null on next read (DI-P1-08).
+    const tmpPath = `${filePath}.tmp.${process.pid}.${Date.now()}`;
     try {
       await ensureCacheDir(shard);
       const entry: CacheEntry = {
@@ -91,9 +95,12 @@ export const DiskCache = {
         ttlMs: ttlSeconds * 1000,
         data
       };
-      await fs.writeFile(filePath, JSON.stringify(entry), 'utf8');
+      await fs.writeFile(tmpPath, JSON.stringify(entry), 'utf8');
+      await fs.rename(tmpPath, filePath);
     } catch (err: any) {
       logger.warn('DiskCache write failed', { key, error: err?.message });
+      // Best-effort cleanup of the temp file if rename never ran.
+      await fs.unlink(tmpPath).catch(() => {});
     }
   },
 

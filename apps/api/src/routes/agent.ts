@@ -79,11 +79,14 @@ router.post('/plan', authenticate, async (req: AuthRequest, res, next) => {
     const system = buildSystemPrompt(candidateFiles);
 
     let text = '';
+    // A-19: all AI fetches had no timeout — a hung provider held the Node worker.
+    const AI_TIMEOUT_MS = 30_000;
     if (provider === 'anthropic') {
       const response = await fetch(`${baseUrl.replace(/\/v1$/, '')}/v1/messages`, {
         method: 'POST',
         headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
         body: JSON.stringify({ model, max_tokens: 1024, system, messages: [{ role: 'user', content: message }] }),
+        signal: AbortSignal.timeout(AI_TIMEOUT_MS),
       });
       if (!response.ok) {
         const body = await response.text().catch(() => '');
@@ -111,6 +114,7 @@ router.post('/plan', authenticate, async (req: AuthRequest, res, next) => {
           ],
           response_format: { type: 'json_object' },
         }),
+        signal: AbortSignal.timeout(AI_TIMEOUT_MS),
       });
       if (!response.ok) {
         const body = await response.text().catch(() => '');

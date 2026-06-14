@@ -18,7 +18,8 @@ const modelProviderSchema = new Schema<ModelProviderDocument>(
     userId: {
       type: String,
       required: true,
-      index: true
+      index: true,
+      ref: 'User'
     },
     provider: {
       type: String,
@@ -50,7 +51,9 @@ const modelProviderSchema = new Schema<ModelProviderDocument>(
   }
 );
 
-modelProviderSchema.index({ userId: 1, provider: 1, name: 1 }, { unique: false });
+// unique: true prevents duplicate provider configs per user — previously unique: false
+// allowed duplicate (userId, provider, name) combos, causing ambiguous findOne results (DI-P1-04).
+modelProviderSchema.index({ userId: 1, provider: 1, name: 1 }, { unique: true });
 
 modelProviderSchema.set('toJSON', {
   transform: function (doc: any, ret: any) {

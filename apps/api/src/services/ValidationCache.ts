@@ -10,8 +10,10 @@ export class ValidationCache {
   private static readonly MAX_CACHE_SIZE = 1000;
   private static readonly CLEANUP_INTERVAL_MS = 60000;
 
-  // Bump this when validator rules change to invalidate stale cached results
-  private static readonly CACHE_VERSION = 'v1';
+  // L-15: CACHE_VERSION read from env so operators can force a cache bust after
+  // deploying changed validators without editing code.
+  // Set CACHE_VERSION=v2 in the deployment environment to invalidate all cached results.
+  private static readonly CACHE_VERSION = process.env.CACHE_VERSION || 'v1';
 
   /**
    * Generate cache key from content, model, preferences, and userPlan.
@@ -31,21 +33,22 @@ export class ValidationCache {
    * Get cached value
    */
   static async get(key: string): Promise<any | null> {
-    // Periodic cleanup of expired entries to prevent memory leak
     this._cleanupExpiredIfNeeded();
-    
-    // Check memory cache
+
     const memEntry = memoryCache.get(key);
-    if (memEntry && Date.now() < memEntry.expiry) {
-      return memEntry.value;
-    }
-    
-    // Clean up expired
-    if (memEntry) {
+    if (!memEntry) return null;
+
+    if (Date.now() >= memEntry.expiry) {
       memoryCache.delete(key);
+      return null;
     }
-    
-    return null;
+
+    // LRU: move entry to the end of the Map so it is the last to be evicted (DI-P1-07).
+    // Map preserves insertion order; deleting + re-inserting moves it to the tail.
+    memoryCache.delete(key);
+    memoryCache.set(key, memEntry);
+
+    return memEntry.value;
   }
   
   /**

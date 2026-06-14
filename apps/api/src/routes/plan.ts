@@ -11,9 +11,13 @@ import { logger } from '../config/logger';
 
 const router: ReturnType<typeof Router> = Router();
 
-const PLAN_PRICES: Partial<Record<UserPlan, number>> = {
-  [UserPlan.PRO]: 10
-};
+// L-16: PLAN_PRICES was hardcoded to PRO only — any new paid plan silently returned
+// "Plan transition not supported". Derive from PLAN_CONFIG (single source of truth).
+const PLAN_PRICES: Partial<Record<UserPlan, number>> = Object.fromEntries(
+  Object.entries(PLAN_CONFIG)
+    .filter(([, info]) => info.priceUsd !== null && info.priceUsd > 0)
+    .map(([plan, info]) => [plan, info.priceUsd as number])
+) as Partial<Record<UserPlan, number>>;
 const PLAN_CURRENCY = 'USD';
 
 /**
@@ -150,7 +154,7 @@ router.post('/upgrade', authenticate, async (req: AuthRequest, res, next) => {
       userId: req.user.id,
       targetPlan: target,
       orderTrackingId,
-      amount: price,
+      amount: Math.round(price * 100), // DI-01: store as integer cents
       currency: PLAN_CURRENCY
     });
 
@@ -182,13 +186,22 @@ router.get('/ipn', async (req, res) => {
     logger.info('PesaPal IPN received', { orderTrackingId, status });
 
     if (status === 'COMPLETED') {
-      const pending = await PendingPayment.findOne({ orderTrackingId, paidAt: { $exists: false } });
-      if (!pending) return;
+      // Atomic findOneAndUpdate — only one concurrent IPN delivery wins the race.
+      // findOne + save was TOCTOU: two deliveries could both see paidAt unset,
+      // then both apply the upgrade (R-01 / R-02 / SEC-P1-08).
+      // new: false returns the ORIGINAL doc so we know which plan/userId to use.
+      const pending = await PendingPayment.findOneAndUpdate(
+        { orderTrackingId, paidAt: null },
+        { $set: { paidAt: new Date() } },
+        { new: false }
+      );
+      if (!pending) {
+        // Either not found or already processed — idempotent, nothing to do.
+        return;
+      }
 
       await User.findByIdAndUpdate(pending.userId, { plan: pending.targetPlan });
       await CreditService.setPlan(pending.userId, pending.targetPlan);
-      pending.paidAt = new Date();
-      await pending.save();
 
       logger.info('Plan upgraded via IPN', { userId: pending.userId, plan: pending.targetPlan });
     }
@@ -227,11 +240,22 @@ router.get('/verify/:orderTrackingId', authenticate, async (req: AuthRequest, re
     logger.info('PesaPal verify status', { orderTrackingId, rawStatus, status, userId: req.user.id });
 
     if (status === 'COMPLETED') {
-      await User.findByIdAndUpdate(pending.userId, { plan: pending.targetPlan });
-      await CreditService.setPlan(pending.userId, pending.targetPlan);
-      pending.paidAt = new Date();
-      await pending.save();
-      res.json({ success: true, data: { status: 'completed', plan: pending.targetPlan } });
+      // Atomic: only process if paidAt is still unset — prevents double-upgrade when
+      // the IPN handler already ran, or when two verify calls race (R-02 / SEC-P1-09).
+      const upgraded = await PendingPayment.findOneAndUpdate(
+        { orderTrackingId, userId: req.user.id, paidAt: null },
+        { $set: { paidAt: new Date() } },
+        { new: false }
+      );
+      if (upgraded) {
+        // We won the race — apply the upgrade.
+        await User.findByIdAndUpdate(upgraded.userId, { plan: upgraded.targetPlan });
+        await CreditService.setPlan(upgraded.userId, upgraded.targetPlan);
+        res.json({ success: true, data: { status: 'completed', plan: upgraded.targetPlan } });
+      } else {
+        // Already upgraded by IPN or a concurrent verify — return success idempotently.
+        res.json({ success: true, data: { status: 'completed', plan: pending.targetPlan } });
+      }
     } else if (status === 'FAILED' || status === 'INVALID' || status === 'REVERSED') {
       res.json({ success: true, data: { status: 'failed' } });
     } else {

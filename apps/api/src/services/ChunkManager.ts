@@ -1,4 +1,5 @@
 import { logger } from '../config/logger';
+import { randomUUID } from 'crypto';
 
 export interface ValidationChunk {
   chunkId: string;
@@ -65,7 +66,7 @@ export class ChunkManager {
       // If adding this slice would exceed limit, create new chunk
       if (currentFunctionCount + fnCount > this.functionsPerChunk && currentChunkSlices.length > 0) {
         chunks.push({
-          chunkId: `chunk_${chunkIndex}_${Date.now()}`,
+          chunkId: `chunk_${chunkIndex}_${randomUUID()}`,
           sliceIds: currentChunkSlices.map(s => s.sliceId || s.id || `slice_${Math.random()}`),
           slices: currentChunkSlices,
           index: chunkIndex,

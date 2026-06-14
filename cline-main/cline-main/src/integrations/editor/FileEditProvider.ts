@@ -105,20 +105,23 @@ export class FileEditProvider extends DiffViewProvider {
 	}
 
 	protected async saveDocument(): Promise<Boolean> {
-		if (!this.absolutePath || !this.documentContent) {
-			return false
+		if (!this.absolutePath) {
+			throw new Error("[FileEditProvider] Cannot save: absolutePath is not set")
+		}
+		if (this.documentContent === undefined) {
+			throw new Error(`[FileEditProvider] Cannot save: documentContent is undefined for ${this.absolutePath}`)
 		}
 
-		try {
-			// Always use UTF-8 for writing - it's the modern standard and handles all characters
-			// including emojis. The detected fileEncoding was used for reading to preserve
-			// compatibility, but writing as UTF-8 ensures no character corruption.
-			await fs.writeFile(this.absolutePath, this.documentContent, { encoding: "utf8" })
-			return true
-		} catch (error) {
-			Logger.error(`Failed to save document to ${this.absolutePath}:`, error)
-			return false
-		}
+		Logger.info(
+			`[FileEditProvider] Saving document to disk: ${this.absolutePath} (chars=${this.documentContent.length})`,
+		)
+		await fs.writeFile(this.absolutePath, this.documentContent, { encoding: "utf8" })
+
+		// Verify the write actually landed on disk
+		const stat = await fs.stat(this.absolutePath)
+		Logger.info(`[FileEditProvider] Save complete: ${this.absolutePath} (bytes=${stat.size})`)
+
+		return true
 	}
 
 	protected async closeAllDiffViews(): Promise<void> {

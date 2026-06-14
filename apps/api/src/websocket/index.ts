@@ -3,6 +3,8 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config';
 import { logger } from '../config/logger';
 import { WebSocketEvent, UserPlan } from '@ai-validator/shared/types';
+import { User } from '../models/User';
+import { hashApiKey } from '../utils/crypto';
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
@@ -13,7 +15,10 @@ export function setupSocketHandlers(io: SocketServer): void {
   // Authentication middleware
   io.use(async (socket: AuthenticatedSocket, next) => {
     try {
-      const tokenRaw = (socket.handshake.auth as any)?.token ?? (socket.handshake.query as any)?.token;
+      // Read token from handshake.auth only — query param fallback removed (SEC-P2-01).
+      // socket.handshake.query.token would appear in the HTTP upgrade request URL
+      // and therefore in access logs and reverse-proxy logs.
+      const tokenRaw = (socket.handshake.auth as any)?.token;
       const token = typeof tokenRaw === 'string' ? tokenRaw : undefined;
       
       const apiKeyRaw = socket.handshake.headers['x-api-key'] || (socket.handshake.auth as any)?.apiKey;
@@ -30,9 +35,28 @@ export function setupSocketHandlers(io: SocketServer): void {
         socket.userId = decoded.sub;
         socket.userPlan = decoded.plan;
       } else {
-        // Simple API Key validation for socket connections
-        socket.userId = `apikey_user_${apiKey?.substring(0, 8)}`;
-        socket.userPlan = 'free' as UserPlan;
+        // API key path — must do a real DB lookup (S-04).
+        // The previous code accepted ANY string and assigned a synthetic userId,
+        // which means unauthenticated clients could impersonate real users.
+        const hashed = hashApiKey(apiKey!);
+        const user = await User.findOne({
+          $or: [
+            // Legacy plaintext keys (will be removed once migration runs).
+            { apiKeys: apiKey },
+            // Current hashed format.
+            { apiKeyHashes: { $elemMatch: { hash: hashed, revokedAt: { $exists: false } } } }
+          ]
+        });
+
+        if (!user) {
+          return next(new Error('Invalid API key'));
+        }
+        if ((user as any).status === 'disabled' || (user as any).status === 'deleted') {
+          return next(new Error('Account disabled'));
+        }
+
+        socket.userId = user.id;
+        socket.userPlan = user.plan as UserPlan;
       }
       
       logger.info(`Socket authenticated for user: ${socket.userId}`);

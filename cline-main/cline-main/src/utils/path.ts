@@ -108,7 +108,7 @@ export function getReadablePath(cwd: string, relPath?: string): string {
 // override and breaks every subsequent isLocatedInWorkspace() check.
 export async function getCwd(defaultCwd = ""): Promise<string> {
 	const workspacePaths = await HostProvider.workspace.getWorkspacePaths({})
-	return workspacePaths.paths[0] || defaultCwd
+	return workspacePaths.paths[0] || defaultCwd || process.cwd()
 }
 
 export function getDesktopDir() {

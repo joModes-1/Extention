@@ -106,15 +106,13 @@ export function Navigation() {
     };
   }, []);
 
+  // Fetch user once on mount (A-P2-02).
+  // The second useEffect keyed on [pathname, refreshMe] was removed — it triggered
+  // a /api/auth/me round-trip on every client-side navigation.
   useEffect(() => {
     const cleanup = refreshMe();
     return cleanup;
   }, [refreshMe]);
-
-  useEffect(() => {
-    const cleanup = refreshMe();
-    return cleanup;
-  }, [pathname, refreshMe]);
 
   const userInitial = useMemo(() => {
     const seed = (user?.name || user?.email || '').trim();

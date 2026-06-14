@@ -90,9 +90,19 @@ export async function runValidators(
     });
   }
 
-  // Run remote validators
-  const remoteResults = await runBatch(remoteValidators, input, context, {
-    maxConcurrency: Math.min(maxConcurrency, 3), // Limit concurrent remote calls
+  // Gate remote (AI) validators by plan — mirrors the check in runLayeredValidation.
+  // Previously the standard path ran remote validators for all users regardless of plan (L-05).
+  // BYOK users are exempt: they pay their own provider, so no platform cost is incurred.
+  const isByok = !!(context as any).isByok;
+  const remoteValidatorsToRun = (userPlan !== UserPlan.FREE || isByok) ? remoteValidators : [];
+  if (userPlan === UserPlan.FREE && !isByok && remoteValidators.length > 0) {
+    logger.info('Standard path: skipping AI validators for free plan (no BYOK)', {
+      skipped: remoteValidators.length
+    });
+  }
+
+  const remoteResults = await runBatch(remoteValidatorsToRun, input, context, {
+    maxConcurrency: Math.min(maxConcurrency, 3),
     timeout: effectiveTimeout
   });
   results.push(...remoteResults);
@@ -307,10 +317,7 @@ async function runLayeredValidation(
     logger.warn('Critical issues found in Layer 1, continuing to other layers');
   }
 
-  // ===== LAYER 2: Pattern Validators =====
-  // Not currently implemented as a separate category in this repo.
-  logger.info('Layer 2: Skipped - no pattern validator category configured');
-
+  // Layer 2 (pattern validators) is not implemented — no validator type fills it.
   // Layer 3: AI Validators (5% of complex issues - PAID)
   // Run if: 
   // 1. User plan allows it

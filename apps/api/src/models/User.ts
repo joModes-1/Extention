@@ -20,6 +20,7 @@ interface UserDocument extends Document, Omit<IUser, 'id'> {
   emailVerificationCode: string | null;
   emailVerificationExpiry: Date | null;
   registeredMachineId: string | null;
+  tokenVersion: number;
   comparePassword(candidatePassword: string): Promise<boolean>;
 }
 
@@ -82,6 +83,11 @@ const userSchema = new Schema<UserDocument>({
   emailVerificationExpiry: { type: Date, default: null },
   // Locked to the first machine that registers this account
   registeredMachineId: { type: String, default: null, index: true, sparse: true },
+
+  // Refresh token version counter (S-19). Embedded in refresh JWT payload.
+  // Incrementing this value invalidates every outstanding refresh token
+  // without a per-token blocklist. Increment on password change or forced logout.
+  tokenVersion: { type: Number, default: 0 },
 
   preferences: {
     privacyMode: {

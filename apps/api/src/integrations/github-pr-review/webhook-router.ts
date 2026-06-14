@@ -87,18 +87,27 @@ export function createWebhookRouter(
   router.post(
     '/webhook',
     async (req: Request, res: Response) => {
-      const rawBody: Buffer =
-        (req as any).rawBody instanceof Buffer
+      // express.raw() (registered in server.ts before express.json()) puts the
+      // raw bytes directly in req.body as a Buffer. Falling back to
+      // JSON.stringify(req.body) re-serializes the parsed object which can differ
+      // from the original bytes GitHub signed (S-21 / SEC-P1-05).
+      const rawBody: Buffer = Buffer.isBuffer(req.body)
+        ? req.body
+        : (req as any).rawBody instanceof Buffer
           ? (req as any).rawBody
           : Buffer.from(JSON.stringify(req.body ?? {}), 'utf-8')
       const sig = req.header('x-hub-signature-256') ?? undefined
 
       // Escape hatch: GITHUB_WEBHOOK_SKIP_VERIFY=true skips HMAC verification.
-      // Useful ONLY for local dev when you can't get the secret-sides to match
-      // (typical localtunnel/smee dance, or GitHub's secret field getting confused
-      // with the Client Secret field). NEVER set this in production — anyone who
-      // knows the webhook URL could forge events.
+      // Useful ONLY for local dev. An attacker who knows the webhook URL can forge
+      // arbitrary pull_request events if this is set in production (S-02 / SEC-P0-02).
       const skipVerify = process.env.GITHUB_WEBHOOK_SKIP_VERIFY === 'true'
+      if (skipVerify && process.env.NODE_ENV === 'production') {
+        throw new Error(
+          '[STARTUP] GITHUB_WEBHOOK_SKIP_VERIFY must not be set in production. ' +
+          'Remove the env var or set it to false before deploying.'
+        )
+      }
       if (skipVerify) {
         log.warn(
           '[github-pr-review] ⚠ Signature verification DISABLED via GITHUB_WEBHOOK_SKIP_VERIFY. ' +
@@ -121,8 +130,18 @@ export function createWebhookRouter(
       }
 
       const event = req.header('x-github-event') ?? 'unknown'
-      // The host's express.json() already parsed the payload onto req.body.
-      const body = (req.body ?? null) as Record<string, any> | null
+      // req.body is a Buffer (from express.raw() in server.ts). Parse it back to an
+      // object for business logic — HMAC was already verified against the raw bytes above.
+      let body: Record<string, any> | null = null
+      try {
+        body = Buffer.isBuffer(req.body)
+          ? JSON.parse(req.body.toString('utf-8'))
+          : (req.body ?? null)
+      } catch {
+        log.warn('[github-pr-review] Failed to parse webhook body as JSON')
+        res.status(400).json({ ok: false, error: 'invalid JSON' })
+        return
+      }
 
       if (event === 'ping') {
         log.info('[github-pr-review] Ping received')

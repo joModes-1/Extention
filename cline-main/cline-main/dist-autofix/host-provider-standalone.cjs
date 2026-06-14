@@ -54,7 +54,7 @@ var HostProvider = class _HostProvider {
       }),
       openClineSidebarPanel: async (_) => ({}),
       saveOpenDocumentIfDirty: async (_) => ({}),
-      getDiagnostics: async (_) => ({ diagnostics: [] }),
+      getDiagnostics: async (_) => ({ fileDiagnostics: [] }),
       openProblemsPanel: async (_) => ({}),
       openInFileExplorerPanel: async (_) => ({}),
       openTerminalPanel: async (_) => ({}),

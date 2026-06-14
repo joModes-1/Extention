@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import 'dotenv/config'; // loads .env — must be first import
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -39,6 +39,13 @@ async function startServer() {
       credentials: true
     }));
     app.use(compression());
+
+    // GitHub webhook MUST receive the raw bytes exactly as GitHub sent them —
+    // any re-serialization changes the byte order of JSON keys and breaks HMAC
+    // verification (S-21 / SEC-P1-05). Register raw parser for this path BEFORE
+    // the global express.json() so the body stream isn't pre-drained.
+    app.use('/api/github-pr/webhook', express.raw({ type: 'application/json', limit: '10mb' }));
+
     app.use(express.json({ limit: '10mb' }));
     app.use(express.urlencoded({ extended: true, limit: '10mb' }));
     app.use(morgan('combined', {

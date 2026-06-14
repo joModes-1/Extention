@@ -15,11 +15,20 @@ import { User } from '../models/User';
 import { CreditService } from '../services/CreditService';
 import { UserPlan, UserRole } from '@ai-validator/shared/types';
 
-// Admin user configuration - change these values as needed
+// Read credentials from environment — never hardcode them in source (SEC-P1-12).
+// Usage: ADMIN_EMAIL=you@example.com ADMIN_PASSWORD=ChangeMe! npx ts-node src/scripts/create-admin.ts
 const ADMIN_CONFIG = {
-  email: 'admin@example.com',  // Change to your preferred admin email
-  password: 'AdminPass123!',    // Change to a secure password (min 8 chars)
-  name: 'System Administrator'
+  email: (() => {
+    const e = process.env.ADMIN_EMAIL;
+    if (!e) throw new Error('ADMIN_EMAIL env var is required');
+    return e;
+  })(),
+  password: (() => {
+    const p = process.env.ADMIN_PASSWORD;
+    if (!p || p.length < 12) throw new Error('ADMIN_PASSWORD env var must be at least 12 characters');
+    return p;
+  })(),
+  name: process.env.ADMIN_NAME || 'System Administrator'
 };
 
 async function createAdminUser() {
@@ -79,12 +88,11 @@ async function createAdminUser() {
     console.log('========================================');
     console.log('Admin user created successfully!');
     console.log('========================================');
-    console.log(`Email:    ${ADMIN_CONFIG.email}`);
-    console.log(`Password: ${ADMIN_CONFIG.password}`);
-    console.log(`Role:     ${UserRole.ADMIN}`);
-    console.log(`Plan:     ${UserPlan.ENTERPRISE}`);
+    console.log(`Email: ${ADMIN_CONFIG.email}`);
+    // Do NOT print the password — it belongs in the operator's secrets store, not logs.
+    console.log(`Role:  ${UserRole.ADMIN}`);
+    console.log(`Plan:  ${UserPlan.ENTERPRISE}`);
     console.log('========================================');
-    console.log('\nIMPORTANT: Change the default password after first login!');
     
     await mongoose.disconnect();
     console.log('\nDisconnected from database');

@@ -18,7 +18,7 @@ A comprehensive IDE extension that provides AI-powered validation for code, text
 ai-validator/
 ├── apps/
 │   ├── api/              # Express.js API server
-│   ├── worker/           # BullMQ background workers
+│   ├── worker/           # Agenda.js background workers (MongoDB-backed queue)
 │   └── dashboard/        # Next.js admin dashboard
 ├── extensions/
 │   ├── vscode/          # VS Code extension
@@ -39,9 +39,8 @@ ai-validator/
 ### Prerequisites
 
 - Node.js 18+
-- MongoDB
-- Redis
-- npm or yarn
+- MongoDB (used for both the database and the Agenda.js job queue)
+- pnpm (package manager)
 
 ### Installation
 
@@ -64,8 +63,8 @@ cp apps/api/.env.example apps/api/.env
 
 4. Start services:
 ```bash
-# Start MongoDB and Redis (using Docker)
-docker-compose up -d mongodb redis
+# Start MongoDB (Redis is not required — queue uses Agenda/MongoDB)
+docker-compose up -d mongodb
 
 # Start the API server
 npm run dev:api
@@ -110,9 +109,9 @@ npm run package
 
 - **API Gateway**: Express.js server handling authentication and routing
 - **Validator Orchestrator**: Manages validator execution and result aggregation
-- **Redis Cache**: Stores validation results keyed by content hash
-- **MongoDB**: Persists user data, logs, and analytics
-- **BullMQ Workers**: Handles async validation jobs
+- **DiskCache**: Filesystem-based validation result cache (shared across API + worker processes via a mounted volume)
+- **MongoDB**: Persists user data, logs, analytics, and serves as the Agenda.js job queue
+- **Agenda.js Workers**: Handles async validation jobs (no Redis required)
 
 ### Validation Flow
 
@@ -184,7 +183,6 @@ Key environment variables for production:
 NODE_ENV=production
 API_BASE_URL=https://api.your-domain.com
 MONGODB_URI=mongodb://...
-REDIS_URL=redis://...
 JWT_SECRET=your-secret-key
 OPENAI_API_KEY=sk-...
 ```

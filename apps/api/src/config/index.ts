@@ -1,65 +1,59 @@
 import { Config } from '@ai-validator/shared/types';
 
-// MAJOR FIX #93: Strict NODE_ENV validation with proper typing
 type NodeEnv = 'development' | 'production' | 'test';
 const validEnvs: NodeEnv[] = ['development', 'production', 'test'];
 const rawEnv = process.env.NODE_ENV || 'development';
 const env: NodeEnv = validEnvs.includes(rawEnv as NodeEnv) ? (rawEnv as NodeEnv) : 'development';
 
-// Config.env only accepts 'development' | 'staging' | 'production' — map 'test' to 'development'
 type ConfigEnv = 'development' | 'staging' | 'production';
 const configEnv: ConfigEnv = env === 'test' ? 'development' : env as ConfigEnv;
 
-// MAJOR FIX #95: Production safety check for critical configuration
-if (env === 'production') {
-  // Validate required production config
-  if (!process.env.MONGODB_URI) {
-    console.warn('[CONFIG WARNING] MONGODB_URI not set in production - using localhost fallback (NOT RECOMMENDED)');
-  }
-  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
-    throw new Error('[CONFIG ERROR] JWT_SECRET must be at least 32 characters in production');
-  }
-}
-
-// MAJOR FIX #94: CORS origins validation
+// CORS: empty array makes cors() reflect every Origin with credentials — worst possible config.
+// Throw in production if unset; use sensible dev defaults otherwise.
 const parseCorsOrigins = (): string[] => {
   if (process.env.CORS_ORIGINS) {
     return process.env.CORS_ORIGINS.split(',').map(o => o.trim()).filter(Boolean);
   }
-  // In production, don't default to localhost - require explicit configuration
   if (env === 'production') {
-    console.warn('[CONFIG WARNING] CORS_ORIGINS not set in production - this may cause CORS issues');
-    return []; // Empty array means no cross-origin allowed
+    throw new Error('[STARTUP] CORS_ORIGINS must be configured in production');
   }
-  return ['http://localhost:3000'];
+  return ['http://localhost:3000', 'http://localhost:3002'];
 };
 
 export const config: Config = {
   env: configEnv,
-  port: parseInt(process.env.PORT || '3001'),
+  // Default 3000 — matches render.yaml, README, and dashboard NEXT_PUBLIC_API_URL default.
+  port: parseInt(process.env.PORT || '3000'),
   api: {
-    baseUrl: process.env.API_BASE_URL || 'http://localhost:3001',
+    baseUrl: process.env.API_BASE_URL || 'http://localhost:3000',
     version: process.env.API_VERSION || 'v1',
     corsOrigins: parseCorsOrigins()
   },
   auth: {
-    // CRITICAL FIX #92: Require JWT_SECRET in production, no default
+    // Require JWT_SECRET unconditionally — a known committed default allows token forgery in any env.
     jwtSecret: (() => {
       const secret = process.env.JWT_SECRET;
-      if (!secret && process.env.NODE_ENV === 'production') {
-        throw new Error('JWT_SECRET environment variable is required in production');
+      if (!secret || secret.length < 32) {
+        throw new Error('JWT_SECRET must be set and at least 32 characters (all environments)');
       }
-      return secret || 'development-only-default-secret-min-32-chars-long';
+      return secret;
     })(),
     jwtExpiry: process.env.JWT_EXPIRY || '30m',
     refreshExpiry: process.env.REFRESH_EXPIRY || '7d'
   },
   database: {
-    mongoUri: process.env.MONGODB_URI || 'mongodb://localhost:27017/ai_validator',
+    mongoUri: (() => {
+      const uri = process.env.MONGODB_URI;
+      if (!uri && env === 'production') {
+        throw new Error('MONGODB_URI must be set in production');
+      }
+      return uri || 'mongodb://localhost:27017/ai_validator';
+    })(),
     dbName: process.env.DB_NAME || 'ai_validator'
   },
   queue: {
-    concurrency: parseInt(process.env.QUEUE_CONCURRENCY || '50'),
+    // Accept QUEUE_CONCURRENCY or AGENDA_CONCURRENCY; default 5 matches all deployment configs.
+    concurrency: parseInt(process.env.QUEUE_CONCURRENCY || process.env.AGENDA_CONCURRENCY || '5'),
     maxJobs: parseInt(process.env.MAX_JOBS || '100'),
     retryAttempts: parseInt(process.env.RETRY_ATTEMPTS || '3')
   },

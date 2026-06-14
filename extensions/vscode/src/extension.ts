@@ -30,6 +30,8 @@ import { Issue, ValidationResult } from './types/shared';
 
 import { ExtensionMemoryManager } from './memory/ExtensionMemoryManager';
 
+import { QuickFixProvider } from './quickFix/quickFixProvider';
+
 
 
 // Lazy-loaded components
@@ -1460,13 +1462,21 @@ export async function activate(context: vscode.ExtensionContext) {
 
         
 
+        // Register QuickFix code-action provider (D-05).
+        // QuickFixProvider was implemented in src/quickFix/ but never registered here.
+        // Uses static import at top of file (dynamic import unsupported by ts-loader).
+        context.subscriptions.push(
+            vscode.languages.registerCodeActionsProvider(
+                ['typescript', 'typescriptreact', 'javascript', 'javascriptreact',
+                 'python', 'java', 'csharp', 'cpp', 'c'],
+                new QuickFixProvider(),
+                { providedCodeActionKinds: QuickFixProvider.providedCodeActionKinds }
+            )
+        );
+
         // Quick activation complete
 
         console.log('AI Validator extension activated (commands registered)');
-
-        
-
-        // No fix/auto-fix providers are registered (read-only validation mode)
 
     } catch (error) {
 

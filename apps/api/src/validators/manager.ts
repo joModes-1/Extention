@@ -28,9 +28,18 @@ class ValidatorManager {
     logger.info(`✅ Validator manager initialized with ${this.validators.length} validators.`);
   }
 
+  /** True once initialize() has resolved successfully. */
+  public get ready(): boolean {
+    return this.isInitialized;
+  }
+
   public getValidators(): Validator[] {
     if (!this.isInitialized) {
-      throw new Error('Validator manager has not been initialized. Please call initialize() first.');
+      // Return empty array instead of throwing (L-08): the server binds its port
+      // before validators finish loading (~25s cold start). Requests during that
+      // window should get an empty-results response, not a 500.
+      logger.warn('[ValidatorManager] getValidators() called before initialize() — returning [] during startup window');
+      return [];
     }
     return this.validators;
   }

@@ -4,6 +4,15 @@
 .pnp.js
 .pnpm-store/
 
+# Lockfile conflict backups — CF-15
+pnpm-lock.yaml.*
+
+# Ad-hoc root test scripts — AR-10 (committed scripts moved to scripts/legacy-tests/)
+/test-*.js
+/test-*.ts
+/test-*.mjs
+/test-*.cjs
+
 # Build artifacts
 **/dist/
 **/build/

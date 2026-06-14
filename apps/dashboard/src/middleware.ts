@@ -29,9 +29,12 @@ export async function middleware(req: NextRequest) {
       });
 
       if (!res.ok) {
+        // Auth check failed — redirect to login, not dashboard.
+        // Sending an unauthenticated user to /dashboard lets stale cookie holders
+        // past this middleware into a partially-rendered shell (SEC-P1-04).
         const url = req.nextUrl.clone();
-        url.pathname = '/dashboard';
-        url.searchParams.delete('next');
+        url.pathname = '/login';
+        url.searchParams.set('next', pathname);
         return NextResponse.redirect(url);
       }
 
@@ -53,9 +56,10 @@ export async function middleware(req: NextRequest) {
       }
       return nextRes;
     } catch {
+      // Network or parse error — redirect to login so the user can re-authenticate.
       const url = req.nextUrl.clone();
-      url.pathname = '/dashboard';
-      url.searchParams.delete('next');
+      url.pathname = '/login';
+      url.searchParams.set('next', pathname);
       return NextResponse.redirect(url);
     }
   }

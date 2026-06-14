@@ -26,27 +26,18 @@ export class AIReasoningService {
    * @param graph - The project knowledge graph.
    * @returns A promise that resolves to a list of curated actions.
    */
+  /**
+   * STUB (D-01): applies three hardcoded rules — no real AI model is called.
+   * Rules 1 and 4 (graph-based) never fire because the graph is a placeholder.
+   * Rule 3 (default 'fix') is effectively what the merger already does.
+   * Implement this method properly when a real reasoning layer is added.
+   */
   async reason(normalizedIssues: any[], graph: any): Promise<CuratedAction[]> {
-    console.log('🤖 [AI Reasoner] Starting semantic reasoning...');
-    console.log(`   🧠 Analyzing ${normalizedIssues.length} issues with project graph context`);
-
-    if (normalizedIssues.length === 0) {
-      console.log('   ✅ No issues to reason about.');
-      return [];
-    }
-
-    // In a real implementation, this is where you would make a call to a powerful AI model.
-    // You would send the normalized issues and graph context in a carefully designed prompt.
-    // For this example, we will simulate the AI's response.
-
-    const simulatedAIResponse: CuratedAction[] = this.simulateAIJudgement(normalizedIssues, graph);
-
-    console.log(`   ✅ Reasoning complete. Produced ${simulatedAIResponse.length} curated actions.`);
-
-    return simulatedAIResponse;
+    if (normalizedIssues.length === 0) return [];
+    return this._applyHardcodedRules(normalizedIssues, graph);
   }
 
-  private simulateAIJudgement(normalizedIssues: any[], graph: any): CuratedAction[] {
+  private _applyHardcodedRules(normalizedIssues: any[], graph: any): CuratedAction[] {
     const curatedActions: CuratedAction[] = [];
     const issuesById = new Map(normalizedIssues.map(issue => [issue.id, issue]));
 

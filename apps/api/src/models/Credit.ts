@@ -17,7 +17,7 @@ export interface ICredit extends Document {
 const PLAN_VALUES = Object.values(UserPlan);
 
 const CreditSchema: Schema = new Schema({
-  userId: { type: String, required: true, unique: true },
+  userId: { type: String, required: true, unique: true, ref: 'User' },
   creditBalance: { type: Number, required: true, default: 100000 },
   planType: { type: String, enum: PLAN_VALUES, default: UserPlan.FREE },
   totalUsed: { type: Number, default: 0 },

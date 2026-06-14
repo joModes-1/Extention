@@ -1,4 +1,4 @@
-import { MongoClient, Collection } from 'mongodb';
+import mongoose from 'mongoose';
 import { randomUUID } from 'crypto';
 import { config } from '../config';
 
@@ -23,40 +23,25 @@ const BYOK_QUEUED_LIMIT = 5;
 const LEASE_TTL_MS = 12 * 60 * 1000; // 12 min (> job lockLifetime of 10 min)
 
 class UserConcurrencyService {
-  private client?: MongoClient;
-  // Single promise prevents concurrent callers from each opening their own connection
-  private connectPromise?: Promise<MongoClient>;
+  // AR-12: removed separate MongoClient — use the Mongoose connection that the
+  // app already holds. Previously this opened a second connection pool to the
+  // same MongoDB instance, doubling the connection count under load.
+  private indexesEnsured = false;
 
-  private get mongoUri(): string {
-    return process.env.MONGODB_URI || config.database.mongoUri;
-  }
-
-  private async getClient(): Promise<MongoClient> {
-    if (this.client) return this.client;
-    if (!this.connectPromise) {
-      this.connectPromise = (async () => {
-        const client = new MongoClient(this.mongoUri, { maxPoolSize: 5 });
-        await client.connect();
-        this.client = client;
-        await this.ensureIndexes();
-        return client;
-      })();
-    }
-    return this.connectPromise;
-  }
-
-  private async getCollection(name: string): Promise<Collection> {
-    const client = await this.getClient();
-    return client.db(config.database.dbName || undefined).collection(name);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private async getCollection(name: string): Promise<any> {
+    // Wait for Mongoose to be connected (buffered if called before connect).
+    await mongoose.connection.asPromise();
+    return mongoose.connection.db!.collection(name);
   }
 
   private async ensureIndexes(): Promise<void> {
-    const db = this.client!.db(config.database.dbName || undefined);
-    const leaseColl = db.collection('user_concurrency_leases');
-    // TTL index: MongoDB auto-expires stale leases when a worker crashes
-    await leaseColl.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, background: true });
-    await leaseColl.createIndex({ userId: 1 }, { background: true });
-    await leaseColl.createIndex({ userId: 1, leaseId: 1 }, { unique: true, background: true });
+    if (this.indexesEnsured) return;
+    this.indexesEnsured = true;
+    const leaseColl = await this.getCollection('user_concurrency_leases');
+    await leaseColl.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+    await leaseColl.createIndex({ userId: 1 });
+    await leaseColl.createIndex({ userId: 1, leaseId: 1 }, { unique: true });
   }
 
   /**
@@ -69,6 +54,7 @@ class UserConcurrencyService {
     isByok: boolean,
     userPlan?: string
   ): Promise<{ acquired: boolean; leaseId?: string }> {
+    await this.ensureIndexes();
     const limit = isByok ? BYOK_INFLIGHT_LIMIT : (INFLIGHT_LIMITS[userPlan as string] ?? 1);
     const coll = await this.getCollection('user_concurrency_leases');
     const now = new Date();

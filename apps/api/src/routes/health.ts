@@ -1,6 +1,6 @@
 import { Router } from 'express';
+import mongoose from 'mongoose';
 import { config } from '../config';
-import { connectDatabase } from '../config/database';
 
 const router: ReturnType<typeof Router> = Router();
 
@@ -23,48 +23,33 @@ router.get('/', async (req, res) => {
   try {
     const startTime = Date.now();
     
-    // Check database connection
-    let databaseHealthy = false;
-    try {
-      await connectDatabase();
-      databaseHealthy = true;
-    } catch (error) {
-      console.error('Database health check failed:', error);
-    }
+    // Check database connection via readyState — never call connectDatabase() here
+    // as load-balancers poll /health frequently and calling it spams new connections.
+    // readyState 1 = connected, 2 = connecting, 0/3 = disconnected/disconnecting.
+    const databaseHealthy = mongoose.connection.readyState === 1;
 
 
 
-    // Check AI services (MVP - Claude only)
-    const aiHealthy = {
-      claude: !!process.env.ANTHROPIC_API_KEY
-    };
+    // AI provider is checked internally to set overall status but NOT exposed in
+    // the public response — it would reveal which providers are configured (SEC-P2-03).
+    const aiConfigured = !!(process.env.PLATFORM_API_KEY || process.env.ANTHROPIC_API_KEY);
 
-    // Determine overall status
     let overallStatus: 'healthy' | 'degraded' | 'unhealthy' = 'healthy';
-    
     if (!databaseHealthy) {
       overallStatus = 'unhealthy';
-    } else if (!aiHealthy.claude) {
+    } else if (!aiConfigured) {
       overallStatus = 'degraded';
     }
 
-    const healthStatus: HealthStatus = {
+    const responseTime = Date.now() - startTime;
+
+    // Public health response: status + database only.
+    // version and provider flags are removed — they aid reconnaissance (SEC-P2-03).
+    res.status(overallStatus === 'unhealthy' ? 503 : 200).json({
       status: overallStatus,
       timestamp: new Date().toISOString(),
-      version: config.api.version,
-      services: {
-        database: databaseHealthy,
-        cache: true, // No longer using Redis cache
-        queue: true, // Assume queue is healthy for now
-        ai: aiHealthy
-      },
-      uptime: process.uptime()
-    };
-
-    const responseTime = Date.now() - startTime;
-    
-    res.status(overallStatus === 'unhealthy' ? 503 : 200).json({
-      ...healthStatus,
+      services: { database: databaseHealthy },
+      uptime: process.uptime(),
       responseTime
     });
   } catch (error) {

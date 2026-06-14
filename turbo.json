@@ -8,11 +8,11 @@
     },
     "start": {
       "dependsOn": ["build"],
-      "cache": true,
+      "cache": false,
       "persistent": true
     },
     "dev": {
-      "cache": true,
+      "cache": false,
       "persistent": true
     },
     "test": {
@@ -21,7 +21,7 @@
     },
     "lint": {},
     "clean": {
-      "cache": true
+      "cache": false
     }
   }
 }

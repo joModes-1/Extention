@@ -37,7 +37,8 @@ const validationSchema = new Schema<ValidationDocument>({
   userId: {
     type: String,
     required: true,
-    index: true
+    index: true,
+    ref: 'User'
   },
   userPlan: {
     type: String,
@@ -46,7 +47,9 @@ const validationSchema = new Schema<ValidationDocument>({
   },
   workspaceId: String,
   fileName: String,
-  fileType: String,
+  // Enum constraint mirrors the Zod validation layer — prevents arbitrary strings
+  // persisting when the Zod layer is bypassed (DI-P1-02).
+  fileType: { type: String, enum: ['code', 'text', 'design'] },
   language: String,
   hash: {
     type: String,
@@ -85,7 +88,9 @@ const validationSchema = new Schema<ValidationDocument>({
   expiresAt: {
     type: Date
   },
-  costEstimate: Number,
+  // DI-18: store as integer microcredits (tokens used) to avoid float rounding.
+  // Display layer divides by CreditService.TOKENS_PER_CREDIT (2000).
+  costEstimate: { type: Number, min: 0 },
   summary: {
     issuesBySeverity: {
       critical: { type: Number, default: 0 },
@@ -115,9 +120,12 @@ validationSchema.pre('save', function(next) {
     return next(new Error(`Invalid status: ${this.status}. Must be one of: ${validStatuses.join(', ')}`));
   }
   
-  // Set TTL for cache hits (7 days for cache hits, 30 days for others)
-  if (this.isModified('cacheHit') && this.cacheHit && !this.expiresAt) {
-    const ttlDays = 7;
+  // Set TTL for ALL records — previously only cache-hit records got an expiresAt,
+  // causing non-cache records to accumulate indefinitely (DI-P2-02).
+  // Cache hits: 7 days (they'll be re-generated on next request anyway).
+  // Non-cache audit records: 90 days (retain for billing/analytics).
+  if (!this.expiresAt) {
+    const ttlDays = this.cacheHit ? 7 : 90;
     this.expiresAt = new Date(Date.now() + ttlDays * 24 * 60 * 60 * 1000);
   }
   

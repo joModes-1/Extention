@@ -84,31 +84,21 @@ export async function getValidatorInstances(): Promise<Validator[]> {
   if (!loaderRef) return instances;
 
   const plugins = registry.getAll();
-  // AI-only mode: only run the AI validator (Claude), skip all deterministic validators
-  const allowedIds = new Set<string>([
-    // Primary AI validator only (Claude)
-    'anthropic-claude',
-    'claude-validator',
-    'claude-validator-id',
-    'claude'
-  ]);
-  const allowedNames = new Set<string>([
-    'anthropic-claude',
-    'claude',
-    'anthropic',
-    'claude-validator',
-    'claude validator'
-  ]);
+
+  // All validators run by default. To disable specific ones set:
+  //   DISABLED_VALIDATORS=eslint,typescript-validator
+  // This replaces the previous hardcoded Claude-only allowlist (C-02).
+  const disabledEnv = process.env.DISABLED_VALIDATORS || '';
+  const disabledIds = new Set(
+    disabledEnv.split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+  );
+
   for (const plugin of plugins as any[]) {
     const pluginId = String(plugin.id ?? '').toLowerCase();
     const pluginName = String(plugin.name ?? '').toLowerCase();
 
-    const isAllowed =
-      allowedIds.has(pluginId) ||
-      allowedNames.has(pluginName);
-
-    if (!isAllowed) {
-      logger.info(`Skipping non-MVP validator: ${plugin.name} (${plugin.id})`);
+    if (disabledIds.has(pluginId) || disabledIds.has(pluginName)) {
+      logger.info(`[Validators] Skipping disabled validator: ${plugin.name} (${plugin.id})`);
       continue;
     }
     try {

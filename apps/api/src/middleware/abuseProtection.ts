@@ -24,8 +24,10 @@ export async function abuseProtectionMiddleware(
     const userAgent = req.headers['user-agent'] || 'unknown';
     const extensionId = req.headers['x-extension-id'] as string;
 
-    // Check for abuse patterns
-    const abuseCheck = await AbuseProtectionService.checkAbuse({
+    // checkAndRegisterDevice is the atomic version — it checks the device limit and
+    // registers in one operation, eliminating the TOCTOU window that existed when
+    // checkAbuse() and registerDevice() were called separately (R-04 / SEC-P1-03).
+    const abuseCheck = await AbuseProtectionService.checkAndRegisterDevice({
       userId,
       ipAddress,
       userAgent,
@@ -42,14 +44,6 @@ export async function abuseProtectionMiddleware(
       });
       return;
     }
-
-    // Register this device
-    await AbuseProtectionService.registerDevice({
-      userId,
-      ipAddress,
-      userAgent,
-      extensionId
-    });
 
     next();
   } catch (error) {

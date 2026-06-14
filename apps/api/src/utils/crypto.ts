@@ -1,6 +1,15 @@
 import crypto from 'crypto';
 
-const API_KEY_HASH_SECRET = process.env.API_KEY_HASH_SECRET || process.env.JWT_SECRET || 'default-secret-change-in-production';
+// Require unconditionally — a known fallback or sharing the JWT_SECRET means
+// all hashed API keys become predictable/reversible (S-14 / SEC-P0-14).
+// Never fall back to JWT_SECRET: key rotation would silently invalidate every API key.
+const API_KEY_HASH_SECRET = (() => {
+  const s = process.env.API_KEY_HASH_SECRET;
+  if (!s || s.length < 32) {
+    throw new Error('API_KEY_HASH_SECRET must be set and at least 32 characters');
+  }
+  return s;
+})();
 
 /**
  * Hash an API key for secure storage.

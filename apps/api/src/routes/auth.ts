@@ -12,8 +12,23 @@ import { LoginRequestSchema, RefreshTokenSchema } from '@ai-validator/shared/typ
 import { hashApiKey, generateApiKey } from '../utils/crypto';
 import { CreditService } from '../services/CreditService';
 import { EmailService } from '../services/EmailService';
+import { createRateLimiter } from '../middleware/rateLimit';
 
 const router: ReturnType<typeof Router> = Router();
+
+// --- Rate limiters for unauthenticated auth endpoints (S-13) ---
+// Login and OTP verification: max 5 attempts per IP per 15 min.
+// Prevents brute-force and OTP enumeration (900k codes, no limit = cracked in <3 min).
+const strictAuthLimit = createRateLimiter({ windowMs: 15 * 60 * 1000, maxRequests: 5, keyPrefix: 'ip' });
+
+// Registration: max 10 new accounts per IP per hour.
+const registerLimit = createRateLimiter({ windowMs: 60 * 60 * 1000, maxRequests: 10, keyPrefix: 'ip' });
+
+// Email resend: max 3 per IP per hour — prevents mailbox bombing.
+const emailResendLimit = createRateLimiter({ windowMs: 60 * 60 * 1000, maxRequests: 3, keyPrefix: 'ip' });
+
+// Token refresh: max 30 per IP per 15 min.
+const refreshLimit = createRateLimiter({ windowMs: 15 * 60 * 1000, maxRequests: 30, keyPrefix: 'ip' });
 
 const updateProfileSchema = z.object({
   name: z.string().min(1).max(80)
@@ -43,35 +58,45 @@ const registerSchema = z.object({
   machineId: z.string().optional()
 });
 
-router.post('/register', validateRequest(registerSchema), async (req, res, next) => {
+router.post('/register', registerLimit, validateRequest(registerSchema), async (req, res, next) => {
   try {
     const { email, password, organization, machineId } = req.body;
 
-    // Check if user exists
+    // Return a generic success response if the email already exists — a 409 reveals
+    // whether an address is registered, enabling account enumeration (SEC-P2-02).
     const existingUser = await User.findOne({ email });
     if (existingUser) {
-      throw new AppError('User already exists', 409, 'USER_EXISTS');
+      return res.status(201).json({
+        success: true,
+        data: {
+          emailVerificationRequired: true,
+          email,
+          message: 'Account created. Check your email for a 6-digit verification code.'
+        }
+      });
     }
 
-    // Generate 6-digit verification code
-    const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
+    // Generate 6-digit verification code — crypto.randomInt is CSPRNG, Math.random is not.
+    const verificationCode = crypto.randomInt(100000, 1000000).toString();
     const verificationExpiry = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
+
+    // S-08: Hash before storing — raw OTP must never land in the DB.
+    const verificationCodeHash = crypto.createHash('sha256').update(verificationCode).digest('hex');
 
     const user = new User({
       email,
       password,
       orgId: organization,
       emailVerified: false,
-      emailVerificationCode: verificationCode,
+      emailVerificationCode: verificationCodeHash,
       emailVerificationExpiry: verificationExpiry,
       registeredMachineId: machineId
         ? crypto.createHash('sha256').update(machineId).digest('hex')
         : null
     });
 
-    const apiKey = generateApiKey();
-    const hashedApiKey = hashApiKey(apiKey);
-    (user as any).apiKeyHashes = [{ hash: hashedApiKey, createdAt: new Date(), lastUsedAt: null }];
+    // Do NOT generate an API key at registration — the key visible to the user
+    // is created at verify-email. Creating one here produces an invisible orphan key.
     user.apiKeys = [];
 
     await user.save();
@@ -96,7 +121,7 @@ router.post('/register', validateRequest(registerSchema), async (req, res, next)
 });
 
 // Verify email
-router.post('/verify-email', async (req, res, next) => {
+router.post('/verify-email', strictAuthLimit, async (req, res, next) => {
   try {
     const { email, code } = req.body;
     if (!email || !code) {
@@ -112,10 +137,23 @@ router.post('/verify-email', async (req, res, next) => {
       throw new AppError('Email already verified', 400, 'ALREADY_VERIFIED');
     }
 
-    const storedCode = (user as any).emailVerificationCode;
+    const storedHash = (user as any).emailVerificationCode;
     const expiry: Date | null = (user as any).emailVerificationExpiry;
 
-    if (!storedCode || storedCode !== String(code).trim()) {
+    // S-08/S-30: Hash the submitted code and compare hashes with timingSafeEqual
+    // to prevent both plaintext DB exposure and timing oracle attacks.
+    if (!storedHash) {
+      throw new AppError('Invalid verification code', 400, 'INVALID_CODE');
+    }
+    const submittedHash = crypto.createHash('sha256').update(String(code).trim()).digest('hex');
+    const hashesMatch = (() => {
+      try {
+        return crypto.timingSafeEqual(Buffer.from(storedHash, 'hex'), Buffer.from(submittedHash, 'hex'));
+      } catch {
+        return false;
+      }
+    })();
+    if (!hashesMatch) {
       throw new AppError('Invalid verification code', 400, 'INVALID_CODE');
     }
 
@@ -134,8 +172,10 @@ router.post('/verify-email', async (req, res, next) => {
       jwtSecret,
       { expiresIn: config.auth?.jwtExpiry || '15m' } as SignOptions
     );
+    // Embed tokenVersion so the /refresh endpoint can invalidate all outstanding
+    // refresh tokens by incrementing the counter (S-19).
     const refreshToken = sign(
-      { sub: user.id, type: 'refresh' },
+      { sub: user.id, type: 'refresh', tokenVersion: (user as any).tokenVersion ?? 0 },
       jwtSecret,
       { expiresIn: config.auth?.refreshExpiry || '7d' } as SignOptions
     );
@@ -163,7 +203,7 @@ router.post('/verify-email', async (req, res, next) => {
 });
 
 // Resend verification code
-router.post('/resend-verification', async (req, res, next) => {
+router.post('/resend-verification', emailResendLimit, async (req, res, next) => {
   try {
     const { email } = req.body;
     if (!email) throw new AppError('Email is required', 400, 'VALIDATION_ERROR');
@@ -179,11 +219,12 @@ router.post('/resend-verification', async (req, res, next) => {
       throw new AppError('Email already verified', 400, 'ALREADY_VERIFIED');
     }
 
-    const newCode = Math.floor(100000 + Math.random() * 900000).toString();
-    (user as any).emailVerificationCode = newCode;
+    const newCode = crypto.randomInt(100000, 1000000).toString();
+    (user as any).emailVerificationCode = crypto.createHash('sha256').update(newCode).digest('hex');
     (user as any).emailVerificationExpiry = new Date(Date.now() + 15 * 60 * 1000);
     await user.save();
 
+    // Send the raw code by email — only the hash is persisted (S-08).
     EmailService.sendVerificationCode(email, newCode).catch((err) =>
       logger.error('Failed to resend verification email', { email, err })
     );
@@ -195,7 +236,7 @@ router.post('/resend-verification', async (req, res, next) => {
 });
 
 // Login
-router.post('/login', validateRequest(LoginRequestSchema), async (req, res, next) => {
+router.post('/login', strictAuthLimit, validateRequest(LoginRequestSchema), async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
@@ -211,9 +252,9 @@ router.post('/login', validateRequest(LoginRequestSchema), async (req, res, next
     }
 
     if (!(user as any).emailVerified) {
-      // Resend a fresh code so they can verify
-      const newCode = Math.floor(100000 + Math.random() * 900000).toString();
-      (user as any).emailVerificationCode = newCode;
+      // Resend a fresh code — store hash, send plaintext by email (S-08).
+      const newCode = crypto.randomInt(100000, 1000000).toString();
+      (user as any).emailVerificationCode = crypto.createHash('sha256').update(newCode).digest('hex');
       (user as any).emailVerificationExpiry = new Date(Date.now() + 15 * 60 * 1000);
       await user.save();
       EmailService.sendVerificationCode(user.email, newCode).catch(() => {});
@@ -227,11 +268,12 @@ router.post('/login', validateRequest(LoginRequestSchema), async (req, res, next
       return;
     }
 
-    // Machine ID check — only when logging in from the extension.
-    // Skipped in development so multiple accounts can be tested freely.
+    // Machine ID check — only when logging in from the extension (L-03).
+    // The development bypass (isDev) was removed — a staging server with
+    // NODE_ENV=development would skip binding for all users. Dev environments
+    // can skip binding simply by not sending machineId in the request body.
     const machineId = req.body?.machineId;
-    const isDev = process.env.NODE_ENV === 'development';
-    if (machineId && !isDev) {
+    if (machineId) {
       const machineHash = crypto.createHash('sha256').update(String(machineId)).digest('hex');
       const existingMachine: string | null = (user as any).registeredMachineId ?? null;
 
@@ -275,7 +317,7 @@ router.post('/login', validateRequest(LoginRequestSchema), async (req, res, next
     );
 
     const refreshToken = sign(
-      { sub: user.id, type: 'refresh' },
+      { sub: user.id, type: 'refresh', tokenVersion: (user as any).tokenVersion ?? 0 },
       jwtSecret,
       { expiresIn: config.auth?.refreshExpiry || '7d' } as SignOptions
     );
@@ -300,7 +342,7 @@ router.post('/login', validateRequest(LoginRequestSchema), async (req, res, next
 });
 
 // Refresh token
-router.post('/refresh', validateRequest(RefreshTokenSchema), async (req, res, next) => {
+router.post('/refresh', refreshLimit, validateRequest(RefreshTokenSchema), async (req, res, next) => {
   try {
     const { refreshToken } = req.body;
     // FIX: Validate JWT configuration
@@ -310,17 +352,28 @@ router.post('/refresh', validateRequest(RefreshTokenSchema), async (req, res, ne
     interface TokenPayload {
       sub: string;
       type: string;
+      tokenVersion?: number;
     }
     const decoded = verify(refreshToken, jwtSecret) as TokenPayload;
-    
+
     if (decoded.type !== 'refresh') {
       throw new AppError('Invalid refresh token', 401, 'INVALID_TOKEN');
     }
 
-    // Get user
+    // Get user and verify account is still active
     const user = await User.findById(decoded.sub);
     if (!user) {
       throw new AppError('User not found', 401, 'USER_NOT_FOUND');
+    }
+    if ((user as any).status && (user as any).status !== 'active') {
+      throw new AppError('Account disabled', 403, 'ACCOUNT_DISABLED');
+    }
+
+    // Verify tokenVersion — if the user changed their password or was force-logged-out,
+    // the counter was incremented and all older refresh tokens become invalid (S-19).
+    const currentVersion = (user as any).tokenVersion ?? 0;
+    if ((decoded.tokenVersion ?? 0) !== currentVersion) {
+      throw new AppError('Refresh token has been revoked', 401, 'TOKEN_REVOKED');
     }
 
     // Generate new access token
@@ -418,13 +471,13 @@ router.post(
         throw new AppError('Invalid current password', 400, 'INVALID_PASSWORD');
       }
 
-      // FIX: Use set() for type-safe assignment - pre-save hook will hash
       user.set('password', newPassword);
+      // Increment tokenVersion to invalidate all outstanding refresh tokens (S-19).
+      // Any device holding an old refresh token will be forced to re-login.
+      (user as any).tokenVersion = ((user as any).tokenVersion ?? 0) + 1;
       await user.save();
 
-      res.json({
-        success: true
-      });
+      res.json({ success: true });
     } catch (error) {
       next(error);
     }
@@ -516,11 +569,6 @@ router.post('/bind-machine', authenticate, async (req: AuthRequest, res, next) =
     const user = await User.findById(userId);
     if (!user) throw new AppError('User not found', 404, 'USER_NOT_FOUND');
 
-    if (process.env.NODE_ENV === 'development') {
-      res.json({ success: true });
-      return;
-    }
-
     const machineHash = crypto.createHash('sha256').update(String(machineId)).digest('hex');
     const existingMachine: string | null = (user as any).registeredMachineId ?? null;
 
@@ -554,8 +602,11 @@ router.post('/bind-machine', authenticate, async (req: AuthRequest, res, next) =
   }
 });
 
+// API key generation: max 5 new keys per user per hour (S-23).
+const apiKeyGenLimit = createRateLimiter({ windowMs: 60 * 60 * 1000, maxRequests: 5, keyPrefix: 'user' });
+
 // Generate new API key
-router.post('/api-key', authenticate, async (req: AuthRequest, res, next) => {
+router.post('/api-key', authenticate, apiKeyGenLimit, async (req: AuthRequest, res, next) => {
   try {
     // FIX: Safe access to req.user
     const userId = req.user?.id;
@@ -568,17 +619,29 @@ router.post('/api-key', authenticate, async (req: AuthRequest, res, next) => {
       throw new AppError('User not found', 404, 'USER_NOT_FOUND');
     }
 
-    // FIX: Generate secure API key and store hash only
+    const MAX_ACTIVE_KEYS = 5;
+    const revokeExisting = req.body?.revokeExisting === true;
+
+    const apiKeyHashes: any[] = user.get('apiKeyHashes') ?? [];
+
+    // Count currently active (non-revoked) keys.
+    const activeKeys = apiKeyHashes.filter((k: any) => !k.revokedAt);
+
+    if (revokeExisting) {
+      // Mark all existing keys revoked before issuing the new one.
+      apiKeyHashes.forEach((k: any) => { if (!k.revokedAt) k.revokedAt = new Date(); });
+    } else if (activeKeys.length >= MAX_ACTIVE_KEYS) {
+      // Cap reached — require explicit revokeExisting or deletion first (S-23).
+      throw new AppError(
+        `Maximum of ${MAX_ACTIVE_KEYS} active API keys allowed. Send { revokeExisting: true } to revoke all existing keys and issue a new one.`,
+        400,
+        'API_KEY_LIMIT_REACHED'
+      );
+    }
+
     const apiKey = generateApiKey();
     const hashedApiKey = hashApiKey(apiKey);
-    
-    // Add to new format with metadata
-    const apiKeyHashes = user.get('apiKeyHashes') ?? [];
-    apiKeyHashes.push({
-      hash: hashedApiKey,
-      createdAt: new Date(),
-      lastUsedAt: null
-    });
+    apiKeyHashes.push({ hash: hashedApiKey, createdAt: new Date(), lastUsedAt: null });
     user.set('apiKeyHashes', apiKeyHashes);
     await user.save();
 

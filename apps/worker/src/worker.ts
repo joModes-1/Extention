@@ -2,7 +2,10 @@ import 'dotenv/config';
 import Agenda from 'agenda';
 import { config } from '@ai-validator/api/config';
 import { orchestrateValidation } from '@ai-validator/api/orchestrator';
-import { ValidationCache } from '@ai-validator/api/services/ValidationCache';
+// ValidationCache (in-memory) removed from worker — C-04.
+// orchestrateValidation() already checks DiskCache (shared across all processes).
+// Having a separate per-process in-memory cache here caused divergence on the
+// same key between API instances and the three worker instances.
 import { DiskCache } from '@ai-validator/api/services/DiskCache';
 import { CreditService } from '@ai-validator/api/services/CreditService';
 import { connectDatabase } from '@ai-validator/api/config/database';
@@ -51,17 +54,8 @@ agenda.define('ai-validation', { lockLifetime: 1000 * 60 * 2 }, async (job: any)
   }, 5 * 60 * 1000);
 
   try {
-    // Check cache before touching AI — skip the whole orchestration on a hit
-    const preferences = data.preferences ?? data.options; // validate.ts sends 'preferences'
-    const cacheKey = ValidationCache.generateKey(
-      data.content || '', '', preferences, data.userPlan
-    );
-    const cached = await ValidationCache.get(cacheKey);
-    if (cached) {
-      job.attrs.data.result = { success: true, result: cached, creditsUsed: 0, cached: true };
-      await job.save();
-      return;
-    }
+    // DiskCache is checked inside orchestrateValidation() — no pre-check needed here.
+    const preferences = data.preferences ?? data.options;
 
     const result = await orchestrateValidation({
       content: data.content || '',
@@ -73,8 +67,6 @@ agenda.define('ai-validation', { lockLifetime: 1000 * 60 * 2 }, async (job: any)
       userId,
       userPlan: (data.userPlan as UserPlan) || UserPlan.PRO
     });
-
-    await ValidationCache.set(cacheKey, result);
 
     // Deduct credits using the actual token count the orchestrator reports.
     // BYOK users pay their own provider directly, so we skip them. Failures here
@@ -96,6 +88,23 @@ agenda.define('ai-validation', { lockLifetime: 1000 * 60 * 2 }, async (job: any)
   } finally {
     clearInterval(renewInterval);
     if (leaseId) await userConcurrencyService.releaseSlot(userId, leaseId);
+  }
+});
+
+// Agenda-native retry (A-P2-03). When a job handler throws, Agenda increments
+// failCount and emits 'fail'. We reschedule with exponential backoff until
+// failCount exceeds maxRetries (carried in job data by QueueService.addJob).
+agenda.on('fail:ai-validation', async (err: Error, job: any) => {
+  const maxRetries: number = job.attrs.data?.maxRetries ?? 0;
+  const failCount: number = job.attrs.failCount ?? 0;
+  if (failCount > 0 && failCount <= maxRetries) {
+    const baseDelay: number = job.attrs.data?.retryDelayMs ?? 5000;
+    const delay = baseDelay * Math.pow(2, failCount - 1); // 5s, 10s, 20s
+    logger.warn(`[Worker] Job failed (attempt ${failCount}/${maxRetries}), retrying in ${delay}ms: ${err?.message}`);
+    job.schedule(new Date(Date.now() + delay));
+    await job.save();
+  } else {
+    logger.error(`[Worker] Job permanently failed after ${failCount} attempts: ${err?.message}`);
   }
 });
 

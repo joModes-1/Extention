@@ -6,6 +6,7 @@ import { logger } from '../config/logger';
 import { orchestrateValidation } from '../orchestrator';
 import { CreditService } from './CreditService';
 import { DiscoveredFile } from './FileDiscoveryService';
+import { AppError } from '../middleware/errorHandler';
 
 // ============================================================================
 // Types
@@ -238,13 +239,19 @@ export class ValidationStreamManager {
     options: StreamOptions = {},
     isByok: boolean = false
   ): StreamSession {
-    // Enforce MAX_SESSIONS limit
+    // Enforce MAX_SESSIONS limit — throw AppError so errorHandler returns 503,
+    // not a 500 from a raw unhandled Error (R-07 / AR-13).
     if (this.sessions.size >= this.MAX_SESSIONS) {
-      throw new Error(`Maximum number of sessions (${this.MAX_SESSIONS}) reached. Please try again later.`);
+      throw new AppError(
+        `Server is at maximum concurrent validation sessions (${this.MAX_SESSIONS}). Please retry in a moment.`,
+        503,
+        'SESSION_LIMIT_REACHED'
+      );
     }
 
     const opts = { ...DEFAULT_OPTIONS, ...options };
-    const sessionId = `stream_${Date.now()}_${crypto.randomUUID()}`;
+    // A-18: removed Date.now() prefix — it revealed approximate request timing.
+    const sessionId = `stream_${crypto.randomUUID()}`;
     
     // Proper path sanitization: resolve and validate
     const resolvedRoot = path.resolve(workspaceRoot);
@@ -539,7 +546,7 @@ export class ValidationStreamManager {
         skipCache: !options.cacheValidations,
         preferences: {
           maxIssues: options.maxIssuesPerFile,
-          privacyMode: 'third-party-allowed'
+          privacyMode: (options as any).privacyMode ?? 'third-party-allowed'
         }
       });
 
@@ -551,9 +558,14 @@ export class ValidationStreamManager {
       // regardless of whether the user clicked cancel a moment later.
       const tokensUsed = (result as any)?.stats?.totalTokensUsed ?? 0;
       if (!session.isByok && tokensUsed > 0 && session.userId) {
-        CreditService.deductActual(session.userId, tokensUsed).catch((err: unknown) =>
-          logger.error('[StreamManager] Credit deduction failed:', err)
-        );
+        // Await the deduction — fire-and-forget means a MongoDB outage gives free validations
+        // even though AI tokens were already consumed at the provider (DI-P1-10).
+        try {
+          await CreditService.deductActual(session.userId, tokensUsed);
+        } catch (err: unknown) {
+          logger.error('[StreamManager] Credit deduction failed:', err);
+          // Non-fatal: log and continue — the AI work is already done.
+        }
       }
 
       if (session.abortController.signal.aborted) {

@@ -32,6 +32,12 @@ import { userConcurrencyService } from '../services/UserConcurrencyService';
 
 const router: ReturnType<typeof Router> = Router();
 
+// Instantiate the plan-aware rate limiters (A-12 / D-12).
+// createRateLimiter/createBurstLimiter were imported but never instantiated.
+// Applied after authenticate so req.user.plan is available for per-plan limits.
+const validateRateLimit = createRateLimiter();
+const validateBurstLimit = createBurstLimiter();
+
 const execFileAsync = promisify(execFile);
 
 function detectLanguageFromFileName(fileName: string | undefined): string | undefined {
@@ -294,11 +300,22 @@ const discoverySchema = z.object({
   aiModel: z.string().optional() // AI model for cost estimation
 });
 
-router.post('/discover', validateRequest(discoverySchema), async (req: any, res, next) => {
+// authenticate is required — this endpoint scans the server filesystem and must
+// never be accessible without a valid user session (S-11 / SEC-P0-11).
+router.post('/discover', authenticate, validateRequest(discoverySchema), async (req: AuthRequest, res, next) => {
   try {
     const { workspaceRoot, includePattern, maxFiles, aiModel } = req.body;
-    
-    logger.info('[Discovery] Starting file discovery', { workspaceRoot, aiModel });
+
+    // Path containment: reject any root that escapes the configured workspace base.
+    const allowedBase = process.env.ALLOWED_WORKSPACE_BASE;
+    if (allowedBase) {
+      const resolved = path.resolve(workspaceRoot);
+      if (!resolved.startsWith(path.resolve(allowedBase))) {
+        return next(new AppError('Workspace path not allowed', 400, 'INVALID_WORKSPACE_PATH'));
+      }
+    }
+
+    logger.info('[Discovery] Starting file discovery', { workspaceRoot, aiModel, userId: req.user!.id });
     
     // Fix: Enforce hard upper bound on maxFiles to prevent memory exhaustion
     const MAX_FILES_LIMIT = 5000;
@@ -355,7 +372,7 @@ const streamingSchema = z.object({
   }).optional()
 });
 
-router.post('/stream', authenticate, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(streamingSchema), async (req: AuthRequest, res, next) => {
+router.post('/stream', authenticate, validateRateLimit, validateBurstLimit, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(streamingSchema), async (req: AuthRequest, res, next) => {
   try {
     const { content, fileName, language, preferences } = req.body;
     const userId = req.user!.id;
@@ -418,7 +435,7 @@ router.post('/stream', authenticate, abuseProtectionMiddleware, quotaCheckMiddle
 });
 
 // Sync validation - requires authentication to access AI validators
-router.post('/sync', authenticate, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(ValidationRequestSchema), async (req: any, res, next) => {
+router.post('/sync', authenticate, validateRateLimit, validateBurstLimit, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(ValidationRequestSchema), async (req: any, res, next) => {
   try {
     const validationRequest: ValidationRequest = req.body;
 
@@ -467,9 +484,20 @@ router.post('/sync', authenticate, abuseProtectionMiddleware, quotaCheckMiddlewa
 
     await queueService.addJob(jobData);
 
-    // Wait indefinitely for completion by polling. AI jobs may take long.
+    // Poll for completion with a 120-second hard ceiling.
+    // An unbounded while(true) here ties up an HTTP worker indefinitely and
+    // exhausts the connection limit under moderate load (API-P0-02).
+    const MAX_WAIT_MS = 120_000;
+    const pollStart = Date.now();
     let result: any = null;
     while (true) {
+      if (Date.now() - pollStart > MAX_WAIT_MS) {
+        // Job is still running — tell the client to poll /validate/result/:jobId
+        return res.status(202).json({
+          success: false,
+          data: { jobId: requestId, message: 'Job still processing — poll GET /validate/result/:jobId' }
+        });
+      }
       // eslint-disable-next-line no-await-in-loop
       const status = await queueService.getJobStatus(requestId);
       if (status === 'completed') {
@@ -482,18 +510,24 @@ router.post('/sync', authenticate, abuseProtectionMiddleware, quotaCheckMiddlewa
         const r = await queueService.getJobResult(requestId);
         throw new AppError(r?.error || 'Validation job failed', 500, 'JOB_FAILED');
       }
-      // sleep a bit
+      // null means the job document is gone — cleaned up before completing (L-06).
+      // Don't spin for 120s; fail fast so the client knows immediately.
+      if (status === null) {
+        throw new AppError(
+          'Validation job not found — it may have been cleaned up. Retry the request.',
+          404,
+          'JOB_NOT_FOUND'
+        );
+      }
       // eslint-disable-next-line no-await-in-loop
       await new Promise(resolve => setTimeout(resolve, 200));
     }
 
-    // 2. Deduct credits after job completes
-    const totalTokensUsed = result?.stats?.totalTokensUsed ?? 0;
-    if (!req.isByok && totalTokensUsed > 0 && req.estimatedCost?.userId) {
-      CreditService.deductActual(req.estimatedCost.userId, totalTokensUsed).catch((err: unknown) =>
-        logger.error('[Sync] Credit deduction failed:', err)
-      );
-    }
+    // Do NOT deduct credits here. This job goes through the worker queue and
+    // worker.ts already calls CreditService.deductActual after orchestration.
+    // Deducting here too is what caused the double-billing on /sync jobs (DI-P0-01).
+    // Direct-execution paths (/stream, /scoped-sync, /code, /text, /design) are
+    // exempt from this rule — they never touch the worker queue.
 
     res.json({ success: true, data: result });
   } catch (error) {
@@ -512,9 +546,14 @@ const scopedSyncSchema = z.object({
   preferences: ValidationRequestSchema.shape.preferences.optional()
 });
 
-router.post('/scoped-sync', authenticate, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(scopedSyncSchema), async (req: AuthRequest, res, next) => {
+router.post('/scoped-sync', authenticate, validateRateLimit, validateBurstLimit, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(scopedSyncSchema), async (req: AuthRequest, res, next) => {
   try {
-    const workspaceRoot = path.resolve(process.cwd(), '..', '..');
+    // L-14: workspaceRoot was hardcoded to process.cwd()/../.. which is wrong on
+    // any deployment where the process isn't started from apps/api/.
+    // Use WORKSPACE_ROOT env var or the body-provided path (validated below).
+    const workspaceRoot = path.resolve(
+      process.env.WORKSPACE_ROOT || req.body?.workspaceRoot || process.cwd()
+    );
     const { scope, preferences } = req.body as { scope: { mode: 'git-changed' | 'files'; files?: string[]; includeRelated?: boolean; maxDepth?: number; maxFiles?: number }; preferences?: unknown };
 
     const maxDepth = scope.maxDepth ?? 2;
@@ -606,43 +645,47 @@ router.post('/scoped-sync', authenticate, abuseProtectionMiddleware, quotaCheckM
        throw new AppError('No readable files selected for validation', 400, 'NO_FILES');
      }
 
-    const results = await Promise.all(
-      readableFiles.map(async (absFile: string) => {
+    // L-18: Promise.all fired all files concurrently with no cap — could blast the
+    // AI provider with N parallel calls. Use a plan-aware worker pool instead.
+    const scopeConcurrency = (['pro', 'team', 'enterprise'] as string[]).includes(req.user!.plan) ? 5 : 3;
+    const fileQueue = [...readableFiles];
+    const resultMap = new Map<string, { fileName: string; result: any }>();
+
+    const runScopedWorker = async () => {
+      while (fileQueue.length > 0) {
+        const absFile = fileQueue.shift()!;
         const relFile = path.relative(workspaceRoot, absFile).replace(/\\/g, '/');
         const content = await safeReadTextFile(absFile, 250_000);
         const language = detectLanguageFromFileName(relFile);
-
         const result = await orchestrateValidation({
-          content,
-          fileName: relFile,
-          language,
-          userId: req.user!.id,
-          userPlan: req.user!.plan,
-          mode: 'sync',
-          preferences
+          content, fileName: relFile, language,
+          userId: req.user!.id, userPlan: req.user!.plan,
+          mode: 'sync', preferences
         });
-
-        // Per-file deduction so multi-file scoped scans bill correctly.
-        // Cache hits report 0 tokens → deductActual no-ops.
         const tokensUsed = result.stats?.totalTokensUsed ?? 0;
         if (!req.isByok && tokensUsed > 0 && req.estimatedCost?.userId) {
           CreditService.deductActual(req.estimatedCost.userId, tokensUsed).catch((err: unknown) =>
             logger.error('[ScopedSync] Credit deduction failed:', err)
           );
         }
+        resultMap.set(absFile, { fileName: relFile, result });
+      }
+    };
 
-        return { fileName: relFile, result };
-      })
+    await Promise.all(
+      Array.from({ length: Math.min(scopeConcurrency, readableFiles.length) }, runScopedWorker)
     );
+
+    const results = readableFiles.map((absFile: string) => resultMap.get(absFile) ?? { fileName: absFile, result: null });
 
     res.json({
       success: true,
       data: {
         files: results.map(r => ({
           fileName: r.fileName,
-          issues: r.result.issues,
-          summary: r.result.summary,
-          stats: r.result.stats
+          issues: r.result?.issues ?? [],
+          summary: r.result?.summary,
+          stats: r.result?.stats
         })),
         meta: {
           scope: {
@@ -661,7 +704,7 @@ router.post('/scoped-sync', authenticate, abuseProtectionMiddleware, quotaCheckM
 });
 
 // Async validation
-router.post('/async', authenticate, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(ValidationRequestSchema), async (req: AuthRequest, res, next) => {
+router.post('/async', authenticate, validateRateLimit, validateBurstLimit, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(ValidationRequestSchema), async (req: AuthRequest, res, next) => {
   try {
     const validationRequest: ValidationRequest = req.body;
 
@@ -743,7 +786,7 @@ const batchValidationSchema = z.object({
   preferences: ValidationRequestSchema.shape.preferences.optional()
 });
 
-router.post('/batch', authenticate, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(batchValidationSchema), async (req: AuthRequest, res, next) => {
+router.post('/batch', authenticate, validateRateLimit, validateBurstLimit, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(batchValidationSchema), async (req: AuthRequest, res, next) => {
   try {
     const { files, preferences } = req.body;
 
@@ -757,21 +800,29 @@ router.post('/batch', authenticate, abuseProtectionMiddleware, quotaCheckMiddlew
       throw new AppError('Too many queued jobs — wait for existing jobs to finish.', 429, 'QUEUE_FULL');
     }
 
-    for (const file of files) {
-      const requestId = (crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const jobData = {
-        ...file,
-        preferences,
-        userId: req.user!.id,
-        userPlan: req.user!.plan,
-        isByok,
-        mode: 'async',
-        batchId,
-        requestId
-      } as any;
-      await queueService.addJob(jobData);
-      jobIds.push(requestId);
-    }
+    // Build all job payloads first, then enqueue in parallel — avoids N sequential
+    // DB round-trips (one addJob per file in a loop was A-10 / API-P0-03).
+    const jobPayloads: Array<{ requestId: string; data: any }> = files.map((file: any) => {
+      const requestId = (crypto && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      return {
+        requestId,
+        data: {
+          ...file,
+          preferences,
+          userId: req.user!.id,
+          userPlan: req.user!.plan,
+          isByok,
+          mode: 'async',
+          batchId,
+          requestId
+        } as any
+      };
+    });
+
+    await Promise.all(jobPayloads.map(({ data }) => queueService.addJob(data)));
+    jobIds.push(...jobPayloads.map(({ requestId }) => requestId));
 
     res.status(202).json({
       success: true,
@@ -798,7 +849,7 @@ function deductCreditsForResult(req: AuthRequest, result: any, source: string): 
 }
 
 // Code validation
-router.post('/code', authenticate, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(ValidationRequestSchema), async (req: AuthRequest, res, next) => {
+router.post('/code', authenticate, validateRateLimit, validateBurstLimit, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(ValidationRequestSchema), async (req: AuthRequest, res, next) => {
   try {
     const validationRequest: ValidationRequest = {
       ...req.body,
@@ -825,7 +876,7 @@ router.post('/code', authenticate, abuseProtectionMiddleware, quotaCheckMiddlewa
 });
 
 // Text validation
-router.post('/text', authenticate, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(ValidationRequestSchema), async (req: AuthRequest, res, next) => {
+router.post('/text', authenticate, validateRateLimit, validateBurstLimit, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(ValidationRequestSchema), async (req: AuthRequest, res, next) => {
   try {
     const validationRequest: ValidationRequest = {
       ...req.body,
@@ -852,7 +903,7 @@ router.post('/text', authenticate, abuseProtectionMiddleware, quotaCheckMiddlewa
 });
 
 // Design validation
-router.post('/design', authenticate, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(ValidationRequestSchema), async (req: AuthRequest, res, next) => {
+router.post('/design', authenticate, validateRateLimit, validateBurstLimit, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(ValidationRequestSchema), async (req: AuthRequest, res, next) => {
   try {
     const validationRequest: ValidationRequest = {
       ...req.body,
@@ -896,7 +947,7 @@ const streamSessionSchema = z.object({
   }).optional()
 });
 
-router.post('/stream-session', authenticate, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(streamSessionSchema), async (req: AuthRequest, res, next) => {
+router.post('/stream-session', authenticate, validateRateLimit, validateBurstLimit, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(streamSessionSchema), async (req: AuthRequest, res, next) => {
   try {
     const { workspaceRoot, filePaths, options = {} } = req.body;
     const userId = req.user!.id;
@@ -1043,22 +1094,29 @@ router.get('/stream/:sessionId', authenticate, async (req: any, res, next) => {
   }
 });
 
-// Get stream status (for polling fallback)
-router.get('/stream/:sessionId/status', async (req: any, res, next) => {
+// Get stream status — requires auth + ownership check (S-12 / SEC-P0-12).
+// An unauthenticated caller who guesses a sessionId can read another user's
+// validation output including proprietary code findings.
+router.get('/stream/:sessionId/status', authenticate, async (req: AuthRequest, res, next) => {
   try {
     const { sessionId } = req.params;
-    const progress = validationStreamManager.getSessionStatus(sessionId);
-    const results = validationStreamManager.getResults(sessionId);
 
-    if (!progress) {
+    const session = validationStreamManager.getSession(sessionId);
+    if (!session) {
       return res.status(404).json({ success: false, error: 'Session not found' });
     }
+    if (session.userId !== req.user!.id) {
+      return res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'Forbidden' } });
+    }
+
+    const progress = validationStreamManager.getSessionStatus(sessionId);
+    const results = validationStreamManager.getResults(sessionId);
 
     res.json({
       success: true,
       data: {
         progress,
-        results: results.slice(-10) // Return last 10 results
+        results: results.slice(-10)
       }
     });
   } catch (error) {
@@ -1084,7 +1142,7 @@ const streamSessionFilesSchema = z.object({
   }).optional()
 });
 
-router.post('/stream-session-files', authenticate, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(streamSessionFilesSchema), async (req: AuthRequest, res, next) => {
+router.post('/stream-session-files', authenticate, validateRateLimit, validateBurstLimit, abuseProtectionMiddleware, quotaCheckMiddleware, checkCreditsMiddleware, validateRequest(streamSessionFilesSchema), async (req: AuthRequest, res, next) => {
   try {
     const { files, options = {} } = req.body;
     const userId = req.user!.id;
@@ -1146,16 +1204,21 @@ router.post('/stream-session-files', authenticate, abuseProtectionMiddleware, qu
   }
 });
 
-// Cancel stream endpoint
-router.delete('/stream/:sessionId', async (req: any, res, next) => {
+// Cancel stream — requires auth + ownership check (S-12 / SEC-P0-12).
+router.delete('/stream/:sessionId', authenticate, async (req: AuthRequest, res, next) => {
   try {
     const { sessionId } = req.params;
-    const cancelled = validationStreamManager.cancelStream(sessionId);
 
-    res.json({
-      success: cancelled,
-      data: { cancelled }
-    });
+    const session = validationStreamManager.getSession(sessionId);
+    if (!session) {
+      return res.status(404).json({ success: false, error: 'Session not found' });
+    }
+    if (session.userId !== req.user!.id) {
+      return res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'Forbidden' } });
+    }
+
+    const cancelled = validationStreamManager.cancelStream(sessionId);
+    res.json({ success: cancelled, data: { cancelled } });
   } catch (error) {
     next(error);
   }

@@ -31,6 +31,27 @@ let _ready = false
 let _booting = false
 let _bootCallbacks: Array<(err?: Error) => void> = []
 
+// Per-task ownership registry (S-17 / R-03).
+// Maps taskId → userId so sub-routes can verify the caller owns the task they're
+// querying. Entries are removed on accept/reject to prevent unbounded growth.
+const _taskOwners = new Map<string, string>()
+
+/** Register a new task as belonging to a user. Called by the router after initTask(). */
+export function registerTask(taskId: string, userId: string): void {
+  _taskOwners.set(taskId, userId)
+}
+
+/** Check whether a userId owns the given task. Returns false for unknown tasks. */
+export function ownsTask(taskId: string, userId: string): boolean {
+  const owner = _taskOwners.get(taskId)
+  return owner === userId
+}
+
+/** Remove ownership entry on accept/reject (task lifecycle complete). */
+export function releaseTask(taskId: string): void {
+  _taskOwners.delete(taskId)
+}
+
 export async function getClineController(): Promise<any> {
   if (_ready) return _controller
   if (_booting) {
@@ -93,7 +114,11 @@ export async function getClineController(): Promise<any> {
   } catch (err: any) {
     logger.error('[autofix] Failed to boot Cline controller:', err)
     _bootCallbacks.forEach((cb) => cb(err))
+    // Reset _booting so the next getClineController() attempt can retry.
+    // Previously this was left as true, causing all subsequent calls to
+    // hang indefinitely on _bootCallbacks that would never resolve.
     _booting = false
+    _bootCallbacks = []
     throw err
   }
 

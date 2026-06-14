@@ -70,10 +70,9 @@ export class DiagnosticsManager {
             diagnostic.message += ` (confidence: ${Math.round(issue.confidence * 100)}%)`;
         }
 
-        // Add tags
-        if (issue.tags?.includes('security')) {
-            diagnostic.tags = [vscode.DiagnosticTag.Unnecessary];
-        }
+        // DiagnosticTag.Unnecessary (dimmed/strikethrough) must NOT be used for
+        // security findings — it makes them visually disappear (SEC-P2-05).
+        // No tag = solid underline = correct presentation for security issues.
 
         return diagnostic;
     }

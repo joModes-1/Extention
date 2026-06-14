@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-const API_URL = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL;
+// Use only the server-side API_URL — NEXT_PUBLIC_* vars are embedded in the client
+// bundle by Next.js and must never be used for server-to-server calls (SEC-P0-16).
+const API_URL = process.env.API_URL;
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
@@ -12,8 +14,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     const body = await req.json();
-
-    console.log('Register attempt:', { email: body.email, organization: body.organization });
+    // Do NOT log user email — PII in server logs (SEC-P1-17).
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 30000);
@@ -29,7 +30,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     clearTimeout(timeoutId);
 
     const responseText = await upstream.text();
-    console.log('Upstream response:', upstream.status, responseText.substring(0, 200));
     
     let data = null;
     try {

@@ -1576,8 +1576,12 @@ export class Task {
 			this.clineIgnoreController.dispose()
 			this.fileContextTracker.dispose()
 			// need to await for when we want to make sure directories/files are reverted before
-			// re-starting the task from a checkpoint
-			await this.diffViewProvider.revertChanges()
+			// re-starting the task from a checkpoint.
+			// SKIP revert when the task auto-approved file edits (headless autofix mode) —
+			// the file was intentionally modified and should stay changed.
+			if (!this.taskState.didEditFile) {
+				await this.diffViewProvider.revertChanges()
+			}
 			// Clear the notification callback when task is aborted
 			this.mcpHub.clearNotificationCallback()
 			if (this.FocusChainManager) {
@@ -2629,7 +2633,7 @@ export class Task {
 			const abortStream = async (cancelReason: ClineApiReqCancelReason, streamingFailedMessage?: string) => {
 				Session.get().finalizeRequest()
 
-				if (this.diffViewProvider.isEditing) {
+				if (this.diffViewProvider.isEditing && !this.taskState.didEditFile) {
 					await this.diffViewProvider.revertChanges() // closes diff view
 				}
 

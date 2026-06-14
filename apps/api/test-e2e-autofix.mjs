@@ -138,12 +138,21 @@ async function runAutofix(token, issue) {
 
 // ─── Step 4: Poll status until done ─────────────────────────────────────────
 
-async function pollStatus(token, taskId, maxWaitMs = 60000) {
+async function pollStatus(token, taskId, maxWaitMs = 120000) {
   log('⏳', `Polling status for task ${taskId}...`)
   const start = Date.now()
 
   while (Date.now() - start < maxWaitMs) {
-    const { status, data } = await api('GET', `/autofix/${taskId}/status`, null, token)
+    let status, data
+    try {
+      const res = await api('GET', `/autofix/${taskId}/status`, null, token)
+      status = res.status
+      data = res.data
+    } catch (e) {
+      log('🔄', `Poll retry (${e.message?.slice(0, 40)})...`)
+      await sleep(2000)
+      continue
+    }
 
     if (status !== 200) {
       log('⚠️ ', `Status poll error: ${status}`)

@@ -530,16 +530,24 @@ export class WorkspaceGraphManager {
   }
 }
 
-// Singleton instance for the workspace
-let globalWorkspaceGraphManager: WorkspaceGraphManager | null = null;
+// Per-workspace instance registry (C-08 / L-13).
+// Previous code: a single module-level singleton that returned the first-created
+// instance for ALL subsequent calls regardless of workspaceRoot. Multi-workspace
+// and multi-user scenarios silently shared one graph.
+const workspaceGraphInstances = new Map<string, WorkspaceGraphManager>();
 
 export function getWorkspaceGraphManager(workspaceRoot: string): WorkspaceGraphManager {
-  if (!globalWorkspaceGraphManager) {
-    globalWorkspaceGraphManager = new WorkspaceGraphManager(workspaceRoot);
+  const resolved = workspaceRoot || process.cwd();
+  if (!workspaceGraphInstances.has(resolved)) {
+    workspaceGraphInstances.set(resolved, new WorkspaceGraphManager(resolved));
   }
-  return globalWorkspaceGraphManager;
+  return workspaceGraphInstances.get(resolved)!;
 }
 
-export function resetWorkspaceGraphManager(): void {
-  globalWorkspaceGraphManager = null;
+export function resetWorkspaceGraphManager(workspaceRoot?: string): void {
+  if (workspaceRoot) {
+    workspaceGraphInstances.delete(workspaceRoot);
+  } else {
+    workspaceGraphInstances.clear();
+  }
 }

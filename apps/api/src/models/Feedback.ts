@@ -7,25 +7,14 @@ interface FeedbackDocument extends Document {
   accepted: boolean;
   rating?: number;
   comment?: string;
-  timestamp: Date;
+  // timestamp removed — it duplicated createdAt (added by timestamps:true), causing
+  // two timestamps for the same event that could diverge (DI-P2-01).
 }
 
 const feedbackSchema = new Schema<FeedbackDocument>({
-  userId: {
-    type: String,
-    required: true,
-    index: true
-  },
-  validationId: {
-    type: String,
-    required: true,
-    index: true
-  },
-  issueId: {
-    type: String,
-    required: true,
-    index: true
-  },
+  userId:       { type: String, required: true, index: true, ref: 'User' },
+  validationId: { type: String, required: true, index: true, ref: 'Validation' },
+  issueId:      { type: String, required: true, index: true, ref: 'ValidationResult' },
   accepted: {
     type: Boolean,
     required: true
@@ -38,18 +27,12 @@ const feedbackSchema = new Schema<FeedbackDocument>({
   comment: {
     type: String,
     maxlength: 1000
-  },
-  timestamp: {
-    type: Date,
-    default: Date.now,
-    index: true
   }
 }, {
-  timestamps: true
+  timestamps: true  // provides createdAt and updatedAt automatically
 });
 
-// Compound indexes
-feedbackSchema.index({ userId: 1, timestamp: -1 });
+feedbackSchema.index({ userId: 1, createdAt: -1 });
 feedbackSchema.index({ issueId: 1, accepted: 1 });
 
 export const Feedback = model<FeedbackDocument>('Feedback', feedbackSchema);

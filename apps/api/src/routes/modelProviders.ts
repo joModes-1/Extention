@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { authenticate, AuthRequest } from '../middleware/auth';
+import { authenticate, requireAdmin, AuthRequest } from '../middleware/auth';
 import { validateRequest } from '../middleware/validation';
 import { AppError } from '../middleware/errorHandler';
 import { ModelProvider } from '../models/ModelProvider';
+import { encrypt, maskKey } from '../utils/encryption';
 
 const router: ReturnType<typeof Router> = Router();
 
@@ -48,13 +49,17 @@ function mapProviderError(provider: string, status: number, body?: string) {
   return { code: 'PROVIDER_ERROR', message: `Provider request failed (${status}): ${body || 'Unknown error'}` };
 }
 
+// A-20: all outbound provider calls had no timeout — a slow provider held the Node worker.
+const PROVIDER_TIMEOUT_MS = 15_000;
+
 async function listModelsBestEffort(input: { provider: string; apiKey: string; baseUrl?: string }) {
   const provider = input.provider;
 
   // Best-effort implementations; may fail depending on account/permissions.
   if (provider === 'openai') {
     const res = await fetch('https://api.openai.com/v1/models', {
-      headers: { Authorization: `Bearer ${input.apiKey}` }
+      headers: { Authorization: `Bearer ${input.apiKey}` },
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS)
     });
     if (!res.ok) throw { status: res.status };
     const json: any = await res.json();
@@ -68,7 +73,8 @@ async function listModelsBestEffort(input: { provider: string; apiKey: string; b
       headers: {
         'x-api-key': input.apiKey,
         'anthropic-version': '2023-06-01'
-      }
+      },
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS)
     });
     if (!res.ok) {
       const body = await res.text();
@@ -88,7 +94,8 @@ async function listModelsBestEffort(input: { provider: string; apiKey: string; b
         'Authorization': `Bearer ${input.apiKey}`,
         'HTTP-Referer': 'https://dashboard.local',
         'X-Title': 'AI Validation Dashboard'
-      }
+      },
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS)
     });
     if (!res.ok) {
       const body = await res.text();
@@ -118,7 +125,8 @@ async function testModelBestEffort(input: { provider: string; apiKey: string; mo
         model: input.model,
         messages: [{ role: 'user', content: 'ping' }],
         max_tokens: 1
-      })
+      }),
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS)
     });
     if (!res.ok) {
       const errorBody = await res.text();
@@ -140,7 +148,8 @@ async function testModelBestEffort(input: { provider: string; apiKey: string; mo
         model: input.model,
         messages: [{ role: 'user', content: 'ping' }],
         max_tokens: 1
-      })
+      }),
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS)
     });
     if (!res.ok) {
       const errorBody = await res.text();
@@ -165,7 +174,8 @@ async function testModelBestEffort(input: { provider: string; apiKey: string; mo
         model: input.model,
         messages: [{ role: 'user', content: 'ping' }],
         max_tokens: 1
-      })
+      }),
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS)
     });
     if (!res.ok) {
       const errorBody = await res.text();
@@ -208,8 +218,9 @@ router.post('/test', authenticate, validateRequest(TestSchema), async (req: Auth
   }
 });
 
-// Debug endpoint to see raw Anthropic response
-router.post('/test-debug', authenticate, async (req: AuthRequest, res) => {
+// Debug endpoint — admin-only in production (S-22 / SEC-P1-06).
+// Any authenticated user could previously use this as an API key oracle.
+router.post('/test-debug', authenticate, requireAdmin, async (req: AuthRequest, res) => {
   try {
     const { apiKey, model } = req.body;
     const testRes = await fetch('https://api.anthropic.com/v1/messages', {
@@ -241,7 +252,13 @@ router.get('/', authenticate, async (req: AuthRequest, res, next) => {
   try {
     const userId = req.user!.id;
     const items = await ModelProvider.find({ userId }).sort({ updatedAt: -1 });
-    res.json({ success: true, data: items });
+    // Never return plaintext API keys to the browser (S-07 / A-04 / SEC-P0-07).
+    // Mask the stored value — show only last 4 chars regardless of encryption state.
+    const masked = items.map(item => ({
+      ...item.toObject(),
+      apiKey: maskKey(item.apiKey)
+    }));
+    res.json({ success: true, data: masked });
   } catch (error) {
     next(error);
   }
@@ -251,16 +268,17 @@ router.post('/', authenticate, validateRequest(ProviderSchema), async (req: Auth
   try {
     const userId = req.user!.id;
 
+    // Encrypt before storing — keys must never land in DB as plaintext (S-07).
     const item = await ModelProvider.create({
       userId,
       provider: req.body.provider,
       name: req.body.name,
-      apiKey: req.body.apiKey,
+      apiKey: encrypt(req.body.apiKey),
       defaultModel: req.body.defaultModel,
       baseUrl: req.body.baseUrl || undefined
     });
 
-    res.status(201).json({ success: true, data: item });
+    res.status(201).json({ success: true, data: { ...item.toObject(), apiKey: maskKey(item.apiKey) } });
   } catch (error: any) {
     // Handle duplicate or validation issues
     next(error);
@@ -283,13 +301,13 @@ router.patch(
 
       if (typeof req.body.provider !== 'undefined') item.provider = req.body.provider;
       if (typeof req.body.name !== 'undefined') item.name = req.body.name;
-      if (typeof req.body.apiKey !== 'undefined') item.apiKey = req.body.apiKey;
+      if (typeof req.body.apiKey !== 'undefined') item.apiKey = encrypt(req.body.apiKey);
       if (typeof req.body.defaultModel !== 'undefined') (item as any).defaultModel = req.body.defaultModel;
       if (typeof req.body.baseUrl !== 'undefined') item.baseUrl = req.body.baseUrl || undefined;
 
       await item.save();
 
-      res.json({ success: true, data: item });
+      res.json({ success: true, data: { ...item.toObject(), apiKey: maskKey(item.apiKey) } });
     } catch (error) {
       next(error);
     }

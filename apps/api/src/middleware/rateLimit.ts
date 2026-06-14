@@ -106,27 +106,6 @@ export function createRateLimiter(options: RateLimitOptions) {
   };
 }
 
-// Pre-configured rate limiters
-export const freeUserRateLimit = createRateLimiter({
-  windowMs: 30 * 1000,  // 30 seconds
-  maxRequests: 1,       // 1 request per 30s
-  keyPrefix: 'user'
-});
-
-export const proUserRateLimit = createRateLimiter({
-  windowMs: 10 * 1000,  // 10 seconds
-  maxRequests: 3,       // 3 requests per 10s
-  keyPrefix: 'user'
-});
-
-export const ipRateLimit = createRateLimiter({
-  windowMs: 60 * 1000,  // 1 minute
-  maxRequests: 10,      // 10 requests per minute
-  keyPrefix: 'ip'
-});
-
-export const globalRateLimit = createRateLimiter({
-  windowMs: 1000,       // 1 second
-  maxRequests: 5,       // 5 requests per second global
-  keyPrefix: 'ip'
-});
+// freeUserRateLimit, proUserRateLimit, ipRateLimit, globalRateLimit removed (D-15).
+// They were defined here but never imported or applied to any route.
+// Use createRateLimiter() directly with the options that fit your endpoint.

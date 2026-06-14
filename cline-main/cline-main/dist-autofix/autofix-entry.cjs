@@ -64,6 +64,9240 @@ var __privateWrapper = (obj2, member2, setter, getter) => ({
   }
 });
 
+// src/core/workspace/utils/parseWorkspaceInlinePath.ts
+function parseWorkspaceInlinePath(value) {
+  if (!value) {
+    return { workspaceHint: void 0, relPath: value || "" };
+  }
+  const match = value.match(/^@([^:]+):(.*)$/);
+  if (match) {
+    const [, workspaceHint, relPath] = match;
+    return {
+      workspaceHint: workspaceHint.trim(),
+      relPath: relPath.trim()
+    };
+  }
+  return { workspaceHint: void 0, relPath: value };
+}
+var init_parseWorkspaceInlinePath = __esm({
+  "src/core/workspace/utils/parseWorkspaceInlinePath.ts"() {
+  }
+});
+
+// src/shared/services/Logger.ts
+var _Logger_static, output_fn, _Logger, Logger;
+var init_Logger = __esm({
+  "src/shared/services/Logger.ts"() {
+    _Logger = class _Logger {
+      static output(msg) {
+        for (const subscriber of _Logger.subscribers) {
+          try {
+            subscriber(msg);
+          } catch {
+          }
+        }
+      }
+      /**
+       * Register a callback to receive log output messages.
+       */
+      static subscribe(outputFn) {
+        _Logger.subscribers.add(outputFn);
+      }
+      static error(message, ...args2) {
+        var _a17;
+        __privateMethod(_a17 = _Logger, _Logger_static, output_fn).call(_a17, "ERROR", message, void 0, args2);
+      }
+      static warn(message, ...args2) {
+        var _a17;
+        __privateMethod(_a17 = _Logger, _Logger_static, output_fn).call(_a17, "WARN", message, void 0, args2);
+      }
+      static log(message, ...args2) {
+        var _a17;
+        __privateMethod(_a17 = _Logger, _Logger_static, output_fn).call(_a17, "LOG", message, void 0, args2);
+      }
+      static debug(message, ...args2) {
+        var _a17;
+        __privateMethod(_a17 = _Logger, _Logger_static, output_fn).call(_a17, "DEBUG", message, void 0, args2);
+      }
+      static info(message, ...args2) {
+        var _a17;
+        __privateMethod(_a17 = _Logger, _Logger_static, output_fn).call(_a17, "INFO", message, void 0, args2);
+      }
+      static trace(message, ...args2) {
+        var _a17;
+        __privateMethod(_a17 = _Logger, _Logger_static, output_fn).call(_a17, "TRACE", message, void 0, args2);
+      }
+    };
+    _Logger_static = new WeakSet();
+    output_fn = function(level, message, error4, args2) {
+      try {
+        let fullMessage = message;
+        if (_Logger.isVerbose && args2.length > 0) {
+          fullMessage += ` ${args2.map((arg) => JSON.stringify(arg)).join(" ")}`;
+        }
+        const errorSuffix = error4?.message ? ` ${error4.message}` : "";
+        _Logger.output(`${level} ${fullMessage}${errorSuffix}`.trimEnd());
+      } catch {
+      }
+    };
+    __privateAdd(_Logger, _Logger_static);
+    _Logger.isVerbose = process.env.IS_DEV === "true";
+    _Logger.subscribers = /* @__PURE__ */ new Set();
+    Logger = _Logger;
+  }
+});
+
+// src/core/workspace/MigrationReporter.ts
+var MigrationReporter;
+var init_MigrationReporter = __esm({
+  "src/core/workspace/MigrationReporter.ts"() {
+    MigrationReporter = class {
+      constructor() {
+        this.defaultOptions = {
+          includeExamples: true,
+          includeHighUsage: true,
+          highUsageThreshold: 100,
+          sortByUsage: true
+        };
+      }
+      /**
+       * Generate a comprehensive migration report from usage statistics
+       * @param usageMap - Map of component names to their usage statistics
+       * @param traceEnabled - Whether tracing is currently enabled
+       * @param options - Optional configuration for report generation
+       * @returns Formatted migration report string
+       */
+      generateReport(usageMap, traceEnabled, options = {}) {
+        const config16 = { ...this.defaultOptions, ...options };
+        const entries = this.prepareEntries(usageMap, config16.sortByUsage);
+        let report = this.generateHeader(entries.length, traceEnabled);
+        report += this.generateComponentDetails(entries, config16);
+        report += this.generateSummary(entries);
+        if (config16.includeHighUsage) {
+          report += this.generateHighUsageSection(entries, config16.highUsageThreshold);
+        }
+        return report;
+      }
+      /**
+       * Generate a simplified summary report
+       * @param usageMap - Map of component names to their usage statistics
+       * @returns Brief summary string
+       */
+      generateSummary(entries) {
+        const totalCalls = entries.reduce((sum, [_5, stats]) => sum + stats.count, 0);
+        let summary = `
+=== Summary ===
+`;
+        summary += `Total path resolution calls: ${totalCalls}
+`;
+        return summary;
+      }
+      /**
+       * Prepare and optionally sort the usage entries
+       */
+      prepareEntries(usageMap, sortByUsage) {
+        const entries = Array.from(usageMap.entries());
+        if (sortByUsage) {
+          return entries.sort((a8, b7) => b7[1].count - a8[1].count);
+        }
+        return entries;
+      }
+      /**
+       * Generate the report header section
+       */
+      generateHeader(componentCount, traceEnabled) {
+        let header = "=== Multi-Root Migration Report ===\n";
+        header += `Total components using single-root: ${componentCount}
+`;
+        header += `Trace enabled: ${traceEnabled}
+
+`;
+        return header;
+      }
+      /**
+       * Generate detailed component usage information
+       */
+      generateComponentDetails(entries, config16) {
+        let details = "";
+        entries.forEach(([context5, stats]) => {
+          details += `${context5}:
+`;
+          details += `  Calls: ${stats.count}
+`;
+          details += `  Last used: ${stats.lastUsed.toISOString()}
+`;
+          if (config16.includeExamples && stats.examples.length > 0) {
+            details += `  Example paths:
+`;
+            stats.examples.forEach((ex) => {
+              details += `    - "${ex}"
+`;
+            });
+          }
+          details += "\n";
+        });
+        return details;
+      }
+      /**
+       * Generate high-usage components section
+       */
+      generateHighUsageSection(entries, threshold) {
+        const highUsageComponents = entries.filter(([_5, stats]) => stats.count > threshold).map(([context5, stats]) => ({ context: context5, count: stats.count }));
+        if (highUsageComponents.length === 0) {
+          return "";
+        }
+        let section = `
+=== High-Usage Components ===
+`;
+        section += `(Operations with >${threshold} calls)
+`;
+        highUsageComponents.forEach((h9) => {
+          section += `  - ${h9.context}: ${h9.count} calls
+`;
+        });
+        return section;
+      }
+      /**
+       * Generate a JSON representation of the usage data
+       * @param usageMap - Map of component names to their usage statistics
+       * @returns JSON string representation
+       */
+      generateJsonReport(usageMap) {
+        const data3 = Object.fromEntries(usageMap);
+        return JSON.stringify(data3, null, 2);
+      }
+      /**
+       * Generate a CSV representation of the usage data
+       * @param usageMap - Map of component names to their usage statistics
+       * @returns CSV string representation
+       */
+      generateCsvReport(usageMap) {
+        const entries = Array.from(usageMap.entries());
+        let csv = "Component,Calls,LastUsed,ExamplePaths\n";
+        entries.forEach(([context5, stats]) => {
+          const examples = stats.examples.join("; ");
+          csv += `"${context5}",${stats.count},"${stats.lastUsed.toISOString()}","${examples}"
+`;
+        });
+        return csv;
+      }
+    };
+  }
+});
+
+// src/core/workspace/WorkspaceResolver.ts
+function resolveWorkspacePath(cwdOrConfig, relativePath, context5) {
+  if (typeof cwdOrConfig === "string") {
+    return workspaceResolver.resolveWorkspacePath(cwdOrConfig, relativePath, context5);
+  }
+  const config16 = cwdOrConfig;
+  if (config16.isMultiRootEnabled && config16.workspaceManager) {
+    const { workspaceHint, relPath: parsedPath } = parseWorkspaceInlinePath(relativePath);
+    const adapter3 = new WorkspacePathAdapter({
+      cwd: config16.cwd,
+      isMultiRootEnabled: true,
+      workspaceManager: config16.workspaceManager
+    });
+    const absolutePath2 = adapter3.resolvePath(parsedPath, workspaceHint);
+    const displayPath = workspaceHint ? `@${workspaceHint}:${parsedPath}` : parsedPath;
+    return {
+      absolutePath: absolutePath2,
+      displayPath,
+      resolvedPath: parsedPath
+    };
+  }
+  const absolutePath = workspaceResolver.resolveWorkspacePath(config16.cwd, relativePath, context5);
+  return {
+    absolutePath,
+    displayPath: relativePath,
+    resolvedPath: relativePath
+  };
+}
+function getWorkspaceBasename(filePath, context5) {
+  return workspaceResolver.getBasename(filePath, context5);
+}
+var path, MAX_EXAMPLE_PATHS, WorkspaceResolver, workspaceResolver;
+var init_WorkspaceResolver = __esm({
+  "src/core/workspace/WorkspaceResolver.ts"() {
+    path = __toESM(require("path"));
+    init_Logger();
+    init_MigrationReporter();
+    init_parseWorkspaceInlinePath();
+    init_WorkspacePathAdapter();
+    MAX_EXAMPLE_PATHS = 5;
+    WorkspaceResolver = class {
+      constructor() {
+        this.usageMap = /* @__PURE__ */ new Map();
+        this.traceEnabled = process.env.MULTI_ROOT_TRACE === "true" || process.env.NODE_ENV === "development";
+      }
+      /**
+       * Track usage statistics for a given context and path
+       * @param context - Component/handler name for tracking usage
+       * @param examplePath - The path to track as an example
+       */
+      trackUsage(context5, examplePath) {
+        const stats = this.usageMap.get(context5) || {
+          count: 0,
+          examples: [],
+          lastUsed: /* @__PURE__ */ new Date()
+        };
+        stats.count++;
+        stats.lastUsed = /* @__PURE__ */ new Date();
+        if (stats.examples.length < MAX_EXAMPLE_PATHS && !stats.examples.includes(examplePath)) {
+          stats.examples.push(examplePath);
+        }
+        this.usageMap.set(context5, stats);
+      }
+      /**
+       * Phase 0: Traces single-root path resolution for migration planning
+       * Phase 1+: Will resolve path against multiple workspace roots
+       *
+       * @param cwdOrRoots - Current working directory (Phase 0) or array of workspace roots (Phase 1+)
+       * @param relativePath - The relative path to resolve
+       * @param context - Component/handler name for tracking usage
+       * @returns Absolute path (Phase 0) or object with path and root (Phase 1+)
+       */
+      resolveWorkspacePath(cwdOrRoots, relativePath, context5) {
+        if (typeof cwdOrRoots === "string") {
+          return this.resolveSingleRootPath(cwdOrRoots, relativePath, context5);
+        }
+        return this.resolveMultiRootPath(cwdOrRoots, relativePath);
+      }
+      /**
+       * Resolves a path against a single workspace root (Phase 0)
+       *
+       * @param cwd - Current working directory
+       * @param relativePath - The relative path to resolve
+       * @param context - Component/handler name for tracking usage
+       * @returns Absolute path
+       */
+      resolveSingleRootPath(cwd, relativePath, context5) {
+        if (context5) {
+          this.trackUsage(context5, relativePath);
+          if (this.traceEnabled) {
+            Logger.debug(`[MULTI-ROOT-TRACE] ${context5}: resolving "${relativePath}" against "${cwd}"`);
+          }
+        }
+        return path.resolve(cwd, relativePath);
+      }
+      /**
+       * Resolves a path against multiple workspace roots (Phase 1+)
+       *
+       * @param workspaceRoots - Array of workspace roots
+       * @param relativePath - The relative path to resolve
+       * @returns Object with absolute path and matching root
+       */
+      resolveMultiRootPath(workspaceRoots, relativePath) {
+        if (path.isAbsolute(relativePath)) {
+          return this.resolveAbsolutePath(workspaceRoots, relativePath);
+        }
+        return this.resolveRelativePath(workspaceRoots, relativePath);
+      }
+      /**
+       * Resolves an absolute path against workspace roots
+       *
+       * @param workspaceRoots - Array of workspace roots
+       * @param absolutePath - The absolute path to resolve
+       * @returns Object with absolute path and matching root
+       */
+      resolveAbsolutePath(workspaceRoots, absolutePath) {
+        const matchingRoot = workspaceRoots.find((root3) => absolutePath.startsWith(root3.path));
+        return {
+          absolutePath,
+          root: matchingRoot || workspaceRoots[0]
+          // fallback to primary
+        };
+      }
+      /**
+       * Resolves a relative path against workspace roots
+       *
+       * @param workspaceRoots - Array of workspace roots
+       * @param relativePath - The relative path to resolve
+       * @returns Object with absolute path and matching root
+       */
+      resolveRelativePath(workspaceRoots, relativePath) {
+        const candidateRoots = [];
+        for (const root3 of workspaceRoots) {
+          candidateRoots.push(root3);
+        }
+        return this.selectBestRoot(workspaceRoots, candidateRoots, relativePath);
+      }
+      /**
+       * Selects the best root from candidate roots using disambiguation logic
+       *
+       * @param workspaceRoots - All available workspace roots
+       * @param candidateRoots - Candidate roots that could contain the path
+       * @param relativePath - The relative path being resolved
+       * @returns Object with absolute path and selected root
+       */
+      selectBestRoot(workspaceRoots, candidateRoots, relativePath) {
+        if (candidateRoots.length === 0) {
+          return {
+            absolutePath: path.resolve(workspaceRoots[0].path, relativePath),
+            root: workspaceRoots[0]
+          };
+        }
+        if (candidateRoots.length === 1) {
+          return {
+            absolutePath: path.resolve(candidateRoots[0].path, relativePath),
+            root: candidateRoots[0]
+          };
+        }
+        const primaryRoot = workspaceRoots[0];
+        const selectedRoot = candidateRoots.find((r8) => r8.path === primaryRoot.path) || candidateRoots[0];
+        return {
+          absolutePath: path.resolve(selectedRoot.path, relativePath),
+          root: selectedRoot
+        };
+      }
+      /**
+       * Get migration report showing all single-root usage patterns
+       * Currently this function is mainly called by the vscode debugger
+       */
+      getMigrationReport() {
+        const reporter = new MigrationReporter();
+        return reporter.generateReport(this.usageMap, this.traceEnabled);
+      }
+      /**
+       * Get raw usage statistics for external analysis
+       * @returns Map of component names to their usage statistics
+       */
+      getUsageStats() {
+        return new Map(this.usageMap);
+      }
+      /**
+       * Clear usage statistics (useful for testing)
+       */
+      clearUsageStats() {
+        this.usageMap.clear();
+      }
+      /**
+       * Export usage data as JSON for analysis
+       */
+      exportUsageData() {
+        return Object.fromEntries(this.usageMap);
+      }
+      /**
+       * Phase 0: Instance method for getting basename with tracking
+       * Phase 1+: Will handle basename for multi-workspace paths
+       *
+       * @param filePath - The file path to get basename from
+       * @param context - Component/handler name for tracking usage
+       * @returns The basename of the path
+       */
+      getBasename(filePath, context5) {
+        if (!context5?.length) {
+          return path.basename(filePath);
+        }
+        this.trackUsage(context5, filePath);
+        const result2 = path.basename(filePath);
+        if (this.traceEnabled) {
+          Logger.debug(`[MULTI-ROOT-TRACE] ${context5}: getting basename for "${filePath}"`);
+        }
+        return result2;
+      }
+    };
+    workspaceResolver = new WorkspaceResolver();
+  }
+});
+
+// src/core/workspace/WorkspacePathAdapter.ts
+var path2, WorkspacePathAdapter;
+var init_WorkspacePathAdapter = __esm({
+  "src/core/workspace/WorkspacePathAdapter.ts"() {
+    path2 = __toESM(require("path"));
+    init_Logger();
+    init_WorkspaceResolver();
+    WorkspacePathAdapter = class {
+      constructor(config16) {
+        this.config = config16;
+      }
+      /**
+       * Resolves a path using either single-root or multi-root logic
+       *
+       * @param relativePath - The path to resolve (can be relative or absolute)
+       * @param workspaceHint - Optional hint for which workspace to use (name or path)
+       * @returns The resolved absolute path
+       */
+      resolvePath(relativePath, workspaceHint) {
+        if (!this.config.isMultiRootEnabled || !this.config.workspaceManager) {
+          return resolveWorkspacePath(this.config.cwd, relativePath, "WorkspacePathAdapter");
+        }
+        const manager = this.config.workspaceManager;
+        if (path2.isAbsolute(relativePath)) {
+          const root3 = manager.resolvePathToRoot(relativePath);
+          if (!root3) {
+            Logger.warn(`[WorkspacePathAdapter] Absolute path ${relativePath} doesn't belong to any workspace`);
+          }
+          return relativePath;
+        }
+        if (workspaceHint) {
+          let root3 = manager.getRootByName(workspaceHint);
+          if (!root3) {
+            const roots = manager.getRoots();
+            root3 = roots.find((r8) => r8.path === workspaceHint || r8.path.includes(workspaceHint));
+          }
+          if (root3) {
+            if (!relativePath) {
+              return root3.path;
+            }
+            return path2.join(root3.path, relativePath);
+          }
+          Logger.warn(`[WorkspacePathAdapter] Workspace hint '${workspaceHint}' not found, using primary workspace`);
+        }
+        const primaryRoot = manager.getPrimaryRoot();
+        if (primaryRoot) {
+          if (!relativePath) {
+            return primaryRoot.path;
+          }
+          return path2.join(primaryRoot.path, relativePath);
+        }
+        Logger.warn(`[WorkspacePathAdapter] No workspace roots found, falling back to cwd`);
+        return resolveWorkspacePath(this.config.cwd, relativePath, "WorkspacePathAdapter-fallback");
+      }
+      /**
+       * Gets all possible paths for a relative path across all workspaces
+       * Useful for search operations or when checking if a file exists in any workspace
+       *
+       * @param relativePath - The relative path to resolve
+       * @returns Array of absolute paths, one for each workspace
+       */
+      getAllPossiblePaths(relativePath) {
+        if (!this.config.isMultiRootEnabled || !this.config.workspaceManager) {
+          return [resolveWorkspacePath(this.config.cwd, relativePath, "WorkspacePathAdapter-getAllPaths")];
+        }
+        const manager = this.config.workspaceManager;
+        return manager.getRoots().map((root3) => path2.join(root3.path, relativePath));
+      }
+      /**
+       * Determines which workspace a given absolute path belongs to
+       *
+       * @param absolutePath - The absolute path to check
+       * @returns The workspace root that contains this path, or undefined if not in any workspace
+       */
+      getWorkspaceForPath(absolutePath) {
+        if (!this.config.isMultiRootEnabled || !this.config.workspaceManager) {
+          if (absolutePath.startsWith(this.config.cwd)) {
+            return {
+              name: path2.basename(this.config.cwd),
+              path: this.config.cwd
+            };
+          }
+          return void 0;
+        }
+        const manager = this.config.workspaceManager;
+        const root3 = manager.resolvePathToRoot(absolutePath);
+        if (root3) {
+          return {
+            name: root3.name || path2.basename(root3.path),
+            path: root3.path
+          };
+        }
+        return void 0;
+      }
+      /**
+       * Gets the relative path from the appropriate workspace root
+       *
+       * @param absolutePath - The absolute path to make relative
+       * @returns The relative path from its workspace root, or the original path if not in a workspace
+       */
+      getRelativePath(absolutePath) {
+        if (!this.config.isMultiRootEnabled || !this.config.workspaceManager) {
+          if (absolutePath.startsWith(this.config.cwd)) {
+            return path2.relative(this.config.cwd, absolutePath);
+          }
+          return absolutePath;
+        }
+        const manager = this.config.workspaceManager;
+        const relativePath = manager.getRelativePathFromRoot(absolutePath);
+        return relativePath || absolutePath;
+      }
+      /**
+       * Checks if multi-root mode is enabled
+       *
+       * @returns True if multi-root mode is enabled and configured
+       */
+      isMultiRootEnabled() {
+        return !!(this.config.isMultiRootEnabled && this.config.workspaceManager);
+      }
+      /**
+       * Gets all workspace roots
+       *
+       * @returns Array of workspace root information
+       */
+      getWorkspaceRoots() {
+        if (!this.config.isMultiRootEnabled || !this.config.workspaceManager) {
+          return [
+            {
+              name: path2.basename(this.config.cwd),
+              path: this.config.cwd
+            }
+          ];
+        }
+        const manager = this.config.workspaceManager;
+        return manager.getRoots().map((root3) => ({
+          name: root3.name || path2.basename(root3.path),
+          path: root3.path
+        }));
+      }
+      /**
+       * Gets the primary workspace root
+       *
+       * @returns The primary workspace root information
+       */
+      getPrimaryWorkspace() {
+        if (!this.config.isMultiRootEnabled || !this.config.workspaceManager) {
+          return {
+            name: path2.basename(this.config.cwd),
+            path: this.config.cwd
+          };
+        }
+        const manager = this.config.workspaceManager;
+        const primaryRoot = manager.getPrimaryRoot();
+        if (primaryRoot) {
+          return {
+            name: primaryRoot.name || path2.basename(primaryRoot.path),
+            path: primaryRoot.path
+          };
+        }
+        return {
+          name: path2.basename(this.config.cwd),
+          path: this.config.cwd
+        };
+      }
+    };
+  }
+});
+
+// src/shared/multi-root/types.ts
+var init_types = __esm({
+  "src/shared/multi-root/types.ts"() {
+  }
+});
+
+// node_modules/is-plain-obj/index.js
+function isPlainObject(value) {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const prototype2 = Object.getPrototypeOf(value);
+  return (prototype2 === null || prototype2 === Object.prototype || Object.getPrototypeOf(prototype2) === null) && !(Symbol.toStringTag in value) && !(Symbol.iterator in value);
+}
+var init_is_plain_obj = __esm({
+  "node_modules/is-plain-obj/index.js"() {
+  }
+});
+
+// node_modules/execa/lib/arguments/file-url.js
+var import_node_url, safeNormalizeFileUrl, normalizeDenoExecPath, isDenoExecPath, normalizeFileUrl;
+var init_file_url = __esm({
+  "node_modules/execa/lib/arguments/file-url.js"() {
+    import_node_url = require("node:url");
+    safeNormalizeFileUrl = (file2, name5) => {
+      const fileString = normalizeFileUrl(normalizeDenoExecPath(file2));
+      if (typeof fileString !== "string") {
+        throw new TypeError(`${name5} must be a string or a file URL: ${fileString}.`);
+      }
+      return fileString;
+    };
+    normalizeDenoExecPath = (file2) => isDenoExecPath(file2) ? file2.toString() : file2;
+    isDenoExecPath = (file2) => typeof file2 !== "string" && file2 && Object.getPrototypeOf(file2) === String.prototype;
+    normalizeFileUrl = (file2) => file2 instanceof URL ? (0, import_node_url.fileURLToPath)(file2) : file2;
+  }
+});
+
+// node_modules/execa/lib/methods/parameters.js
+var normalizeParameters;
+var init_parameters = __esm({
+  "node_modules/execa/lib/methods/parameters.js"() {
+    init_is_plain_obj();
+    init_file_url();
+    normalizeParameters = (rawFile, rawArguments = [], rawOptions = {}) => {
+      const filePath = safeNormalizeFileUrl(rawFile, "First argument");
+      const [commandArguments, options] = isPlainObject(rawArguments) ? [[], rawArguments] : [rawArguments, rawOptions];
+      if (!Array.isArray(commandArguments)) {
+        throw new TypeError(`Second argument must be either an array of arguments or an options object: ${commandArguments}`);
+      }
+      if (commandArguments.some((commandArgument) => typeof commandArgument === "object" && commandArgument !== null)) {
+        throw new TypeError(`Second argument must be an array of strings: ${commandArguments}`);
+      }
+      const normalizedArguments = commandArguments.map(String);
+      const nullByteArgument = normalizedArguments.find((normalizedArgument) => normalizedArgument.includes("\0"));
+      if (nullByteArgument !== void 0) {
+        throw new TypeError(`Arguments cannot contain null bytes ("\\0"): ${nullByteArgument}`);
+      }
+      if (!isPlainObject(options)) {
+        throw new TypeError(`Last argument must be an options object: ${options}`);
+      }
+      return [filePath, normalizedArguments, options];
+    };
+  }
+});
+
+// node_modules/execa/lib/utils/uint-array.js
+var import_node_string_decoder, objectToString, isArrayBuffer, isUint8Array, bufferToUint8Array, textEncoder, stringToUint8Array, textDecoder, uint8ArrayToString, joinToString, uint8ArraysToStrings, joinToUint8Array, stringsToUint8Arrays, concatUint8Arrays, getJoinLength;
+var init_uint_array = __esm({
+  "node_modules/execa/lib/utils/uint-array.js"() {
+    import_node_string_decoder = require("node:string_decoder");
+    ({ toString: objectToString } = Object.prototype);
+    isArrayBuffer = (value) => objectToString.call(value) === "[object ArrayBuffer]";
+    isUint8Array = (value) => objectToString.call(value) === "[object Uint8Array]";
+    bufferToUint8Array = (buffer) => new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+    textEncoder = new TextEncoder();
+    stringToUint8Array = (string6) => textEncoder.encode(string6);
+    textDecoder = new TextDecoder();
+    uint8ArrayToString = (uint8Array) => textDecoder.decode(uint8Array);
+    joinToString = (uint8ArraysOrStrings, encoding) => {
+      const strings = uint8ArraysToStrings(uint8ArraysOrStrings, encoding);
+      return strings.join("");
+    };
+    uint8ArraysToStrings = (uint8ArraysOrStrings, encoding) => {
+      if (encoding === "utf8" && uint8ArraysOrStrings.every((uint8ArrayOrString) => typeof uint8ArrayOrString === "string")) {
+        return uint8ArraysOrStrings;
+      }
+      const decoder2 = new import_node_string_decoder.StringDecoder(encoding);
+      const strings = uint8ArraysOrStrings.map((uint8ArrayOrString) => typeof uint8ArrayOrString === "string" ? stringToUint8Array(uint8ArrayOrString) : uint8ArrayOrString).map((uint8Array) => decoder2.write(uint8Array));
+      const finalString = decoder2.end();
+      return finalString === "" ? strings : [...strings, finalString];
+    };
+    joinToUint8Array = (uint8ArraysOrStrings) => {
+      if (uint8ArraysOrStrings.length === 1 && isUint8Array(uint8ArraysOrStrings[0])) {
+        return uint8ArraysOrStrings[0];
+      }
+      return concatUint8Arrays(stringsToUint8Arrays(uint8ArraysOrStrings));
+    };
+    stringsToUint8Arrays = (uint8ArraysOrStrings) => uint8ArraysOrStrings.map((uint8ArrayOrString) => typeof uint8ArrayOrString === "string" ? stringToUint8Array(uint8ArrayOrString) : uint8ArrayOrString);
+    concatUint8Arrays = (uint8Arrays) => {
+      const result2 = new Uint8Array(getJoinLength(uint8Arrays));
+      let index3 = 0;
+      for (const uint8Array of uint8Arrays) {
+        result2.set(uint8Array, index3);
+        index3 += uint8Array.length;
+      }
+      return result2;
+    };
+    getJoinLength = (uint8Arrays) => {
+      let joinLength = 0;
+      for (const uint8Array of uint8Arrays) {
+        joinLength += uint8Array.length;
+      }
+      return joinLength;
+    };
+  }
+});
+
+// node_modules/execa/lib/methods/template.js
+var import_node_child_process, isTemplateString, parseTemplates, parseTemplate, splitByWhitespaces, DELIMITERS, ESCAPE_LENGTH, concatTokens, parseExpression, getSubprocessResult;
+var init_template = __esm({
+  "node_modules/execa/lib/methods/template.js"() {
+    import_node_child_process = require("node:child_process");
+    init_is_plain_obj();
+    init_uint_array();
+    isTemplateString = (templates) => Array.isArray(templates) && Array.isArray(templates.raw);
+    parseTemplates = (templates, expressions) => {
+      let tokens = [];
+      for (const [index3, template2] of templates.entries()) {
+        tokens = parseTemplate({
+          templates,
+          expressions,
+          tokens,
+          index: index3,
+          template: template2
+        });
+      }
+      if (tokens.length === 0) {
+        throw new TypeError("Template script must not be empty");
+      }
+      const [file2, ...commandArguments] = tokens;
+      return [file2, commandArguments, {}];
+    };
+    parseTemplate = ({ templates, expressions, tokens, index: index3, template: template2 }) => {
+      if (template2 === void 0) {
+        throw new TypeError(`Invalid backslash sequence: ${templates.raw[index3]}`);
+      }
+      const { nextTokens, leadingWhitespaces, trailingWhitespaces } = splitByWhitespaces(template2, templates.raw[index3]);
+      const newTokens = concatTokens(tokens, nextTokens, leadingWhitespaces);
+      if (index3 === expressions.length) {
+        return newTokens;
+      }
+      const expression = expressions[index3];
+      const expressionTokens = Array.isArray(expression) ? expression.map((expression2) => parseExpression(expression2)) : [parseExpression(expression)];
+      return concatTokens(newTokens, expressionTokens, trailingWhitespaces);
+    };
+    splitByWhitespaces = (template2, rawTemplate) => {
+      if (rawTemplate.length === 0) {
+        return { nextTokens: [], leadingWhitespaces: false, trailingWhitespaces: false };
+      }
+      const nextTokens = [];
+      let templateStart = 0;
+      const leadingWhitespaces = DELIMITERS.has(rawTemplate[0]);
+      for (let templateIndex = 0, rawIndex = 0; templateIndex < template2.length; templateIndex += 1, rawIndex += 1) {
+        const rawCharacter = rawTemplate[rawIndex];
+        if (DELIMITERS.has(rawCharacter)) {
+          if (templateStart !== templateIndex) {
+            nextTokens.push(template2.slice(templateStart, templateIndex));
+          }
+          templateStart = templateIndex + 1;
+        } else if (rawCharacter === "\\") {
+          const nextRawCharacter = rawTemplate[rawIndex + 1];
+          if (nextRawCharacter === "\n") {
+            templateIndex -= 1;
+            rawIndex += 1;
+          } else if (nextRawCharacter === "u" && rawTemplate[rawIndex + 2] === "{") {
+            rawIndex = rawTemplate.indexOf("}", rawIndex + 3);
+          } else {
+            rawIndex += ESCAPE_LENGTH[nextRawCharacter] ?? 1;
+          }
+        }
+      }
+      const trailingWhitespaces = templateStart === template2.length;
+      if (!trailingWhitespaces) {
+        nextTokens.push(template2.slice(templateStart));
+      }
+      return { nextTokens, leadingWhitespaces, trailingWhitespaces };
+    };
+    DELIMITERS = /* @__PURE__ */ new Set([" ", "	", "\r", "\n"]);
+    ESCAPE_LENGTH = { x: 3, u: 5 };
+    concatTokens = (tokens, nextTokens, isSeparated) => isSeparated || tokens.length === 0 || nextTokens.length === 0 ? [...tokens, ...nextTokens] : [
+      ...tokens.slice(0, -1),
+      `${tokens.at(-1)}${nextTokens[0]}`,
+      ...nextTokens.slice(1)
+    ];
+    parseExpression = (expression) => {
+      const typeOfExpression = typeof expression;
+      if (typeOfExpression === "string") {
+        return expression;
+      }
+      if (typeOfExpression === "number") {
+        return String(expression);
+      }
+      if (isPlainObject(expression) && ("stdout" in expression || "isMaxBuffer" in expression)) {
+        return getSubprocessResult(expression);
+      }
+      if (expression instanceof import_node_child_process.ChildProcess || Object.prototype.toString.call(expression) === "[object Promise]") {
+        throw new TypeError("Unexpected subprocess in template expression. Please use ${await subprocess} instead of ${subprocess}.");
+      }
+      throw new TypeError(`Unexpected "${typeOfExpression}" in template expression`);
+    };
+    getSubprocessResult = ({ stdout }) => {
+      if (typeof stdout === "string") {
+        return stdout;
+      }
+      if (isUint8Array(stdout)) {
+        return uint8ArrayToString(stdout);
+      }
+      if (stdout === void 0) {
+        throw new TypeError(`Missing result.stdout in template expression. This is probably due to the previous subprocess' "stdout" option.`);
+      }
+      throw new TypeError(`Unexpected "${typeof stdout}" stdout in template expression`);
+    };
+  }
+});
+
+// node_modules/execa/lib/utils/standard-stream.js
+var import_node_process, isStandardStream, STANDARD_STREAMS, STANDARD_STREAMS_ALIASES, getStreamName;
+var init_standard_stream = __esm({
+  "node_modules/execa/lib/utils/standard-stream.js"() {
+    import_node_process = __toESM(require("node:process"), 1);
+    isStandardStream = (stream4) => STANDARD_STREAMS.includes(stream4);
+    STANDARD_STREAMS = [import_node_process.default.stdin, import_node_process.default.stdout, import_node_process.default.stderr];
+    STANDARD_STREAMS_ALIASES = ["stdin", "stdout", "stderr"];
+    getStreamName = (fdNumber) => STANDARD_STREAMS_ALIASES[fdNumber] ?? `stdio[${fdNumber}]`;
+  }
+});
+
+// node_modules/execa/lib/arguments/specific.js
+var import_node_util, normalizeFdSpecificOptions, normalizeFdSpecificOption, getStdioLength, normalizeFdSpecificValue, normalizeOptionObject, compareFdName, getFdNameOrder, parseFdName, parseFd, FD_REGEXP, addDefaultValue, verboseDefault, DEFAULT_OPTIONS, FD_SPECIFIC_OPTIONS, getFdSpecificValue;
+var init_specific = __esm({
+  "node_modules/execa/lib/arguments/specific.js"() {
+    import_node_util = require("node:util");
+    init_is_plain_obj();
+    init_standard_stream();
+    normalizeFdSpecificOptions = (options) => {
+      const optionsCopy = { ...options };
+      for (const optionName of FD_SPECIFIC_OPTIONS) {
+        optionsCopy[optionName] = normalizeFdSpecificOption(options, optionName);
+      }
+      return optionsCopy;
+    };
+    normalizeFdSpecificOption = (options, optionName) => {
+      const optionBaseArray = Array.from({ length: getStdioLength(options) + 1 });
+      const optionArray = normalizeFdSpecificValue(options[optionName], optionBaseArray, optionName);
+      return addDefaultValue(optionArray, optionName);
+    };
+    getStdioLength = ({ stdio }) => Array.isArray(stdio) ? Math.max(stdio.length, STANDARD_STREAMS_ALIASES.length) : STANDARD_STREAMS_ALIASES.length;
+    normalizeFdSpecificValue = (optionValue, optionArray, optionName) => isPlainObject(optionValue) ? normalizeOptionObject(optionValue, optionArray, optionName) : optionArray.fill(optionValue);
+    normalizeOptionObject = (optionValue, optionArray, optionName) => {
+      for (const fdName of Object.keys(optionValue).sort(compareFdName)) {
+        for (const fdNumber of parseFdName(fdName, optionName, optionArray)) {
+          optionArray[fdNumber] = optionValue[fdName];
+        }
+      }
+      return optionArray;
+    };
+    compareFdName = (fdNameA, fdNameB) => getFdNameOrder(fdNameA) < getFdNameOrder(fdNameB) ? 1 : -1;
+    getFdNameOrder = (fdName) => {
+      if (fdName === "stdout" || fdName === "stderr") {
+        return 0;
+      }
+      return fdName === "all" ? 2 : 1;
+    };
+    parseFdName = (fdName, optionName, optionArray) => {
+      if (fdName === "ipc") {
+        return [optionArray.length - 1];
+      }
+      const fdNumber = parseFd(fdName);
+      if (fdNumber === void 0 || fdNumber === 0) {
+        throw new TypeError(`"${optionName}.${fdName}" is invalid.
+It must be "${optionName}.stdout", "${optionName}.stderr", "${optionName}.all", "${optionName}.ipc", or "${optionName}.fd3", "${optionName}.fd4" (and so on).`);
+      }
+      if (fdNumber >= optionArray.length) {
+        throw new TypeError(`"${optionName}.${fdName}" is invalid: that file descriptor does not exist.
+Please set the "stdio" option to ensure that file descriptor exists.`);
+      }
+      return fdNumber === "all" ? [1, 2] : [fdNumber];
+    };
+    parseFd = (fdName) => {
+      if (fdName === "all") {
+        return fdName;
+      }
+      if (STANDARD_STREAMS_ALIASES.includes(fdName)) {
+        return STANDARD_STREAMS_ALIASES.indexOf(fdName);
+      }
+      const regexpResult = FD_REGEXP.exec(fdName);
+      if (regexpResult !== null) {
+        return Number(regexpResult[1]);
+      }
+    };
+    FD_REGEXP = /^fd(\d+)$/;
+    addDefaultValue = (optionArray, optionName) => optionArray.map((optionValue) => optionValue === void 0 ? DEFAULT_OPTIONS[optionName] : optionValue);
+    verboseDefault = (0, import_node_util.debuglog)("execa").enabled ? "full" : "none";
+    DEFAULT_OPTIONS = {
+      lines: false,
+      buffer: true,
+      maxBuffer: 1e3 * 1e3 * 100,
+      verbose: verboseDefault,
+      stripFinalNewline: true
+    };
+    FD_SPECIFIC_OPTIONS = ["lines", "buffer", "maxBuffer", "verbose", "stripFinalNewline"];
+    getFdSpecificValue = (optionArray, fdNumber) => fdNumber === "ipc" ? optionArray.at(-1) : optionArray[fdNumber];
+  }
+});
+
+// node_modules/execa/lib/verbose/values.js
+var isVerbose, isFullVerbose, getVerboseFunction, getFdVerbose, getFdGenericVerbose, isVerboseFunction, VERBOSE_VALUES;
+var init_values = __esm({
+  "node_modules/execa/lib/verbose/values.js"() {
+    init_specific();
+    isVerbose = ({ verbose }, fdNumber) => getFdVerbose(verbose, fdNumber) !== "none";
+    isFullVerbose = ({ verbose }, fdNumber) => !["none", "short"].includes(getFdVerbose(verbose, fdNumber));
+    getVerboseFunction = ({ verbose }, fdNumber) => {
+      const fdVerbose = getFdVerbose(verbose, fdNumber);
+      return isVerboseFunction(fdVerbose) ? fdVerbose : void 0;
+    };
+    getFdVerbose = (verbose, fdNumber) => fdNumber === void 0 ? getFdGenericVerbose(verbose) : getFdSpecificValue(verbose, fdNumber);
+    getFdGenericVerbose = (verbose) => verbose.find((fdVerbose) => isVerboseFunction(fdVerbose)) ?? VERBOSE_VALUES.findLast((fdVerbose) => verbose.includes(fdVerbose));
+    isVerboseFunction = (fdVerbose) => typeof fdVerbose === "function";
+    VERBOSE_VALUES = ["none", "short", "full"];
+  }
+});
+
+// node_modules/execa/lib/arguments/escape.js
+var import_node_process2, import_node_util2, joinCommand, escapeLines, escapeControlCharacters, escapeControlCharacter, getSpecialCharRegExp, SPECIAL_CHAR_REGEXP, COMMON_ESCAPES, ASTRAL_START, quoteString, NO_ESCAPE_REGEXP;
+var init_escape = __esm({
+  "node_modules/execa/lib/arguments/escape.js"() {
+    import_node_process2 = require("node:process");
+    import_node_util2 = require("node:util");
+    joinCommand = (filePath, rawArguments) => {
+      const fileAndArguments = [filePath, ...rawArguments];
+      const command2 = fileAndArguments.join(" ");
+      const escapedCommand = fileAndArguments.map((fileAndArgument) => quoteString(escapeControlCharacters(fileAndArgument))).join(" ");
+      return { command: command2, escapedCommand };
+    };
+    escapeLines = (lines) => (0, import_node_util2.stripVTControlCharacters)(lines).split("\n").map((line) => escapeControlCharacters(line)).join("\n");
+    escapeControlCharacters = (line) => line.replaceAll(SPECIAL_CHAR_REGEXP, (character) => escapeControlCharacter(character));
+    escapeControlCharacter = (character) => {
+      const commonEscape = COMMON_ESCAPES[character];
+      if (commonEscape !== void 0) {
+        return commonEscape;
+      }
+      const codepoint = character.codePointAt(0);
+      const codepointHex = codepoint.toString(16);
+      return codepoint <= ASTRAL_START ? `\\u${codepointHex.padStart(4, "0")}` : `\\U${codepointHex}`;
+    };
+    getSpecialCharRegExp = () => {
+      try {
+        return new RegExp("\\p{Separator}|\\p{Other}", "gu");
+      } catch {
+        return /[\s\u0000-\u001F\u007F-\u009F\u00AD]/g;
+      }
+    };
+    SPECIAL_CHAR_REGEXP = getSpecialCharRegExp();
+    COMMON_ESCAPES = {
+      " ": " ",
+      "\b": "\\b",
+      "\f": "\\f",
+      "\n": "\\n",
+      "\r": "\\r",
+      "	": "\\t"
+    };
+    ASTRAL_START = 65535;
+    quoteString = (escapedArgument) => {
+      if (NO_ESCAPE_REGEXP.test(escapedArgument)) {
+        return escapedArgument;
+      }
+      return import_node_process2.platform === "win32" ? `"${escapedArgument.replaceAll('"', '""')}"` : `'${escapedArgument.replaceAll("'", "'\\''")}'`;
+    };
+    NO_ESCAPE_REGEXP = /^[\w./-]+$/;
+  }
+});
+
+// node_modules/is-unicode-supported/index.js
+function isUnicodeSupported() {
+  const { env: env4 } = import_node_process3.default;
+  const { TERM, TERM_PROGRAM } = env4;
+  if (import_node_process3.default.platform !== "win32") {
+    return TERM !== "linux";
+  }
+  return Boolean(env4.WT_SESSION) || Boolean(env4.TERMINUS_SUBLIME) || env4.ConEmuTask === "{cmd::Cmder}" || TERM_PROGRAM === "Terminus-Sublime" || TERM_PROGRAM === "vscode" || TERM === "xterm-256color" || TERM === "alacritty" || TERM === "rxvt-unicode" || TERM === "rxvt-unicode-256color" || env4.TERMINAL_EMULATOR === "JetBrains-JediTerm";
+}
+var import_node_process3;
+var init_is_unicode_supported = __esm({
+  "node_modules/is-unicode-supported/index.js"() {
+    import_node_process3 = __toESM(require("node:process"), 1);
+  }
+});
+
+// node_modules/figures/index.js
+var common, specialMainSymbols, specialFallbackSymbols, mainSymbols, fallbackSymbols, shouldUseMain, figures, figures_default, replacements;
+var init_figures = __esm({
+  "node_modules/figures/index.js"() {
+    init_is_unicode_supported();
+    common = {
+      circleQuestionMark: "(?)",
+      questionMarkPrefix: "(?)",
+      square: "\u2588",
+      squareDarkShade: "\u2593",
+      squareMediumShade: "\u2592",
+      squareLightShade: "\u2591",
+      squareTop: "\u2580",
+      squareBottom: "\u2584",
+      squareLeft: "\u258C",
+      squareRight: "\u2590",
+      squareCenter: "\u25A0",
+      bullet: "\u25CF",
+      dot: "\u2024",
+      ellipsis: "\u2026",
+      pointerSmall: "\u203A",
+      triangleUp: "\u25B2",
+      triangleUpSmall: "\u25B4",
+      triangleDown: "\u25BC",
+      triangleDownSmall: "\u25BE",
+      triangleLeftSmall: "\u25C2",
+      triangleRightSmall: "\u25B8",
+      home: "\u2302",
+      heart: "\u2665",
+      musicNote: "\u266A",
+      musicNoteBeamed: "\u266B",
+      arrowUp: "\u2191",
+      arrowDown: "\u2193",
+      arrowLeft: "\u2190",
+      arrowRight: "\u2192",
+      arrowLeftRight: "\u2194",
+      arrowUpDown: "\u2195",
+      almostEqual: "\u2248",
+      notEqual: "\u2260",
+      lessOrEqual: "\u2264",
+      greaterOrEqual: "\u2265",
+      identical: "\u2261",
+      infinity: "\u221E",
+      subscriptZero: "\u2080",
+      subscriptOne: "\u2081",
+      subscriptTwo: "\u2082",
+      subscriptThree: "\u2083",
+      subscriptFour: "\u2084",
+      subscriptFive: "\u2085",
+      subscriptSix: "\u2086",
+      subscriptSeven: "\u2087",
+      subscriptEight: "\u2088",
+      subscriptNine: "\u2089",
+      oneHalf: "\xBD",
+      oneThird: "\u2153",
+      oneQuarter: "\xBC",
+      oneFifth: "\u2155",
+      oneSixth: "\u2159",
+      oneEighth: "\u215B",
+      twoThirds: "\u2154",
+      twoFifths: "\u2156",
+      threeQuarters: "\xBE",
+      threeFifths: "\u2157",
+      threeEighths: "\u215C",
+      fourFifths: "\u2158",
+      fiveSixths: "\u215A",
+      fiveEighths: "\u215D",
+      sevenEighths: "\u215E",
+      line: "\u2500",
+      lineBold: "\u2501",
+      lineDouble: "\u2550",
+      lineDashed0: "\u2504",
+      lineDashed1: "\u2505",
+      lineDashed2: "\u2508",
+      lineDashed3: "\u2509",
+      lineDashed4: "\u254C",
+      lineDashed5: "\u254D",
+      lineDashed6: "\u2574",
+      lineDashed7: "\u2576",
+      lineDashed8: "\u2578",
+      lineDashed9: "\u257A",
+      lineDashed10: "\u257C",
+      lineDashed11: "\u257E",
+      lineDashed12: "\u2212",
+      lineDashed13: "\u2013",
+      lineDashed14: "\u2010",
+      lineDashed15: "\u2043",
+      lineVertical: "\u2502",
+      lineVerticalBold: "\u2503",
+      lineVerticalDouble: "\u2551",
+      lineVerticalDashed0: "\u2506",
+      lineVerticalDashed1: "\u2507",
+      lineVerticalDashed2: "\u250A",
+      lineVerticalDashed3: "\u250B",
+      lineVerticalDashed4: "\u254E",
+      lineVerticalDashed5: "\u254F",
+      lineVerticalDashed6: "\u2575",
+      lineVerticalDashed7: "\u2577",
+      lineVerticalDashed8: "\u2579",
+      lineVerticalDashed9: "\u257B",
+      lineVerticalDashed10: "\u257D",
+      lineVerticalDashed11: "\u257F",
+      lineDownLeft: "\u2510",
+      lineDownLeftArc: "\u256E",
+      lineDownBoldLeftBold: "\u2513",
+      lineDownBoldLeft: "\u2512",
+      lineDownLeftBold: "\u2511",
+      lineDownDoubleLeftDouble: "\u2557",
+      lineDownDoubleLeft: "\u2556",
+      lineDownLeftDouble: "\u2555",
+      lineDownRight: "\u250C",
+      lineDownRightArc: "\u256D",
+      lineDownBoldRightBold: "\u250F",
+      lineDownBoldRight: "\u250E",
+      lineDownRightBold: "\u250D",
+      lineDownDoubleRightDouble: "\u2554",
+      lineDownDoubleRight: "\u2553",
+      lineDownRightDouble: "\u2552",
+      lineUpLeft: "\u2518",
+      lineUpLeftArc: "\u256F",
+      lineUpBoldLeftBold: "\u251B",
+      lineUpBoldLeft: "\u251A",
+      lineUpLeftBold: "\u2519",
+      lineUpDoubleLeftDouble: "\u255D",
+      lineUpDoubleLeft: "\u255C",
+      lineUpLeftDouble: "\u255B",
+      lineUpRight: "\u2514",
+      lineUpRightArc: "\u2570",
+      lineUpBoldRightBold: "\u2517",
+      lineUpBoldRight: "\u2516",
+      lineUpRightBold: "\u2515",
+      lineUpDoubleRightDouble: "\u255A",
+      lineUpDoubleRight: "\u2559",
+      lineUpRightDouble: "\u2558",
+      lineUpDownLeft: "\u2524",
+      lineUpBoldDownBoldLeftBold: "\u252B",
+      lineUpBoldDownBoldLeft: "\u2528",
+      lineUpDownLeftBold: "\u2525",
+      lineUpBoldDownLeftBold: "\u2529",
+      lineUpDownBoldLeftBold: "\u252A",
+      lineUpDownBoldLeft: "\u2527",
+      lineUpBoldDownLeft: "\u2526",
+      lineUpDoubleDownDoubleLeftDouble: "\u2563",
+      lineUpDoubleDownDoubleLeft: "\u2562",
+      lineUpDownLeftDouble: "\u2561",
+      lineUpDownRight: "\u251C",
+      lineUpBoldDownBoldRightBold: "\u2523",
+      lineUpBoldDownBoldRight: "\u2520",
+      lineUpDownRightBold: "\u251D",
+      lineUpBoldDownRightBold: "\u2521",
+      lineUpDownBoldRightBold: "\u2522",
+      lineUpDownBoldRight: "\u251F",
+      lineUpBoldDownRight: "\u251E",
+      lineUpDoubleDownDoubleRightDouble: "\u2560",
+      lineUpDoubleDownDoubleRight: "\u255F",
+      lineUpDownRightDouble: "\u255E",
+      lineDownLeftRight: "\u252C",
+      lineDownBoldLeftBoldRightBold: "\u2533",
+      lineDownLeftBoldRightBold: "\u252F",
+      lineDownBoldLeftRight: "\u2530",
+      lineDownBoldLeftBoldRight: "\u2531",
+      lineDownBoldLeftRightBold: "\u2532",
+      lineDownLeftRightBold: "\u252E",
+      lineDownLeftBoldRight: "\u252D",
+      lineDownDoubleLeftDoubleRightDouble: "\u2566",
+      lineDownDoubleLeftRight: "\u2565",
+      lineDownLeftDoubleRightDouble: "\u2564",
+      lineUpLeftRight: "\u2534",
+      lineUpBoldLeftBoldRightBold: "\u253B",
+      lineUpLeftBoldRightBold: "\u2537",
+      lineUpBoldLeftRight: "\u2538",
+      lineUpBoldLeftBoldRight: "\u2539",
+      lineUpBoldLeftRightBold: "\u253A",
+      lineUpLeftRightBold: "\u2536",
+      lineUpLeftBoldRight: "\u2535",
+      lineUpDoubleLeftDoubleRightDouble: "\u2569",
+      lineUpDoubleLeftRight: "\u2568",
+      lineUpLeftDoubleRightDouble: "\u2567",
+      lineUpDownLeftRight: "\u253C",
+      lineUpBoldDownBoldLeftBoldRightBold: "\u254B",
+      lineUpDownBoldLeftBoldRightBold: "\u2548",
+      lineUpBoldDownLeftBoldRightBold: "\u2547",
+      lineUpBoldDownBoldLeftRightBold: "\u254A",
+      lineUpBoldDownBoldLeftBoldRight: "\u2549",
+      lineUpBoldDownLeftRight: "\u2540",
+      lineUpDownBoldLeftRight: "\u2541",
+      lineUpDownLeftBoldRight: "\u253D",
+      lineUpDownLeftRightBold: "\u253E",
+      lineUpBoldDownBoldLeftRight: "\u2542",
+      lineUpDownLeftBoldRightBold: "\u253F",
+      lineUpBoldDownLeftBoldRight: "\u2543",
+      lineUpBoldDownLeftRightBold: "\u2544",
+      lineUpDownBoldLeftBoldRight: "\u2545",
+      lineUpDownBoldLeftRightBold: "\u2546",
+      lineUpDoubleDownDoubleLeftDoubleRightDouble: "\u256C",
+      lineUpDoubleDownDoubleLeftRight: "\u256B",
+      lineUpDownLeftDoubleRightDouble: "\u256A",
+      lineCross: "\u2573",
+      lineBackslash: "\u2572",
+      lineSlash: "\u2571"
+    };
+    specialMainSymbols = {
+      tick: "\u2714",
+      info: "\u2139",
+      warning: "\u26A0",
+      cross: "\u2718",
+      squareSmall: "\u25FB",
+      squareSmallFilled: "\u25FC",
+      circle: "\u25EF",
+      circleFilled: "\u25C9",
+      circleDotted: "\u25CC",
+      circleDouble: "\u25CE",
+      circleCircle: "\u24DE",
+      circleCross: "\u24E7",
+      circlePipe: "\u24BE",
+      radioOn: "\u25C9",
+      radioOff: "\u25EF",
+      checkboxOn: "\u2612",
+      checkboxOff: "\u2610",
+      checkboxCircleOn: "\u24E7",
+      checkboxCircleOff: "\u24BE",
+      pointer: "\u276F",
+      triangleUpOutline: "\u25B3",
+      triangleLeft: "\u25C0",
+      triangleRight: "\u25B6",
+      lozenge: "\u25C6",
+      lozengeOutline: "\u25C7",
+      hamburger: "\u2630",
+      smiley: "\u32E1",
+      mustache: "\u0DF4",
+      star: "\u2605",
+      play: "\u25B6",
+      nodejs: "\u2B22",
+      oneSeventh: "\u2150",
+      oneNinth: "\u2151",
+      oneTenth: "\u2152"
+    };
+    specialFallbackSymbols = {
+      tick: "\u221A",
+      info: "i",
+      warning: "\u203C",
+      cross: "\xD7",
+      squareSmall: "\u25A1",
+      squareSmallFilled: "\u25A0",
+      circle: "( )",
+      circleFilled: "(*)",
+      circleDotted: "( )",
+      circleDouble: "( )",
+      circleCircle: "(\u25CB)",
+      circleCross: "(\xD7)",
+      circlePipe: "(\u2502)",
+      radioOn: "(*)",
+      radioOff: "( )",
+      checkboxOn: "[\xD7]",
+      checkboxOff: "[ ]",
+      checkboxCircleOn: "(\xD7)",
+      checkboxCircleOff: "( )",
+      pointer: ">",
+      triangleUpOutline: "\u2206",
+      triangleLeft: "\u25C4",
+      triangleRight: "\u25BA",
+      lozenge: "\u2666",
+      lozengeOutline: "\u25CA",
+      hamburger: "\u2261",
+      smiley: "\u263A",
+      mustache: "\u250C\u2500\u2510",
+      star: "\u2736",
+      play: "\u25BA",
+      nodejs: "\u2666",
+      oneSeventh: "1/7",
+      oneNinth: "1/9",
+      oneTenth: "1/10"
+    };
+    mainSymbols = { ...common, ...specialMainSymbols };
+    fallbackSymbols = { ...common, ...specialFallbackSymbols };
+    shouldUseMain = isUnicodeSupported();
+    figures = shouldUseMain ? mainSymbols : fallbackSymbols;
+    figures_default = figures;
+    replacements = Object.entries(specialMainSymbols);
+  }
+});
+
+// node_modules/yoctocolors/base.js
+var import_node_tty, hasColors, format, reset, bold, dim, italic, underline, overline, inverse, hidden, strikethrough, black, red, green, yellow, blue, magenta, cyan, white, gray, bgBlack, bgRed, bgGreen, bgYellow, bgBlue, bgMagenta, bgCyan, bgWhite, bgGray, redBright, greenBright, yellowBright, blueBright, magentaBright, cyanBright, whiteBright, bgRedBright, bgGreenBright, bgYellowBright, bgBlueBright, bgMagentaBright, bgCyanBright, bgWhiteBright;
+var init_base = __esm({
+  "node_modules/yoctocolors/base.js"() {
+    import_node_tty = __toESM(require("node:tty"), 1);
+    hasColors = import_node_tty.default?.WriteStream?.prototype?.hasColors?.() ?? false;
+    format = (open4, close) => {
+      if (!hasColors) {
+        return (input) => input;
+      }
+      const openCode = `\x1B[${open4}m`;
+      const closeCode = `\x1B[${close}m`;
+      return (input) => {
+        const string6 = input + "";
+        let index3 = string6.indexOf(closeCode);
+        if (index3 === -1) {
+          return openCode + string6 + closeCode;
+        }
+        let result2 = openCode;
+        let lastIndex = 0;
+        const reopenOnNestedClose = close === 22;
+        const replaceCode = (reopenOnNestedClose ? closeCode : "") + openCode;
+        while (index3 !== -1) {
+          result2 += string6.slice(lastIndex, index3) + replaceCode;
+          lastIndex = index3 + closeCode.length;
+          index3 = string6.indexOf(closeCode, lastIndex);
+        }
+        result2 += string6.slice(lastIndex) + closeCode;
+        return result2;
+      };
+    };
+    reset = format(0, 0);
+    bold = format(1, 22);
+    dim = format(2, 22);
+    italic = format(3, 23);
+    underline = format(4, 24);
+    overline = format(53, 55);
+    inverse = format(7, 27);
+    hidden = format(8, 28);
+    strikethrough = format(9, 29);
+    black = format(30, 39);
+    red = format(31, 39);
+    green = format(32, 39);
+    yellow = format(33, 39);
+    blue = format(34, 39);
+    magenta = format(35, 39);
+    cyan = format(36, 39);
+    white = format(37, 39);
+    gray = format(90, 39);
+    bgBlack = format(40, 49);
+    bgRed = format(41, 49);
+    bgGreen = format(42, 49);
+    bgYellow = format(43, 49);
+    bgBlue = format(44, 49);
+    bgMagenta = format(45, 49);
+    bgCyan = format(46, 49);
+    bgWhite = format(47, 49);
+    bgGray = format(100, 49);
+    redBright = format(91, 39);
+    greenBright = format(92, 39);
+    yellowBright = format(93, 39);
+    blueBright = format(94, 39);
+    magentaBright = format(95, 39);
+    cyanBright = format(96, 39);
+    whiteBright = format(97, 39);
+    bgRedBright = format(101, 49);
+    bgGreenBright = format(102, 49);
+    bgYellowBright = format(103, 49);
+    bgBlueBright = format(104, 49);
+    bgMagentaBright = format(105, 49);
+    bgCyanBright = format(106, 49);
+    bgWhiteBright = format(107, 49);
+  }
+});
+
+// node_modules/yoctocolors/index.js
+var init_yoctocolors = __esm({
+  "node_modules/yoctocolors/index.js"() {
+    init_base();
+    init_base();
+  }
+});
+
+// node_modules/execa/lib/verbose/default.js
+var defaultVerboseFunction, serializeTimestamp, padField, getFinalIcon, ICONS, identity, COLORS;
+var init_default = __esm({
+  "node_modules/execa/lib/verbose/default.js"() {
+    init_figures();
+    init_yoctocolors();
+    defaultVerboseFunction = ({
+      type: type2,
+      message,
+      timestamp: timestamp2,
+      piped,
+      commandId,
+      result: { failed = false } = {},
+      options: { reject: reject2 = true }
+    }) => {
+      const timestampString = serializeTimestamp(timestamp2);
+      const icon = ICONS[type2]({ failed, reject: reject2, piped });
+      const color = COLORS[type2]({ reject: reject2 });
+      return `${gray(`[${timestampString}]`)} ${gray(`[${commandId}]`)} ${color(icon)} ${color(message)}`;
+    };
+    serializeTimestamp = (timestamp2) => `${padField(timestamp2.getHours(), 2)}:${padField(timestamp2.getMinutes(), 2)}:${padField(timestamp2.getSeconds(), 2)}.${padField(timestamp2.getMilliseconds(), 3)}`;
+    padField = (field, padding) => String(field).padStart(padding, "0");
+    getFinalIcon = ({ failed, reject: reject2 }) => {
+      if (!failed) {
+        return figures_default.tick;
+      }
+      return reject2 ? figures_default.cross : figures_default.warning;
+    };
+    ICONS = {
+      command: ({ piped }) => piped ? "|" : "$",
+      output: () => " ",
+      ipc: () => "*",
+      error: getFinalIcon,
+      duration: getFinalIcon
+    };
+    identity = (string6) => string6;
+    COLORS = {
+      command: () => bold,
+      output: () => identity,
+      ipc: () => identity,
+      error: ({ reject: reject2 }) => reject2 ? redBright : yellowBright,
+      duration: () => gray
+    };
+  }
+});
+
+// node_modules/execa/lib/verbose/custom.js
+var applyVerboseOnLines, applyVerboseFunction, appendNewline;
+var init_custom = __esm({
+  "node_modules/execa/lib/verbose/custom.js"() {
+    init_values();
+    applyVerboseOnLines = (printedLines, verboseInfo, fdNumber) => {
+      const verboseFunction = getVerboseFunction(verboseInfo, fdNumber);
+      return printedLines.map(({ verboseLine, verboseObject }) => applyVerboseFunction(verboseLine, verboseObject, verboseFunction)).filter((printedLine) => printedLine !== void 0).map((printedLine) => appendNewline(printedLine)).join("");
+    };
+    applyVerboseFunction = (verboseLine, verboseObject, verboseFunction) => {
+      if (verboseFunction === void 0) {
+        return verboseLine;
+      }
+      const printedLine = verboseFunction(verboseLine, verboseObject);
+      if (typeof printedLine === "string") {
+        return printedLine;
+      }
+    };
+    appendNewline = (printedLine) => printedLine.endsWith("\n") ? printedLine : `${printedLine}
+`;
+  }
+});
+
+// node_modules/execa/lib/verbose/log.js
+var import_node_util3, verboseLog, getVerboseObject, getPrintedLines, getPrintedLine, serializeVerboseMessage, TAB_SIZE;
+var init_log = __esm({
+  "node_modules/execa/lib/verbose/log.js"() {
+    import_node_util3 = require("node:util");
+    init_escape();
+    init_default();
+    init_custom();
+    verboseLog = ({ type: type2, verboseMessage, fdNumber, verboseInfo, result: result2 }) => {
+      const verboseObject = getVerboseObject({ type: type2, result: result2, verboseInfo });
+      const printedLines = getPrintedLines(verboseMessage, verboseObject);
+      const finalLines = applyVerboseOnLines(printedLines, verboseInfo, fdNumber);
+      if (finalLines !== "") {
+        console.warn(finalLines.slice(0, -1));
+      }
+    };
+    getVerboseObject = ({
+      type: type2,
+      result: result2,
+      verboseInfo: { escapedCommand, commandId, rawOptions: { piped = false, ...options } }
+    }) => ({
+      type: type2,
+      escapedCommand,
+      commandId: `${commandId}`,
+      timestamp: /* @__PURE__ */ new Date(),
+      piped,
+      result: result2,
+      options
+    });
+    getPrintedLines = (verboseMessage, verboseObject) => verboseMessage.split("\n").map((message) => getPrintedLine({ ...verboseObject, message }));
+    getPrintedLine = (verboseObject) => {
+      const verboseLine = defaultVerboseFunction(verboseObject);
+      return { verboseLine, verboseObject };
+    };
+    serializeVerboseMessage = (message) => {
+      const messageString = typeof message === "string" ? message : (0, import_node_util3.inspect)(message);
+      const escapedMessage = escapeLines(messageString);
+      return escapedMessage.replaceAll("	", " ".repeat(TAB_SIZE));
+    };
+    TAB_SIZE = 2;
+  }
+});
+
+// node_modules/execa/lib/verbose/start.js
+var logCommand;
+var init_start = __esm({
+  "node_modules/execa/lib/verbose/start.js"() {
+    init_values();
+    init_log();
+    logCommand = (escapedCommand, verboseInfo) => {
+      if (!isVerbose(verboseInfo)) {
+        return;
+      }
+      verboseLog({
+        type: "command",
+        verboseMessage: escapedCommand,
+        verboseInfo
+      });
+    };
+  }
+});
+
+// node_modules/execa/lib/verbose/info.js
+var getVerboseInfo, getCommandId, COMMAND_ID, validateVerbose;
+var init_info = __esm({
+  "node_modules/execa/lib/verbose/info.js"() {
+    init_values();
+    getVerboseInfo = (verbose, escapedCommand, rawOptions) => {
+      validateVerbose(verbose);
+      const commandId = getCommandId(verbose);
+      return {
+        verbose,
+        escapedCommand,
+        commandId,
+        rawOptions
+      };
+    };
+    getCommandId = (verbose) => isVerbose({ verbose }) ? COMMAND_ID++ : void 0;
+    COMMAND_ID = 0n;
+    validateVerbose = (verbose) => {
+      for (const fdVerbose of verbose) {
+        if (fdVerbose === false) {
+          throw new TypeError(`The "verbose: false" option was renamed to "verbose: 'none'".`);
+        }
+        if (fdVerbose === true) {
+          throw new TypeError(`The "verbose: true" option was renamed to "verbose: 'short'".`);
+        }
+        if (!VERBOSE_VALUES.includes(fdVerbose) && !isVerboseFunction(fdVerbose)) {
+          const allowedValues = VERBOSE_VALUES.map((allowedValue) => `'${allowedValue}'`).join(", ");
+          throw new TypeError(`The "verbose" option must not be ${fdVerbose}. Allowed values are: ${allowedValues} or a function.`);
+        }
+      }
+    };
+  }
+});
+
+// node_modules/execa/lib/return/duration.js
+var import_node_process4, getStartTime, getDurationMs;
+var init_duration = __esm({
+  "node_modules/execa/lib/return/duration.js"() {
+    import_node_process4 = require("node:process");
+    getStartTime = () => import_node_process4.hrtime.bigint();
+    getDurationMs = (startTime) => Number(import_node_process4.hrtime.bigint() - startTime) / 1e6;
+  }
+});
+
+// node_modules/execa/lib/arguments/command.js
+var handleCommand;
+var init_command = __esm({
+  "node_modules/execa/lib/arguments/command.js"() {
+    init_start();
+    init_info();
+    init_duration();
+    init_escape();
+    init_specific();
+    handleCommand = (filePath, rawArguments, rawOptions) => {
+      const startTime = getStartTime();
+      const { command: command2, escapedCommand } = joinCommand(filePath, rawArguments);
+      const verbose = normalizeFdSpecificOption(rawOptions, "verbose");
+      const verboseInfo = getVerboseInfo(verbose, escapedCommand, { ...rawOptions });
+      logCommand(escapedCommand, verboseInfo);
+      return {
+        command: command2,
+        escapedCommand,
+        startTime,
+        verboseInfo
+      };
+    };
+  }
+});
+
+// node_modules/isexe/windows.js
+var require_windows = __commonJS({
+  "node_modules/isexe/windows.js"(exports2, module2) {
+    module2.exports = isexe;
+    isexe.sync = sync;
+    var fs56 = require("fs");
+    function checkPathExt(path77, options) {
+      var pathext = options.pathExt !== void 0 ? options.pathExt : process.env.PATHEXT;
+      if (!pathext) {
+        return true;
+      }
+      pathext = pathext.split(";");
+      if (pathext.indexOf("") !== -1) {
+        return true;
+      }
+      for (var i10 = 0; i10 < pathext.length; i10++) {
+        var p7 = pathext[i10].toLowerCase();
+        if (p7 && path77.substr(-p7.length).toLowerCase() === p7) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function checkStat(stat8, path77, options) {
+      if (!stat8.isSymbolicLink() && !stat8.isFile()) {
+        return false;
+      }
+      return checkPathExt(path77, options);
+    }
+    function isexe(path77, options, cb2) {
+      fs56.stat(path77, function(er2, stat8) {
+        cb2(er2, er2 ? false : checkStat(stat8, path77, options));
+      });
+    }
+    function sync(path77, options) {
+      return checkStat(fs56.statSync(path77), path77, options);
+    }
+  }
+});
+
+// node_modules/isexe/mode.js
+var require_mode = __commonJS({
+  "node_modules/isexe/mode.js"(exports2, module2) {
+    module2.exports = isexe;
+    isexe.sync = sync;
+    var fs56 = require("fs");
+    function isexe(path77, options, cb2) {
+      fs56.stat(path77, function(er2, stat8) {
+        cb2(er2, er2 ? false : checkStat(stat8, options));
+      });
+    }
+    function sync(path77, options) {
+      return checkStat(fs56.statSync(path77), options);
+    }
+    function checkStat(stat8, options) {
+      return stat8.isFile() && checkMode(stat8, options);
+    }
+    function checkMode(stat8, options) {
+      var mod2 = stat8.mode;
+      var uid = stat8.uid;
+      var gid = stat8.gid;
+      var myUid = options.uid !== void 0 ? options.uid : process.getuid && process.getuid();
+      var myGid = options.gid !== void 0 ? options.gid : process.getgid && process.getgid();
+      var u8 = parseInt("100", 8);
+      var g7 = parseInt("010", 8);
+      var o8 = parseInt("001", 8);
+      var ug = u8 | g7;
+      var ret2 = mod2 & o8 || mod2 & g7 && gid === myGid || mod2 & u8 && uid === myUid || mod2 & ug && myUid === 0;
+      return ret2;
+    }
+  }
+});
+
+// node_modules/isexe/index.js
+var require_isexe = __commonJS({
+  "node_modules/isexe/index.js"(exports2, module2) {
+    var fs56 = require("fs");
+    var core3;
+    if (process.platform === "win32" || global.TESTING_WINDOWS) {
+      core3 = require_windows();
+    } else {
+      core3 = require_mode();
+    }
+    module2.exports = isexe;
+    isexe.sync = sync;
+    function isexe(path77, options, cb2) {
+      if (typeof options === "function") {
+        cb2 = options;
+        options = {};
+      }
+      if (!cb2) {
+        if (typeof Promise !== "function") {
+          throw new TypeError("callback not provided");
+        }
+        return new Promise(function(resolve17, reject2) {
+          isexe(path77, options || {}, function(er2, is4) {
+            if (er2) {
+              reject2(er2);
+            } else {
+              resolve17(is4);
+            }
+          });
+        });
+      }
+      core3(path77, options || {}, function(er2, is4) {
+        if (er2) {
+          if (er2.code === "EACCES" || options && options.ignoreErrors) {
+            er2 = null;
+            is4 = false;
+          }
+        }
+        cb2(er2, is4);
+      });
+    }
+    function sync(path77, options) {
+      try {
+        return core3.sync(path77, options || {});
+      } catch (er2) {
+        if (options && options.ignoreErrors || er2.code === "EACCES") {
+          return false;
+        } else {
+          throw er2;
+        }
+      }
+    }
+  }
+});
+
+// node_modules/which/which.js
+var require_which = __commonJS({
+  "node_modules/which/which.js"(exports2, module2) {
+    var isWindows5 = process.platform === "win32" || process.env.OSTYPE === "cygwin" || process.env.OSTYPE === "msys";
+    var path77 = require("path");
+    var COLON2 = isWindows5 ? ";" : ":";
+    var isexe = require_isexe();
+    var getNotFoundError = (cmd) => Object.assign(new Error(`not found: ${cmd}`), { code: "ENOENT" });
+    var getPathInfo = (cmd, opt) => {
+      const colon = opt.colon || COLON2;
+      const pathEnv = cmd.match(/\//) || isWindows5 && cmd.match(/\\/) ? [""] : [
+        // windows always checks the cwd first
+        ...isWindows5 ? [process.cwd()] : [],
+        ...(opt.path || process.env.PATH || /* istanbul ignore next: very unusual */
+        "").split(colon)
+      ];
+      const pathExtExe = isWindows5 ? opt.pathExt || process.env.PATHEXT || ".EXE;.CMD;.BAT;.COM" : "";
+      const pathExt = isWindows5 ? pathExtExe.split(colon) : [""];
+      if (isWindows5) {
+        if (cmd.indexOf(".") !== -1 && pathExt[0] !== "")
+          pathExt.unshift("");
+      }
+      return {
+        pathEnv,
+        pathExt,
+        pathExtExe
+      };
+    };
+    var which = (cmd, opt, cb2) => {
+      if (typeof opt === "function") {
+        cb2 = opt;
+        opt = {};
+      }
+      if (!opt)
+        opt = {};
+      const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
+      const found = [];
+      const step = (i10) => new Promise((resolve17, reject2) => {
+        if (i10 === pathEnv.length)
+          return opt.all && found.length ? resolve17(found) : reject2(getNotFoundError(cmd));
+        const ppRaw = pathEnv[i10];
+        const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
+        const pCmd = path77.join(pathPart, cmd);
+        const p7 = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
+        resolve17(subStep(p7, i10, 0));
+      });
+      const subStep = (p7, i10, ii) => new Promise((resolve17, reject2) => {
+        if (ii === pathExt.length)
+          return resolve17(step(i10 + 1));
+        const ext = pathExt[ii];
+        isexe(p7 + ext, { pathExt: pathExtExe }, (er2, is4) => {
+          if (!er2 && is4) {
+            if (opt.all)
+              found.push(p7 + ext);
+            else
+              return resolve17(p7 + ext);
+          }
+          return resolve17(subStep(p7, i10, ii + 1));
+        });
+      });
+      return cb2 ? step(0).then((res) => cb2(null, res), cb2) : step(0);
+    };
+    var whichSync = (cmd, opt) => {
+      opt = opt || {};
+      const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
+      const found = [];
+      for (let i10 = 0; i10 < pathEnv.length; i10++) {
+        const ppRaw = pathEnv[i10];
+        const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
+        const pCmd = path77.join(pathPart, cmd);
+        const p7 = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
+        for (let j7 = 0; j7 < pathExt.length; j7++) {
+          const cur = p7 + pathExt[j7];
+          try {
+            const is4 = isexe.sync(cur, { pathExt: pathExtExe });
+            if (is4) {
+              if (opt.all)
+                found.push(cur);
+              else
+                return cur;
+            }
+          } catch (ex) {
+          }
+        }
+      }
+      if (opt.all && found.length)
+        return found;
+      if (opt.nothrow)
+        return null;
+      throw getNotFoundError(cmd);
+    };
+    module2.exports = which;
+    which.sync = whichSync;
+  }
+});
+
+// node_modules/path-key/index.js
+var require_path_key = __commonJS({
+  "node_modules/path-key/index.js"(exports2, module2) {
+    "use strict";
+    var pathKey3 = (options = {}) => {
+      const environment2 = options.env || process.env;
+      const platform7 = options.platform || process.platform;
+      if (platform7 !== "win32") {
+        return "PATH";
+      }
+      return Object.keys(environment2).reverse().find((key) => key.toUpperCase() === "PATH") || "Path";
+    };
+    module2.exports = pathKey3;
+    module2.exports.default = pathKey3;
+  }
+});
+
+// node_modules/cross-spawn/lib/util/resolveCommand.js
+var require_resolveCommand = __commonJS({
+  "node_modules/cross-spawn/lib/util/resolveCommand.js"(exports2, module2) {
+    "use strict";
+    var path77 = require("path");
+    var which = require_which();
+    var getPathKey = require_path_key();
+    function resolveCommandAttempt(parsed, withoutPathExt) {
+      const env4 = parsed.options.env || process.env;
+      const cwd = process.cwd();
+      const hasCustomCwd = parsed.options.cwd != null;
+      const shouldSwitchCwd = hasCustomCwd && process.chdir !== void 0 && !process.chdir.disabled;
+      if (shouldSwitchCwd) {
+        try {
+          process.chdir(parsed.options.cwd);
+        } catch (err2) {
+        }
+      }
+      let resolved;
+      try {
+        resolved = which.sync(parsed.command, {
+          path: env4[getPathKey({ env: env4 })],
+          pathExt: withoutPathExt ? path77.delimiter : void 0
+        });
+      } catch (e8) {
+      } finally {
+        if (shouldSwitchCwd) {
+          process.chdir(cwd);
+        }
+      }
+      if (resolved) {
+        resolved = path77.resolve(hasCustomCwd ? parsed.options.cwd : "", resolved);
+      }
+      return resolved;
+    }
+    function resolveCommand(parsed) {
+      return resolveCommandAttempt(parsed) || resolveCommandAttempt(parsed, true);
+    }
+    module2.exports = resolveCommand;
+  }
+});
+
+// node_modules/cross-spawn/lib/util/escape.js
+var require_escape = __commonJS({
+  "node_modules/cross-spawn/lib/util/escape.js"(exports2, module2) {
+    "use strict";
+    var metaCharsRegExp = /([()\][%!^"`<>&|;, *?])/g;
+    function escapeCommand(arg) {
+      arg = arg.replace(metaCharsRegExp, "^$1");
+      return arg;
+    }
+    function escapeArgument(arg, doubleEscapeMetaChars) {
+      arg = `${arg}`;
+      arg = arg.replace(/(?=(\\+?)?)\1"/g, '$1$1\\"');
+      arg = arg.replace(/(?=(\\+?)?)\1$/, "$1$1");
+      arg = `"${arg}"`;
+      arg = arg.replace(metaCharsRegExp, "^$1");
+      if (doubleEscapeMetaChars) {
+        arg = arg.replace(metaCharsRegExp, "^$1");
+      }
+      return arg;
+    }
+    module2.exports.command = escapeCommand;
+    module2.exports.argument = escapeArgument;
+  }
+});
+
+// node_modules/shebang-regex/index.js
+var require_shebang_regex = __commonJS({
+  "node_modules/shebang-regex/index.js"(exports2, module2) {
+    "use strict";
+    module2.exports = /^#!(.*)/;
+  }
+});
+
+// node_modules/shebang-command/index.js
+var require_shebang_command = __commonJS({
+  "node_modules/shebang-command/index.js"(exports2, module2) {
+    "use strict";
+    var shebangRegex = require_shebang_regex();
+    module2.exports = (string6 = "") => {
+      const match = string6.match(shebangRegex);
+      if (!match) {
+        return null;
+      }
+      const [path77, argument] = match[0].replace(/#! ?/, "").split(" ");
+      const binary3 = path77.split("/").pop();
+      if (binary3 === "env") {
+        return argument;
+      }
+      return argument ? `${binary3} ${argument}` : binary3;
+    };
+  }
+});
+
+// node_modules/cross-spawn/lib/util/readShebang.js
+var require_readShebang = __commonJS({
+  "node_modules/cross-spawn/lib/util/readShebang.js"(exports2, module2) {
+    "use strict";
+    var fs56 = require("fs");
+    var shebangCommand = require_shebang_command();
+    function readShebang(command2) {
+      const size2 = 150;
+      const buffer = Buffer.alloc(size2);
+      let fd;
+      try {
+        fd = fs56.openSync(command2, "r");
+        fs56.readSync(fd, buffer, 0, size2, 0);
+        fs56.closeSync(fd);
+      } catch (e8) {
+      }
+      return shebangCommand(buffer.toString());
+    }
+    module2.exports = readShebang;
+  }
+});
+
+// node_modules/cross-spawn/lib/parse.js
+var require_parse = __commonJS({
+  "node_modules/cross-spawn/lib/parse.js"(exports2, module2) {
+    "use strict";
+    var path77 = require("path");
+    var resolveCommand = require_resolveCommand();
+    var escape3 = require_escape();
+    var readShebang = require_readShebang();
+    var isWin = process.platform === "win32";
+    var isExecutableRegExp = /\.(?:com|exe)$/i;
+    var isCmdShimRegExp = /node_modules[\\/].bin[\\/][^\\/]+\.cmd$/i;
+    function detectShebang(parsed) {
+      parsed.file = resolveCommand(parsed);
+      const shebang = parsed.file && readShebang(parsed.file);
+      if (shebang) {
+        parsed.args.unshift(parsed.file);
+        parsed.command = shebang;
+        return resolveCommand(parsed);
+      }
+      return parsed.file;
+    }
+    function parseNonShell(parsed) {
+      if (!isWin) {
+        return parsed;
+      }
+      const commandFile = detectShebang(parsed);
+      const needsShell = !isExecutableRegExp.test(commandFile);
+      if (parsed.options.forceShell || needsShell) {
+        const needsDoubleEscapeMetaChars = isCmdShimRegExp.test(commandFile);
+        parsed.command = path77.normalize(parsed.command);
+        parsed.command = escape3.command(parsed.command);
+        parsed.args = parsed.args.map((arg) => escape3.argument(arg, needsDoubleEscapeMetaChars));
+        const shellCommand = [parsed.command].concat(parsed.args).join(" ");
+        parsed.args = ["/d", "/s", "/c", `"${shellCommand}"`];
+        parsed.command = process.env.comspec || "cmd.exe";
+        parsed.options.windowsVerbatimArguments = true;
+      }
+      return parsed;
+    }
+    function parse17(command2, args2, options) {
+      if (args2 && !Array.isArray(args2)) {
+        options = args2;
+        args2 = null;
+      }
+      args2 = args2 ? args2.slice(0) : [];
+      options = Object.assign({}, options);
+      const parsed = {
+        command: command2,
+        args: args2,
+        options,
+        file: void 0,
+        original: {
+          command: command2,
+          args: args2
+        }
+      };
+      return options.shell ? parsed : parseNonShell(parsed);
+    }
+    module2.exports = parse17;
+  }
+});
+
+// node_modules/cross-spawn/lib/enoent.js
+var require_enoent = __commonJS({
+  "node_modules/cross-spawn/lib/enoent.js"(exports2, module2) {
+    "use strict";
+    var isWin = process.platform === "win32";
+    function notFoundError(original, syscall) {
+      return Object.assign(new Error(`${syscall} ${original.command} ENOENT`), {
+        code: "ENOENT",
+        errno: "ENOENT",
+        syscall: `${syscall} ${original.command}`,
+        path: original.command,
+        spawnargs: original.args
+      });
+    }
+    function hookChildProcess(cp2, parsed) {
+      if (!isWin) {
+        return;
+      }
+      const originalEmit = cp2.emit;
+      cp2.emit = function(name5, arg1) {
+        if (name5 === "exit") {
+          const err2 = verifyENOENT(arg1, parsed);
+          if (err2) {
+            return originalEmit.call(cp2, "error", err2);
+          }
+        }
+        return originalEmit.apply(cp2, arguments);
+      };
+    }
+    function verifyENOENT(status, parsed) {
+      if (isWin && status === 1 && !parsed.file) {
+        return notFoundError(parsed.original, "spawn");
+      }
+      return null;
+    }
+    function verifyENOENTSync(status, parsed) {
+      if (isWin && status === 1 && !parsed.file) {
+        return notFoundError(parsed.original, "spawnSync");
+      }
+      return null;
+    }
+    module2.exports = {
+      hookChildProcess,
+      verifyENOENT,
+      verifyENOENTSync,
+      notFoundError
+    };
+  }
+});
+
+// node_modules/cross-spawn/index.js
+var require_cross_spawn = __commonJS({
+  "node_modules/cross-spawn/index.js"(exports2, module2) {
+    "use strict";
+    var cp2 = require("child_process");
+    var parse17 = require_parse();
+    var enoent = require_enoent();
+    function spawn11(command2, args2, options) {
+      const parsed = parse17(command2, args2, options);
+      const spawned = cp2.spawn(parsed.command, parsed.args, parsed.options);
+      enoent.hookChildProcess(spawned, parsed);
+      return spawned;
+    }
+    function spawnSync4(command2, args2, options) {
+      const parsed = parse17(command2, args2, options);
+      const result2 = cp2.spawnSync(parsed.command, parsed.args, parsed.options);
+      result2.error = result2.error || enoent.verifyENOENTSync(result2.status, parsed);
+      return result2;
+    }
+    module2.exports = spawn11;
+    module2.exports.spawn = spawn11;
+    module2.exports.sync = spawnSync4;
+    module2.exports._parse = parse17;
+    module2.exports._enoent = enoent;
+  }
+});
+
+// node_modules/npm-run-path/node_modules/path-key/index.js
+function pathKey(options = {}) {
+  const {
+    env: env4 = process.env,
+    platform: platform7 = process.platform
+  } = options;
+  if (platform7 !== "win32") {
+    return "PATH";
+  }
+  return Object.keys(env4).reverse().find((key) => key.toUpperCase() === "PATH") || "Path";
+}
+var init_path_key = __esm({
+  "node_modules/npm-run-path/node_modules/path-key/index.js"() {
+  }
+});
+
+// node_modules/unicorn-magic/default.js
+var init_default2 = __esm({
+  "node_modules/unicorn-magic/default.js"() {
+  }
+});
+
+// node_modules/unicorn-magic/node.js
+function toPath(urlOrPath) {
+  return urlOrPath instanceof URL ? (0, import_node_url2.fileURLToPath)(urlOrPath) : urlOrPath;
+}
+function traversePathUp(startPath) {
+  return {
+    *[Symbol.iterator]() {
+      let currentPath = import_node_path.default.resolve(toPath(startPath));
+      let previousPath;
+      while (previousPath !== currentPath) {
+        yield currentPath;
+        previousPath = currentPath;
+        currentPath = import_node_path.default.resolve(currentPath, "..");
+      }
+    }
+  };
+}
+var import_node_util4, import_node_child_process2, import_node_path, import_node_url2, execFileOriginal, TEN_MEGABYTES_IN_BYTES;
+var init_node = __esm({
+  "node_modules/unicorn-magic/node.js"() {
+    import_node_util4 = require("node:util");
+    import_node_child_process2 = require("node:child_process");
+    import_node_path = __toESM(require("node:path"), 1);
+    import_node_url2 = require("node:url");
+    init_default2();
+    execFileOriginal = (0, import_node_util4.promisify)(import_node_child_process2.execFile);
+    TEN_MEGABYTES_IN_BYTES = 10 * 1024 * 1024;
+  }
+});
+
+// node_modules/npm-run-path/index.js
+var import_node_process5, import_node_path2, npmRunPath, applyPreferLocal, applyExecPath, npmRunPathEnv;
+var init_npm_run_path = __esm({
+  "node_modules/npm-run-path/index.js"() {
+    import_node_process5 = __toESM(require("node:process"), 1);
+    import_node_path2 = __toESM(require("node:path"), 1);
+    init_path_key();
+    init_node();
+    npmRunPath = ({
+      cwd = import_node_process5.default.cwd(),
+      path: pathOption = import_node_process5.default.env[pathKey()],
+      preferLocal = true,
+      execPath: execPath2 = import_node_process5.default.execPath,
+      addExecPath = true
+    } = {}) => {
+      const cwdPath = import_node_path2.default.resolve(toPath(cwd));
+      const result2 = [];
+      const pathParts = pathOption.split(import_node_path2.default.delimiter);
+      if (preferLocal) {
+        applyPreferLocal(result2, pathParts, cwdPath);
+      }
+      if (addExecPath) {
+        applyExecPath(result2, pathParts, execPath2, cwdPath);
+      }
+      return pathOption === "" || pathOption === import_node_path2.default.delimiter ? `${result2.join(import_node_path2.default.delimiter)}${pathOption}` : [...result2, pathOption].join(import_node_path2.default.delimiter);
+    };
+    applyPreferLocal = (result2, pathParts, cwdPath) => {
+      for (const directory of traversePathUp(cwdPath)) {
+        const pathPart = import_node_path2.default.join(directory, "node_modules/.bin");
+        if (!pathParts.includes(pathPart)) {
+          result2.push(pathPart);
+        }
+      }
+    };
+    applyExecPath = (result2, pathParts, execPath2, cwdPath) => {
+      const pathPart = import_node_path2.default.resolve(cwdPath, toPath(execPath2), "..");
+      if (!pathParts.includes(pathPart)) {
+        result2.push(pathPart);
+      }
+    };
+    npmRunPathEnv = ({ env: env4 = import_node_process5.default.env, ...options } = {}) => {
+      env4 = { ...env4 };
+      const pathName = pathKey({ env: env4 });
+      options.path = env4[pathName];
+      env4[pathName] = npmRunPath(options);
+      return env4;
+    };
+  }
+});
+
+// node_modules/execa/lib/return/final-error.js
+var getFinalError, DiscardedError, setErrorName, isExecaError, execaErrorSymbol, isErrorInstance, ExecaError, ExecaSyncError;
+var init_final_error = __esm({
+  "node_modules/execa/lib/return/final-error.js"() {
+    getFinalError = (originalError, message, isSync) => {
+      const ErrorClass = isSync ? ExecaSyncError : ExecaError;
+      const options = originalError instanceof DiscardedError ? {} : { cause: originalError };
+      return new ErrorClass(message, options);
+    };
+    DiscardedError = class extends Error {
+    };
+    setErrorName = (ErrorClass, value) => {
+      Object.defineProperty(ErrorClass.prototype, "name", {
+        value,
+        writable: true,
+        enumerable: false,
+        configurable: true
+      });
+      Object.defineProperty(ErrorClass.prototype, execaErrorSymbol, {
+        value: true,
+        writable: false,
+        enumerable: false,
+        configurable: false
+      });
+    };
+    isExecaError = (error4) => isErrorInstance(error4) && execaErrorSymbol in error4;
+    execaErrorSymbol = Symbol("isExecaError");
+    isErrorInstance = (value) => Object.prototype.toString.call(value) === "[object Error]";
+    ExecaError = class extends Error {
+    };
+    setErrorName(ExecaError, ExecaError.name);
+    ExecaSyncError = class extends Error {
+    };
+    setErrorName(ExecaSyncError, ExecaSyncError.name);
+  }
+});
+
+// node_modules/human-signals/build/src/realtime.js
+var getRealtimeSignals, getRealtimeSignal, SIGRTMIN, SIGRTMAX;
+var init_realtime = __esm({
+  "node_modules/human-signals/build/src/realtime.js"() {
+    getRealtimeSignals = () => {
+      const length = SIGRTMAX - SIGRTMIN + 1;
+      return Array.from({ length }, getRealtimeSignal);
+    };
+    getRealtimeSignal = (value, index3) => ({
+      name: `SIGRT${index3 + 1}`,
+      number: SIGRTMIN + index3,
+      action: "terminate",
+      description: "Application-specific signal (realtime)",
+      standard: "posix"
+    });
+    SIGRTMIN = 34;
+    SIGRTMAX = 64;
+  }
+});
+
+// node_modules/human-signals/build/src/core.js
+var SIGNALS;
+var init_core = __esm({
+  "node_modules/human-signals/build/src/core.js"() {
+    SIGNALS = [
+      {
+        name: "SIGHUP",
+        number: 1,
+        action: "terminate",
+        description: "Terminal closed",
+        standard: "posix"
+      },
+      {
+        name: "SIGINT",
+        number: 2,
+        action: "terminate",
+        description: "User interruption with CTRL-C",
+        standard: "ansi"
+      },
+      {
+        name: "SIGQUIT",
+        number: 3,
+        action: "core",
+        description: "User interruption with CTRL-\\",
+        standard: "posix"
+      },
+      {
+        name: "SIGILL",
+        number: 4,
+        action: "core",
+        description: "Invalid machine instruction",
+        standard: "ansi"
+      },
+      {
+        name: "SIGTRAP",
+        number: 5,
+        action: "core",
+        description: "Debugger breakpoint",
+        standard: "posix"
+      },
+      {
+        name: "SIGABRT",
+        number: 6,
+        action: "core",
+        description: "Aborted",
+        standard: "ansi"
+      },
+      {
+        name: "SIGIOT",
+        number: 6,
+        action: "core",
+        description: "Aborted",
+        standard: "bsd"
+      },
+      {
+        name: "SIGBUS",
+        number: 7,
+        action: "core",
+        description: "Bus error due to misaligned, non-existing address or paging error",
+        standard: "bsd"
+      },
+      {
+        name: "SIGEMT",
+        number: 7,
+        action: "terminate",
+        description: "Command should be emulated but is not implemented",
+        standard: "other"
+      },
+      {
+        name: "SIGFPE",
+        number: 8,
+        action: "core",
+        description: "Floating point arithmetic error",
+        standard: "ansi"
+      },
+      {
+        name: "SIGKILL",
+        number: 9,
+        action: "terminate",
+        description: "Forced termination",
+        standard: "posix",
+        forced: true
+      },
+      {
+        name: "SIGUSR1",
+        number: 10,
+        action: "terminate",
+        description: "Application-specific signal",
+        standard: "posix"
+      },
+      {
+        name: "SIGSEGV",
+        number: 11,
+        action: "core",
+        description: "Segmentation fault",
+        standard: "ansi"
+      },
+      {
+        name: "SIGUSR2",
+        number: 12,
+        action: "terminate",
+        description: "Application-specific signal",
+        standard: "posix"
+      },
+      {
+        name: "SIGPIPE",
+        number: 13,
+        action: "terminate",
+        description: "Broken pipe or socket",
+        standard: "posix"
+      },
+      {
+        name: "SIGALRM",
+        number: 14,
+        action: "terminate",
+        description: "Timeout or timer",
+        standard: "posix"
+      },
+      {
+        name: "SIGTERM",
+        number: 15,
+        action: "terminate",
+        description: "Termination",
+        standard: "ansi"
+      },
+      {
+        name: "SIGSTKFLT",
+        number: 16,
+        action: "terminate",
+        description: "Stack is empty or overflowed",
+        standard: "other"
+      },
+      {
+        name: "SIGCHLD",
+        number: 17,
+        action: "ignore",
+        description: "Child process terminated, paused or unpaused",
+        standard: "posix"
+      },
+      {
+        name: "SIGCLD",
+        number: 17,
+        action: "ignore",
+        description: "Child process terminated, paused or unpaused",
+        standard: "other"
+      },
+      {
+        name: "SIGCONT",
+        number: 18,
+        action: "unpause",
+        description: "Unpaused",
+        standard: "posix",
+        forced: true
+      },
+      {
+        name: "SIGSTOP",
+        number: 19,
+        action: "pause",
+        description: "Paused",
+        standard: "posix",
+        forced: true
+      },
+      {
+        name: "SIGTSTP",
+        number: 20,
+        action: "pause",
+        description: 'Paused using CTRL-Z or "suspend"',
+        standard: "posix"
+      },
+      {
+        name: "SIGTTIN",
+        number: 21,
+        action: "pause",
+        description: "Background process cannot read terminal input",
+        standard: "posix"
+      },
+      {
+        name: "SIGBREAK",
+        number: 21,
+        action: "terminate",
+        description: "User interruption with CTRL-BREAK",
+        standard: "other"
+      },
+      {
+        name: "SIGTTOU",
+        number: 22,
+        action: "pause",
+        description: "Background process cannot write to terminal output",
+        standard: "posix"
+      },
+      {
+        name: "SIGURG",
+        number: 23,
+        action: "ignore",
+        description: "Socket received out-of-band data",
+        standard: "bsd"
+      },
+      {
+        name: "SIGXCPU",
+        number: 24,
+        action: "core",
+        description: "Process timed out",
+        standard: "bsd"
+      },
+      {
+        name: "SIGXFSZ",
+        number: 25,
+        action: "core",
+        description: "File too big",
+        standard: "bsd"
+      },
+      {
+        name: "SIGVTALRM",
+        number: 26,
+        action: "terminate",
+        description: "Timeout or timer",
+        standard: "bsd"
+      },
+      {
+        name: "SIGPROF",
+        number: 27,
+        action: "terminate",
+        description: "Timeout or timer",
+        standard: "bsd"
+      },
+      {
+        name: "SIGWINCH",
+        number: 28,
+        action: "ignore",
+        description: "Terminal window size changed",
+        standard: "bsd"
+      },
+      {
+        name: "SIGIO",
+        number: 29,
+        action: "terminate",
+        description: "I/O is available",
+        standard: "other"
+      },
+      {
+        name: "SIGPOLL",
+        number: 29,
+        action: "terminate",
+        description: "Watched event",
+        standard: "other"
+      },
+      {
+        name: "SIGINFO",
+        number: 29,
+        action: "ignore",
+        description: "Request for process information",
+        standard: "other"
+      },
+      {
+        name: "SIGPWR",
+        number: 30,
+        action: "terminate",
+        description: "Device running out of power",
+        standard: "systemv"
+      },
+      {
+        name: "SIGSYS",
+        number: 31,
+        action: "core",
+        description: "Invalid system call",
+        standard: "other"
+      },
+      {
+        name: "SIGUNUSED",
+        number: 31,
+        action: "terminate",
+        description: "Invalid system call",
+        standard: "other"
+      }
+    ];
+  }
+});
+
+// node_modules/human-signals/build/src/signals.js
+var import_node_os, getSignals, normalizeSignal;
+var init_signals = __esm({
+  "node_modules/human-signals/build/src/signals.js"() {
+    import_node_os = require("node:os");
+    init_core();
+    init_realtime();
+    getSignals = () => {
+      const realtimeSignals = getRealtimeSignals();
+      const signals2 = [...SIGNALS, ...realtimeSignals].map(normalizeSignal);
+      return signals2;
+    };
+    normalizeSignal = ({
+      name: name5,
+      number: defaultNumber,
+      description,
+      action,
+      forced = false,
+      standard
+    }) => {
+      const {
+        signals: { [name5]: constantSignal }
+      } = import_node_os.constants;
+      const supported = constantSignal !== void 0;
+      const number6 = supported ? constantSignal : defaultNumber;
+      return { name: name5, number: number6, description, supported, action, forced, standard };
+    };
+  }
+});
+
+// node_modules/human-signals/build/src/main.js
+var import_node_os2, getSignalsByName, getSignalByName, signalsByName, getSignalsByNumber, getSignalByNumber, findSignalByNumber, signalsByNumber;
+var init_main = __esm({
+  "node_modules/human-signals/build/src/main.js"() {
+    import_node_os2 = require("node:os");
+    init_realtime();
+    init_signals();
+    getSignalsByName = () => {
+      const signals2 = getSignals();
+      return Object.fromEntries(signals2.map(getSignalByName));
+    };
+    getSignalByName = ({
+      name: name5,
+      number: number6,
+      description,
+      supported,
+      action,
+      forced,
+      standard
+    }) => [name5, { name: name5, number: number6, description, supported, action, forced, standard }];
+    signalsByName = getSignalsByName();
+    getSignalsByNumber = () => {
+      const signals2 = getSignals();
+      const length = SIGRTMAX + 1;
+      const signalsA = Array.from(
+        { length },
+        (value, number6) => getSignalByNumber(number6, signals2)
+      );
+      return Object.assign({}, ...signalsA);
+    };
+    getSignalByNumber = (number6, signals2) => {
+      const signal = findSignalByNumber(number6, signals2);
+      if (signal === void 0) {
+        return {};
+      }
+      const { name: name5, description, supported, action, forced, standard } = signal;
+      return {
+        [number6]: {
+          name: name5,
+          number: number6,
+          description,
+          supported,
+          action,
+          forced,
+          standard
+        }
+      };
+    };
+    findSignalByNumber = (number6, signals2) => {
+      const signal = signals2.find(({ name: name5 }) => import_node_os2.constants.signals[name5] === number6);
+      if (signal !== void 0) {
+        return signal;
+      }
+      return signals2.find((signalA) => signalA.number === number6);
+    };
+    signalsByNumber = getSignalsByNumber();
+  }
+});
+
+// node_modules/execa/lib/terminate/signal.js
+var import_node_os3, normalizeKillSignal, normalizeSignalArgument, normalizeSignal2, normalizeSignalInteger, getSignalsIntegerToName, signalsIntegerToName, normalizeSignalName, getAvailableSignals, getAvailableSignalNames, getAvailableSignalIntegers, getSignalDescription;
+var init_signal = __esm({
+  "node_modules/execa/lib/terminate/signal.js"() {
+    import_node_os3 = require("node:os");
+    init_main();
+    normalizeKillSignal = (killSignal) => {
+      const optionName = "option `killSignal`";
+      if (killSignal === 0) {
+        throw new TypeError(`Invalid ${optionName}: 0 cannot be used.`);
+      }
+      return normalizeSignal2(killSignal, optionName);
+    };
+    normalizeSignalArgument = (signal) => signal === 0 ? signal : normalizeSignal2(signal, "`subprocess.kill()`'s argument");
+    normalizeSignal2 = (signalNameOrInteger, optionName) => {
+      if (Number.isInteger(signalNameOrInteger)) {
+        return normalizeSignalInteger(signalNameOrInteger, optionName);
+      }
+      if (typeof signalNameOrInteger === "string") {
+        return normalizeSignalName(signalNameOrInteger, optionName);
+      }
+      throw new TypeError(`Invalid ${optionName} ${String(signalNameOrInteger)}: it must be a string or an integer.
+${getAvailableSignals()}`);
+    };
+    normalizeSignalInteger = (signalInteger, optionName) => {
+      if (signalsIntegerToName.has(signalInteger)) {
+        return signalsIntegerToName.get(signalInteger);
+      }
+      throw new TypeError(`Invalid ${optionName} ${signalInteger}: this signal integer does not exist.
+${getAvailableSignals()}`);
+    };
+    getSignalsIntegerToName = () => new Map(Object.entries(import_node_os3.constants.signals).reverse().map(([signalName, signalInteger]) => [signalInteger, signalName]));
+    signalsIntegerToName = getSignalsIntegerToName();
+    normalizeSignalName = (signalName, optionName) => {
+      if (signalName in import_node_os3.constants.signals) {
+        return signalName;
+      }
+      if (signalName.toUpperCase() in import_node_os3.constants.signals) {
+        throw new TypeError(`Invalid ${optionName} '${signalName}': please rename it to '${signalName.toUpperCase()}'.`);
+      }
+      throw new TypeError(`Invalid ${optionName} '${signalName}': this signal name does not exist.
+${getAvailableSignals()}`);
+    };
+    getAvailableSignals = () => `Available signal names: ${getAvailableSignalNames()}.
+Available signal numbers: ${getAvailableSignalIntegers()}.`;
+    getAvailableSignalNames = () => Object.keys(import_node_os3.constants.signals).sort().map((signalName) => `'${signalName}'`).join(", ");
+    getAvailableSignalIntegers = () => [...new Set(Object.values(import_node_os3.constants.signals).sort((signalInteger, signalIntegerTwo) => signalInteger - signalIntegerTwo))].join(", ");
+    getSignalDescription = (signal) => signalsByName[signal].description;
+  }
+});
+
+// node_modules/execa/lib/terminate/kill.js
+var import_promises, normalizeForceKillAfterDelay, DEFAULT_FORCE_KILL_TIMEOUT, subprocessKill, parseKillArguments, emitKillError, setKillTimeout, killOnTimeout;
+var init_kill = __esm({
+  "node_modules/execa/lib/terminate/kill.js"() {
+    import_promises = require("node:timers/promises");
+    init_final_error();
+    init_signal();
+    normalizeForceKillAfterDelay = (forceKillAfterDelay) => {
+      if (forceKillAfterDelay === false) {
+        return forceKillAfterDelay;
+      }
+      if (forceKillAfterDelay === true) {
+        return DEFAULT_FORCE_KILL_TIMEOUT;
+      }
+      if (!Number.isFinite(forceKillAfterDelay) || forceKillAfterDelay < 0) {
+        throw new TypeError(`Expected the \`forceKillAfterDelay\` option to be a non-negative integer, got \`${forceKillAfterDelay}\` (${typeof forceKillAfterDelay})`);
+      }
+      return forceKillAfterDelay;
+    };
+    DEFAULT_FORCE_KILL_TIMEOUT = 1e3 * 5;
+    subprocessKill = ({ kill, options: { forceKillAfterDelay, killSignal }, onInternalError, context: context5, controller }, signalOrError, errorArgument) => {
+      const { signal, error: error4 } = parseKillArguments(signalOrError, errorArgument, killSignal);
+      emitKillError(error4, onInternalError);
+      const killResult = kill(signal);
+      setKillTimeout({
+        kill,
+        signal,
+        forceKillAfterDelay,
+        killSignal,
+        killResult,
+        context: context5,
+        controller
+      });
+      return killResult;
+    };
+    parseKillArguments = (signalOrError, errorArgument, killSignal) => {
+      const [signal = killSignal, error4] = isErrorInstance(signalOrError) ? [void 0, signalOrError] : [signalOrError, errorArgument];
+      if (typeof signal !== "string" && !Number.isInteger(signal)) {
+        throw new TypeError(`The first argument must be an error instance or a signal name string/integer: ${String(signal)}`);
+      }
+      if (error4 !== void 0 && !isErrorInstance(error4)) {
+        throw new TypeError(`The second argument is optional. If specified, it must be an error instance: ${error4}`);
+      }
+      return { signal: normalizeSignalArgument(signal), error: error4 };
+    };
+    emitKillError = (error4, onInternalError) => {
+      if (error4 !== void 0) {
+        onInternalError.reject(error4);
+      }
+    };
+    setKillTimeout = async ({ kill, signal, forceKillAfterDelay, killSignal, killResult, context: context5, controller }) => {
+      if (signal === killSignal && killResult) {
+        killOnTimeout({
+          kill,
+          forceKillAfterDelay,
+          context: context5,
+          controllerSignal: controller.signal
+        });
+      }
+    };
+    killOnTimeout = async ({ kill, forceKillAfterDelay, context: context5, controllerSignal }) => {
+      if (forceKillAfterDelay === false) {
+        return;
+      }
+      try {
+        await (0, import_promises.setTimeout)(forceKillAfterDelay, void 0, { signal: controllerSignal });
+        if (kill("SIGKILL")) {
+          context5.isForcefullyTerminated ??= true;
+        }
+      } catch {
+      }
+    };
+  }
+});
+
+// node_modules/execa/lib/utils/abort-signal.js
+var import_node_events, onAbortedSignal;
+var init_abort_signal = __esm({
+  "node_modules/execa/lib/utils/abort-signal.js"() {
+    import_node_events = require("node:events");
+    onAbortedSignal = async (mainSignal, stopSignal) => {
+      if (!mainSignal.aborted) {
+        await (0, import_node_events.once)(mainSignal, "abort", { signal: stopSignal });
+      }
+    };
+  }
+});
+
+// node_modules/execa/lib/terminate/cancel.js
+var validateCancelSignal, throwOnCancel, terminateOnCancel;
+var init_cancel = __esm({
+  "node_modules/execa/lib/terminate/cancel.js"() {
+    init_abort_signal();
+    validateCancelSignal = ({ cancelSignal }) => {
+      if (cancelSignal !== void 0 && Object.prototype.toString.call(cancelSignal) !== "[object AbortSignal]") {
+        throw new Error(`The \`cancelSignal\` option must be an AbortSignal: ${String(cancelSignal)}`);
+      }
+    };
+    throwOnCancel = ({ subprocess, cancelSignal, gracefulCancel, context: context5, controller }) => cancelSignal === void 0 || gracefulCancel ? [] : [terminateOnCancel(subprocess, cancelSignal, context5, controller)];
+    terminateOnCancel = async (subprocess, cancelSignal, context5, { signal }) => {
+      await onAbortedSignal(cancelSignal, signal);
+      context5.terminationReason ??= "cancel";
+      subprocess.kill();
+      throw cancelSignal.reason;
+    };
+  }
+});
+
+// node_modules/execa/lib/ipc/validation.js
+var validateIpcMethod, validateIpcOption, validateConnection, throwOnEarlyDisconnect, throwOnStrictDeadlockError, getStrictResponseError, throwOnMissingStrict, throwOnStrictDisconnect, getAbortDisconnectError, throwOnMissingParent, handleEpipeError, handleSerializationError, isSerializationError, SERIALIZATION_ERROR_CODES, SERIALIZATION_ERROR_MESSAGES, getMethodName, getNamespaceName, getOtherProcessName, disconnect;
+var init_validation = __esm({
+  "node_modules/execa/lib/ipc/validation.js"() {
+    validateIpcMethod = ({ methodName, isSubprocess, ipc, isConnected: isConnected2 }) => {
+      validateIpcOption(methodName, isSubprocess, ipc);
+      validateConnection(methodName, isSubprocess, isConnected2);
+    };
+    validateIpcOption = (methodName, isSubprocess, ipc) => {
+      if (!ipc) {
+        throw new Error(`${getMethodName(methodName, isSubprocess)} can only be used if the \`ipc\` option is \`true\`.`);
+      }
+    };
+    validateConnection = (methodName, isSubprocess, isConnected2) => {
+      if (!isConnected2) {
+        throw new Error(`${getMethodName(methodName, isSubprocess)} cannot be used: the ${getOtherProcessName(isSubprocess)} has already exited or disconnected.`);
+      }
+    };
+    throwOnEarlyDisconnect = (isSubprocess) => {
+      throw new Error(`${getMethodName("getOneMessage", isSubprocess)} could not complete: the ${getOtherProcessName(isSubprocess)} exited or disconnected.`);
+    };
+    throwOnStrictDeadlockError = (isSubprocess) => {
+      throw new Error(`${getMethodName("sendMessage", isSubprocess)} failed: the ${getOtherProcessName(isSubprocess)} is sending a message too, instead of listening to incoming messages.
+This can be fixed by both sending a message and listening to incoming messages at the same time:
+
+const [receivedMessage] = await Promise.all([
+	${getMethodName("getOneMessage", isSubprocess)},
+	${getMethodName("sendMessage", isSubprocess, "message, {strict: true}")},
+]);`);
+    };
+    getStrictResponseError = (error4, isSubprocess) => new Error(`${getMethodName("sendMessage", isSubprocess)} failed when sending an acknowledgment response to the ${getOtherProcessName(isSubprocess)}.`, { cause: error4 });
+    throwOnMissingStrict = (isSubprocess) => {
+      throw new Error(`${getMethodName("sendMessage", isSubprocess)} failed: the ${getOtherProcessName(isSubprocess)} is not listening to incoming messages.`);
+    };
+    throwOnStrictDisconnect = (isSubprocess) => {
+      throw new Error(`${getMethodName("sendMessage", isSubprocess)} failed: the ${getOtherProcessName(isSubprocess)} exited without listening to incoming messages.`);
+    };
+    getAbortDisconnectError = () => new Error(`\`cancelSignal\` aborted: the ${getOtherProcessName(true)} disconnected.`);
+    throwOnMissingParent = () => {
+      throw new Error("`getCancelSignal()` cannot be used without setting the `cancelSignal` subprocess option.");
+    };
+    handleEpipeError = ({ error: error4, methodName, isSubprocess }) => {
+      if (error4.code === "EPIPE") {
+        throw new Error(`${getMethodName(methodName, isSubprocess)} cannot be used: the ${getOtherProcessName(isSubprocess)} is disconnecting.`, { cause: error4 });
+      }
+    };
+    handleSerializationError = ({ error: error4, methodName, isSubprocess, message }) => {
+      if (isSerializationError(error4)) {
+        throw new Error(`${getMethodName(methodName, isSubprocess)}'s argument type is invalid: the message cannot be serialized: ${String(message)}.`, { cause: error4 });
+      }
+    };
+    isSerializationError = ({ code, message }) => SERIALIZATION_ERROR_CODES.has(code) || SERIALIZATION_ERROR_MESSAGES.some((serializationErrorMessage) => message.includes(serializationErrorMessage));
+    SERIALIZATION_ERROR_CODES = /* @__PURE__ */ new Set([
+      // Message is `undefined`
+      "ERR_MISSING_ARGS",
+      // Message is a function, a bigint, a symbol
+      "ERR_INVALID_ARG_TYPE"
+    ]);
+    SERIALIZATION_ERROR_MESSAGES = [
+      // Message is a promise or a proxy, with `serialization: 'advanced'`
+      "could not be cloned",
+      // Message has cycles, with `serialization: 'json'`
+      "circular structure",
+      // Message has cycles inside toJSON(), with `serialization: 'json'`
+      "call stack size exceeded"
+    ];
+    getMethodName = (methodName, isSubprocess, parameters = "") => methodName === "cancelSignal" ? "`cancelSignal`'s `controller.abort()`" : `${getNamespaceName(isSubprocess)}${methodName}(${parameters})`;
+    getNamespaceName = (isSubprocess) => isSubprocess ? "" : "subprocess.";
+    getOtherProcessName = (isSubprocess) => isSubprocess ? "parent process" : "subprocess";
+    disconnect = (anyProcess) => {
+      if (anyProcess.connected) {
+        anyProcess.disconnect();
+      }
+    };
+  }
+});
+
+// node_modules/execa/lib/utils/deferred.js
+var createDeferred;
+var init_deferred = __esm({
+  "node_modules/execa/lib/utils/deferred.js"() {
+    createDeferred = () => {
+      const methods2 = {};
+      const promise2 = new Promise((resolve17, reject2) => {
+        Object.assign(methods2, { resolve: resolve17, reject: reject2 });
+      });
+      return Object.assign(promise2, methods2);
+    };
+  }
+});
+
+// node_modules/execa/lib/arguments/fd-options.js
+var getToStream, getFromStream, SUBPROCESS_OPTIONS, getFdNumber, parseFdNumber, validateFdNumber, getInvalidStdioOptionMessage, getInvalidStdioOption, getUsedDescriptor, getOptionName, serializeOptionValue;
+var init_fd_options = __esm({
+  "node_modules/execa/lib/arguments/fd-options.js"() {
+    init_specific();
+    getToStream = (destination, to = "stdin") => {
+      const isWritable = true;
+      const { options, fileDescriptors } = SUBPROCESS_OPTIONS.get(destination);
+      const fdNumber = getFdNumber(fileDescriptors, to, isWritable);
+      const destinationStream = destination.stdio[fdNumber];
+      if (destinationStream === null) {
+        throw new TypeError(getInvalidStdioOptionMessage(fdNumber, to, options, isWritable));
+      }
+      return destinationStream;
+    };
+    getFromStream = (source2, from2 = "stdout") => {
+      const isWritable = false;
+      const { options, fileDescriptors } = SUBPROCESS_OPTIONS.get(source2);
+      const fdNumber = getFdNumber(fileDescriptors, from2, isWritable);
+      const sourceStream = fdNumber === "all" ? source2.all : source2.stdio[fdNumber];
+      if (sourceStream === null || sourceStream === void 0) {
+        throw new TypeError(getInvalidStdioOptionMessage(fdNumber, from2, options, isWritable));
+      }
+      return sourceStream;
+    };
+    SUBPROCESS_OPTIONS = /* @__PURE__ */ new WeakMap();
+    getFdNumber = (fileDescriptors, fdName, isWritable) => {
+      const fdNumber = parseFdNumber(fdName, isWritable);
+      validateFdNumber(fdNumber, fdName, isWritable, fileDescriptors);
+      return fdNumber;
+    };
+    parseFdNumber = (fdName, isWritable) => {
+      const fdNumber = parseFd(fdName);
+      if (fdNumber !== void 0) {
+        return fdNumber;
+      }
+      const { validOptions, defaultValue } = isWritable ? { validOptions: '"stdin"', defaultValue: "stdin" } : { validOptions: '"stdout", "stderr", "all"', defaultValue: "stdout" };
+      throw new TypeError(`"${getOptionName(isWritable)}" must not be "${fdName}".
+It must be ${validOptions} or "fd3", "fd4" (and so on).
+It is optional and defaults to "${defaultValue}".`);
+    };
+    validateFdNumber = (fdNumber, fdName, isWritable, fileDescriptors) => {
+      const fileDescriptor = fileDescriptors[getUsedDescriptor(fdNumber)];
+      if (fileDescriptor === void 0) {
+        throw new TypeError(`"${getOptionName(isWritable)}" must not be ${fdName}. That file descriptor does not exist.
+Please set the "stdio" option to ensure that file descriptor exists.`);
+      }
+      if (fileDescriptor.direction === "input" && !isWritable) {
+        throw new TypeError(`"${getOptionName(isWritable)}" must not be ${fdName}. It must be a readable stream, not writable.`);
+      }
+      if (fileDescriptor.direction !== "input" && isWritable) {
+        throw new TypeError(`"${getOptionName(isWritable)}" must not be ${fdName}. It must be a writable stream, not readable.`);
+      }
+    };
+    getInvalidStdioOptionMessage = (fdNumber, fdName, options, isWritable) => {
+      if (fdNumber === "all" && !options.all) {
+        return `The "all" option must be true to use "from: 'all'".`;
+      }
+      const { optionName, optionValue } = getInvalidStdioOption(fdNumber, options);
+      return `The "${optionName}: ${serializeOptionValue(optionValue)}" option is incompatible with using "${getOptionName(isWritable)}: ${serializeOptionValue(fdName)}".
+Please set this option with "pipe" instead.`;
+    };
+    getInvalidStdioOption = (fdNumber, { stdin, stdout, stderr, stdio }) => {
+      const usedDescriptor = getUsedDescriptor(fdNumber);
+      if (usedDescriptor === 0 && stdin !== void 0) {
+        return { optionName: "stdin", optionValue: stdin };
+      }
+      if (usedDescriptor === 1 && stdout !== void 0) {
+        return { optionName: "stdout", optionValue: stdout };
+      }
+      if (usedDescriptor === 2 && stderr !== void 0) {
+        return { optionName: "stderr", optionValue: stderr };
+      }
+      return { optionName: `stdio[${usedDescriptor}]`, optionValue: stdio[usedDescriptor] };
+    };
+    getUsedDescriptor = (fdNumber) => fdNumber === "all" ? 1 : fdNumber;
+    getOptionName = (isWritable) => isWritable ? "to" : "from";
+    serializeOptionValue = (value) => {
+      if (typeof value === "string") {
+        return `'${value}'`;
+      }
+      return typeof value === "number" ? `${value}` : "Stream";
+    };
+  }
+});
+
+// node_modules/execa/lib/utils/max-listeners.js
+var import_node_events2, incrementMaxListeners;
+var init_max_listeners = __esm({
+  "node_modules/execa/lib/utils/max-listeners.js"() {
+    import_node_events2 = require("node:events");
+    incrementMaxListeners = (eventEmitter, maxListenersIncrement, signal) => {
+      const maxListeners = eventEmitter.getMaxListeners();
+      if (maxListeners === 0 || maxListeners === Number.POSITIVE_INFINITY) {
+        return;
+      }
+      eventEmitter.setMaxListeners(maxListeners + maxListenersIncrement);
+      (0, import_node_events2.addAbortListener)(signal, () => {
+        eventEmitter.setMaxListeners(eventEmitter.getMaxListeners() - maxListenersIncrement);
+      });
+    };
+  }
+});
+
+// node_modules/execa/lib/ipc/reference.js
+var addReference, addReferenceCount, removeReference, removeReferenceCount, undoAddedReferences, redoAddedReferences;
+var init_reference = __esm({
+  "node_modules/execa/lib/ipc/reference.js"() {
+    addReference = (channel, reference) => {
+      if (reference) {
+        addReferenceCount(channel);
+      }
+    };
+    addReferenceCount = (channel) => {
+      channel.refCounted();
+    };
+    removeReference = (channel, reference) => {
+      if (reference) {
+        removeReferenceCount(channel);
+      }
+    };
+    removeReferenceCount = (channel) => {
+      channel.unrefCounted();
+    };
+    undoAddedReferences = (channel, isSubprocess) => {
+      if (isSubprocess) {
+        removeReferenceCount(channel);
+        removeReferenceCount(channel);
+      }
+    };
+    redoAddedReferences = (channel, isSubprocess) => {
+      if (isSubprocess) {
+        addReferenceCount(channel);
+        addReferenceCount(channel);
+      }
+    };
+  }
+});
+
+// node_modules/execa/lib/ipc/incoming.js
+var import_node_events3, import_promises2, onMessage, onDisconnect, INCOMING_MESSAGES;
+var init_incoming = __esm({
+  "node_modules/execa/lib/ipc/incoming.js"() {
+    import_node_events3 = require("node:events");
+    import_promises2 = require("node:timers/promises");
+    init_outgoing();
+    init_reference();
+    init_strict();
+    init_graceful();
+    onMessage = async ({ anyProcess, channel, isSubprocess, ipcEmitter }, wrappedMessage) => {
+      if (handleStrictResponse(wrappedMessage) || handleAbort(wrappedMessage)) {
+        return;
+      }
+      if (!INCOMING_MESSAGES.has(anyProcess)) {
+        INCOMING_MESSAGES.set(anyProcess, []);
+      }
+      const incomingMessages = INCOMING_MESSAGES.get(anyProcess);
+      incomingMessages.push(wrappedMessage);
+      if (incomingMessages.length > 1) {
+        return;
+      }
+      while (incomingMessages.length > 0) {
+        await waitForOutgoingMessages(anyProcess, ipcEmitter, wrappedMessage);
+        await import_promises2.scheduler.yield();
+        const message = await handleStrictRequest({
+          wrappedMessage: incomingMessages[0],
+          anyProcess,
+          channel,
+          isSubprocess,
+          ipcEmitter
+        });
+        incomingMessages.shift();
+        ipcEmitter.emit("message", message);
+        ipcEmitter.emit("message:done");
+      }
+    };
+    onDisconnect = async ({ anyProcess, channel, isSubprocess, ipcEmitter, boundOnMessage }) => {
+      abortOnDisconnect();
+      const incomingMessages = INCOMING_MESSAGES.get(anyProcess);
+      while (incomingMessages?.length > 0) {
+        await (0, import_node_events3.once)(ipcEmitter, "message:done");
+      }
+      anyProcess.removeListener("message", boundOnMessage);
+      redoAddedReferences(channel, isSubprocess);
+      ipcEmitter.connected = false;
+      ipcEmitter.emit("disconnect");
+    };
+    INCOMING_MESSAGES = /* @__PURE__ */ new WeakMap();
+  }
+});
+
+// node_modules/execa/lib/ipc/forward.js
+var import_node_events4, getIpcEmitter, IPC_EMITTERS, forwardEvents, isConnected;
+var init_forward = __esm({
+  "node_modules/execa/lib/ipc/forward.js"() {
+    import_node_events4 = require("node:events");
+    init_incoming();
+    init_reference();
+    getIpcEmitter = (anyProcess, channel, isSubprocess) => {
+      if (IPC_EMITTERS.has(anyProcess)) {
+        return IPC_EMITTERS.get(anyProcess);
+      }
+      const ipcEmitter = new import_node_events4.EventEmitter();
+      ipcEmitter.connected = true;
+      IPC_EMITTERS.set(anyProcess, ipcEmitter);
+      forwardEvents({
+        ipcEmitter,
+        anyProcess,
+        channel,
+        isSubprocess
+      });
+      return ipcEmitter;
+    };
+    IPC_EMITTERS = /* @__PURE__ */ new WeakMap();
+    forwardEvents = ({ ipcEmitter, anyProcess, channel, isSubprocess }) => {
+      const boundOnMessage = onMessage.bind(void 0, {
+        anyProcess,
+        channel,
+        isSubprocess,
+        ipcEmitter
+      });
+      anyProcess.on("message", boundOnMessage);
+      anyProcess.once("disconnect", onDisconnect.bind(void 0, {
+        anyProcess,
+        channel,
+        isSubprocess,
+        ipcEmitter,
+        boundOnMessage
+      }));
+      undoAddedReferences(channel, isSubprocess);
+    };
+    isConnected = (anyProcess) => {
+      const ipcEmitter = IPC_EMITTERS.get(anyProcess);
+      return ipcEmitter === void 0 ? anyProcess.channel !== null : ipcEmitter.connected;
+    };
+  }
+});
+
+// node_modules/execa/lib/ipc/strict.js
+var import_node_events5, handleSendStrict, count, validateStrictDeadlock, handleStrictRequest, handleStrictResponse, waitForStrictResponse, STRICT_RESPONSES, throwOnDisconnect, REQUEST_TYPE, RESPONSE_TYPE;
+var init_strict = __esm({
+  "node_modules/execa/lib/ipc/strict.js"() {
+    import_node_events5 = require("node:events");
+    init_deferred();
+    init_max_listeners();
+    init_send();
+    init_validation();
+    init_forward();
+    init_outgoing();
+    handleSendStrict = ({ anyProcess, channel, isSubprocess, message, strict }) => {
+      if (!strict) {
+        return message;
+      }
+      const ipcEmitter = getIpcEmitter(anyProcess, channel, isSubprocess);
+      const hasListeners = hasMessageListeners(anyProcess, ipcEmitter);
+      return {
+        id: count++,
+        type: REQUEST_TYPE,
+        message,
+        hasListeners
+      };
+    };
+    count = 0n;
+    validateStrictDeadlock = (outgoingMessages, wrappedMessage) => {
+      if (wrappedMessage?.type !== REQUEST_TYPE || wrappedMessage.hasListeners) {
+        return;
+      }
+      for (const { id: id16 } of outgoingMessages) {
+        if (id16 !== void 0) {
+          STRICT_RESPONSES[id16].resolve({ isDeadlock: true, hasListeners: false });
+        }
+      }
+    };
+    handleStrictRequest = async ({ wrappedMessage, anyProcess, channel, isSubprocess, ipcEmitter }) => {
+      if (wrappedMessage?.type !== REQUEST_TYPE || !anyProcess.connected) {
+        return wrappedMessage;
+      }
+      const { id: id16, message } = wrappedMessage;
+      const response = { id: id16, type: RESPONSE_TYPE, message: hasMessageListeners(anyProcess, ipcEmitter) };
+      try {
+        await sendMessage({
+          anyProcess,
+          channel,
+          isSubprocess,
+          ipc: true
+        }, response);
+      } catch (error4) {
+        ipcEmitter.emit("strict:error", error4);
+      }
+      return message;
+    };
+    handleStrictResponse = (wrappedMessage) => {
+      if (wrappedMessage?.type !== RESPONSE_TYPE) {
+        return false;
+      }
+      const { id: id16, message: hasListeners } = wrappedMessage;
+      STRICT_RESPONSES[id16]?.resolve({ isDeadlock: false, hasListeners });
+      return true;
+    };
+    waitForStrictResponse = async (wrappedMessage, anyProcess, isSubprocess) => {
+      if (wrappedMessage?.type !== REQUEST_TYPE) {
+        return;
+      }
+      const deferred2 = createDeferred();
+      STRICT_RESPONSES[wrappedMessage.id] = deferred2;
+      const controller = new AbortController();
+      try {
+        const { isDeadlock, hasListeners } = await Promise.race([
+          deferred2,
+          throwOnDisconnect(anyProcess, isSubprocess, controller)
+        ]);
+        if (isDeadlock) {
+          throwOnStrictDeadlockError(isSubprocess);
+        }
+        if (!hasListeners) {
+          throwOnMissingStrict(isSubprocess);
+        }
+      } finally {
+        controller.abort();
+        delete STRICT_RESPONSES[wrappedMessage.id];
+      }
+    };
+    STRICT_RESPONSES = {};
+    throwOnDisconnect = async (anyProcess, isSubprocess, { signal }) => {
+      incrementMaxListeners(anyProcess, 1, signal);
+      await (0, import_node_events5.once)(anyProcess, "disconnect", { signal });
+      throwOnStrictDisconnect(isSubprocess);
+    };
+    REQUEST_TYPE = "execa:ipc:request";
+    RESPONSE_TYPE = "execa:ipc:response";
+  }
+});
+
+// node_modules/execa/lib/ipc/outgoing.js
+var startSendMessage, endSendMessage, waitForOutgoingMessages, OUTGOING_MESSAGES, hasMessageListeners, getMinListenerCount;
+var init_outgoing = __esm({
+  "node_modules/execa/lib/ipc/outgoing.js"() {
+    init_deferred();
+    init_specific();
+    init_fd_options();
+    init_strict();
+    startSendMessage = (anyProcess, wrappedMessage, strict) => {
+      if (!OUTGOING_MESSAGES.has(anyProcess)) {
+        OUTGOING_MESSAGES.set(anyProcess, /* @__PURE__ */ new Set());
+      }
+      const outgoingMessages = OUTGOING_MESSAGES.get(anyProcess);
+      const onMessageSent = createDeferred();
+      const id16 = strict ? wrappedMessage.id : void 0;
+      const outgoingMessage = { onMessageSent, id: id16 };
+      outgoingMessages.add(outgoingMessage);
+      return { outgoingMessages, outgoingMessage };
+    };
+    endSendMessage = ({ outgoingMessages, outgoingMessage }) => {
+      outgoingMessages.delete(outgoingMessage);
+      outgoingMessage.onMessageSent.resolve();
+    };
+    waitForOutgoingMessages = async (anyProcess, ipcEmitter, wrappedMessage) => {
+      while (!hasMessageListeners(anyProcess, ipcEmitter) && OUTGOING_MESSAGES.get(anyProcess)?.size > 0) {
+        const outgoingMessages = [...OUTGOING_MESSAGES.get(anyProcess)];
+        validateStrictDeadlock(outgoingMessages, wrappedMessage);
+        await Promise.all(outgoingMessages.map(({ onMessageSent }) => onMessageSent));
+      }
+    };
+    OUTGOING_MESSAGES = /* @__PURE__ */ new WeakMap();
+    hasMessageListeners = (anyProcess, ipcEmitter) => ipcEmitter.listenerCount("message") > getMinListenerCount(anyProcess);
+    getMinListenerCount = (anyProcess) => SUBPROCESS_OPTIONS.has(anyProcess) && !getFdSpecificValue(SUBPROCESS_OPTIONS.get(anyProcess).options.buffer, "ipc") ? 1 : 0;
+  }
+});
+
+// node_modules/execa/lib/ipc/send.js
+var import_node_util5, sendMessage, sendMessageAsync, sendOneMessage, getSendMethod, PROCESS_SEND_METHODS;
+var init_send = __esm({
+  "node_modules/execa/lib/ipc/send.js"() {
+    import_node_util5 = require("node:util");
+    init_validation();
+    init_outgoing();
+    init_strict();
+    sendMessage = ({ anyProcess, channel, isSubprocess, ipc }, message, { strict = false } = {}) => {
+      const methodName = "sendMessage";
+      validateIpcMethod({
+        methodName,
+        isSubprocess,
+        ipc,
+        isConnected: anyProcess.connected
+      });
+      return sendMessageAsync({
+        anyProcess,
+        channel,
+        methodName,
+        isSubprocess,
+        message,
+        strict
+      });
+    };
+    sendMessageAsync = async ({ anyProcess, channel, methodName, isSubprocess, message, strict }) => {
+      const wrappedMessage = handleSendStrict({
+        anyProcess,
+        channel,
+        isSubprocess,
+        message,
+        strict
+      });
+      const outgoingMessagesState = startSendMessage(anyProcess, wrappedMessage, strict);
+      try {
+        await sendOneMessage({
+          anyProcess,
+          methodName,
+          isSubprocess,
+          wrappedMessage,
+          message
+        });
+      } catch (error4) {
+        disconnect(anyProcess);
+        throw error4;
+      } finally {
+        endSendMessage(outgoingMessagesState);
+      }
+    };
+    sendOneMessage = async ({ anyProcess, methodName, isSubprocess, wrappedMessage, message }) => {
+      const sendMethod = getSendMethod(anyProcess);
+      try {
+        await Promise.all([
+          waitForStrictResponse(wrappedMessage, anyProcess, isSubprocess),
+          sendMethod(wrappedMessage)
+        ]);
+      } catch (error4) {
+        handleEpipeError({ error: error4, methodName, isSubprocess });
+        handleSerializationError({
+          error: error4,
+          methodName,
+          isSubprocess,
+          message
+        });
+        throw error4;
+      }
+    };
+    getSendMethod = (anyProcess) => {
+      if (PROCESS_SEND_METHODS.has(anyProcess)) {
+        return PROCESS_SEND_METHODS.get(anyProcess);
+      }
+      const sendMethod = (0, import_node_util5.promisify)(anyProcess.send.bind(anyProcess));
+      PROCESS_SEND_METHODS.set(anyProcess, sendMethod);
+      return sendMethod;
+    };
+    PROCESS_SEND_METHODS = /* @__PURE__ */ new WeakMap();
+  }
+});
+
+// node_modules/execa/lib/ipc/graceful.js
+var import_promises3, sendAbort, getCancelSignal, startIpc, cancelListening, handleAbort, GRACEFUL_CANCEL_TYPE, abortOnDisconnect, cancelController;
+var init_graceful = __esm({
+  "node_modules/execa/lib/ipc/graceful.js"() {
+    import_promises3 = require("node:timers/promises");
+    init_send();
+    init_forward();
+    init_validation();
+    sendAbort = (subprocess, message) => {
+      const methodName = "cancelSignal";
+      validateConnection(methodName, false, subprocess.connected);
+      return sendOneMessage({
+        anyProcess: subprocess,
+        methodName,
+        isSubprocess: false,
+        wrappedMessage: { type: GRACEFUL_CANCEL_TYPE, message },
+        message
+      });
+    };
+    getCancelSignal = async ({ anyProcess, channel, isSubprocess, ipc }) => {
+      await startIpc({
+        anyProcess,
+        channel,
+        isSubprocess,
+        ipc
+      });
+      return cancelController.signal;
+    };
+    startIpc = async ({ anyProcess, channel, isSubprocess, ipc }) => {
+      if (cancelListening) {
+        return;
+      }
+      cancelListening = true;
+      if (!ipc) {
+        throwOnMissingParent();
+        return;
+      }
+      if (channel === null) {
+        abortOnDisconnect();
+        return;
+      }
+      getIpcEmitter(anyProcess, channel, isSubprocess);
+      await import_promises3.scheduler.yield();
+    };
+    cancelListening = false;
+    handleAbort = (wrappedMessage) => {
+      if (wrappedMessage?.type !== GRACEFUL_CANCEL_TYPE) {
+        return false;
+      }
+      cancelController.abort(wrappedMessage.message);
+      return true;
+    };
+    GRACEFUL_CANCEL_TYPE = "execa:ipc:cancel";
+    abortOnDisconnect = () => {
+      cancelController.abort(getAbortDisconnectError());
+    };
+    cancelController = new AbortController();
+  }
+});
+
+// node_modules/execa/lib/terminate/graceful.js
+var validateGracefulCancel, throwOnGracefulCancel, sendOnAbort, getReason;
+var init_graceful2 = __esm({
+  "node_modules/execa/lib/terminate/graceful.js"() {
+    init_abort_signal();
+    init_graceful();
+    init_kill();
+    validateGracefulCancel = ({ gracefulCancel, cancelSignal, ipc, serialization }) => {
+      if (!gracefulCancel) {
+        return;
+      }
+      if (cancelSignal === void 0) {
+        throw new Error("The `cancelSignal` option must be defined when setting the `gracefulCancel` option.");
+      }
+      if (!ipc) {
+        throw new Error("The `ipc` option cannot be false when setting the `gracefulCancel` option.");
+      }
+      if (serialization === "json") {
+        throw new Error("The `serialization` option cannot be 'json' when setting the `gracefulCancel` option.");
+      }
+    };
+    throwOnGracefulCancel = ({
+      subprocess,
+      cancelSignal,
+      gracefulCancel,
+      forceKillAfterDelay,
+      context: context5,
+      controller
+    }) => gracefulCancel ? [sendOnAbort({
+      subprocess,
+      cancelSignal,
+      forceKillAfterDelay,
+      context: context5,
+      controller
+    })] : [];
+    sendOnAbort = async ({ subprocess, cancelSignal, forceKillAfterDelay, context: context5, controller: { signal } }) => {
+      await onAbortedSignal(cancelSignal, signal);
+      const reason = getReason(cancelSignal);
+      await sendAbort(subprocess, reason);
+      killOnTimeout({
+        kill: subprocess.kill,
+        forceKillAfterDelay,
+        context: context5,
+        controllerSignal: signal
+      });
+      context5.terminationReason ??= "gracefulCancel";
+      throw cancelSignal.reason;
+    };
+    getReason = ({ reason }) => {
+      if (!(reason instanceof DOMException)) {
+        return reason;
+      }
+      const error4 = new Error(reason.message);
+      Object.defineProperty(error4, "stack", {
+        value: reason.stack,
+        enumerable: false,
+        configurable: true,
+        writable: true
+      });
+      return error4;
+    };
+  }
+});
+
+// node_modules/execa/lib/terminate/timeout.js
+var import_promises4, validateTimeout, throwOnTimeout, killAfterTimeout;
+var init_timeout = __esm({
+  "node_modules/execa/lib/terminate/timeout.js"() {
+    import_promises4 = require("node:timers/promises");
+    init_final_error();
+    validateTimeout = ({ timeout: timeout2 }) => {
+      if (timeout2 !== void 0 && (!Number.isFinite(timeout2) || timeout2 < 0)) {
+        throw new TypeError(`Expected the \`timeout\` option to be a non-negative integer, got \`${timeout2}\` (${typeof timeout2})`);
+      }
+    };
+    throwOnTimeout = (subprocess, timeout2, context5, controller) => timeout2 === 0 || timeout2 === void 0 ? [] : [killAfterTimeout(subprocess, timeout2, context5, controller)];
+    killAfterTimeout = async (subprocess, timeout2, context5, { signal }) => {
+      await (0, import_promises4.setTimeout)(timeout2, void 0, { signal });
+      context5.terminationReason ??= "timeout";
+      subprocess.kill();
+      throw new DiscardedError();
+    };
+  }
+});
+
+// node_modules/execa/lib/methods/node.js
+var import_node_process6, import_node_path3, mapNode, handleNodeOption;
+var init_node2 = __esm({
+  "node_modules/execa/lib/methods/node.js"() {
+    import_node_process6 = require("node:process");
+    import_node_path3 = __toESM(require("node:path"), 1);
+    init_file_url();
+    mapNode = ({ options }) => {
+      if (options.node === false) {
+        throw new TypeError('The "node" option cannot be false with `execaNode()`.');
+      }
+      return { options: { ...options, node: true } };
+    };
+    handleNodeOption = (file2, commandArguments, {
+      node: shouldHandleNode = false,
+      nodePath: nodePath3 = import_node_process6.execPath,
+      nodeOptions = import_node_process6.execArgv.filter((nodeOption) => !nodeOption.startsWith("--inspect")),
+      cwd,
+      execPath: formerNodePath,
+      ...options
+    }) => {
+      if (formerNodePath !== void 0) {
+        throw new TypeError('The "execPath" option has been removed. Please use the "nodePath" option instead.');
+      }
+      const normalizedNodePath = safeNormalizeFileUrl(nodePath3, 'The "nodePath" option');
+      const resolvedNodePath = import_node_path3.default.resolve(cwd, normalizedNodePath);
+      const newOptions = {
+        ...options,
+        nodePath: resolvedNodePath,
+        node: shouldHandleNode,
+        cwd
+      };
+      if (!shouldHandleNode) {
+        return [file2, commandArguments, newOptions];
+      }
+      if (import_node_path3.default.basename(file2, ".exe") === "node") {
+        throw new TypeError('When the "node" option is true, the first argument does not need to be "node".');
+      }
+      return [
+        resolvedNodePath,
+        [...nodeOptions, file2, ...commandArguments],
+        { ipc: true, ...newOptions, shell: false }
+      ];
+    };
+  }
+});
+
+// node_modules/execa/lib/ipc/ipc-input.js
+var import_node_v8, validateIpcInputOption, validateAdvancedInput, validateJsonInput, validateIpcInput, sendIpcInput;
+var init_ipc_input = __esm({
+  "node_modules/execa/lib/ipc/ipc-input.js"() {
+    import_node_v8 = require("node:v8");
+    validateIpcInputOption = ({ ipcInput, ipc, serialization }) => {
+      if (ipcInput === void 0) {
+        return;
+      }
+      if (!ipc) {
+        throw new Error("The `ipcInput` option cannot be set unless the `ipc` option is `true`.");
+      }
+      validateIpcInput[serialization](ipcInput);
+    };
+    validateAdvancedInput = (ipcInput) => {
+      try {
+        (0, import_node_v8.serialize)(ipcInput);
+      } catch (error4) {
+        throw new Error("The `ipcInput` option is not serializable with a structured clone.", { cause: error4 });
+      }
+    };
+    validateJsonInput = (ipcInput) => {
+      try {
+        JSON.stringify(ipcInput);
+      } catch (error4) {
+        throw new Error("The `ipcInput` option is not serializable with JSON.", { cause: error4 });
+      }
+    };
+    validateIpcInput = {
+      advanced: validateAdvancedInput,
+      json: validateJsonInput
+    };
+    sendIpcInput = async (subprocess, ipcInput) => {
+      if (ipcInput === void 0) {
+        return;
+      }
+      await subprocess.sendMessage(ipcInput);
+    };
+  }
+});
+
+// node_modules/execa/lib/arguments/encoding-option.js
+var validateEncoding, TEXT_ENCODINGS, BINARY_ENCODINGS, ENCODINGS, getCorrectEncoding, ENCODING_ALIASES, serializeEncoding;
+var init_encoding_option = __esm({
+  "node_modules/execa/lib/arguments/encoding-option.js"() {
+    validateEncoding = ({ encoding }) => {
+      if (ENCODINGS.has(encoding)) {
+        return;
+      }
+      const correctEncoding = getCorrectEncoding(encoding);
+      if (correctEncoding !== void 0) {
+        throw new TypeError(`Invalid option \`encoding: ${serializeEncoding(encoding)}\`.
+Please rename it to ${serializeEncoding(correctEncoding)}.`);
+      }
+      const correctEncodings = [...ENCODINGS].map((correctEncoding2) => serializeEncoding(correctEncoding2)).join(", ");
+      throw new TypeError(`Invalid option \`encoding: ${serializeEncoding(encoding)}\`.
+Please rename it to one of: ${correctEncodings}.`);
+    };
+    TEXT_ENCODINGS = /* @__PURE__ */ new Set(["utf8", "utf16le"]);
+    BINARY_ENCODINGS = /* @__PURE__ */ new Set(["buffer", "hex", "base64", "base64url", "latin1", "ascii"]);
+    ENCODINGS = /* @__PURE__ */ new Set([...TEXT_ENCODINGS, ...BINARY_ENCODINGS]);
+    getCorrectEncoding = (encoding) => {
+      if (encoding === null) {
+        return "buffer";
+      }
+      if (typeof encoding !== "string") {
+        return;
+      }
+      const lowerEncoding = encoding.toLowerCase();
+      if (lowerEncoding in ENCODING_ALIASES) {
+        return ENCODING_ALIASES[lowerEncoding];
+      }
+      if (ENCODINGS.has(lowerEncoding)) {
+        return lowerEncoding;
+      }
+    };
+    ENCODING_ALIASES = {
+      // eslint-disable-next-line unicorn/text-encoding-identifier-case
+      "utf-8": "utf8",
+      "utf-16le": "utf16le",
+      "ucs-2": "utf16le",
+      ucs2: "utf16le",
+      binary: "latin1"
+    };
+    serializeEncoding = (encoding) => typeof encoding === "string" ? `"${encoding}"` : String(encoding);
+  }
+});
+
+// node_modules/execa/lib/arguments/cwd.js
+var import_node_fs, import_node_path4, import_node_process7, normalizeCwd, getDefaultCwd, fixCwdError;
+var init_cwd = __esm({
+  "node_modules/execa/lib/arguments/cwd.js"() {
+    import_node_fs = require("node:fs");
+    import_node_path4 = __toESM(require("node:path"), 1);
+    import_node_process7 = __toESM(require("node:process"), 1);
+    init_file_url();
+    normalizeCwd = (cwd = getDefaultCwd()) => {
+      const cwdString = safeNormalizeFileUrl(cwd, 'The "cwd" option');
+      return import_node_path4.default.resolve(cwdString);
+    };
+    getDefaultCwd = () => {
+      try {
+        return import_node_process7.default.cwd();
+      } catch (error4) {
+        error4.message = `The current directory does not exist.
+${error4.message}`;
+        throw error4;
+      }
+    };
+    fixCwdError = (originalMessage, cwd) => {
+      if (cwd === getDefaultCwd()) {
+        return originalMessage;
+      }
+      let cwdStat;
+      try {
+        cwdStat = (0, import_node_fs.statSync)(cwd);
+      } catch (error4) {
+        return `The "cwd" option is invalid: ${cwd}.
+${error4.message}
+${originalMessage}`;
+      }
+      if (!cwdStat.isDirectory()) {
+        return `The "cwd" option is not a directory: ${cwd}.
+${originalMessage}`;
+      }
+      return originalMessage;
+    };
+  }
+});
+
+// node_modules/execa/lib/arguments/options.js
+var import_node_path5, import_node_process8, import_cross_spawn, normalizeOptions, addDefaultOptions, getEnv;
+var init_options = __esm({
+  "node_modules/execa/lib/arguments/options.js"() {
+    import_node_path5 = __toESM(require("node:path"), 1);
+    import_node_process8 = __toESM(require("node:process"), 1);
+    import_cross_spawn = __toESM(require_cross_spawn(), 1);
+    init_npm_run_path();
+    init_kill();
+    init_signal();
+    init_cancel();
+    init_graceful2();
+    init_timeout();
+    init_node2();
+    init_ipc_input();
+    init_encoding_option();
+    init_cwd();
+    init_file_url();
+    init_specific();
+    normalizeOptions = (filePath, rawArguments, rawOptions) => {
+      rawOptions.cwd = normalizeCwd(rawOptions.cwd);
+      const [processedFile, processedArguments, processedOptions] = handleNodeOption(filePath, rawArguments, rawOptions);
+      const { command: file2, args: commandArguments, options: initialOptions } = import_cross_spawn.default._parse(processedFile, processedArguments, processedOptions);
+      const fdOptions = normalizeFdSpecificOptions(initialOptions);
+      const options = addDefaultOptions(fdOptions);
+      validateTimeout(options);
+      validateEncoding(options);
+      validateIpcInputOption(options);
+      validateCancelSignal(options);
+      validateGracefulCancel(options);
+      options.shell = normalizeFileUrl(options.shell);
+      options.env = getEnv(options);
+      options.killSignal = normalizeKillSignal(options.killSignal);
+      options.forceKillAfterDelay = normalizeForceKillAfterDelay(options.forceKillAfterDelay);
+      options.lines = options.lines.map((lines, fdNumber) => lines && !BINARY_ENCODINGS.has(options.encoding) && options.buffer[fdNumber]);
+      if (import_node_process8.default.platform === "win32" && import_node_path5.default.basename(file2, ".exe") === "cmd") {
+        commandArguments.unshift("/q");
+      }
+      return { file: file2, commandArguments, options };
+    };
+    addDefaultOptions = ({
+      extendEnv = true,
+      preferLocal = false,
+      cwd,
+      localDir: localDirectory = cwd,
+      encoding = "utf8",
+      reject: reject2 = true,
+      cleanup = true,
+      all: all3 = false,
+      windowsHide = true,
+      killSignal = "SIGTERM",
+      forceKillAfterDelay = true,
+      gracefulCancel = false,
+      ipcInput,
+      ipc = ipcInput !== void 0 || gracefulCancel,
+      serialization = "advanced",
+      ...options
+    }) => ({
+      ...options,
+      extendEnv,
+      preferLocal,
+      cwd,
+      localDirectory,
+      encoding,
+      reject: reject2,
+      cleanup,
+      all: all3,
+      windowsHide,
+      killSignal,
+      forceKillAfterDelay,
+      gracefulCancel,
+      ipcInput,
+      ipc,
+      serialization
+    });
+    getEnv = ({ env: envOption, extendEnv, preferLocal, node, localDirectory, nodePath: nodePath3 }) => {
+      const env4 = extendEnv ? { ...import_node_process8.default.env, ...envOption } : envOption;
+      if (preferLocal || node) {
+        return npmRunPathEnv({
+          env: env4,
+          cwd: localDirectory,
+          execPath: nodePath3,
+          preferLocal,
+          addExecPath: node
+        });
+      }
+      return env4;
+    };
+  }
+});
+
+// node_modules/execa/lib/arguments/shell.js
+var concatenateShell;
+var init_shell = __esm({
+  "node_modules/execa/lib/arguments/shell.js"() {
+    concatenateShell = (file2, commandArguments, options) => options.shell && commandArguments.length > 0 ? [[file2, ...commandArguments].join(" "), [], options] : [file2, commandArguments, options];
+  }
+});
+
+// node_modules/strip-final-newline/index.js
+function stripFinalNewline(input) {
+  if (typeof input === "string") {
+    return stripFinalNewlineString(input);
+  }
+  if (!(ArrayBuffer.isView(input) && input.BYTES_PER_ELEMENT === 1)) {
+    throw new Error("Input must be a string or a Uint8Array");
+  }
+  return stripFinalNewlineBinary(input);
+}
+var stripFinalNewlineString, stripFinalNewlineBinary, LF, LF_BINARY, CR, CR_BINARY;
+var init_strip_final_newline = __esm({
+  "node_modules/strip-final-newline/index.js"() {
+    stripFinalNewlineString = (input) => input.at(-1) === LF ? input.slice(0, input.at(-2) === CR ? -2 : -1) : input;
+    stripFinalNewlineBinary = (input) => input.at(-1) === LF_BINARY ? input.subarray(0, input.at(-2) === CR_BINARY ? -2 : -1) : input;
+    LF = "\n";
+    LF_BINARY = LF.codePointAt(0);
+    CR = "\r";
+    CR_BINARY = CR.codePointAt(0);
+  }
+});
+
+// node_modules/get-stream/node_modules/is-stream/index.js
+function isStream(stream4, { checkOpen = true } = {}) {
+  return stream4 !== null && typeof stream4 === "object" && (stream4.writable || stream4.readable || !checkOpen || stream4.writable === void 0 && stream4.readable === void 0) && typeof stream4.pipe === "function";
+}
+function isReadableStream(stream4, { checkOpen = true } = {}) {
+  return isStream(stream4, { checkOpen }) && (stream4.readable || !checkOpen) && typeof stream4.read === "function" && typeof stream4.readable === "boolean" && typeof stream4.readableObjectMode === "boolean" && typeof stream4.destroy === "function" && typeof stream4.destroyed === "boolean";
+}
+var init_is_stream = __esm({
+  "node_modules/get-stream/node_modules/is-stream/index.js"() {
+  }
+});
+
+// node_modules/@sec-ant/readable-stream/dist/ponyfill/asyncIterator.js
+function i2() {
+  return this[n].next();
+}
+function o(r8) {
+  return this[n].return(r8);
+}
+function h({ preventCancel: r8 = false } = {}) {
+  const e8 = this.getReader(), t8 = new c(
+    e8,
+    r8
+  ), s8 = Object.create(u);
+  return s8[n] = t8, s8;
+}
+var a, c, n, u;
+var init_asyncIterator = __esm({
+  "node_modules/@sec-ant/readable-stream/dist/ponyfill/asyncIterator.js"() {
+    a = Object.getPrototypeOf(
+      Object.getPrototypeOf(
+        /* istanbul ignore next */
+        async function* () {
+        }
+      ).prototype
+    );
+    c = class {
+      #t;
+      #n;
+      #r = false;
+      #e = void 0;
+      constructor(e8, t8) {
+        this.#t = e8, this.#n = t8;
+      }
+      next() {
+        const e8 = () => this.#s();
+        return this.#e = this.#e ? this.#e.then(e8, e8) : e8(), this.#e;
+      }
+      return(e8) {
+        const t8 = () => this.#i(e8);
+        return this.#e ? this.#e.then(t8, t8) : t8();
+      }
+      async #s() {
+        if (this.#r)
+          return {
+            done: true,
+            value: void 0
+          };
+        let e8;
+        try {
+          e8 = await this.#t.read();
+        } catch (t8) {
+          throw this.#e = void 0, this.#r = true, this.#t.releaseLock(), t8;
+        }
+        return e8.done && (this.#e = void 0, this.#r = true, this.#t.releaseLock()), e8;
+      }
+      async #i(e8) {
+        if (this.#r)
+          return {
+            done: true,
+            value: e8
+          };
+        if (this.#r = true, !this.#n) {
+          const t8 = this.#t.cancel(e8);
+          return this.#t.releaseLock(), await t8, {
+            done: true,
+            value: e8
+          };
+        }
+        return this.#t.releaseLock(), {
+          done: true,
+          value: e8
+        };
+      }
+    };
+    n = Symbol();
+    Object.defineProperty(i2, "name", { value: "next" });
+    Object.defineProperty(o, "name", { value: "return" });
+    u = Object.create(a, {
+      next: {
+        enumerable: true,
+        configurable: true,
+        writable: true,
+        value: i2
+      },
+      return: {
+        enumerable: true,
+        configurable: true,
+        writable: true,
+        value: o
+      }
+    });
+  }
+});
+
+// node_modules/@sec-ant/readable-stream/dist/ponyfill/fromAnyIterable.js
+var init_fromAnyIterable = __esm({
+  "node_modules/@sec-ant/readable-stream/dist/ponyfill/fromAnyIterable.js"() {
+  }
+});
+
+// node_modules/@sec-ant/readable-stream/dist/ponyfill/index.js
+var init_ponyfill = __esm({
+  "node_modules/@sec-ant/readable-stream/dist/ponyfill/index.js"() {
+    init_asyncIterator();
+    init_fromAnyIterable();
+  }
+});
+
+// node_modules/get-stream/source/stream.js
+var getAsyncIterable, toString, getStreamIterable, handleStreamEnd, nodeImports;
+var init_stream = __esm({
+  "node_modules/get-stream/source/stream.js"() {
+    init_is_stream();
+    init_ponyfill();
+    getAsyncIterable = (stream4) => {
+      if (isReadableStream(stream4, { checkOpen: false }) && nodeImports.on !== void 0) {
+        return getStreamIterable(stream4);
+      }
+      if (typeof stream4?.[Symbol.asyncIterator] === "function") {
+        return stream4;
+      }
+      if (toString.call(stream4) === "[object ReadableStream]") {
+        return h.call(stream4);
+      }
+      throw new TypeError("The first argument must be a Readable, a ReadableStream, or an async iterable.");
+    };
+    ({ toString } = Object.prototype);
+    getStreamIterable = async function* (stream4) {
+      const controller = new AbortController();
+      const state4 = {};
+      handleStreamEnd(stream4, controller, state4);
+      try {
+        for await (const [chunk2] of nodeImports.on(stream4, "data", { signal: controller.signal })) {
+          yield chunk2;
+        }
+      } catch (error4) {
+        if (state4.error !== void 0) {
+          throw state4.error;
+        } else if (!controller.signal.aborted) {
+          throw error4;
+        }
+      } finally {
+        stream4.destroy();
+      }
+    };
+    handleStreamEnd = async (stream4, controller, state4) => {
+      try {
+        await nodeImports.finished(stream4, {
+          cleanup: true,
+          readable: true,
+          writable: false,
+          error: false
+        });
+      } catch (error4) {
+        state4.error = error4;
+      } finally {
+        controller.abort();
+      }
+    };
+    nodeImports = {};
+  }
+});
+
+// node_modules/get-stream/source/contents.js
+var getStreamContents, appendFinalChunk, appendChunk, addNewChunk, getChunkType, objectToString2, MaxBufferError;
+var init_contents = __esm({
+  "node_modules/get-stream/source/contents.js"() {
+    init_stream();
+    getStreamContents = async (stream4, { init: init4, convertChunk, getSize, truncateChunk, addChunk, getFinalChunk, finalize: finalize2 }, { maxBuffer = Number.POSITIVE_INFINITY } = {}) => {
+      const asyncIterable = getAsyncIterable(stream4);
+      const state4 = init4();
+      state4.length = 0;
+      try {
+        for await (const chunk2 of asyncIterable) {
+          const chunkType = getChunkType(chunk2);
+          const convertedChunk = convertChunk[chunkType](chunk2, state4);
+          appendChunk({
+            convertedChunk,
+            state: state4,
+            getSize,
+            truncateChunk,
+            addChunk,
+            maxBuffer
+          });
+        }
+        appendFinalChunk({
+          state: state4,
+          convertChunk,
+          getSize,
+          truncateChunk,
+          addChunk,
+          getFinalChunk,
+          maxBuffer
+        });
+        return finalize2(state4);
+      } catch (error4) {
+        const normalizedError = typeof error4 === "object" && error4 !== null ? error4 : new Error(error4);
+        normalizedError.bufferedData = finalize2(state4);
+        throw normalizedError;
+      }
+    };
+    appendFinalChunk = ({ state: state4, getSize, truncateChunk, addChunk, getFinalChunk, maxBuffer }) => {
+      const convertedChunk = getFinalChunk(state4);
+      if (convertedChunk !== void 0) {
+        appendChunk({
+          convertedChunk,
+          state: state4,
+          getSize,
+          truncateChunk,
+          addChunk,
+          maxBuffer
+        });
+      }
+    };
+    appendChunk = ({ convertedChunk, state: state4, getSize, truncateChunk, addChunk, maxBuffer }) => {
+      const chunkSize = getSize(convertedChunk);
+      const newLength = state4.length + chunkSize;
+      if (newLength <= maxBuffer) {
+        addNewChunk(convertedChunk, state4, addChunk, newLength);
+        return;
+      }
+      const truncatedChunk = truncateChunk(convertedChunk, maxBuffer - state4.length);
+      if (truncatedChunk !== void 0) {
+        addNewChunk(truncatedChunk, state4, addChunk, maxBuffer);
+      }
+      throw new MaxBufferError();
+    };
+    addNewChunk = (convertedChunk, state4, addChunk, newLength) => {
+      state4.contents = addChunk(convertedChunk, state4, newLength);
+      state4.length = newLength;
+    };
+    getChunkType = (chunk2) => {
+      const typeOfChunk = typeof chunk2;
+      if (typeOfChunk === "string") {
+        return "string";
+      }
+      if (typeOfChunk !== "object" || chunk2 === null) {
+        return "others";
+      }
+      if (globalThis.Buffer?.isBuffer(chunk2)) {
+        return "buffer";
+      }
+      const prototypeName = objectToString2.call(chunk2);
+      if (prototypeName === "[object ArrayBuffer]") {
+        return "arrayBuffer";
+      }
+      if (prototypeName === "[object DataView]") {
+        return "dataView";
+      }
+      if (Number.isInteger(chunk2.byteLength) && Number.isInteger(chunk2.byteOffset) && objectToString2.call(chunk2.buffer) === "[object ArrayBuffer]") {
+        return "typedArray";
+      }
+      return "others";
+    };
+    ({ toString: objectToString2 } = Object.prototype);
+    MaxBufferError = class extends Error {
+      name = "MaxBufferError";
+      constructor() {
+        super("maxBuffer exceeded");
+      }
+    };
+  }
+});
+
+// node_modules/get-stream/source/utils.js
+var identity2, noop, getContentsProperty, throwObjectStream, getLengthProperty;
+var init_utils = __esm({
+  "node_modules/get-stream/source/utils.js"() {
+    identity2 = (value) => value;
+    noop = () => void 0;
+    getContentsProperty = ({ contents: contents2 }) => contents2;
+    throwObjectStream = (chunk2) => {
+      throw new Error(`Streams in object mode are not supported: ${String(chunk2)}`);
+    };
+    getLengthProperty = (convertedChunk) => convertedChunk.length;
+  }
+});
+
+// node_modules/get-stream/source/array.js
+async function getStreamAsArray(stream4, options) {
+  return getStreamContents(stream4, arrayMethods, options);
+}
+var initArray, increment, addArrayChunk, arrayMethods;
+var init_array = __esm({
+  "node_modules/get-stream/source/array.js"() {
+    init_contents();
+    init_utils();
+    initArray = () => ({ contents: [] });
+    increment = () => 1;
+    addArrayChunk = (convertedChunk, { contents: contents2 }) => {
+      contents2.push(convertedChunk);
+      return contents2;
+    };
+    arrayMethods = {
+      init: initArray,
+      convertChunk: {
+        string: identity2,
+        buffer: identity2,
+        arrayBuffer: identity2,
+        dataView: identity2,
+        typedArray: identity2,
+        others: identity2
+      },
+      getSize: increment,
+      truncateChunk: noop,
+      addChunk: addArrayChunk,
+      getFinalChunk: noop,
+      finalize: getContentsProperty
+    };
+  }
+});
+
+// node_modules/get-stream/source/array-buffer.js
+async function getStreamAsArrayBuffer(stream4, options) {
+  return getStreamContents(stream4, arrayBufferMethods, options);
+}
+var initArrayBuffer, useTextEncoder, textEncoder2, useUint8Array, useUint8ArrayWithOffset, truncateArrayBufferChunk, addArrayBufferChunk, resizeArrayBufferSlow, resizeArrayBuffer, getNewContentsLength, SCALE_FACTOR, finalizeArrayBuffer, hasArrayBufferResize, arrayBufferMethods;
+var init_array_buffer = __esm({
+  "node_modules/get-stream/source/array-buffer.js"() {
+    init_contents();
+    init_utils();
+    initArrayBuffer = () => ({ contents: new ArrayBuffer(0) });
+    useTextEncoder = (chunk2) => textEncoder2.encode(chunk2);
+    textEncoder2 = new TextEncoder();
+    useUint8Array = (chunk2) => new Uint8Array(chunk2);
+    useUint8ArrayWithOffset = (chunk2) => new Uint8Array(chunk2.buffer, chunk2.byteOffset, chunk2.byteLength);
+    truncateArrayBufferChunk = (convertedChunk, chunkSize) => convertedChunk.slice(0, chunkSize);
+    addArrayBufferChunk = (convertedChunk, { contents: contents2, length: previousLength }, length) => {
+      const newContents = hasArrayBufferResize() ? resizeArrayBuffer(contents2, length) : resizeArrayBufferSlow(contents2, length);
+      new Uint8Array(newContents).set(convertedChunk, previousLength);
+      return newContents;
+    };
+    resizeArrayBufferSlow = (contents2, length) => {
+      if (length <= contents2.byteLength) {
+        return contents2;
+      }
+      const arrayBuffer = new ArrayBuffer(getNewContentsLength(length));
+      new Uint8Array(arrayBuffer).set(new Uint8Array(contents2), 0);
+      return arrayBuffer;
+    };
+    resizeArrayBuffer = (contents2, length) => {
+      if (length <= contents2.maxByteLength) {
+        contents2.resize(length);
+        return contents2;
+      }
+      const arrayBuffer = new ArrayBuffer(length, { maxByteLength: getNewContentsLength(length) });
+      new Uint8Array(arrayBuffer).set(new Uint8Array(contents2), 0);
+      return arrayBuffer;
+    };
+    getNewContentsLength = (length) => SCALE_FACTOR ** Math.ceil(Math.log(length) / Math.log(SCALE_FACTOR));
+    SCALE_FACTOR = 2;
+    finalizeArrayBuffer = ({ contents: contents2, length }) => hasArrayBufferResize() ? contents2 : contents2.slice(0, length);
+    hasArrayBufferResize = () => "resize" in ArrayBuffer.prototype;
+    arrayBufferMethods = {
+      init: initArrayBuffer,
+      convertChunk: {
+        string: useTextEncoder,
+        buffer: useUint8Array,
+        arrayBuffer: useUint8Array,
+        dataView: useUint8ArrayWithOffset,
+        typedArray: useUint8ArrayWithOffset,
+        others: throwObjectStream
+      },
+      getSize: getLengthProperty,
+      truncateChunk: truncateArrayBufferChunk,
+      addChunk: addArrayBufferChunk,
+      getFinalChunk: noop,
+      finalize: finalizeArrayBuffer
+    };
+  }
+});
+
+// node_modules/get-stream/source/string.js
+async function getStreamAsString(stream4, options) {
+  return getStreamContents(stream4, stringMethods, options);
+}
+var initString, useTextDecoder, addStringChunk, truncateStringChunk, getFinalStringChunk, stringMethods;
+var init_string = __esm({
+  "node_modules/get-stream/source/string.js"() {
+    init_contents();
+    init_utils();
+    initString = () => ({ contents: "", textDecoder: new TextDecoder() });
+    useTextDecoder = (chunk2, { textDecoder: textDecoder3 }) => textDecoder3.decode(chunk2, { stream: true });
+    addStringChunk = (convertedChunk, { contents: contents2 }) => contents2 + convertedChunk;
+    truncateStringChunk = (convertedChunk, chunkSize) => convertedChunk.slice(0, chunkSize);
+    getFinalStringChunk = ({ textDecoder: textDecoder3 }) => {
+      const finalChunk = textDecoder3.decode();
+      return finalChunk === "" ? void 0 : finalChunk;
+    };
+    stringMethods = {
+      init: initString,
+      convertChunk: {
+        string: identity2,
+        buffer: useTextDecoder,
+        arrayBuffer: useTextDecoder,
+        dataView: useTextDecoder,
+        typedArray: useTextDecoder,
+        others: throwObjectStream
+      },
+      getSize: getLengthProperty,
+      truncateChunk: truncateStringChunk,
+      addChunk: addStringChunk,
+      getFinalChunk: getFinalStringChunk,
+      finalize: getContentsProperty
+    };
+  }
+});
+
+// node_modules/get-stream/source/exports.js
+var init_exports = __esm({
+  "node_modules/get-stream/source/exports.js"() {
+    init_array();
+    init_array_buffer();
+    init_string();
+    init_contents();
+  }
+});
+
+// node_modules/get-stream/source/index.js
+var import_node_events6, import_promises5;
+var init_source = __esm({
+  "node_modules/get-stream/source/index.js"() {
+    import_node_events6 = require("node:events");
+    import_promises5 = require("node:stream/promises");
+    init_stream();
+    init_exports();
+    Object.assign(nodeImports, { on: import_node_events6.on, finished: import_promises5.finished });
+  }
+});
+
+// node_modules/execa/lib/io/max-buffer.js
+var handleMaxBuffer, getMaxBufferUnit, checkIpcMaxBuffer, getMaxBufferMessage, getMaxBufferInfo, isMaxBufferSync, truncateMaxBufferSync, getMaxBufferSync;
+var init_max_buffer = __esm({
+  "node_modules/execa/lib/io/max-buffer.js"() {
+    init_source();
+    init_standard_stream();
+    init_specific();
+    handleMaxBuffer = ({ error: error4, stream: stream4, readableObjectMode, lines, encoding, fdNumber }) => {
+      if (!(error4 instanceof MaxBufferError)) {
+        throw error4;
+      }
+      if (fdNumber === "all") {
+        return error4;
+      }
+      const unit = getMaxBufferUnit(readableObjectMode, lines, encoding);
+      error4.maxBufferInfo = { fdNumber, unit };
+      stream4.destroy();
+      throw error4;
+    };
+    getMaxBufferUnit = (readableObjectMode, lines, encoding) => {
+      if (readableObjectMode) {
+        return "objects";
+      }
+      if (lines) {
+        return "lines";
+      }
+      if (encoding === "buffer") {
+        return "bytes";
+      }
+      return "characters";
+    };
+    checkIpcMaxBuffer = (subprocess, ipcOutput, maxBuffer) => {
+      if (ipcOutput.length !== maxBuffer) {
+        return;
+      }
+      const error4 = new MaxBufferError();
+      error4.maxBufferInfo = { fdNumber: "ipc" };
+      throw error4;
+    };
+    getMaxBufferMessage = (error4, maxBuffer) => {
+      const { streamName, threshold, unit } = getMaxBufferInfo(error4, maxBuffer);
+      return `Command's ${streamName} was larger than ${threshold} ${unit}`;
+    };
+    getMaxBufferInfo = (error4, maxBuffer) => {
+      if (error4?.maxBufferInfo === void 0) {
+        return { streamName: "output", threshold: maxBuffer[1], unit: "bytes" };
+      }
+      const { maxBufferInfo: { fdNumber, unit } } = error4;
+      delete error4.maxBufferInfo;
+      const threshold = getFdSpecificValue(maxBuffer, fdNumber);
+      if (fdNumber === "ipc") {
+        return { streamName: "IPC output", threshold, unit: "messages" };
+      }
+      return { streamName: getStreamName(fdNumber), threshold, unit };
+    };
+    isMaxBufferSync = (resultError, output, maxBuffer) => resultError?.code === "ENOBUFS" && output !== null && output.some((result2) => result2 !== null && result2.length > getMaxBufferSync(maxBuffer));
+    truncateMaxBufferSync = (result2, isMaxBuffer, maxBuffer) => {
+      if (!isMaxBuffer) {
+        return result2;
+      }
+      const maxBufferValue = getMaxBufferSync(maxBuffer);
+      return result2.length > maxBufferValue ? result2.slice(0, maxBufferValue) : result2;
+    };
+    getMaxBufferSync = ([, stdoutMaxBuffer]) => stdoutMaxBuffer;
+  }
+});
+
+// node_modules/execa/lib/return/message.js
+var import_node_util6, createMessages, getErrorPrefix, getForcefulSuffix, getOriginalMessage, serializeIpcMessage, serializeMessagePart, serializeMessageItem;
+var init_message = __esm({
+  "node_modules/execa/lib/return/message.js"() {
+    import_node_util6 = require("node:util");
+    init_strip_final_newline();
+    init_uint_array();
+    init_cwd();
+    init_escape();
+    init_max_buffer();
+    init_signal();
+    init_final_error();
+    createMessages = ({
+      stdio,
+      all: all3,
+      ipcOutput,
+      originalError,
+      signal,
+      signalDescription,
+      exitCode,
+      escapedCommand,
+      timedOut,
+      isCanceled,
+      isGracefullyCanceled,
+      isMaxBuffer,
+      isForcefullyTerminated,
+      forceKillAfterDelay,
+      killSignal,
+      maxBuffer,
+      timeout: timeout2,
+      cwd
+    }) => {
+      const errorCode = originalError?.code;
+      const prefix2 = getErrorPrefix({
+        originalError,
+        timedOut,
+        timeout: timeout2,
+        isMaxBuffer,
+        maxBuffer,
+        errorCode,
+        signal,
+        signalDescription,
+        exitCode,
+        isCanceled,
+        isGracefullyCanceled,
+        isForcefullyTerminated,
+        forceKillAfterDelay,
+        killSignal
+      });
+      const originalMessage = getOriginalMessage(originalError, cwd);
+      const suffix = originalMessage === void 0 ? "" : `
+${originalMessage}`;
+      const shortMessage = `${prefix2}: ${escapedCommand}${suffix}`;
+      const messageStdio = all3 === void 0 ? [stdio[2], stdio[1]] : [all3];
+      const message = [
+        shortMessage,
+        ...messageStdio,
+        ...stdio.slice(3),
+        ipcOutput.map((ipcMessage) => serializeIpcMessage(ipcMessage)).join("\n")
+      ].map((messagePart) => escapeLines(stripFinalNewline(serializeMessagePart(messagePart)))).filter(Boolean).join("\n\n");
+      return { originalMessage, shortMessage, message };
+    };
+    getErrorPrefix = ({
+      originalError,
+      timedOut,
+      timeout: timeout2,
+      isMaxBuffer,
+      maxBuffer,
+      errorCode,
+      signal,
+      signalDescription,
+      exitCode,
+      isCanceled,
+      isGracefullyCanceled,
+      isForcefullyTerminated,
+      forceKillAfterDelay,
+      killSignal
+    }) => {
+      const forcefulSuffix = getForcefulSuffix(isForcefullyTerminated, forceKillAfterDelay);
+      if (timedOut) {
+        return `Command timed out after ${timeout2} milliseconds${forcefulSuffix}`;
+      }
+      if (isGracefullyCanceled) {
+        if (signal === void 0) {
+          return `Command was gracefully canceled with exit code ${exitCode}`;
+        }
+        return isForcefullyTerminated ? `Command was gracefully canceled${forcefulSuffix}` : `Command was gracefully canceled with ${signal} (${signalDescription})`;
+      }
+      if (isCanceled) {
+        return `Command was canceled${forcefulSuffix}`;
+      }
+      if (isMaxBuffer) {
+        return `${getMaxBufferMessage(originalError, maxBuffer)}${forcefulSuffix}`;
+      }
+      if (errorCode !== void 0) {
+        return `Command failed with ${errorCode}${forcefulSuffix}`;
+      }
+      if (isForcefullyTerminated) {
+        return `Command was killed with ${killSignal} (${getSignalDescription(killSignal)})${forcefulSuffix}`;
+      }
+      if (signal !== void 0) {
+        return `Command was killed with ${signal} (${signalDescription})`;
+      }
+      if (exitCode !== void 0) {
+        return `Command failed with exit code ${exitCode}`;
+      }
+      return "Command failed";
+    };
+    getForcefulSuffix = (isForcefullyTerminated, forceKillAfterDelay) => isForcefullyTerminated ? ` and was forcefully terminated after ${forceKillAfterDelay} milliseconds` : "";
+    getOriginalMessage = (originalError, cwd) => {
+      if (originalError instanceof DiscardedError) {
+        return;
+      }
+      const originalMessage = isExecaError(originalError) ? originalError.originalMessage : String(originalError?.message ?? originalError);
+      const escapedOriginalMessage = escapeLines(fixCwdError(originalMessage, cwd));
+      return escapedOriginalMessage === "" ? void 0 : escapedOriginalMessage;
+    };
+    serializeIpcMessage = (ipcMessage) => typeof ipcMessage === "string" ? ipcMessage : (0, import_node_util6.inspect)(ipcMessage);
+    serializeMessagePart = (messagePart) => Array.isArray(messagePart) ? messagePart.map((messageItem) => stripFinalNewline(serializeMessageItem(messageItem))).filter(Boolean).join("\n") : serializeMessageItem(messagePart);
+    serializeMessageItem = (messageItem) => {
+      if (typeof messageItem === "string") {
+        return messageItem;
+      }
+      if (isUint8Array(messageItem)) {
+        return uint8ArrayToString(messageItem);
+      }
+      return "";
+    };
+  }
+});
+
+// node_modules/execa/lib/return/result.js
+var makeSuccessResult, makeEarlyError, makeError, getErrorProperties, omitUndefinedProperties, normalizeExitPayload;
+var init_result = __esm({
+  "node_modules/execa/lib/return/result.js"() {
+    init_signal();
+    init_duration();
+    init_final_error();
+    init_message();
+    makeSuccessResult = ({
+      command: command2,
+      escapedCommand,
+      stdio,
+      all: all3,
+      ipcOutput,
+      options: { cwd },
+      startTime
+    }) => omitUndefinedProperties({
+      command: command2,
+      escapedCommand,
+      cwd,
+      durationMs: getDurationMs(startTime),
+      failed: false,
+      timedOut: false,
+      isCanceled: false,
+      isGracefullyCanceled: false,
+      isTerminated: false,
+      isMaxBuffer: false,
+      isForcefullyTerminated: false,
+      exitCode: 0,
+      stdout: stdio[1],
+      stderr: stdio[2],
+      all: all3,
+      stdio,
+      ipcOutput,
+      pipedFrom: []
+    });
+    makeEarlyError = ({
+      error: error4,
+      command: command2,
+      escapedCommand,
+      fileDescriptors,
+      options,
+      startTime,
+      isSync
+    }) => makeError({
+      error: error4,
+      command: command2,
+      escapedCommand,
+      startTime,
+      timedOut: false,
+      isCanceled: false,
+      isGracefullyCanceled: false,
+      isMaxBuffer: false,
+      isForcefullyTerminated: false,
+      stdio: Array.from({ length: fileDescriptors.length }),
+      ipcOutput: [],
+      options,
+      isSync
+    });
+    makeError = ({
+      error: originalError,
+      command: command2,
+      escapedCommand,
+      startTime,
+      timedOut,
+      isCanceled,
+      isGracefullyCanceled,
+      isMaxBuffer,
+      isForcefullyTerminated,
+      exitCode: rawExitCode,
+      signal: rawSignal,
+      stdio,
+      all: all3,
+      ipcOutput,
+      options: {
+        timeoutDuration,
+        timeout: timeout2 = timeoutDuration,
+        forceKillAfterDelay,
+        killSignal,
+        cwd,
+        maxBuffer
+      },
+      isSync
+    }) => {
+      const { exitCode, signal, signalDescription } = normalizeExitPayload(rawExitCode, rawSignal);
+      const { originalMessage, shortMessage, message } = createMessages({
+        stdio,
+        all: all3,
+        ipcOutput,
+        originalError,
+        signal,
+        signalDescription,
+        exitCode,
+        escapedCommand,
+        timedOut,
+        isCanceled,
+        isGracefullyCanceled,
+        isMaxBuffer,
+        isForcefullyTerminated,
+        forceKillAfterDelay,
+        killSignal,
+        maxBuffer,
+        timeout: timeout2,
+        cwd
+      });
+      const error4 = getFinalError(originalError, message, isSync);
+      Object.assign(error4, getErrorProperties({
+        error: error4,
+        command: command2,
+        escapedCommand,
+        startTime,
+        timedOut,
+        isCanceled,
+        isGracefullyCanceled,
+        isMaxBuffer,
+        isForcefullyTerminated,
+        exitCode,
+        signal,
+        signalDescription,
+        stdio,
+        all: all3,
+        ipcOutput,
+        cwd,
+        originalMessage,
+        shortMessage
+      }));
+      return error4;
+    };
+    getErrorProperties = ({
+      error: error4,
+      command: command2,
+      escapedCommand,
+      startTime,
+      timedOut,
+      isCanceled,
+      isGracefullyCanceled,
+      isMaxBuffer,
+      isForcefullyTerminated,
+      exitCode,
+      signal,
+      signalDescription,
+      stdio,
+      all: all3,
+      ipcOutput,
+      cwd,
+      originalMessage,
+      shortMessage
+    }) => omitUndefinedProperties({
+      shortMessage,
+      originalMessage,
+      command: command2,
+      escapedCommand,
+      cwd,
+      durationMs: getDurationMs(startTime),
+      failed: true,
+      timedOut,
+      isCanceled,
+      isGracefullyCanceled,
+      isTerminated: signal !== void 0,
+      isMaxBuffer,
+      isForcefullyTerminated,
+      exitCode,
+      signal,
+      signalDescription,
+      code: error4.cause?.code,
+      stdout: stdio[1],
+      stderr: stdio[2],
+      all: all3,
+      stdio,
+      ipcOutput,
+      pipedFrom: []
+    });
+    omitUndefinedProperties = (result2) => Object.fromEntries(Object.entries(result2).filter(([, value]) => value !== void 0));
+    normalizeExitPayload = (rawExitCode, rawSignal) => {
+      const exitCode = rawExitCode === null ? void 0 : rawExitCode;
+      const signal = rawSignal === null ? void 0 : rawSignal;
+      const signalDescription = signal === void 0 ? void 0 : getSignalDescription(rawSignal);
+      return { exitCode, signal, signalDescription };
+    };
+  }
+});
+
+// node_modules/parse-ms/index.js
+function parseNumber(milliseconds) {
+  return {
+    days: Math.trunc(milliseconds / 864e5),
+    hours: Math.trunc(milliseconds / 36e5 % 24),
+    minutes: Math.trunc(milliseconds / 6e4 % 60),
+    seconds: Math.trunc(milliseconds / 1e3 % 60),
+    milliseconds: Math.trunc(milliseconds % 1e3),
+    microseconds: Math.trunc(toZeroIfInfinity(milliseconds * 1e3) % 1e3),
+    nanoseconds: Math.trunc(toZeroIfInfinity(milliseconds * 1e6) % 1e3)
+  };
+}
+function parseBigint(milliseconds) {
+  return {
+    days: milliseconds / 86400000n,
+    hours: milliseconds / 3600000n % 24n,
+    minutes: milliseconds / 60000n % 60n,
+    seconds: milliseconds / 1000n % 60n,
+    milliseconds: milliseconds % 1000n,
+    microseconds: 0n,
+    nanoseconds: 0n
+  };
+}
+function parseMilliseconds(milliseconds) {
+  switch (typeof milliseconds) {
+    case "number": {
+      if (Number.isFinite(milliseconds)) {
+        return parseNumber(milliseconds);
+      }
+      break;
+    }
+    case "bigint": {
+      return parseBigint(milliseconds);
+    }
+  }
+  throw new TypeError("Expected a finite number or bigint");
+}
+var toZeroIfInfinity;
+var init_parse_ms = __esm({
+  "node_modules/parse-ms/index.js"() {
+    toZeroIfInfinity = (value) => Number.isFinite(value) ? value : 0;
+  }
+});
+
+// node_modules/pretty-ms/index.js
+function prettyMilliseconds(milliseconds, options) {
+  const isBigInt = typeof milliseconds === "bigint";
+  if (!isBigInt && !Number.isFinite(milliseconds)) {
+    throw new TypeError("Expected a finite number or bigint");
+  }
+  options = { ...options };
+  const sign = milliseconds < 0 ? "-" : "";
+  milliseconds = milliseconds < 0 ? -milliseconds : milliseconds;
+  if (options.colonNotation) {
+    options.compact = false;
+    options.formatSubMilliseconds = false;
+    options.separateMilliseconds = false;
+    options.verbose = false;
+  }
+  if (options.compact) {
+    options.unitCount = 1;
+    options.secondsDecimalDigits = 0;
+    options.millisecondsDecimalDigits = 0;
+  }
+  let result2 = [];
+  const floorDecimals = (value, decimalDigits) => {
+    const flooredInterimValue = Math.floor(value * 10 ** decimalDigits + SECOND_ROUNDING_EPSILON);
+    const flooredValue = Math.round(flooredInterimValue) / 10 ** decimalDigits;
+    return flooredValue.toFixed(decimalDigits);
+  };
+  const add2 = (value, long, short, valueString) => {
+    if ((result2.length === 0 || !options.colonNotation) && isZero(value) && !(options.colonNotation && short === "m")) {
+      return;
+    }
+    valueString ??= String(value);
+    if (options.colonNotation) {
+      const wholeDigits = valueString.includes(".") ? valueString.split(".")[0].length : valueString.length;
+      const minLength = result2.length > 0 ? 2 : 1;
+      valueString = "0".repeat(Math.max(0, minLength - wholeDigits)) + valueString;
+    } else {
+      valueString += options.verbose ? " " + pluralize(long, value) : short;
+    }
+    result2.push(valueString);
+  };
+  const parsed = parseMilliseconds(milliseconds);
+  const days = BigInt(parsed.days);
+  if (options.hideYearAndDays) {
+    add2(BigInt(days) * 24n + BigInt(parsed.hours), "hour", "h");
+  } else {
+    if (options.hideYear) {
+      add2(days, "day", "d");
+    } else {
+      add2(days / 365n, "year", "y");
+      add2(days % 365n, "day", "d");
+    }
+    add2(Number(parsed.hours), "hour", "h");
+  }
+  add2(Number(parsed.minutes), "minute", "m");
+  if (!options.hideSeconds) {
+    if (options.separateMilliseconds || options.formatSubMilliseconds || !options.colonNotation && milliseconds < 1e3 && !options.subSecondsAsDecimals) {
+      const seconds = Number(parsed.seconds);
+      const milliseconds2 = Number(parsed.milliseconds);
+      const microseconds = Number(parsed.microseconds);
+      const nanoseconds = Number(parsed.nanoseconds);
+      add2(seconds, "second", "s");
+      if (options.formatSubMilliseconds) {
+        add2(milliseconds2, "millisecond", "ms");
+        add2(microseconds, "microsecond", "\xB5s");
+        add2(nanoseconds, "nanosecond", "ns");
+      } else {
+        const millisecondsAndBelow = milliseconds2 + microseconds / 1e3 + nanoseconds / 1e6;
+        const millisecondsDecimalDigits = typeof options.millisecondsDecimalDigits === "number" ? options.millisecondsDecimalDigits : 0;
+        const roundedMilliseconds = millisecondsAndBelow >= 1 ? Math.round(millisecondsAndBelow) : Math.ceil(millisecondsAndBelow);
+        const millisecondsString = millisecondsDecimalDigits ? millisecondsAndBelow.toFixed(millisecondsDecimalDigits) : roundedMilliseconds;
+        add2(
+          Number.parseFloat(millisecondsString),
+          "millisecond",
+          "ms",
+          millisecondsString
+        );
+      }
+    } else {
+      const seconds = (isBigInt ? Number(milliseconds % ONE_DAY_IN_MILLISECONDS) : milliseconds) / 1e3 % 60;
+      const secondsDecimalDigits = typeof options.secondsDecimalDigits === "number" ? options.secondsDecimalDigits : 1;
+      const secondsFixed = floorDecimals(seconds, secondsDecimalDigits);
+      const secondsString = options.keepDecimalsOnWholeSeconds ? secondsFixed : secondsFixed.replace(/\.0+$/, "");
+      add2(Number.parseFloat(secondsString), "second", "s", secondsString);
+    }
+  }
+  if (result2.length === 0) {
+    return sign + "0" + (options.verbose ? " milliseconds" : "ms");
+  }
+  const separator = options.colonNotation ? ":" : " ";
+  if (typeof options.unitCount === "number") {
+    result2 = result2.slice(0, Math.max(options.unitCount, 1));
+  }
+  return sign + result2.join(separator);
+}
+var isZero, pluralize, SECOND_ROUNDING_EPSILON, ONE_DAY_IN_MILLISECONDS;
+var init_pretty_ms = __esm({
+  "node_modules/pretty-ms/index.js"() {
+    init_parse_ms();
+    isZero = (value) => value === 0 || value === 0n;
+    pluralize = (word, count2) => count2 === 1 || count2 === 1n ? word : `${word}s`;
+    SECOND_ROUNDING_EPSILON = 1e-7;
+    ONE_DAY_IN_MILLISECONDS = 24n * 60n * 60n * 1000n;
+  }
+});
+
+// node_modules/execa/lib/verbose/error.js
+var logError;
+var init_error = __esm({
+  "node_modules/execa/lib/verbose/error.js"() {
+    init_log();
+    logError = (result2, verboseInfo) => {
+      if (result2.failed) {
+        verboseLog({
+          type: "error",
+          verboseMessage: result2.shortMessage,
+          verboseInfo,
+          result: result2
+        });
+      }
+    };
+  }
+});
+
+// node_modules/execa/lib/verbose/complete.js
+var logResult, logDuration;
+var init_complete = __esm({
+  "node_modules/execa/lib/verbose/complete.js"() {
+    init_pretty_ms();
+    init_values();
+    init_log();
+    init_error();
+    logResult = (result2, verboseInfo) => {
+      if (!isVerbose(verboseInfo)) {
+        return;
+      }
+      logError(result2, verboseInfo);
+      logDuration(result2, verboseInfo);
+    };
+    logDuration = (result2, verboseInfo) => {
+      const verboseMessage = `(done in ${prettyMilliseconds(result2.durationMs)})`;
+      verboseLog({
+        type: "duration",
+        verboseMessage,
+        verboseInfo,
+        result: result2
+      });
+    };
+  }
+});
+
+// node_modules/execa/lib/return/reject.js
+var handleResult;
+var init_reject = __esm({
+  "node_modules/execa/lib/return/reject.js"() {
+    init_complete();
+    handleResult = (result2, verboseInfo, { reject: reject2 }) => {
+      logResult(result2, verboseInfo);
+      if (result2.failed && reject2) {
+        throw result2;
+      }
+      return result2;
+    };
+  }
+});
+
+// node_modules/execa/node_modules/is-stream/index.js
+function isStream2(stream4, { checkOpen = true } = {}) {
+  return stream4 !== null && typeof stream4 === "object" && (stream4.writable || stream4.readable || !checkOpen || stream4.writable === void 0 && stream4.readable === void 0) && typeof stream4.pipe === "function";
+}
+function isWritableStream(stream4, { checkOpen = true } = {}) {
+  return isStream2(stream4, { checkOpen }) && (stream4.writable || !checkOpen) && typeof stream4.write === "function" && typeof stream4.end === "function" && typeof stream4.writable === "boolean" && typeof stream4.writableObjectMode === "boolean" && typeof stream4.destroy === "function" && typeof stream4.destroyed === "boolean";
+}
+function isReadableStream2(stream4, { checkOpen = true } = {}) {
+  return isStream2(stream4, { checkOpen }) && (stream4.readable || !checkOpen) && typeof stream4.read === "function" && typeof stream4.readable === "boolean" && typeof stream4.readableObjectMode === "boolean" && typeof stream4.destroy === "function" && typeof stream4.destroyed === "boolean";
+}
+function isDuplexStream(stream4, options) {
+  return isWritableStream(stream4, options) && isReadableStream2(stream4, options);
+}
+var init_is_stream2 = __esm({
+  "node_modules/execa/node_modules/is-stream/index.js"() {
+  }
+});
+
+// node_modules/execa/lib/stdio/type.js
+var getStdioItemType, getTransformObjectType, getDuplexType, getTransformStreamType, validateNonGeneratorType, checkUndefinedOption, getGeneratorObjectType, checkBooleanOption, isGenerator, isAsyncGenerator, isSyncGenerator, isTransformOptions, isUrl, isRegularUrl, isFilePathObject, FILE_PATH_KEYS, isFilePathString, isUnknownStdioString, KNOWN_STDIO_STRINGS, isReadableStream3, isWritableStream2, isWebStream, isTransformStream, isAsyncIterableObject, isIterableObject, isObject2, TRANSFORM_TYPES, FILE_TYPES, SPECIAL_DUPLICATE_TYPES_SYNC, SPECIAL_DUPLICATE_TYPES, FORBID_DUPLICATE_TYPES, TYPE_TO_MESSAGE;
+var init_type = __esm({
+  "node_modules/execa/lib/stdio/type.js"() {
+    init_is_stream2();
+    init_is_plain_obj();
+    init_uint_array();
+    getStdioItemType = (value, optionName) => {
+      if (isAsyncGenerator(value)) {
+        return "asyncGenerator";
+      }
+      if (isSyncGenerator(value)) {
+        return "generator";
+      }
+      if (isUrl(value)) {
+        return "fileUrl";
+      }
+      if (isFilePathObject(value)) {
+        return "filePath";
+      }
+      if (isWebStream(value)) {
+        return "webStream";
+      }
+      if (isStream2(value, { checkOpen: false })) {
+        return "native";
+      }
+      if (isUint8Array(value)) {
+        return "uint8Array";
+      }
+      if (isAsyncIterableObject(value)) {
+        return "asyncIterable";
+      }
+      if (isIterableObject(value)) {
+        return "iterable";
+      }
+      if (isTransformStream(value)) {
+        return getTransformStreamType({ transform: value }, optionName);
+      }
+      if (isTransformOptions(value)) {
+        return getTransformObjectType(value, optionName);
+      }
+      return "native";
+    };
+    getTransformObjectType = (value, optionName) => {
+      if (isDuplexStream(value.transform, { checkOpen: false })) {
+        return getDuplexType(value, optionName);
+      }
+      if (isTransformStream(value.transform)) {
+        return getTransformStreamType(value, optionName);
+      }
+      return getGeneratorObjectType(value, optionName);
+    };
+    getDuplexType = (value, optionName) => {
+      validateNonGeneratorType(value, optionName, "Duplex stream");
+      return "duplex";
+    };
+    getTransformStreamType = (value, optionName) => {
+      validateNonGeneratorType(value, optionName, "web TransformStream");
+      return "webTransform";
+    };
+    validateNonGeneratorType = ({ final, binary: binary3, objectMode }, optionName, typeName) => {
+      checkUndefinedOption(final, `${optionName}.final`, typeName);
+      checkUndefinedOption(binary3, `${optionName}.binary`, typeName);
+      checkBooleanOption(objectMode, `${optionName}.objectMode`);
+    };
+    checkUndefinedOption = (value, optionName, typeName) => {
+      if (value !== void 0) {
+        throw new TypeError(`The \`${optionName}\` option can only be defined when using a generator, not a ${typeName}.`);
+      }
+    };
+    getGeneratorObjectType = ({ transform: transform3, final, binary: binary3, objectMode }, optionName) => {
+      if (transform3 !== void 0 && !isGenerator(transform3)) {
+        throw new TypeError(`The \`${optionName}.transform\` option must be a generator, a Duplex stream or a web TransformStream.`);
+      }
+      if (isDuplexStream(final, { checkOpen: false })) {
+        throw new TypeError(`The \`${optionName}.final\` option must not be a Duplex stream.`);
+      }
+      if (isTransformStream(final)) {
+        throw new TypeError(`The \`${optionName}.final\` option must not be a web TransformStream.`);
+      }
+      if (final !== void 0 && !isGenerator(final)) {
+        throw new TypeError(`The \`${optionName}.final\` option must be a generator.`);
+      }
+      checkBooleanOption(binary3, `${optionName}.binary`);
+      checkBooleanOption(objectMode, `${optionName}.objectMode`);
+      return isAsyncGenerator(transform3) || isAsyncGenerator(final) ? "asyncGenerator" : "generator";
+    };
+    checkBooleanOption = (value, optionName) => {
+      if (value !== void 0 && typeof value !== "boolean") {
+        throw new TypeError(`The \`${optionName}\` option must use a boolean.`);
+      }
+    };
+    isGenerator = (value) => isAsyncGenerator(value) || isSyncGenerator(value);
+    isAsyncGenerator = (value) => Object.prototype.toString.call(value) === "[object AsyncGeneratorFunction]";
+    isSyncGenerator = (value) => Object.prototype.toString.call(value) === "[object GeneratorFunction]";
+    isTransformOptions = (value) => isPlainObject(value) && (value.transform !== void 0 || value.final !== void 0);
+    isUrl = (value) => Object.prototype.toString.call(value) === "[object URL]";
+    isRegularUrl = (value) => isUrl(value) && value.protocol !== "file:";
+    isFilePathObject = (value) => isPlainObject(value) && Object.keys(value).length > 0 && Object.keys(value).every((key) => FILE_PATH_KEYS.has(key)) && isFilePathString(value.file);
+    FILE_PATH_KEYS = /* @__PURE__ */ new Set(["file", "append"]);
+    isFilePathString = (file2) => typeof file2 === "string";
+    isUnknownStdioString = (type2, value) => type2 === "native" && typeof value === "string" && !KNOWN_STDIO_STRINGS.has(value);
+    KNOWN_STDIO_STRINGS = /* @__PURE__ */ new Set(["ipc", "ignore", "inherit", "overlapped", "pipe"]);
+    isReadableStream3 = (value) => Object.prototype.toString.call(value) === "[object ReadableStream]";
+    isWritableStream2 = (value) => Object.prototype.toString.call(value) === "[object WritableStream]";
+    isWebStream = (value) => isReadableStream3(value) || isWritableStream2(value);
+    isTransformStream = (value) => isReadableStream3(value?.readable) && isWritableStream2(value?.writable);
+    isAsyncIterableObject = (value) => isObject2(value) && typeof value[Symbol.asyncIterator] === "function";
+    isIterableObject = (value) => isObject2(value) && typeof value[Symbol.iterator] === "function";
+    isObject2 = (value) => typeof value === "object" && value !== null;
+    TRANSFORM_TYPES = /* @__PURE__ */ new Set(["generator", "asyncGenerator", "duplex", "webTransform"]);
+    FILE_TYPES = /* @__PURE__ */ new Set(["fileUrl", "filePath", "fileNumber"]);
+    SPECIAL_DUPLICATE_TYPES_SYNC = /* @__PURE__ */ new Set(["fileUrl", "filePath"]);
+    SPECIAL_DUPLICATE_TYPES = /* @__PURE__ */ new Set([...SPECIAL_DUPLICATE_TYPES_SYNC, "webStream", "nodeStream"]);
+    FORBID_DUPLICATE_TYPES = /* @__PURE__ */ new Set(["webTransform", "duplex"]);
+    TYPE_TO_MESSAGE = {
+      generator: "a generator",
+      asyncGenerator: "an async generator",
+      fileUrl: "a file URL",
+      filePath: "a file path string",
+      fileNumber: "a file descriptor number",
+      webStream: "a web stream",
+      nodeStream: "a Node.js stream",
+      webTransform: "a web TransformStream",
+      duplex: "a Duplex stream",
+      native: "any value",
+      iterable: "an iterable",
+      asyncIterable: "an async iterable",
+      string: "a string",
+      uint8Array: "a Uint8Array"
+    };
+  }
+});
+
+// node_modules/execa/lib/transform/object-mode.js
+var getTransformObjectModes, getOutputObjectModes, getInputObjectModes, getFdObjectMode;
+var init_object_mode = __esm({
+  "node_modules/execa/lib/transform/object-mode.js"() {
+    init_type();
+    getTransformObjectModes = (objectMode, index3, newTransforms, direction) => direction === "output" ? getOutputObjectModes(objectMode, index3, newTransforms) : getInputObjectModes(objectMode, index3, newTransforms);
+    getOutputObjectModes = (objectMode, index3, newTransforms) => {
+      const writableObjectMode = index3 !== 0 && newTransforms[index3 - 1].value.readableObjectMode;
+      const readableObjectMode = objectMode ?? writableObjectMode;
+      return { writableObjectMode, readableObjectMode };
+    };
+    getInputObjectModes = (objectMode, index3, newTransforms) => {
+      const writableObjectMode = index3 === 0 ? objectMode === true : newTransforms[index3 - 1].value.readableObjectMode;
+      const readableObjectMode = index3 !== newTransforms.length - 1 && (objectMode ?? writableObjectMode);
+      return { writableObjectMode, readableObjectMode };
+    };
+    getFdObjectMode = (stdioItems, direction) => {
+      const lastTransform = stdioItems.findLast(({ type: type2 }) => TRANSFORM_TYPES.has(type2));
+      if (lastTransform === void 0) {
+        return false;
+      }
+      return direction === "input" ? lastTransform.value.writableObjectMode : lastTransform.value.readableObjectMode;
+    };
+  }
+});
+
+// node_modules/execa/lib/transform/normalize.js
+var normalizeTransforms, getTransforms, normalizeTransform, normalizeDuplex, normalizeTransformStream, normalizeGenerator, sortTransforms;
+var init_normalize = __esm({
+  "node_modules/execa/lib/transform/normalize.js"() {
+    init_is_plain_obj();
+    init_encoding_option();
+    init_type();
+    init_object_mode();
+    normalizeTransforms = (stdioItems, optionName, direction, options) => [
+      ...stdioItems.filter(({ type: type2 }) => !TRANSFORM_TYPES.has(type2)),
+      ...getTransforms(stdioItems, optionName, direction, options)
+    ];
+    getTransforms = (stdioItems, optionName, direction, { encoding }) => {
+      const transforms = stdioItems.filter(({ type: type2 }) => TRANSFORM_TYPES.has(type2));
+      const newTransforms = Array.from({ length: transforms.length });
+      for (const [index3, stdioItem] of Object.entries(transforms)) {
+        newTransforms[index3] = normalizeTransform({
+          stdioItem,
+          index: Number(index3),
+          newTransforms,
+          optionName,
+          direction,
+          encoding
+        });
+      }
+      return sortTransforms(newTransforms, direction);
+    };
+    normalizeTransform = ({ stdioItem, stdioItem: { type: type2 }, index: index3, newTransforms, optionName, direction, encoding }) => {
+      if (type2 === "duplex") {
+        return normalizeDuplex({ stdioItem, optionName });
+      }
+      if (type2 === "webTransform") {
+        return normalizeTransformStream({
+          stdioItem,
+          index: index3,
+          newTransforms,
+          direction
+        });
+      }
+      return normalizeGenerator({
+        stdioItem,
+        index: index3,
+        newTransforms,
+        direction,
+        encoding
+      });
+    };
+    normalizeDuplex = ({
+      stdioItem,
+      stdioItem: {
+        value: {
+          transform: transform3,
+          transform: { writableObjectMode, readableObjectMode },
+          objectMode = readableObjectMode
+        }
+      },
+      optionName
+    }) => {
+      if (objectMode && !readableObjectMode) {
+        throw new TypeError(`The \`${optionName}.objectMode\` option can only be \`true\` if \`new Duplex({objectMode: true})\` is used.`);
+      }
+      if (!objectMode && readableObjectMode) {
+        throw new TypeError(`The \`${optionName}.objectMode\` option cannot be \`false\` if \`new Duplex({objectMode: true})\` is used.`);
+      }
+      return {
+        ...stdioItem,
+        value: { transform: transform3, writableObjectMode, readableObjectMode }
+      };
+    };
+    normalizeTransformStream = ({ stdioItem, stdioItem: { value }, index: index3, newTransforms, direction }) => {
+      const { transform: transform3, objectMode } = isPlainObject(value) ? value : { transform: value };
+      const { writableObjectMode, readableObjectMode } = getTransformObjectModes(objectMode, index3, newTransforms, direction);
+      return {
+        ...stdioItem,
+        value: { transform: transform3, writableObjectMode, readableObjectMode }
+      };
+    };
+    normalizeGenerator = ({ stdioItem, stdioItem: { value }, index: index3, newTransforms, direction, encoding }) => {
+      const {
+        transform: transform3,
+        final,
+        binary: binaryOption = false,
+        preserveNewlines = false,
+        objectMode
+      } = isPlainObject(value) ? value : { transform: value };
+      const binary3 = binaryOption || BINARY_ENCODINGS.has(encoding);
+      const { writableObjectMode, readableObjectMode } = getTransformObjectModes(objectMode, index3, newTransforms, direction);
+      return {
+        ...stdioItem,
+        value: {
+          transform: transform3,
+          final,
+          binary: binary3,
+          preserveNewlines,
+          writableObjectMode,
+          readableObjectMode
+        }
+      };
+    };
+    sortTransforms = (newTransforms, direction) => direction === "input" ? newTransforms.reverse() : newTransforms;
+  }
+});
+
+// node_modules/execa/lib/stdio/direction.js
+var import_node_process9, getStreamDirection, getStdioItemDirection, KNOWN_DIRECTIONS, anyDirection, alwaysInput, guessStreamDirection, getStandardStreamDirection, DEFAULT_DIRECTION;
+var init_direction = __esm({
+  "node_modules/execa/lib/stdio/direction.js"() {
+    import_node_process9 = __toESM(require("node:process"), 1);
+    init_is_stream2();
+    init_type();
+    getStreamDirection = (stdioItems, fdNumber, optionName) => {
+      const directions = stdioItems.map((stdioItem) => getStdioItemDirection(stdioItem, fdNumber));
+      if (directions.includes("input") && directions.includes("output")) {
+        throw new TypeError(`The \`${optionName}\` option must not be an array of both readable and writable values.`);
+      }
+      return directions.find(Boolean) ?? DEFAULT_DIRECTION;
+    };
+    getStdioItemDirection = ({ type: type2, value }, fdNumber) => KNOWN_DIRECTIONS[fdNumber] ?? guessStreamDirection[type2](value);
+    KNOWN_DIRECTIONS = ["input", "output", "output"];
+    anyDirection = () => void 0;
+    alwaysInput = () => "input";
+    guessStreamDirection = {
+      generator: anyDirection,
+      asyncGenerator: anyDirection,
+      fileUrl: anyDirection,
+      filePath: anyDirection,
+      iterable: alwaysInput,
+      asyncIterable: alwaysInput,
+      uint8Array: alwaysInput,
+      webStream: (value) => isWritableStream2(value) ? "output" : "input",
+      nodeStream(value) {
+        if (!isReadableStream2(value, { checkOpen: false })) {
+          return "output";
+        }
+        return isWritableStream(value, { checkOpen: false }) ? void 0 : "input";
+      },
+      webTransform: anyDirection,
+      duplex: anyDirection,
+      native(value) {
+        const standardStreamDirection = getStandardStreamDirection(value);
+        if (standardStreamDirection !== void 0) {
+          return standardStreamDirection;
+        }
+        if (isStream2(value, { checkOpen: false })) {
+          return guessStreamDirection.nodeStream(value);
+        }
+      }
+    };
+    getStandardStreamDirection = (value) => {
+      if ([0, import_node_process9.default.stdin].includes(value)) {
+        return "input";
+      }
+      if ([1, 2, import_node_process9.default.stdout, import_node_process9.default.stderr].includes(value)) {
+        return "output";
+      }
+    };
+    DEFAULT_DIRECTION = "output";
+  }
+});
+
+// node_modules/execa/lib/ipc/array.js
+var normalizeIpcStdioArray;
+var init_array2 = __esm({
+  "node_modules/execa/lib/ipc/array.js"() {
+    normalizeIpcStdioArray = (stdioArray, ipc) => ipc && !stdioArray.includes("ipc") ? [...stdioArray, "ipc"] : stdioArray;
+  }
+});
+
+// node_modules/execa/lib/stdio/stdio-option.js
+var normalizeStdioOption, getStdioArray, hasAlias, addDefaultValue2, normalizeStdioSync, isOutputPipeOnly;
+var init_stdio_option = __esm({
+  "node_modules/execa/lib/stdio/stdio-option.js"() {
+    init_standard_stream();
+    init_array2();
+    init_values();
+    normalizeStdioOption = ({ stdio, ipc, buffer, ...options }, verboseInfo, isSync) => {
+      const stdioArray = getStdioArray(stdio, options).map((stdioOption, fdNumber) => addDefaultValue2(stdioOption, fdNumber));
+      return isSync ? normalizeStdioSync(stdioArray, buffer, verboseInfo) : normalizeIpcStdioArray(stdioArray, ipc);
+    };
+    getStdioArray = (stdio, options) => {
+      if (stdio === void 0) {
+        return STANDARD_STREAMS_ALIASES.map((alias) => options[alias]);
+      }
+      if (hasAlias(options)) {
+        throw new Error(`It's not possible to provide \`stdio\` in combination with one of ${STANDARD_STREAMS_ALIASES.map((alias) => `\`${alias}\``).join(", ")}`);
+      }
+      if (typeof stdio === "string") {
+        return [stdio, stdio, stdio];
+      }
+      if (!Array.isArray(stdio)) {
+        throw new TypeError(`Expected \`stdio\` to be of type \`string\` or \`Array\`, got \`${typeof stdio}\``);
+      }
+      const length = Math.max(stdio.length, STANDARD_STREAMS_ALIASES.length);
+      return Array.from({ length }, (_5, fdNumber) => stdio[fdNumber]);
+    };
+    hasAlias = (options) => STANDARD_STREAMS_ALIASES.some((alias) => options[alias] !== void 0);
+    addDefaultValue2 = (stdioOption, fdNumber) => {
+      if (Array.isArray(stdioOption)) {
+        return stdioOption.map((item) => addDefaultValue2(item, fdNumber));
+      }
+      if (stdioOption === null || stdioOption === void 0) {
+        return fdNumber >= STANDARD_STREAMS_ALIASES.length ? "ignore" : "pipe";
+      }
+      return stdioOption;
+    };
+    normalizeStdioSync = (stdioArray, buffer, verboseInfo) => stdioArray.map((stdioOption, fdNumber) => !buffer[fdNumber] && fdNumber !== 0 && !isFullVerbose(verboseInfo, fdNumber) && isOutputPipeOnly(stdioOption) ? "ignore" : stdioOption);
+    isOutputPipeOnly = (stdioOption) => stdioOption === "pipe" || Array.isArray(stdioOption) && stdioOption.every((item) => item === "pipe");
+  }
+});
+
+// node_modules/execa/lib/stdio/native.js
+var import_node_fs2, import_node_tty2, handleNativeStream, handleNativeStreamSync, getTargetFd, getTargetFdNumber, handleNativeStreamAsync, getStandardStream;
+var init_native = __esm({
+  "node_modules/execa/lib/stdio/native.js"() {
+    import_node_fs2 = require("node:fs");
+    import_node_tty2 = __toESM(require("node:tty"), 1);
+    init_is_stream2();
+    init_standard_stream();
+    init_uint_array();
+    init_fd_options();
+    handleNativeStream = ({ stdioItem, stdioItem: { type: type2 }, isStdioArray, fdNumber, direction, isSync }) => {
+      if (!isStdioArray || type2 !== "native") {
+        return stdioItem;
+      }
+      return isSync ? handleNativeStreamSync({ stdioItem, fdNumber, direction }) : handleNativeStreamAsync({ stdioItem, fdNumber });
+    };
+    handleNativeStreamSync = ({ stdioItem, stdioItem: { value, optionName }, fdNumber, direction }) => {
+      const targetFd = getTargetFd({
+        value,
+        optionName,
+        fdNumber,
+        direction
+      });
+      if (targetFd !== void 0) {
+        return targetFd;
+      }
+      if (isStream2(value, { checkOpen: false })) {
+        throw new TypeError(`The \`${optionName}: Stream\` option cannot both be an array and include a stream with synchronous methods.`);
+      }
+      return stdioItem;
+    };
+    getTargetFd = ({ value, optionName, fdNumber, direction }) => {
+      const targetFdNumber = getTargetFdNumber(value, fdNumber);
+      if (targetFdNumber === void 0) {
+        return;
+      }
+      if (direction === "output") {
+        return { type: "fileNumber", value: targetFdNumber, optionName };
+      }
+      if (import_node_tty2.default.isatty(targetFdNumber)) {
+        throw new TypeError(`The \`${optionName}: ${serializeOptionValue(value)}\` option is invalid: it cannot be a TTY with synchronous methods.`);
+      }
+      return { type: "uint8Array", value: bufferToUint8Array((0, import_node_fs2.readFileSync)(targetFdNumber)), optionName };
+    };
+    getTargetFdNumber = (value, fdNumber) => {
+      if (value === "inherit") {
+        return fdNumber;
+      }
+      if (typeof value === "number") {
+        return value;
+      }
+      const standardStreamIndex = STANDARD_STREAMS.indexOf(value);
+      if (standardStreamIndex !== -1) {
+        return standardStreamIndex;
+      }
+    };
+    handleNativeStreamAsync = ({ stdioItem, stdioItem: { value, optionName }, fdNumber }) => {
+      if (value === "inherit") {
+        return { type: "nodeStream", value: getStandardStream(fdNumber, value, optionName), optionName };
+      }
+      if (typeof value === "number") {
+        return { type: "nodeStream", value: getStandardStream(value, value, optionName), optionName };
+      }
+      if (isStream2(value, { checkOpen: false })) {
+        return { type: "nodeStream", value, optionName };
+      }
+      return stdioItem;
+    };
+    getStandardStream = (fdNumber, value, optionName) => {
+      const standardStream = STANDARD_STREAMS[fdNumber];
+      if (standardStream === void 0) {
+        throw new TypeError(`The \`${optionName}: ${value}\` option is invalid: no such standard stream.`);
+      }
+      return standardStream;
+    };
+  }
+});
+
+// node_modules/execa/lib/stdio/input-option.js
+var handleInputOptions, handleInputOption, getInputType, handleInputFileOption, getInputFileType;
+var init_input_option = __esm({
+  "node_modules/execa/lib/stdio/input-option.js"() {
+    init_is_stream2();
+    init_uint_array();
+    init_type();
+    handleInputOptions = ({ input, inputFile }, fdNumber) => fdNumber === 0 ? [
+      ...handleInputOption(input),
+      ...handleInputFileOption(inputFile)
+    ] : [];
+    handleInputOption = (input) => input === void 0 ? [] : [{
+      type: getInputType(input),
+      value: input,
+      optionName: "input"
+    }];
+    getInputType = (input) => {
+      if (isReadableStream2(input, { checkOpen: false })) {
+        return "nodeStream";
+      }
+      if (typeof input === "string") {
+        return "string";
+      }
+      if (isUint8Array(input)) {
+        return "uint8Array";
+      }
+      throw new Error("The `input` option must be a string, a Uint8Array or a Node.js Readable stream.");
+    };
+    handleInputFileOption = (inputFile) => inputFile === void 0 ? [] : [{
+      ...getInputFileType(inputFile),
+      optionName: "inputFile"
+    }];
+    getInputFileType = (inputFile) => {
+      if (isUrl(inputFile)) {
+        return { type: "fileUrl", value: inputFile };
+      }
+      if (isFilePathString(inputFile)) {
+        return { type: "filePath", value: { file: inputFile } };
+      }
+      throw new Error("The `inputFile` option must be a file path string or a file URL.");
+    };
+  }
+});
+
+// node_modules/execa/lib/stdio/duplicate.js
+var filterDuplicates, getDuplicateStream, getOtherStdioItems, validateDuplicateStreamSync, getDuplicateStreamInstance, hasSameValue, validateDuplicateTransform, throwOnDuplicateStream;
+var init_duplicate = __esm({
+  "node_modules/execa/lib/stdio/duplicate.js"() {
+    init_type();
+    filterDuplicates = (stdioItems) => stdioItems.filter((stdioItemOne, indexOne) => stdioItems.every((stdioItemTwo, indexTwo) => stdioItemOne.value !== stdioItemTwo.value || indexOne >= indexTwo || stdioItemOne.type === "generator" || stdioItemOne.type === "asyncGenerator"));
+    getDuplicateStream = ({ stdioItem: { type: type2, value, optionName }, direction, fileDescriptors, isSync }) => {
+      const otherStdioItems = getOtherStdioItems(fileDescriptors, type2);
+      if (otherStdioItems.length === 0) {
+        return;
+      }
+      if (isSync) {
+        validateDuplicateStreamSync({
+          otherStdioItems,
+          type: type2,
+          value,
+          optionName,
+          direction
+        });
+        return;
+      }
+      if (SPECIAL_DUPLICATE_TYPES.has(type2)) {
+        return getDuplicateStreamInstance({
+          otherStdioItems,
+          type: type2,
+          value,
+          optionName,
+          direction
+        });
+      }
+      if (FORBID_DUPLICATE_TYPES.has(type2)) {
+        validateDuplicateTransform({
+          otherStdioItems,
+          type: type2,
+          value,
+          optionName
+        });
+      }
+    };
+    getOtherStdioItems = (fileDescriptors, type2) => fileDescriptors.flatMap(({ direction, stdioItems }) => stdioItems.filter((stdioItem) => stdioItem.type === type2).map(((stdioItem) => ({ ...stdioItem, direction }))));
+    validateDuplicateStreamSync = ({ otherStdioItems, type: type2, value, optionName, direction }) => {
+      if (SPECIAL_DUPLICATE_TYPES_SYNC.has(type2)) {
+        getDuplicateStreamInstance({
+          otherStdioItems,
+          type: type2,
+          value,
+          optionName,
+          direction
+        });
+      }
+    };
+    getDuplicateStreamInstance = ({ otherStdioItems, type: type2, value, optionName, direction }) => {
+      const duplicateStdioItems = otherStdioItems.filter((stdioItem) => hasSameValue(stdioItem, value));
+      if (duplicateStdioItems.length === 0) {
+        return;
+      }
+      const differentStdioItem = duplicateStdioItems.find((stdioItem) => stdioItem.direction !== direction);
+      throwOnDuplicateStream(differentStdioItem, optionName, type2);
+      return direction === "output" ? duplicateStdioItems[0].stream : void 0;
+    };
+    hasSameValue = ({ type: type2, value }, secondValue) => {
+      if (type2 === "filePath") {
+        return value.file === secondValue.file;
+      }
+      if (type2 === "fileUrl") {
+        return value.href === secondValue.href;
+      }
+      return value === secondValue;
+    };
+    validateDuplicateTransform = ({ otherStdioItems, type: type2, value, optionName }) => {
+      const duplicateStdioItem = otherStdioItems.find(({ value: { transform: transform3 } }) => transform3 === value.transform);
+      throwOnDuplicateStream(duplicateStdioItem, optionName, type2);
+    };
+    throwOnDuplicateStream = (stdioItem, optionName, type2) => {
+      if (stdioItem !== void 0) {
+        throw new TypeError(`The \`${stdioItem.optionName}\` and \`${optionName}\` options must not target ${TYPE_TO_MESSAGE[type2]} that is the same.`);
+      }
+    };
+  }
+});
+
+// node_modules/execa/lib/stdio/handle.js
+var handleStdio, getFileDescriptor, initializeStdioItems, initializeStdioItem, validateStdioArray, INVALID_STDIO_ARRAY_OPTIONS, validateStreams, validateFileStdio, validateFileObjectMode, getFinalFileDescriptors, getFinalFileDescriptor, addStreamProperties, cleanupCustomStreams, forwardStdio;
+var init_handle = __esm({
+  "node_modules/execa/lib/stdio/handle.js"() {
+    init_standard_stream();
+    init_normalize();
+    init_object_mode();
+    init_type();
+    init_direction();
+    init_stdio_option();
+    init_native();
+    init_input_option();
+    init_duplicate();
+    handleStdio = (addProperties3, options, verboseInfo, isSync) => {
+      const stdio = normalizeStdioOption(options, verboseInfo, isSync);
+      const initialFileDescriptors = stdio.map((stdioOption, fdNumber) => getFileDescriptor({
+        stdioOption,
+        fdNumber,
+        options,
+        isSync
+      }));
+      const fileDescriptors = getFinalFileDescriptors({
+        initialFileDescriptors,
+        addProperties: addProperties3,
+        options,
+        isSync
+      });
+      options.stdio = fileDescriptors.map(({ stdioItems }) => forwardStdio(stdioItems));
+      return fileDescriptors;
+    };
+    getFileDescriptor = ({ stdioOption, fdNumber, options, isSync }) => {
+      const optionName = getStreamName(fdNumber);
+      const { stdioItems: initialStdioItems, isStdioArray } = initializeStdioItems({
+        stdioOption,
+        fdNumber,
+        options,
+        optionName
+      });
+      const direction = getStreamDirection(initialStdioItems, fdNumber, optionName);
+      const stdioItems = initialStdioItems.map((stdioItem) => handleNativeStream({
+        stdioItem,
+        isStdioArray,
+        fdNumber,
+        direction,
+        isSync
+      }));
+      const normalizedStdioItems = normalizeTransforms(stdioItems, optionName, direction, options);
+      const objectMode = getFdObjectMode(normalizedStdioItems, direction);
+      validateFileObjectMode(normalizedStdioItems, objectMode);
+      return { direction, objectMode, stdioItems: normalizedStdioItems };
+    };
+    initializeStdioItems = ({ stdioOption, fdNumber, options, optionName }) => {
+      const values2 = Array.isArray(stdioOption) ? stdioOption : [stdioOption];
+      const initialStdioItems = [
+        ...values2.map((value) => initializeStdioItem(value, optionName)),
+        ...handleInputOptions(options, fdNumber)
+      ];
+      const stdioItems = filterDuplicates(initialStdioItems);
+      const isStdioArray = stdioItems.length > 1;
+      validateStdioArray(stdioItems, isStdioArray, optionName);
+      validateStreams(stdioItems);
+      return { stdioItems, isStdioArray };
+    };
+    initializeStdioItem = (value, optionName) => ({
+      type: getStdioItemType(value, optionName),
+      value,
+      optionName
+    });
+    validateStdioArray = (stdioItems, isStdioArray, optionName) => {
+      if (stdioItems.length === 0) {
+        throw new TypeError(`The \`${optionName}\` option must not be an empty array.`);
+      }
+      if (!isStdioArray) {
+        return;
+      }
+      for (const { value, optionName: optionName2 } of stdioItems) {
+        if (INVALID_STDIO_ARRAY_OPTIONS.has(value)) {
+          throw new Error(`The \`${optionName2}\` option must not include \`${value}\`.`);
+        }
+      }
+    };
+    INVALID_STDIO_ARRAY_OPTIONS = /* @__PURE__ */ new Set(["ignore", "ipc"]);
+    validateStreams = (stdioItems) => {
+      for (const stdioItem of stdioItems) {
+        validateFileStdio(stdioItem);
+      }
+    };
+    validateFileStdio = ({ type: type2, value, optionName }) => {
+      if (isRegularUrl(value)) {
+        throw new TypeError(`The \`${optionName}: URL\` option must use the \`file:\` scheme.
+For example, you can use the \`pathToFileURL()\` method of the \`url\` core module.`);
+      }
+      if (isUnknownStdioString(type2, value)) {
+        throw new TypeError(`The \`${optionName}: { file: '...' }\` option must be used instead of \`${optionName}: '...'\`.`);
+      }
+    };
+    validateFileObjectMode = (stdioItems, objectMode) => {
+      if (!objectMode) {
+        return;
+      }
+      const fileStdioItem = stdioItems.find(({ type: type2 }) => FILE_TYPES.has(type2));
+      if (fileStdioItem !== void 0) {
+        throw new TypeError(`The \`${fileStdioItem.optionName}\` option cannot use both files and transforms in objectMode.`);
+      }
+    };
+    getFinalFileDescriptors = ({ initialFileDescriptors, addProperties: addProperties3, options, isSync }) => {
+      const fileDescriptors = [];
+      try {
+        for (const fileDescriptor of initialFileDescriptors) {
+          fileDescriptors.push(getFinalFileDescriptor({
+            fileDescriptor,
+            fileDescriptors,
+            addProperties: addProperties3,
+            options,
+            isSync
+          }));
+        }
+        return fileDescriptors;
+      } catch (error4) {
+        cleanupCustomStreams(fileDescriptors);
+        throw error4;
+      }
+    };
+    getFinalFileDescriptor = ({
+      fileDescriptor: { direction, objectMode, stdioItems },
+      fileDescriptors,
+      addProperties: addProperties3,
+      options,
+      isSync
+    }) => {
+      const finalStdioItems = stdioItems.map((stdioItem) => addStreamProperties({
+        stdioItem,
+        addProperties: addProperties3,
+        direction,
+        options,
+        fileDescriptors,
+        isSync
+      }));
+      return { direction, objectMode, stdioItems: finalStdioItems };
+    };
+    addStreamProperties = ({ stdioItem, addProperties: addProperties3, direction, options, fileDescriptors, isSync }) => {
+      const duplicateStream = getDuplicateStream({
+        stdioItem,
+        direction,
+        fileDescriptors,
+        isSync
+      });
+      if (duplicateStream !== void 0) {
+        return { ...stdioItem, stream: duplicateStream };
+      }
+      return {
+        ...stdioItem,
+        ...addProperties3[direction][stdioItem.type](stdioItem, options)
+      };
+    };
+    cleanupCustomStreams = (fileDescriptors) => {
+      for (const { stdioItems } of fileDescriptors) {
+        for (const { stream: stream4 } of stdioItems) {
+          if (stream4 !== void 0 && !isStandardStream(stream4)) {
+            stream4.destroy();
+          }
+        }
+      }
+    };
+    forwardStdio = (stdioItems) => {
+      if (stdioItems.length > 1) {
+        return stdioItems.some(({ value: value2 }) => value2 === "overlapped") ? "overlapped" : "pipe";
+      }
+      const [{ type: type2, value }] = stdioItems;
+      return type2 === "native" ? value : "pipe";
+    };
+  }
+});
+
+// node_modules/execa/lib/stdio/handle-sync.js
+var import_node_fs3, handleStdioSync, forbiddenIfSync, forbiddenNativeIfSync, throwInvalidSyncValue, addProperties, addPropertiesSync;
+var init_handle_sync = __esm({
+  "node_modules/execa/lib/stdio/handle-sync.js"() {
+    import_node_fs3 = require("node:fs");
+    init_uint_array();
+    init_handle();
+    init_type();
+    handleStdioSync = (options, verboseInfo) => handleStdio(addPropertiesSync, options, verboseInfo, true);
+    forbiddenIfSync = ({ type: type2, optionName }) => {
+      throwInvalidSyncValue(optionName, TYPE_TO_MESSAGE[type2]);
+    };
+    forbiddenNativeIfSync = ({ optionName, value }) => {
+      if (value === "ipc" || value === "overlapped") {
+        throwInvalidSyncValue(optionName, `"${value}"`);
+      }
+      return {};
+    };
+    throwInvalidSyncValue = (optionName, value) => {
+      throw new TypeError(`The \`${optionName}\` option cannot be ${value} with synchronous methods.`);
+    };
+    addProperties = {
+      generator() {
+      },
+      asyncGenerator: forbiddenIfSync,
+      webStream: forbiddenIfSync,
+      nodeStream: forbiddenIfSync,
+      webTransform: forbiddenIfSync,
+      duplex: forbiddenIfSync,
+      asyncIterable: forbiddenIfSync,
+      native: forbiddenNativeIfSync
+    };
+    addPropertiesSync = {
+      input: {
+        ...addProperties,
+        fileUrl: ({ value }) => ({ contents: [bufferToUint8Array((0, import_node_fs3.readFileSync)(value))] }),
+        filePath: ({ value: { file: file2 } }) => ({ contents: [bufferToUint8Array((0, import_node_fs3.readFileSync)(file2))] }),
+        fileNumber: forbiddenIfSync,
+        iterable: ({ value }) => ({ contents: [...value] }),
+        string: ({ value }) => ({ contents: [value] }),
+        uint8Array: ({ value }) => ({ contents: [value] })
+      },
+      output: {
+        ...addProperties,
+        fileUrl: ({ value }) => ({ path: value }),
+        filePath: ({ value: { file: file2, append: append5 } }) => ({ path: file2, append: append5 }),
+        fileNumber: ({ value }) => ({ path: value }),
+        iterable: forbiddenIfSync,
+        string: forbiddenIfSync,
+        uint8Array: forbiddenIfSync
+      }
+    };
+  }
+});
+
+// node_modules/execa/lib/io/strip-newline.js
+var stripNewline, getStripFinalNewline;
+var init_strip_newline = __esm({
+  "node_modules/execa/lib/io/strip-newline.js"() {
+    init_strip_final_newline();
+    stripNewline = (value, { stripFinalNewline: stripFinalNewline3 }, fdNumber) => getStripFinalNewline(stripFinalNewline3, fdNumber) && value !== void 0 && !Array.isArray(value) ? stripFinalNewline(value) : value;
+    getStripFinalNewline = (stripFinalNewline3, fdNumber) => fdNumber === "all" ? stripFinalNewline3[1] || stripFinalNewline3[2] : stripFinalNewline3[fdNumber];
+  }
+});
+
+// node_modules/execa/lib/transform/split.js
+var getSplitLinesGenerator, splitLinesSync, splitLinesItemSync, initializeSplitLines, splitGenerator, getNewlineLength, linesFinal, getAppendNewlineGenerator, appendNewlineGenerator, concatString, linesStringInfo, concatUint8Array, linesUint8ArrayInfo;
+var init_split = __esm({
+  "node_modules/execa/lib/transform/split.js"() {
+    getSplitLinesGenerator = (binary3, preserveNewlines, skipped, state4) => binary3 || skipped ? void 0 : initializeSplitLines(preserveNewlines, state4);
+    splitLinesSync = (chunk2, preserveNewlines, objectMode) => objectMode ? chunk2.flatMap((item) => splitLinesItemSync(item, preserveNewlines)) : splitLinesItemSync(chunk2, preserveNewlines);
+    splitLinesItemSync = (chunk2, preserveNewlines) => {
+      const { transform: transform3, final } = initializeSplitLines(preserveNewlines, {});
+      return [...transform3(chunk2), ...final()];
+    };
+    initializeSplitLines = (preserveNewlines, state4) => {
+      state4.previousChunks = "";
+      return {
+        transform: splitGenerator.bind(void 0, state4, preserveNewlines),
+        final: linesFinal.bind(void 0, state4)
+      };
+    };
+    splitGenerator = function* (state4, preserveNewlines, chunk2) {
+      if (typeof chunk2 !== "string") {
+        yield chunk2;
+        return;
+      }
+      let { previousChunks } = state4;
+      let start2 = -1;
+      for (let end2 = 0; end2 < chunk2.length; end2 += 1) {
+        if (chunk2[end2] === "\n") {
+          const newlineLength = getNewlineLength(chunk2, end2, preserveNewlines, state4);
+          let line = chunk2.slice(start2 + 1, end2 + 1 - newlineLength);
+          if (previousChunks.length > 0) {
+            line = concatString(previousChunks, line);
+            previousChunks = "";
+          }
+          yield line;
+          start2 = end2;
+        }
+      }
+      if (start2 !== chunk2.length - 1) {
+        previousChunks = concatString(previousChunks, chunk2.slice(start2 + 1));
+      }
+      state4.previousChunks = previousChunks;
+    };
+    getNewlineLength = (chunk2, end2, preserveNewlines, state4) => {
+      if (preserveNewlines) {
+        return 0;
+      }
+      state4.isWindowsNewline = end2 !== 0 && chunk2[end2 - 1] === "\r";
+      return state4.isWindowsNewline ? 2 : 1;
+    };
+    linesFinal = function* ({ previousChunks }) {
+      if (previousChunks.length > 0) {
+        yield previousChunks;
+      }
+    };
+    getAppendNewlineGenerator = ({ binary: binary3, preserveNewlines, readableObjectMode, state: state4 }) => binary3 || preserveNewlines || readableObjectMode ? void 0 : { transform: appendNewlineGenerator.bind(void 0, state4) };
+    appendNewlineGenerator = function* ({ isWindowsNewline = false }, chunk2) {
+      const { unixNewline, windowsNewline, LF: LF3, concatBytes: concatBytes3 } = typeof chunk2 === "string" ? linesStringInfo : linesUint8ArrayInfo;
+      if (chunk2.at(-1) === LF3) {
+        yield chunk2;
+        return;
+      }
+      const newline = isWindowsNewline ? windowsNewline : unixNewline;
+      yield concatBytes3(chunk2, newline);
+    };
+    concatString = (firstChunk, secondChunk) => `${firstChunk}${secondChunk}`;
+    linesStringInfo = {
+      windowsNewline: "\r\n",
+      unixNewline: "\n",
+      LF: "\n",
+      concatBytes: concatString
+    };
+    concatUint8Array = (firstChunk, secondChunk) => {
+      const chunk2 = new Uint8Array(firstChunk.length + secondChunk.length);
+      chunk2.set(firstChunk, 0);
+      chunk2.set(secondChunk, firstChunk.length);
+      return chunk2;
+    };
+    linesUint8ArrayInfo = {
+      windowsNewline: new Uint8Array([13, 10]),
+      unixNewline: new Uint8Array([10]),
+      LF: 10,
+      concatBytes: concatUint8Array
+    };
+  }
+});
+
+// node_modules/execa/lib/transform/validate.js
+var import_node_buffer, getValidateTransformInput, validateStringTransformInput, getValidateTransformReturn, validateObjectTransformReturn, validateStringTransformReturn, validateEmptyReturn;
+var init_validate = __esm({
+  "node_modules/execa/lib/transform/validate.js"() {
+    import_node_buffer = require("node:buffer");
+    init_uint_array();
+    getValidateTransformInput = (writableObjectMode, optionName) => writableObjectMode ? void 0 : validateStringTransformInput.bind(void 0, optionName);
+    validateStringTransformInput = function* (optionName, chunk2) {
+      if (typeof chunk2 !== "string" && !isUint8Array(chunk2) && !import_node_buffer.Buffer.isBuffer(chunk2)) {
+        throw new TypeError(`The \`${optionName}\` option's transform must use "objectMode: true" to receive as input: ${typeof chunk2}.`);
+      }
+      yield chunk2;
+    };
+    getValidateTransformReturn = (readableObjectMode, optionName) => readableObjectMode ? validateObjectTransformReturn.bind(void 0, optionName) : validateStringTransformReturn.bind(void 0, optionName);
+    validateObjectTransformReturn = function* (optionName, chunk2) {
+      validateEmptyReturn(optionName, chunk2);
+      yield chunk2;
+    };
+    validateStringTransformReturn = function* (optionName, chunk2) {
+      validateEmptyReturn(optionName, chunk2);
+      if (typeof chunk2 !== "string" && !isUint8Array(chunk2)) {
+        throw new TypeError(`The \`${optionName}\` option's function must yield a string or an Uint8Array, not ${typeof chunk2}.`);
+      }
+      yield chunk2;
+    };
+    validateEmptyReturn = (optionName, chunk2) => {
+      if (chunk2 === null || chunk2 === void 0) {
+        throw new TypeError(`The \`${optionName}\` option's function must not call \`yield ${chunk2}\`.
+Instead, \`yield\` should either be called with a value, or not be called at all. For example:
+  if (condition) { yield value; }`);
+      }
+    };
+  }
+});
+
+// node_modules/execa/lib/transform/encoding-transform.js
+var import_node_buffer2, import_node_string_decoder2, getEncodingTransformGenerator, encodingUint8ArrayGenerator, encodingStringGenerator, encodingStringFinal;
+var init_encoding_transform = __esm({
+  "node_modules/execa/lib/transform/encoding-transform.js"() {
+    import_node_buffer2 = require("node:buffer");
+    import_node_string_decoder2 = require("node:string_decoder");
+    init_uint_array();
+    getEncodingTransformGenerator = (binary3, encoding, skipped) => {
+      if (skipped) {
+        return;
+      }
+      if (binary3) {
+        return { transform: encodingUint8ArrayGenerator.bind(void 0, new TextEncoder()) };
+      }
+      const stringDecoder = new import_node_string_decoder2.StringDecoder(encoding);
+      return {
+        transform: encodingStringGenerator.bind(void 0, stringDecoder),
+        final: encodingStringFinal.bind(void 0, stringDecoder)
+      };
+    };
+    encodingUint8ArrayGenerator = function* (textEncoder5, chunk2) {
+      if (import_node_buffer2.Buffer.isBuffer(chunk2)) {
+        yield bufferToUint8Array(chunk2);
+      } else if (typeof chunk2 === "string") {
+        yield textEncoder5.encode(chunk2);
+      } else {
+        yield chunk2;
+      }
+    };
+    encodingStringGenerator = function* (stringDecoder, chunk2) {
+      yield isUint8Array(chunk2) ? stringDecoder.write(chunk2) : chunk2;
+    };
+    encodingStringFinal = function* (stringDecoder) {
+      const lastChunk = stringDecoder.end();
+      if (lastChunk !== "") {
+        yield lastChunk;
+      }
+    };
+  }
+});
+
+// node_modules/execa/lib/transform/run-async.js
+var import_node_util7, pushChunks, transformChunk, finalChunks, generatorFinalChunks, destroyTransform, identityGenerator;
+var init_run_async = __esm({
+  "node_modules/execa/lib/transform/run-async.js"() {
+    import_node_util7 = require("node:util");
+    pushChunks = (0, import_node_util7.callbackify)(async (getChunks, state4, getChunksArguments, transformStream) => {
+      state4.currentIterable = getChunks(...getChunksArguments);
+      try {
+        for await (const chunk2 of state4.currentIterable) {
+          transformStream.push(chunk2);
+        }
+      } finally {
+        delete state4.currentIterable;
+      }
+    });
+    transformChunk = async function* (chunk2, generators, index3) {
+      if (index3 === generators.length) {
+        yield chunk2;
+        return;
+      }
+      const { transform: transform3 = identityGenerator } = generators[index3];
+      for await (const transformedChunk of transform3(chunk2)) {
+        yield* transformChunk(transformedChunk, generators, index3 + 1);
+      }
+    };
+    finalChunks = async function* (generators) {
+      for (const [index3, { final }] of Object.entries(generators)) {
+        yield* generatorFinalChunks(final, Number(index3), generators);
+      }
+    };
+    generatorFinalChunks = async function* (final, index3, generators) {
+      if (final === void 0) {
+        return;
+      }
+      for await (const finalChunk of final()) {
+        yield* transformChunk(finalChunk, generators, index3 + 1);
+      }
+    };
+    destroyTransform = (0, import_node_util7.callbackify)(async ({ currentIterable }, error4) => {
+      if (currentIterable !== void 0) {
+        await (error4 ? currentIterable.throw(error4) : currentIterable.return());
+        return;
+      }
+      if (error4) {
+        throw error4;
+      }
+    });
+    identityGenerator = function* (chunk2) {
+      yield chunk2;
+    };
+  }
+});
+
+// node_modules/execa/lib/transform/run-sync.js
+var pushChunksSync, runTransformSync, transformChunkSync, finalChunksSync, generatorFinalChunksSync, identityGenerator2;
+var init_run_sync = __esm({
+  "node_modules/execa/lib/transform/run-sync.js"() {
+    pushChunksSync = (getChunksSync, getChunksArguments, transformStream, done) => {
+      try {
+        for (const chunk2 of getChunksSync(...getChunksArguments)) {
+          transformStream.push(chunk2);
+        }
+        done();
+      } catch (error4) {
+        done(error4);
+      }
+    };
+    runTransformSync = (generators, chunks) => [
+      ...chunks.flatMap((chunk2) => [...transformChunkSync(chunk2, generators, 0)]),
+      ...finalChunksSync(generators)
+    ];
+    transformChunkSync = function* (chunk2, generators, index3) {
+      if (index3 === generators.length) {
+        yield chunk2;
+        return;
+      }
+      const { transform: transform3 = identityGenerator2 } = generators[index3];
+      for (const transformedChunk of transform3(chunk2)) {
+        yield* transformChunkSync(transformedChunk, generators, index3 + 1);
+      }
+    };
+    finalChunksSync = function* (generators) {
+      for (const [index3, { final }] of Object.entries(generators)) {
+        yield* generatorFinalChunksSync(final, Number(index3), generators);
+      }
+    };
+    generatorFinalChunksSync = function* (final, index3, generators) {
+      if (final === void 0) {
+        return;
+      }
+      for (const finalChunk of final()) {
+        yield* transformChunkSync(finalChunk, generators, index3 + 1);
+      }
+    };
+    identityGenerator2 = function* (chunk2) {
+      yield chunk2;
+    };
+  }
+});
+
+// node_modules/execa/lib/transform/generator.js
+var import_node_stream, generatorToStream, runGeneratorsSync, addInternalGenerators;
+var init_generator = __esm({
+  "node_modules/execa/lib/transform/generator.js"() {
+    import_node_stream = require("node:stream");
+    init_type();
+    init_split();
+    init_validate();
+    init_encoding_transform();
+    init_run_async();
+    init_run_sync();
+    generatorToStream = ({
+      value,
+      value: { transform: transform3, final, writableObjectMode, readableObjectMode },
+      optionName
+    }, { encoding }) => {
+      const state4 = {};
+      const generators = addInternalGenerators(value, encoding, optionName);
+      const transformAsync = isAsyncGenerator(transform3);
+      const finalAsync = isAsyncGenerator(final);
+      const transformMethod = transformAsync ? pushChunks.bind(void 0, transformChunk, state4) : pushChunksSync.bind(void 0, transformChunkSync);
+      const finalMethod = transformAsync || finalAsync ? pushChunks.bind(void 0, finalChunks, state4) : pushChunksSync.bind(void 0, finalChunksSync);
+      const destroyMethod = transformAsync || finalAsync ? destroyTransform.bind(void 0, state4) : void 0;
+      const stream4 = new import_node_stream.Transform({
+        writableObjectMode,
+        writableHighWaterMark: (0, import_node_stream.getDefaultHighWaterMark)(writableObjectMode),
+        readableObjectMode,
+        readableHighWaterMark: (0, import_node_stream.getDefaultHighWaterMark)(readableObjectMode),
+        transform(chunk2, encoding2, done) {
+          transformMethod([chunk2, generators, 0], this, done);
+        },
+        flush(done) {
+          finalMethod([generators], this, done);
+        },
+        destroy: destroyMethod
+      });
+      return { stream: stream4 };
+    };
+    runGeneratorsSync = (chunks, stdioItems, encoding, isInput) => {
+      const generators = stdioItems.filter(({ type: type2 }) => type2 === "generator");
+      const reversedGenerators = isInput ? generators.reverse() : generators;
+      for (const { value, optionName } of reversedGenerators) {
+        const generators2 = addInternalGenerators(value, encoding, optionName);
+        chunks = runTransformSync(generators2, chunks);
+      }
+      return chunks;
+    };
+    addInternalGenerators = ({ transform: transform3, final, binary: binary3, writableObjectMode, readableObjectMode, preserveNewlines }, encoding, optionName) => {
+      const state4 = {};
+      return [
+        { transform: getValidateTransformInput(writableObjectMode, optionName) },
+        getEncodingTransformGenerator(binary3, encoding, writableObjectMode),
+        getSplitLinesGenerator(binary3, preserveNewlines, writableObjectMode, state4),
+        { transform: transform3, final },
+        { transform: getValidateTransformReturn(readableObjectMode, optionName) },
+        getAppendNewlineGenerator({
+          binary: binary3,
+          preserveNewlines,
+          readableObjectMode,
+          state: state4
+        })
+      ].filter(Boolean);
+    };
+  }
+});
+
+// node_modules/execa/lib/io/input-sync.js
+var addInputOptionsSync, getInputFdNumbers, addInputOptionSync, applySingleInputGeneratorsSync, validateSerializable;
+var init_input_sync = __esm({
+  "node_modules/execa/lib/io/input-sync.js"() {
+    init_generator();
+    init_uint_array();
+    init_type();
+    addInputOptionsSync = (fileDescriptors, options) => {
+      for (const fdNumber of getInputFdNumbers(fileDescriptors)) {
+        addInputOptionSync(fileDescriptors, fdNumber, options);
+      }
+    };
+    getInputFdNumbers = (fileDescriptors) => new Set(Object.entries(fileDescriptors).filter(([, { direction }]) => direction === "input").map(([fdNumber]) => Number(fdNumber)));
+    addInputOptionSync = (fileDescriptors, fdNumber, options) => {
+      const { stdioItems } = fileDescriptors[fdNumber];
+      const allStdioItems = stdioItems.filter(({ contents: contents2 }) => contents2 !== void 0);
+      if (allStdioItems.length === 0) {
+        return;
+      }
+      if (fdNumber !== 0) {
+        const [{ type: type2, optionName }] = allStdioItems;
+        throw new TypeError(`Only the \`stdin\` option, not \`${optionName}\`, can be ${TYPE_TO_MESSAGE[type2]} with synchronous methods.`);
+      }
+      const allContents = allStdioItems.map(({ contents: contents2 }) => contents2);
+      const transformedContents = allContents.map((contents2) => applySingleInputGeneratorsSync(contents2, stdioItems));
+      options.input = joinToUint8Array(transformedContents);
+    };
+    applySingleInputGeneratorsSync = (contents2, stdioItems) => {
+      const newContents = runGeneratorsSync(contents2, stdioItems, "utf8", true);
+      validateSerializable(newContents);
+      return joinToUint8Array(newContents);
+    };
+    validateSerializable = (newContents) => {
+      const invalidItem = newContents.find((item) => typeof item !== "string" && !isUint8Array(item));
+      if (invalidItem !== void 0) {
+        throw new TypeError(`The \`stdin\` option is invalid: when passing objects as input, a transform must be used to serialize them to strings or Uint8Arrays: ${invalidItem}.`);
+      }
+    };
+  }
+});
+
+// node_modules/execa/lib/verbose/output.js
+var shouldLogOutput, fdUsesVerbose, PIPED_STDIO_VALUES, logLines, logLinesSync, isPipingStream, logLine;
+var init_output = __esm({
+  "node_modules/execa/lib/verbose/output.js"() {
+    init_encoding_option();
+    init_type();
+    init_log();
+    init_values();
+    shouldLogOutput = ({ stdioItems, encoding, verboseInfo, fdNumber }) => fdNumber !== "all" && isFullVerbose(verboseInfo, fdNumber) && !BINARY_ENCODINGS.has(encoding) && fdUsesVerbose(fdNumber) && (stdioItems.some(({ type: type2, value }) => type2 === "native" && PIPED_STDIO_VALUES.has(value)) || stdioItems.every(({ type: type2 }) => TRANSFORM_TYPES.has(type2)));
+    fdUsesVerbose = (fdNumber) => fdNumber === 1 || fdNumber === 2;
+    PIPED_STDIO_VALUES = /* @__PURE__ */ new Set(["pipe", "overlapped"]);
+    logLines = async (linesIterable, stream4, fdNumber, verboseInfo) => {
+      for await (const line of linesIterable) {
+        if (!isPipingStream(stream4)) {
+          logLine(line, fdNumber, verboseInfo);
+        }
+      }
+    };
+    logLinesSync = (linesArray, fdNumber, verboseInfo) => {
+      for (const line of linesArray) {
+        logLine(line, fdNumber, verboseInfo);
+      }
+    };
+    isPipingStream = (stream4) => stream4._readableState.pipes.length > 0;
+    logLine = (line, fdNumber, verboseInfo) => {
+      const verboseMessage = serializeVerboseMessage(line);
+      verboseLog({
+        type: "output",
+        verboseMessage,
+        fdNumber,
+        verboseInfo
+      });
+    };
+  }
+});
+
+// node_modules/execa/lib/io/output-sync.js
+var import_node_fs4, transformOutputSync, transformOutputResultSync, runOutputGeneratorsSync, serializeChunks, logOutputSync, writeToFiles;
+var init_output_sync = __esm({
+  "node_modules/execa/lib/io/output-sync.js"() {
+    import_node_fs4 = require("node:fs");
+    init_output();
+    init_generator();
+    init_split();
+    init_uint_array();
+    init_type();
+    init_max_buffer();
+    transformOutputSync = ({ fileDescriptors, syncResult: { output }, options, isMaxBuffer, verboseInfo }) => {
+      if (output === null) {
+        return { output: Array.from({ length: 3 }) };
+      }
+      const state4 = {};
+      const outputFiles = /* @__PURE__ */ new Set([]);
+      const transformedOutput = output.map((result2, fdNumber) => transformOutputResultSync({
+        result: result2,
+        fileDescriptors,
+        fdNumber,
+        state: state4,
+        outputFiles,
+        isMaxBuffer,
+        verboseInfo
+      }, options));
+      return { output: transformedOutput, ...state4 };
+    };
+    transformOutputResultSync = ({ result: result2, fileDescriptors, fdNumber, state: state4, outputFiles, isMaxBuffer, verboseInfo }, { buffer, encoding, lines, stripFinalNewline: stripFinalNewline3, maxBuffer }) => {
+      if (result2 === null) {
+        return;
+      }
+      const truncatedResult = truncateMaxBufferSync(result2, isMaxBuffer, maxBuffer);
+      const uint8ArrayResult = bufferToUint8Array(truncatedResult);
+      const { stdioItems, objectMode } = fileDescriptors[fdNumber];
+      const chunks = runOutputGeneratorsSync([uint8ArrayResult], stdioItems, encoding, state4);
+      const { serializedResult, finalResult = serializedResult } = serializeChunks({
+        chunks,
+        objectMode,
+        encoding,
+        lines,
+        stripFinalNewline: stripFinalNewline3,
+        fdNumber
+      });
+      logOutputSync({
+        serializedResult,
+        fdNumber,
+        state: state4,
+        verboseInfo,
+        encoding,
+        stdioItems,
+        objectMode
+      });
+      const returnedResult = buffer[fdNumber] ? finalResult : void 0;
+      try {
+        if (state4.error === void 0) {
+          writeToFiles(serializedResult, stdioItems, outputFiles);
+        }
+        return returnedResult;
+      } catch (error4) {
+        state4.error = error4;
+        return returnedResult;
+      }
+    };
+    runOutputGeneratorsSync = (chunks, stdioItems, encoding, state4) => {
+      try {
+        return runGeneratorsSync(chunks, stdioItems, encoding, false);
+      } catch (error4) {
+        state4.error = error4;
+        return chunks;
+      }
+    };
+    serializeChunks = ({ chunks, objectMode, encoding, lines, stripFinalNewline: stripFinalNewline3, fdNumber }) => {
+      if (objectMode) {
+        return { serializedResult: chunks };
+      }
+      if (encoding === "buffer") {
+        return { serializedResult: joinToUint8Array(chunks) };
+      }
+      const serializedResult = joinToString(chunks, encoding);
+      if (lines[fdNumber]) {
+        return { serializedResult, finalResult: splitLinesSync(serializedResult, !stripFinalNewline3[fdNumber], objectMode) };
+      }
+      return { serializedResult };
+    };
+    logOutputSync = ({ serializedResult, fdNumber, state: state4, verboseInfo, encoding, stdioItems, objectMode }) => {
+      if (!shouldLogOutput({
+        stdioItems,
+        encoding,
+        verboseInfo,
+        fdNumber
+      })) {
+        return;
+      }
+      const linesArray = splitLinesSync(serializedResult, false, objectMode);
+      try {
+        logLinesSync(linesArray, fdNumber, verboseInfo);
+      } catch (error4) {
+        state4.error ??= error4;
+      }
+    };
+    writeToFiles = (serializedResult, stdioItems, outputFiles) => {
+      for (const { path: path77, append: append5 } of stdioItems.filter(({ type: type2 }) => FILE_TYPES.has(type2))) {
+        const pathString = typeof path77 === "string" ? path77 : path77.toString();
+        if (append5 || outputFiles.has(pathString)) {
+          (0, import_node_fs4.appendFileSync)(path77, serializedResult);
+        } else {
+          outputFiles.add(pathString);
+          (0, import_node_fs4.writeFileSync)(path77, serializedResult);
+        }
+      }
+    };
+  }
+});
+
+// node_modules/execa/lib/resolve/all-sync.js
+var getAllSync;
+var init_all_sync = __esm({
+  "node_modules/execa/lib/resolve/all-sync.js"() {
+    init_uint_array();
+    init_strip_newline();
+    getAllSync = ([, stdout, stderr], options) => {
+      if (!options.all) {
+        return;
+      }
+      if (stdout === void 0) {
+        return stderr;
+      }
+      if (stderr === void 0) {
+        return stdout;
+      }
+      if (Array.isArray(stdout)) {
+        return Array.isArray(stderr) ? [...stdout, ...stderr] : [...stdout, stripNewline(stderr, options, "all")];
+      }
+      if (Array.isArray(stderr)) {
+        return [stripNewline(stdout, options, "all"), ...stderr];
+      }
+      if (isUint8Array(stdout) && isUint8Array(stderr)) {
+        return concatUint8Arrays([stdout, stderr]);
+      }
+      return `${stdout}${stderr}`;
+    };
+  }
+});
+
+// node_modules/execa/lib/resolve/exit-async.js
+var import_node_events7, waitForExit, waitForExitOrError, waitForSubprocessExit, waitForSuccessfulExit, isSubprocessErrorExit, isFailedExit;
+var init_exit_async = __esm({
+  "node_modules/execa/lib/resolve/exit-async.js"() {
+    import_node_events7 = require("node:events");
+    init_final_error();
+    waitForExit = async (subprocess, context5) => {
+      const [exitCode, signal] = await waitForExitOrError(subprocess);
+      context5.isForcefullyTerminated ??= false;
+      return [exitCode, signal];
+    };
+    waitForExitOrError = async (subprocess) => {
+      const [spawnPayload, exitPayload] = await Promise.allSettled([
+        (0, import_node_events7.once)(subprocess, "spawn"),
+        (0, import_node_events7.once)(subprocess, "exit")
+      ]);
+      if (spawnPayload.status === "rejected") {
+        return [];
+      }
+      return exitPayload.status === "rejected" ? waitForSubprocessExit(subprocess) : exitPayload.value;
+    };
+    waitForSubprocessExit = async (subprocess) => {
+      try {
+        return await (0, import_node_events7.once)(subprocess, "exit");
+      } catch {
+        return waitForSubprocessExit(subprocess);
+      }
+    };
+    waitForSuccessfulExit = async (exitPromise) => {
+      const [exitCode, signal] = await exitPromise;
+      if (!isSubprocessErrorExit(exitCode, signal) && isFailedExit(exitCode, signal)) {
+        throw new DiscardedError();
+      }
+      return [exitCode, signal];
+    };
+    isSubprocessErrorExit = (exitCode, signal) => exitCode === void 0 && signal === void 0;
+    isFailedExit = (exitCode, signal) => exitCode !== 0 || signal !== null;
+  }
+});
+
+// node_modules/execa/lib/resolve/exit-sync.js
+var getExitResultSync, getResultError;
+var init_exit_sync = __esm({
+  "node_modules/execa/lib/resolve/exit-sync.js"() {
+    init_final_error();
+    init_max_buffer();
+    init_exit_async();
+    getExitResultSync = ({ error: error4, status: exitCode, signal, output }, { maxBuffer }) => {
+      const resultError = getResultError(error4, exitCode, signal);
+      const timedOut = resultError?.code === "ETIMEDOUT";
+      const isMaxBuffer = isMaxBufferSync(resultError, output, maxBuffer);
+      return {
+        resultError,
+        exitCode,
+        signal,
+        timedOut,
+        isMaxBuffer
+      };
+    };
+    getResultError = (error4, exitCode, signal) => {
+      if (error4 !== void 0) {
+        return error4;
+      }
+      return isFailedExit(exitCode, signal) ? new DiscardedError() : void 0;
+    };
+  }
+});
+
+// node_modules/execa/lib/methods/main-sync.js
+var import_node_child_process3, execaCoreSync, handleSyncArguments, normalizeSyncOptions, validateSyncOptions, throwInvalidSyncOption, spawnSubprocessSync, runSubprocessSync, normalizeSpawnSyncOptions, getSyncResult;
+var init_main_sync = __esm({
+  "node_modules/execa/lib/methods/main-sync.js"() {
+    import_node_child_process3 = require("node:child_process");
+    init_command();
+    init_options();
+    init_shell();
+    init_result();
+    init_reject();
+    init_handle_sync();
+    init_strip_newline();
+    init_input_sync();
+    init_output_sync();
+    init_max_buffer();
+    init_all_sync();
+    init_exit_sync();
+    execaCoreSync = (rawFile, rawArguments, rawOptions) => {
+      const { file: file2, commandArguments, command: command2, escapedCommand, startTime, verboseInfo, options, fileDescriptors } = handleSyncArguments(rawFile, rawArguments, rawOptions);
+      const result2 = spawnSubprocessSync({
+        file: file2,
+        commandArguments,
+        options,
+        command: command2,
+        escapedCommand,
+        verboseInfo,
+        fileDescriptors,
+        startTime
+      });
+      return handleResult(result2, verboseInfo, options);
+    };
+    handleSyncArguments = (rawFile, rawArguments, rawOptions) => {
+      const { command: command2, escapedCommand, startTime, verboseInfo } = handleCommand(rawFile, rawArguments, rawOptions);
+      const syncOptions = normalizeSyncOptions(rawOptions);
+      const { file: file2, commandArguments, options } = normalizeOptions(rawFile, rawArguments, syncOptions);
+      validateSyncOptions(options);
+      const fileDescriptors = handleStdioSync(options, verboseInfo);
+      return {
+        file: file2,
+        commandArguments,
+        command: command2,
+        escapedCommand,
+        startTime,
+        verboseInfo,
+        options,
+        fileDescriptors
+      };
+    };
+    normalizeSyncOptions = (options) => options.node && !options.ipc ? { ...options, ipc: false } : options;
+    validateSyncOptions = ({ ipc, ipcInput, detached, cancelSignal }) => {
+      if (ipcInput) {
+        throwInvalidSyncOption("ipcInput");
+      }
+      if (ipc) {
+        throwInvalidSyncOption("ipc: true");
+      }
+      if (detached) {
+        throwInvalidSyncOption("detached: true");
+      }
+      if (cancelSignal) {
+        throwInvalidSyncOption("cancelSignal");
+      }
+    };
+    throwInvalidSyncOption = (value) => {
+      throw new TypeError(`The "${value}" option cannot be used with synchronous methods.`);
+    };
+    spawnSubprocessSync = ({ file: file2, commandArguments, options, command: command2, escapedCommand, verboseInfo, fileDescriptors, startTime }) => {
+      const syncResult = runSubprocessSync({
+        file: file2,
+        commandArguments,
+        options,
+        command: command2,
+        escapedCommand,
+        fileDescriptors,
+        startTime
+      });
+      if (syncResult.failed) {
+        return syncResult;
+      }
+      const { resultError, exitCode, signal, timedOut, isMaxBuffer } = getExitResultSync(syncResult, options);
+      const { output, error: error4 = resultError } = transformOutputSync({
+        fileDescriptors,
+        syncResult,
+        options,
+        isMaxBuffer,
+        verboseInfo
+      });
+      const stdio = output.map((stdioOutput, fdNumber) => stripNewline(stdioOutput, options, fdNumber));
+      const all3 = stripNewline(getAllSync(output, options), options, "all");
+      return getSyncResult({
+        error: error4,
+        exitCode,
+        signal,
+        timedOut,
+        isMaxBuffer,
+        stdio,
+        all: all3,
+        options,
+        command: command2,
+        escapedCommand,
+        startTime
+      });
+    };
+    runSubprocessSync = ({ file: file2, commandArguments, options, command: command2, escapedCommand, fileDescriptors, startTime }) => {
+      try {
+        addInputOptionsSync(fileDescriptors, options);
+        const normalizedOptions = normalizeSpawnSyncOptions(options);
+        return (0, import_node_child_process3.spawnSync)(...concatenateShell(file2, commandArguments, normalizedOptions));
+      } catch (error4) {
+        return makeEarlyError({
+          error: error4,
+          command: command2,
+          escapedCommand,
+          fileDescriptors,
+          options,
+          startTime,
+          isSync: true
+        });
+      }
+    };
+    normalizeSpawnSyncOptions = ({ encoding, maxBuffer, ...options }) => ({ ...options, encoding: "buffer", maxBuffer: getMaxBufferSync(maxBuffer) });
+    getSyncResult = ({ error: error4, exitCode, signal, timedOut, isMaxBuffer, stdio, all: all3, options, command: command2, escapedCommand, startTime }) => error4 === void 0 ? makeSuccessResult({
+      command: command2,
+      escapedCommand,
+      stdio,
+      all: all3,
+      ipcOutput: [],
+      options,
+      startTime
+    }) : makeError({
+      error: error4,
+      command: command2,
+      escapedCommand,
+      timedOut,
+      isCanceled: false,
+      isGracefullyCanceled: false,
+      isMaxBuffer,
+      isForcefullyTerminated: false,
+      exitCode,
+      signal,
+      stdio,
+      all: all3,
+      ipcOutput: [],
+      options,
+      startTime,
+      isSync: true
+    });
+  }
+});
+
+// node_modules/execa/lib/ipc/get-one.js
+var import_node_events8, getOneMessage, getOneMessageAsync, getMessage, throwOnDisconnect2, throwOnStrictError;
+var init_get_one = __esm({
+  "node_modules/execa/lib/ipc/get-one.js"() {
+    import_node_events8 = require("node:events");
+    init_validation();
+    init_forward();
+    init_reference();
+    getOneMessage = ({ anyProcess, channel, isSubprocess, ipc }, { reference = true, filter: filter7 } = {}) => {
+      validateIpcMethod({
+        methodName: "getOneMessage",
+        isSubprocess,
+        ipc,
+        isConnected: isConnected(anyProcess)
+      });
+      return getOneMessageAsync({
+        anyProcess,
+        channel,
+        isSubprocess,
+        filter: filter7,
+        reference
+      });
+    };
+    getOneMessageAsync = async ({ anyProcess, channel, isSubprocess, filter: filter7, reference }) => {
+      addReference(channel, reference);
+      const ipcEmitter = getIpcEmitter(anyProcess, channel, isSubprocess);
+      const controller = new AbortController();
+      try {
+        return await Promise.race([
+          getMessage(ipcEmitter, filter7, controller),
+          throwOnDisconnect2(ipcEmitter, isSubprocess, controller),
+          throwOnStrictError(ipcEmitter, isSubprocess, controller)
+        ]);
+      } catch (error4) {
+        disconnect(anyProcess);
+        throw error4;
+      } finally {
+        controller.abort();
+        removeReference(channel, reference);
+      }
+    };
+    getMessage = async (ipcEmitter, filter7, { signal }) => {
+      if (filter7 === void 0) {
+        const [message] = await (0, import_node_events8.once)(ipcEmitter, "message", { signal });
+        return message;
+      }
+      for await (const [message] of (0, import_node_events8.on)(ipcEmitter, "message", { signal })) {
+        if (filter7(message)) {
+          return message;
+        }
+      }
+    };
+    throwOnDisconnect2 = async (ipcEmitter, isSubprocess, { signal }) => {
+      await (0, import_node_events8.once)(ipcEmitter, "disconnect", { signal });
+      throwOnEarlyDisconnect(isSubprocess);
+    };
+    throwOnStrictError = async (ipcEmitter, isSubprocess, { signal }) => {
+      const [error4] = await (0, import_node_events8.once)(ipcEmitter, "strict:error", { signal });
+      throw getStrictResponseError(error4, isSubprocess);
+    };
+  }
+});
+
+// node_modules/execa/lib/ipc/get-each.js
+var import_node_events9, getEachMessage, loopOnMessages, stopOnDisconnect, abortOnStrictError, iterateOnMessages, throwIfStrictError;
+var init_get_each = __esm({
+  "node_modules/execa/lib/ipc/get-each.js"() {
+    import_node_events9 = require("node:events");
+    init_validation();
+    init_forward();
+    init_reference();
+    getEachMessage = ({ anyProcess, channel, isSubprocess, ipc }, { reference = true } = {}) => loopOnMessages({
+      anyProcess,
+      channel,
+      isSubprocess,
+      ipc,
+      shouldAwait: !isSubprocess,
+      reference
+    });
+    loopOnMessages = ({ anyProcess, channel, isSubprocess, ipc, shouldAwait, reference }) => {
+      validateIpcMethod({
+        methodName: "getEachMessage",
+        isSubprocess,
+        ipc,
+        isConnected: isConnected(anyProcess)
+      });
+      addReference(channel, reference);
+      const ipcEmitter = getIpcEmitter(anyProcess, channel, isSubprocess);
+      const controller = new AbortController();
+      const state4 = {};
+      stopOnDisconnect(anyProcess, ipcEmitter, controller);
+      abortOnStrictError({
+        ipcEmitter,
+        isSubprocess,
+        controller,
+        state: state4
+      });
+      return iterateOnMessages({
+        anyProcess,
+        channel,
+        ipcEmitter,
+        isSubprocess,
+        shouldAwait,
+        controller,
+        state: state4,
+        reference
+      });
+    };
+    stopOnDisconnect = async (anyProcess, ipcEmitter, controller) => {
+      try {
+        await (0, import_node_events9.once)(ipcEmitter, "disconnect", { signal: controller.signal });
+        controller.abort();
+      } catch {
+      }
+    };
+    abortOnStrictError = async ({ ipcEmitter, isSubprocess, controller, state: state4 }) => {
+      try {
+        const [error4] = await (0, import_node_events9.once)(ipcEmitter, "strict:error", { signal: controller.signal });
+        state4.error = getStrictResponseError(error4, isSubprocess);
+        controller.abort();
+      } catch {
+      }
+    };
+    iterateOnMessages = async function* ({ anyProcess, channel, ipcEmitter, isSubprocess, shouldAwait, controller, state: state4, reference }) {
+      try {
+        for await (const [message] of (0, import_node_events9.on)(ipcEmitter, "message", { signal: controller.signal })) {
+          throwIfStrictError(state4);
+          yield message;
+        }
+      } catch {
+        throwIfStrictError(state4);
+      } finally {
+        controller.abort();
+        removeReference(channel, reference);
+        if (!isSubprocess) {
+          disconnect(anyProcess);
+        }
+        if (shouldAwait) {
+          await anyProcess;
+        }
+      }
+    };
+    throwIfStrictError = ({ error: error4 }) => {
+      if (error4) {
+        throw error4;
+      }
+    };
+  }
+});
+
+// node_modules/execa/lib/ipc/methods.js
+var import_node_process10, addIpcMethods, getIpcExport, getIpcMethods;
+var init_methods = __esm({
+  "node_modules/execa/lib/ipc/methods.js"() {
+    import_node_process10 = __toESM(require("node:process"), 1);
+    init_send();
+    init_get_one();
+    init_get_each();
+    init_graceful();
+    addIpcMethods = (subprocess, { ipc }) => {
+      Object.assign(subprocess, getIpcMethods(subprocess, false, ipc));
+    };
+    getIpcExport = () => {
+      const anyProcess = import_node_process10.default;
+      const isSubprocess = true;
+      const ipc = import_node_process10.default.channel !== void 0;
+      return {
+        ...getIpcMethods(anyProcess, isSubprocess, ipc),
+        getCancelSignal: getCancelSignal.bind(void 0, {
+          anyProcess,
+          channel: anyProcess.channel,
+          isSubprocess,
+          ipc
+        })
+      };
+    };
+    getIpcMethods = (anyProcess, isSubprocess, ipc) => ({
+      sendMessage: sendMessage.bind(void 0, {
+        anyProcess,
+        channel: anyProcess.channel,
+        isSubprocess,
+        ipc
+      }),
+      getOneMessage: getOneMessage.bind(void 0, {
+        anyProcess,
+        channel: anyProcess.channel,
+        isSubprocess,
+        ipc
+      }),
+      getEachMessage: getEachMessage.bind(void 0, {
+        anyProcess,
+        channel: anyProcess.channel,
+        isSubprocess,
+        ipc
+      })
+    });
+  }
+});
+
+// node_modules/execa/lib/return/early-error.js
+var import_node_child_process4, import_node_stream2, handleEarlyError, createDummyStreams, createDummyStream, readable, writable, duplex, handleDummyPromise;
+var init_early_error = __esm({
+  "node_modules/execa/lib/return/early-error.js"() {
+    import_node_child_process4 = require("node:child_process");
+    import_node_stream2 = require("node:stream");
+    init_handle();
+    init_result();
+    init_reject();
+    handleEarlyError = ({ error: error4, command: command2, escapedCommand, fileDescriptors, options, startTime, verboseInfo }) => {
+      cleanupCustomStreams(fileDescriptors);
+      const subprocess = new import_node_child_process4.ChildProcess();
+      createDummyStreams(subprocess, fileDescriptors);
+      Object.assign(subprocess, { readable, writable, duplex });
+      const earlyError = makeEarlyError({
+        error: error4,
+        command: command2,
+        escapedCommand,
+        fileDescriptors,
+        options,
+        startTime,
+        isSync: false
+      });
+      const promise2 = handleDummyPromise(earlyError, verboseInfo, options);
+      return { subprocess, promise: promise2 };
+    };
+    createDummyStreams = (subprocess, fileDescriptors) => {
+      const stdin = createDummyStream();
+      const stdout = createDummyStream();
+      const stderr = createDummyStream();
+      const extraStdio = Array.from({ length: fileDescriptors.length - 3 }, createDummyStream);
+      const all3 = createDummyStream();
+      const stdio = [stdin, stdout, stderr, ...extraStdio];
+      Object.assign(subprocess, {
+        stdin,
+        stdout,
+        stderr,
+        all: all3,
+        stdio
+      });
+    };
+    createDummyStream = () => {
+      const stream4 = new import_node_stream2.PassThrough();
+      stream4.end();
+      return stream4;
+    };
+    readable = () => new import_node_stream2.Readable({ read() {
+    } });
+    writable = () => new import_node_stream2.Writable({ write() {
+    } });
+    duplex = () => new import_node_stream2.Duplex({ read() {
+    }, write() {
+    } });
+    handleDummyPromise = async (error4, verboseInfo, options) => handleResult(error4, verboseInfo, options);
+  }
+});
+
+// node_modules/execa/lib/stdio/handle-async.js
+var import_node_fs5, import_node_buffer3, import_node_stream3, handleStdioAsync, forbiddenIfAsync, addProperties2, addPropertiesAsync;
+var init_handle_async = __esm({
+  "node_modules/execa/lib/stdio/handle-async.js"() {
+    import_node_fs5 = require("node:fs");
+    import_node_buffer3 = require("node:buffer");
+    import_node_stream3 = require("node:stream");
+    init_generator();
+    init_handle();
+    init_type();
+    handleStdioAsync = (options, verboseInfo) => handleStdio(addPropertiesAsync, options, verboseInfo, false);
+    forbiddenIfAsync = ({ type: type2, optionName }) => {
+      throw new TypeError(`The \`${optionName}\` option cannot be ${TYPE_TO_MESSAGE[type2]}.`);
+    };
+    addProperties2 = {
+      fileNumber: forbiddenIfAsync,
+      generator: generatorToStream,
+      asyncGenerator: generatorToStream,
+      nodeStream: ({ value }) => ({ stream: value }),
+      webTransform({ value: { transform: transform3, writableObjectMode, readableObjectMode } }) {
+        const objectMode = writableObjectMode || readableObjectMode;
+        const stream4 = import_node_stream3.Duplex.fromWeb(transform3, { objectMode });
+        return { stream: stream4 };
+      },
+      duplex: ({ value: { transform: transform3 } }) => ({ stream: transform3 }),
+      native() {
+      }
+    };
+    addPropertiesAsync = {
+      input: {
+        ...addProperties2,
+        fileUrl: ({ value }) => ({ stream: (0, import_node_fs5.createReadStream)(value) }),
+        filePath: ({ value: { file: file2 } }) => ({ stream: (0, import_node_fs5.createReadStream)(file2) }),
+        webStream: ({ value }) => ({ stream: import_node_stream3.Readable.fromWeb(value) }),
+        iterable: ({ value }) => ({ stream: import_node_stream3.Readable.from(value) }),
+        asyncIterable: ({ value }) => ({ stream: import_node_stream3.Readable.from(value) }),
+        string: ({ value }) => ({ stream: import_node_stream3.Readable.from(value) }),
+        uint8Array: ({ value }) => ({ stream: import_node_stream3.Readable.from(import_node_buffer3.Buffer.from(value)) })
+      },
+      output: {
+        ...addProperties2,
+        fileUrl: ({ value }) => ({ stream: (0, import_node_fs5.createWriteStream)(value) }),
+        filePath: ({ value: { file: file2, append: append5 } }) => ({ stream: (0, import_node_fs5.createWriteStream)(file2, append5 ? { flags: "a" } : {}) }),
+        webStream: ({ value }) => ({ stream: import_node_stream3.Writable.fromWeb(value) }),
+        iterable: forbiddenIfAsync,
+        asyncIterable: forbiddenIfAsync,
+        string: forbiddenIfAsync,
+        uint8Array: forbiddenIfAsync
+      }
+    };
+  }
+});
+
+// node_modules/@sindresorhus/merge-streams/index.js
+function mergeStreams(streams) {
+  if (!Array.isArray(streams)) {
+    throw new TypeError(`Expected an array, got \`${typeof streams}\`.`);
+  }
+  for (const stream4 of streams) {
+    validateStream(stream4);
+  }
+  const objectMode = streams.some(({ readableObjectMode }) => readableObjectMode);
+  const highWaterMark = getHighWaterMark(streams, objectMode);
+  const passThroughStream = new MergedStream({
+    objectMode,
+    writableHighWaterMark: highWaterMark,
+    readableHighWaterMark: highWaterMark
+  });
+  for (const stream4 of streams) {
+    passThroughStream.add(stream4);
+  }
+  return passThroughStream;
+}
+var import_node_events10, import_node_stream4, import_promises6, getHighWaterMark, MergedStream, onMergedStreamFinished, onMergedStreamEnd, onInputStreamsUnpipe, validateStream, endWhenStreamsDone, afterMergedStreamFinished, onInputStreamEnd, onInputStreamUnpipe, endStream, errorOrAbortStream, isAbortError, abortStream, errorStream, noop2, updateMaxListeners, PASSTHROUGH_LISTENERS_COUNT, PASSTHROUGH_LISTENERS_PER_STREAM;
+var init_merge_streams = __esm({
+  "node_modules/@sindresorhus/merge-streams/index.js"() {
+    import_node_events10 = require("node:events");
+    import_node_stream4 = require("node:stream");
+    import_promises6 = require("node:stream/promises");
+    getHighWaterMark = (streams, objectMode) => {
+      if (streams.length === 0) {
+        return (0, import_node_stream4.getDefaultHighWaterMark)(objectMode);
+      }
+      const highWaterMarks = streams.filter(({ readableObjectMode }) => readableObjectMode === objectMode).map(({ readableHighWaterMark }) => readableHighWaterMark);
+      return Math.max(...highWaterMarks);
+    };
+    MergedStream = class extends import_node_stream4.PassThrough {
+      #streams = /* @__PURE__ */ new Set([]);
+      #ended = /* @__PURE__ */ new Set([]);
+      #aborted = /* @__PURE__ */ new Set([]);
+      #onFinished;
+      #unpipeEvent = Symbol("unpipe");
+      #streamPromises = /* @__PURE__ */ new WeakMap();
+      add(stream4) {
+        validateStream(stream4);
+        if (this.#streams.has(stream4)) {
+          return;
+        }
+        this.#streams.add(stream4);
+        this.#onFinished ??= onMergedStreamFinished(this, this.#streams, this.#unpipeEvent);
+        const streamPromise = endWhenStreamsDone({
+          passThroughStream: this,
+          stream: stream4,
+          streams: this.#streams,
+          ended: this.#ended,
+          aborted: this.#aborted,
+          onFinished: this.#onFinished,
+          unpipeEvent: this.#unpipeEvent
+        });
+        this.#streamPromises.set(stream4, streamPromise);
+        stream4.pipe(this, { end: false });
+      }
+      async remove(stream4) {
+        validateStream(stream4);
+        if (!this.#streams.has(stream4)) {
+          return false;
+        }
+        const streamPromise = this.#streamPromises.get(stream4);
+        if (streamPromise === void 0) {
+          return false;
+        }
+        this.#streamPromises.delete(stream4);
+        stream4.unpipe(this);
+        await streamPromise;
+        return true;
+      }
+    };
+    onMergedStreamFinished = async (passThroughStream, streams, unpipeEvent2) => {
+      updateMaxListeners(passThroughStream, PASSTHROUGH_LISTENERS_COUNT);
+      const controller = new AbortController();
+      try {
+        await Promise.race([
+          onMergedStreamEnd(passThroughStream, controller),
+          onInputStreamsUnpipe(passThroughStream, streams, unpipeEvent2, controller)
+        ]);
+      } finally {
+        controller.abort();
+        updateMaxListeners(passThroughStream, -PASSTHROUGH_LISTENERS_COUNT);
+      }
+    };
+    onMergedStreamEnd = async (passThroughStream, { signal }) => {
+      try {
+        await (0, import_promises6.finished)(passThroughStream, { signal, cleanup: true });
+      } catch (error4) {
+        errorOrAbortStream(passThroughStream, error4);
+        throw error4;
+      }
+    };
+    onInputStreamsUnpipe = async (passThroughStream, streams, unpipeEvent2, { signal }) => {
+      for await (const [unpipedStream] of (0, import_node_events10.on)(passThroughStream, "unpipe", { signal })) {
+        if (streams.has(unpipedStream)) {
+          unpipedStream.emit(unpipeEvent2);
+        }
+      }
+    };
+    validateStream = (stream4) => {
+      if (typeof stream4?.pipe !== "function") {
+        throw new TypeError(`Expected a readable stream, got: \`${typeof stream4}\`.`);
+      }
+    };
+    endWhenStreamsDone = async ({ passThroughStream, stream: stream4, streams, ended, aborted: aborted4, onFinished, unpipeEvent: unpipeEvent2 }) => {
+      updateMaxListeners(passThroughStream, PASSTHROUGH_LISTENERS_PER_STREAM);
+      const controller = new AbortController();
+      try {
+        await Promise.race([
+          afterMergedStreamFinished(onFinished, stream4, controller),
+          onInputStreamEnd({
+            passThroughStream,
+            stream: stream4,
+            streams,
+            ended,
+            aborted: aborted4,
+            controller
+          }),
+          onInputStreamUnpipe({
+            stream: stream4,
+            streams,
+            ended,
+            aborted: aborted4,
+            unpipeEvent: unpipeEvent2,
+            controller
+          })
+        ]);
+      } finally {
+        controller.abort();
+        updateMaxListeners(passThroughStream, -PASSTHROUGH_LISTENERS_PER_STREAM);
+      }
+      if (streams.size > 0 && streams.size === ended.size + aborted4.size) {
+        if (ended.size === 0 && aborted4.size > 0) {
+          abortStream(passThroughStream);
+        } else {
+          endStream(passThroughStream);
+        }
+      }
+    };
+    afterMergedStreamFinished = async (onFinished, stream4, { signal }) => {
+      try {
+        await onFinished;
+        if (!signal.aborted) {
+          abortStream(stream4);
+        }
+      } catch (error4) {
+        if (!signal.aborted) {
+          errorOrAbortStream(stream4, error4);
+        }
+      }
+    };
+    onInputStreamEnd = async ({ passThroughStream, stream: stream4, streams, ended, aborted: aborted4, controller: { signal } }) => {
+      try {
+        await (0, import_promises6.finished)(stream4, {
+          signal,
+          cleanup: true,
+          readable: true,
+          writable: false
+        });
+        if (streams.has(stream4)) {
+          ended.add(stream4);
+        }
+      } catch (error4) {
+        if (signal.aborted || !streams.has(stream4)) {
+          return;
+        }
+        if (isAbortError(error4)) {
+          aborted4.add(stream4);
+        } else {
+          errorStream(passThroughStream, error4);
+        }
+      }
+    };
+    onInputStreamUnpipe = async ({ stream: stream4, streams, ended, aborted: aborted4, unpipeEvent: unpipeEvent2, controller: { signal } }) => {
+      await (0, import_node_events10.once)(stream4, unpipeEvent2, { signal });
+      if (!stream4.readable) {
+        return (0, import_node_events10.once)(signal, "abort", { signal });
+      }
+      streams.delete(stream4);
+      ended.delete(stream4);
+      aborted4.delete(stream4);
+    };
+    endStream = (stream4) => {
+      if (stream4.writable) {
+        stream4.end();
+      }
+    };
+    errorOrAbortStream = (stream4, error4) => {
+      if (isAbortError(error4)) {
+        abortStream(stream4);
+      } else {
+        errorStream(stream4, error4);
+      }
+    };
+    isAbortError = (error4) => error4?.code === "ERR_STREAM_PREMATURE_CLOSE";
+    abortStream = (stream4) => {
+      if (stream4.readable || stream4.writable) {
+        stream4.destroy();
+      }
+    };
+    errorStream = (stream4, error4) => {
+      if (!stream4.destroyed) {
+        stream4.once("error", noop2);
+        stream4.destroy(error4);
+      }
+    };
+    noop2 = () => {
+    };
+    updateMaxListeners = (passThroughStream, increment3) => {
+      const maxListeners = passThroughStream.getMaxListeners();
+      if (maxListeners !== 0 && maxListeners !== Number.POSITIVE_INFINITY) {
+        passThroughStream.setMaxListeners(maxListeners + increment3);
+      }
+    };
+    PASSTHROUGH_LISTENERS_COUNT = 2;
+    PASSTHROUGH_LISTENERS_PER_STREAM = 1;
+  }
+});
+
+// node_modules/execa/lib/io/pipeline.js
+var import_promises7, pipeStreams, onSourceFinish, endDestinationStream, onDestinationFinish, abortSourceStream;
+var init_pipeline = __esm({
+  "node_modules/execa/lib/io/pipeline.js"() {
+    import_promises7 = require("node:stream/promises");
+    init_standard_stream();
+    pipeStreams = (source2, destination) => {
+      source2.pipe(destination);
+      onSourceFinish(source2, destination);
+      onDestinationFinish(source2, destination);
+    };
+    onSourceFinish = async (source2, destination) => {
+      if (isStandardStream(source2) || isStandardStream(destination)) {
+        return;
+      }
+      try {
+        await (0, import_promises7.finished)(source2, { cleanup: true, readable: true, writable: false });
+      } catch {
+      }
+      endDestinationStream(destination);
+    };
+    endDestinationStream = (destination) => {
+      if (destination.writable) {
+        destination.end();
+      }
+    };
+    onDestinationFinish = async (source2, destination) => {
+      if (isStandardStream(source2) || isStandardStream(destination)) {
+        return;
+      }
+      try {
+        await (0, import_promises7.finished)(destination, { cleanup: true, readable: false, writable: true });
+      } catch {
+      }
+      abortSourceStream(source2);
+    };
+    abortSourceStream = (source2) => {
+      if (source2.readable) {
+        source2.destroy();
+      }
+    };
+  }
+});
+
+// node_modules/execa/lib/io/output-async.js
+var pipeOutputAsync, pipeTransform, SUBPROCESS_STREAM_PROPERTIES, pipeStdioItem, setStandardStreamMaxListeners, MAX_LISTENERS_INCREMENT;
+var init_output_async = __esm({
+  "node_modules/execa/lib/io/output-async.js"() {
+    init_merge_streams();
+    init_standard_stream();
+    init_max_listeners();
+    init_type();
+    init_pipeline();
+    pipeOutputAsync = (subprocess, fileDescriptors, controller) => {
+      const pipeGroups = /* @__PURE__ */ new Map();
+      for (const [fdNumber, { stdioItems, direction }] of Object.entries(fileDescriptors)) {
+        for (const { stream: stream4 } of stdioItems.filter(({ type: type2 }) => TRANSFORM_TYPES.has(type2))) {
+          pipeTransform(subprocess, stream4, direction, fdNumber);
+        }
+        for (const { stream: stream4 } of stdioItems.filter(({ type: type2 }) => !TRANSFORM_TYPES.has(type2))) {
+          pipeStdioItem({
+            subprocess,
+            stream: stream4,
+            direction,
+            fdNumber,
+            pipeGroups,
+            controller
+          });
+        }
+      }
+      for (const [outputStream, inputStreams] of pipeGroups.entries()) {
+        const inputStream = inputStreams.length === 1 ? inputStreams[0] : mergeStreams(inputStreams);
+        pipeStreams(inputStream, outputStream);
+      }
+    };
+    pipeTransform = (subprocess, stream4, direction, fdNumber) => {
+      if (direction === "output") {
+        pipeStreams(subprocess.stdio[fdNumber], stream4);
+      } else {
+        pipeStreams(stream4, subprocess.stdio[fdNumber]);
+      }
+      const streamProperty = SUBPROCESS_STREAM_PROPERTIES[fdNumber];
+      if (streamProperty !== void 0) {
+        subprocess[streamProperty] = stream4;
+      }
+      subprocess.stdio[fdNumber] = stream4;
+    };
+    SUBPROCESS_STREAM_PROPERTIES = ["stdin", "stdout", "stderr"];
+    pipeStdioItem = ({ subprocess, stream: stream4, direction, fdNumber, pipeGroups, controller }) => {
+      if (stream4 === void 0) {
+        return;
+      }
+      setStandardStreamMaxListeners(stream4, controller);
+      const [inputStream, outputStream] = direction === "output" ? [stream4, subprocess.stdio[fdNumber]] : [subprocess.stdio[fdNumber], stream4];
+      const outputStreams = pipeGroups.get(inputStream) ?? [];
+      pipeGroups.set(inputStream, [...outputStreams, outputStream]);
+    };
+    setStandardStreamMaxListeners = (stream4, { signal }) => {
+      if (isStandardStream(stream4)) {
+        incrementMaxListeners(stream4, MAX_LISTENERS_INCREMENT, signal);
+      }
+    };
+    MAX_LISTENERS_INCREMENT = 2;
+  }
+});
+
+// node_modules/signal-exit/dist/mjs/signals.js
+var signals;
+var init_signals2 = __esm({
+  "node_modules/signal-exit/dist/mjs/signals.js"() {
+    signals = [];
+    signals.push("SIGHUP", "SIGINT", "SIGTERM");
+    if (process.platform !== "win32") {
+      signals.push(
+        "SIGALRM",
+        "SIGABRT",
+        "SIGVTALRM",
+        "SIGXCPU",
+        "SIGXFSZ",
+        "SIGUSR2",
+        "SIGTRAP",
+        "SIGSYS",
+        "SIGQUIT",
+        "SIGIOT"
+        // should detect profiler and enable/disable accordingly.
+        // see #21
+        // 'SIGPROF'
+      );
+    }
+    if (process.platform === "linux") {
+      signals.push("SIGIO", "SIGPOLL", "SIGPWR", "SIGSTKFLT");
+    }
+  }
+});
+
+// node_modules/signal-exit/dist/mjs/index.js
+var processOk, kExitEmitter, global2, ObjectDefineProperty, Emitter, SignalExitBase, signalExitWrap, SignalExitFallback, SignalExit, process9, onExit, load, unload;
+var init_mjs = __esm({
+  "node_modules/signal-exit/dist/mjs/index.js"() {
+    init_signals2();
+    processOk = (process23) => !!process23 && typeof process23 === "object" && typeof process23.removeListener === "function" && typeof process23.emit === "function" && typeof process23.reallyExit === "function" && typeof process23.listeners === "function" && typeof process23.kill === "function" && typeof process23.pid === "number" && typeof process23.on === "function";
+    kExitEmitter = Symbol.for("signal-exit emitter");
+    global2 = globalThis;
+    ObjectDefineProperty = Object.defineProperty.bind(Object);
+    Emitter = class {
+      emitted = {
+        afterExit: false,
+        exit: false
+      };
+      listeners = {
+        afterExit: [],
+        exit: []
+      };
+      count = 0;
+      id = Math.random();
+      constructor() {
+        if (global2[kExitEmitter]) {
+          return global2[kExitEmitter];
+        }
+        ObjectDefineProperty(global2, kExitEmitter, {
+          value: this,
+          writable: false,
+          enumerable: false,
+          configurable: false
+        });
+      }
+      on(ev, fn) {
+        this.listeners[ev].push(fn);
+      }
+      removeListener(ev, fn) {
+        const list3 = this.listeners[ev];
+        const i10 = list3.indexOf(fn);
+        if (i10 === -1) {
+          return;
+        }
+        if (i10 === 0 && list3.length === 1) {
+          list3.length = 0;
+        } else {
+          list3.splice(i10, 1);
+        }
+      }
+      emit(ev, code, signal) {
+        if (this.emitted[ev]) {
+          return false;
+        }
+        this.emitted[ev] = true;
+        let ret2 = false;
+        for (const fn of this.listeners[ev]) {
+          ret2 = fn(code, signal) === true || ret2;
+        }
+        if (ev === "exit") {
+          ret2 = this.emit("afterExit", code, signal) || ret2;
+        }
+        return ret2;
+      }
+    };
+    SignalExitBase = class {
+    };
+    signalExitWrap = (handler) => {
+      return {
+        onExit(cb2, opts) {
+          return handler.onExit(cb2, opts);
+        },
+        load() {
+          return handler.load();
+        },
+        unload() {
+          return handler.unload();
+        }
+      };
+    };
+    SignalExitFallback = class extends SignalExitBase {
+      onExit() {
+        return () => {
+        };
+      }
+      load() {
+      }
+      unload() {
+      }
+    };
+    SignalExit = class extends SignalExitBase {
+      // "SIGHUP" throws an `ENOSYS` error on Windows,
+      // so use a supported signal instead
+      /* c8 ignore start */
+      #hupSig = process9.platform === "win32" ? "SIGINT" : "SIGHUP";
+      /* c8 ignore stop */
+      #emitter = new Emitter();
+      #process;
+      #originalProcessEmit;
+      #originalProcessReallyExit;
+      #sigListeners = {};
+      #loaded = false;
+      constructor(process23) {
+        super();
+        this.#process = process23;
+        this.#sigListeners = {};
+        for (const sig of signals) {
+          this.#sigListeners[sig] = () => {
+            const listeners = this.#process.listeners(sig);
+            let { count: count2 } = this.#emitter;
+            const p7 = process23;
+            if (typeof p7.__signal_exit_emitter__ === "object" && typeof p7.__signal_exit_emitter__.count === "number") {
+              count2 += p7.__signal_exit_emitter__.count;
+            }
+            if (listeners.length === count2) {
+              this.unload();
+              const ret2 = this.#emitter.emit("exit", null, sig);
+              const s8 = sig === "SIGHUP" ? this.#hupSig : sig;
+              if (!ret2)
+                process23.kill(process23.pid, s8);
+            }
+          };
+        }
+        this.#originalProcessReallyExit = process23.reallyExit;
+        this.#originalProcessEmit = process23.emit;
+      }
+      onExit(cb2, opts) {
+        if (!processOk(this.#process)) {
+          return () => {
+          };
+        }
+        if (this.#loaded === false) {
+          this.load();
+        }
+        const ev = opts?.alwaysLast ? "afterExit" : "exit";
+        this.#emitter.on(ev, cb2);
+        return () => {
+          this.#emitter.removeListener(ev, cb2);
+          if (this.#emitter.listeners["exit"].length === 0 && this.#emitter.listeners["afterExit"].length === 0) {
+            this.unload();
+          }
+        };
+      }
+      load() {
+        if (this.#loaded) {
+          return;
+        }
+        this.#loaded = true;
+        this.#emitter.count += 1;
+        for (const sig of signals) {
+          try {
+            const fn = this.#sigListeners[sig];
+            if (fn)
+              this.#process.on(sig, fn);
+          } catch (_5) {
+          }
+        }
+        this.#process.emit = (ev, ...a8) => {
+          return this.#processEmit(ev, ...a8);
+        };
+        this.#process.reallyExit = (code) => {
+          return this.#processReallyExit(code);
+        };
+      }
+      unload() {
+        if (!this.#loaded) {
+          return;
+        }
+        this.#loaded = false;
+        signals.forEach((sig) => {
+          const listener = this.#sigListeners[sig];
+          if (!listener) {
+            throw new Error("Listener not defined for signal: " + sig);
+          }
+          try {
+            this.#process.removeListener(sig, listener);
+          } catch (_5) {
+          }
+        });
+        this.#process.emit = this.#originalProcessEmit;
+        this.#process.reallyExit = this.#originalProcessReallyExit;
+        this.#emitter.count -= 1;
+      }
+      #processReallyExit(code) {
+        if (!processOk(this.#process)) {
+          return 0;
+        }
+        this.#process.exitCode = code || 0;
+        this.#emitter.emit("exit", this.#process.exitCode, null);
+        return this.#originalProcessReallyExit.call(this.#process, this.#process.exitCode);
+      }
+      #processEmit(ev, ...args2) {
+        const og = this.#originalProcessEmit;
+        if (ev === "exit" && processOk(this.#process)) {
+          if (typeof args2[0] === "number") {
+            this.#process.exitCode = args2[0];
+          }
+          const ret2 = og.call(this.#process, ev, ...args2);
+          this.#emitter.emit("exit", this.#process.exitCode, null);
+          return ret2;
+        } else {
+          return og.call(this.#process, ev, ...args2);
+        }
+      }
+    };
+    process9 = globalThis.process;
+    ({
+      onExit: (
+        /**
+         * Called when the process is exiting, whether via signal, explicit
+         * exit, or running out of stuff to do.
+         *
+         * If the global process object is not suitable for instrumentation,
+         * then this will be a no-op.
+         *
+         * Returns a function that may be used to unload signal-exit.
+         */
+        onExit
+      ),
+      load: (
+        /**
+         * Load the listeners.  Likely you never need to call this, unless
+         * doing a rather deep integration with signal-exit functionality.
+         * Mostly exposed for the benefit of testing.
+         *
+         * @internal
+         */
+        load
+      ),
+      unload: (
+        /**
+         * Unload the listeners.  Likely you never need to call this, unless
+         * doing a rather deep integration with signal-exit functionality.
+         * Mostly exposed for the benefit of testing.
+         *
+         * @internal
+         */
+        unload
+      )
+    } = signalExitWrap(processOk(process9) ? new SignalExit(process9) : new SignalExitFallback()));
+  }
+});
+
+// node_modules/execa/lib/terminate/cleanup.js
+var import_node_events11, cleanupOnExit;
+var init_cleanup = __esm({
+  "node_modules/execa/lib/terminate/cleanup.js"() {
+    import_node_events11 = require("node:events");
+    init_mjs();
+    cleanupOnExit = (subprocess, { cleanup, detached }, { signal }) => {
+      if (!cleanup || detached) {
+        return;
+      }
+      const removeExitHandler = onExit(() => {
+        subprocess.kill();
+      });
+      (0, import_node_events11.addAbortListener)(signal, () => {
+        removeExitHandler();
+      });
+    };
+  }
+});
+
+// node_modules/execa/lib/pipe/pipe-arguments.js
+var normalizePipeArguments, getDestinationStream, getDestination, mapDestinationArguments, getSourceStream;
+var init_pipe_arguments = __esm({
+  "node_modules/execa/lib/pipe/pipe-arguments.js"() {
+    init_parameters();
+    init_duration();
+    init_fd_options();
+    init_file_url();
+    normalizePipeArguments = ({ source: source2, sourcePromise, boundOptions, createNested }, ...pipeArguments) => {
+      const startTime = getStartTime();
+      const {
+        destination,
+        destinationStream,
+        destinationError,
+        from: from2,
+        unpipeSignal
+      } = getDestinationStream(boundOptions, createNested, pipeArguments);
+      const { sourceStream, sourceError } = getSourceStream(source2, from2);
+      const { options: sourceOptions, fileDescriptors } = SUBPROCESS_OPTIONS.get(source2);
+      return {
+        sourcePromise,
+        sourceStream,
+        sourceOptions,
+        sourceError,
+        destination,
+        destinationStream,
+        destinationError,
+        unpipeSignal,
+        fileDescriptors,
+        startTime
+      };
+    };
+    getDestinationStream = (boundOptions, createNested, pipeArguments) => {
+      try {
+        const {
+          destination,
+          pipeOptions: { from: from2, to, unpipeSignal } = {}
+        } = getDestination(boundOptions, createNested, ...pipeArguments);
+        const destinationStream = getToStream(destination, to);
+        return {
+          destination,
+          destinationStream,
+          from: from2,
+          unpipeSignal
+        };
+      } catch (error4) {
+        return { destinationError: error4 };
+      }
+    };
+    getDestination = (boundOptions, createNested, firstArgument, ...pipeArguments) => {
+      if (Array.isArray(firstArgument)) {
+        const destination = createNested(mapDestinationArguments, boundOptions)(firstArgument, ...pipeArguments);
+        return { destination, pipeOptions: boundOptions };
+      }
+      if (typeof firstArgument === "string" || firstArgument instanceof URL || isDenoExecPath(firstArgument)) {
+        if (Object.keys(boundOptions).length > 0) {
+          throw new TypeError('Please use .pipe("file", ..., options) or .pipe(execa("file", ..., options)) instead of .pipe(options)("file", ...).');
+        }
+        const [rawFile, rawArguments, rawOptions] = normalizeParameters(firstArgument, ...pipeArguments);
+        const destination = createNested(mapDestinationArguments)(rawFile, rawArguments, rawOptions);
+        return { destination, pipeOptions: rawOptions };
+      }
+      if (SUBPROCESS_OPTIONS.has(firstArgument)) {
+        if (Object.keys(boundOptions).length > 0) {
+          throw new TypeError("Please use .pipe(options)`command` or .pipe($(options)`command`) instead of .pipe(options)($`command`).");
+        }
+        return { destination: firstArgument, pipeOptions: pipeArguments[0] };
+      }
+      throw new TypeError(`The first argument must be a template string, an options object, or an Execa subprocess: ${firstArgument}`);
+    };
+    mapDestinationArguments = ({ options }) => ({ options: { ...options, stdin: "pipe", piped: true } });
+    getSourceStream = (source2, from2) => {
+      try {
+        const sourceStream = getFromStream(source2, from2);
+        return { sourceStream };
+      } catch (error4) {
+        return { sourceError: error4 };
+      }
+    };
+  }
+});
+
+// node_modules/execa/lib/pipe/throw.js
+var handlePipeArgumentsError, getPipeArgumentsError, createNonCommandError, PIPE_COMMAND_MESSAGE;
+var init_throw = __esm({
+  "node_modules/execa/lib/pipe/throw.js"() {
+    init_result();
+    init_pipeline();
+    handlePipeArgumentsError = ({
+      sourceStream,
+      sourceError,
+      destinationStream,
+      destinationError,
+      fileDescriptors,
+      sourceOptions,
+      startTime
+    }) => {
+      const error4 = getPipeArgumentsError({
+        sourceStream,
+        sourceError,
+        destinationStream,
+        destinationError
+      });
+      if (error4 !== void 0) {
+        throw createNonCommandError({
+          error: error4,
+          fileDescriptors,
+          sourceOptions,
+          startTime
+        });
+      }
+    };
+    getPipeArgumentsError = ({ sourceStream, sourceError, destinationStream, destinationError }) => {
+      if (sourceError !== void 0 && destinationError !== void 0) {
+        return destinationError;
+      }
+      if (destinationError !== void 0) {
+        abortSourceStream(sourceStream);
+        return destinationError;
+      }
+      if (sourceError !== void 0) {
+        endDestinationStream(destinationStream);
+        return sourceError;
+      }
+    };
+    createNonCommandError = ({ error: error4, fileDescriptors, sourceOptions, startTime }) => makeEarlyError({
+      error: error4,
+      command: PIPE_COMMAND_MESSAGE,
+      escapedCommand: PIPE_COMMAND_MESSAGE,
+      fileDescriptors,
+      options: sourceOptions,
+      startTime,
+      isSync: false
+    });
+    PIPE_COMMAND_MESSAGE = "source.pipe(destination)";
+  }
+});
+
+// node_modules/execa/lib/pipe/sequence.js
+var waitForBothSubprocesses;
+var init_sequence = __esm({
+  "node_modules/execa/lib/pipe/sequence.js"() {
+    waitForBothSubprocesses = async (subprocessPromises) => {
+      const [
+        { status: sourceStatus, reason: sourceReason, value: sourceResult = sourceReason },
+        { status: destinationStatus, reason: destinationReason, value: destinationResult = destinationReason }
+      ] = await subprocessPromises;
+      if (!destinationResult.pipedFrom.includes(sourceResult)) {
+        destinationResult.pipedFrom.push(sourceResult);
+      }
+      if (destinationStatus === "rejected") {
+        throw destinationResult;
+      }
+      if (sourceStatus === "rejected") {
+        throw sourceResult;
+      }
+      return destinationResult;
+    };
+  }
+});
+
+// node_modules/execa/lib/pipe/streaming.js
+var import_promises8, pipeSubprocessStream, pipeFirstSubprocessStream, pipeMoreSubprocessStream, cleanupMergedStreamsMap, MERGED_STREAMS, SOURCE_LISTENERS_PER_PIPE, DESTINATION_LISTENERS_PER_PIPE;
+var init_streaming = __esm({
+  "node_modules/execa/lib/pipe/streaming.js"() {
+    import_promises8 = require("node:stream/promises");
+    init_merge_streams();
+    init_max_listeners();
+    init_pipeline();
+    pipeSubprocessStream = (sourceStream, destinationStream, maxListenersController) => {
+      const mergedStream = MERGED_STREAMS.has(destinationStream) ? pipeMoreSubprocessStream(sourceStream, destinationStream) : pipeFirstSubprocessStream(sourceStream, destinationStream);
+      incrementMaxListeners(sourceStream, SOURCE_LISTENERS_PER_PIPE, maxListenersController.signal);
+      incrementMaxListeners(destinationStream, DESTINATION_LISTENERS_PER_PIPE, maxListenersController.signal);
+      cleanupMergedStreamsMap(destinationStream);
+      return mergedStream;
+    };
+    pipeFirstSubprocessStream = (sourceStream, destinationStream) => {
+      const mergedStream = mergeStreams([sourceStream]);
+      pipeStreams(mergedStream, destinationStream);
+      MERGED_STREAMS.set(destinationStream, mergedStream);
+      return mergedStream;
+    };
+    pipeMoreSubprocessStream = (sourceStream, destinationStream) => {
+      const mergedStream = MERGED_STREAMS.get(destinationStream);
+      mergedStream.add(sourceStream);
+      return mergedStream;
+    };
+    cleanupMergedStreamsMap = async (destinationStream) => {
+      try {
+        await (0, import_promises8.finished)(destinationStream, { cleanup: true, readable: false, writable: true });
+      } catch {
+      }
+      MERGED_STREAMS.delete(destinationStream);
+    };
+    MERGED_STREAMS = /* @__PURE__ */ new WeakMap();
+    SOURCE_LISTENERS_PER_PIPE = 2;
+    DESTINATION_LISTENERS_PER_PIPE = 1;
+  }
+});
+
+// node_modules/execa/lib/pipe/abort.js
+var import_node_util8, unpipeOnAbort, unpipeOnSignalAbort;
+var init_abort = __esm({
+  "node_modules/execa/lib/pipe/abort.js"() {
+    import_node_util8 = require("node:util");
+    init_throw();
+    unpipeOnAbort = (unpipeSignal, unpipeContext) => unpipeSignal === void 0 ? [] : [unpipeOnSignalAbort(unpipeSignal, unpipeContext)];
+    unpipeOnSignalAbort = async (unpipeSignal, { sourceStream, mergedStream, fileDescriptors, sourceOptions, startTime }) => {
+      await (0, import_node_util8.aborted)(unpipeSignal, sourceStream);
+      await mergedStream.remove(sourceStream);
+      const error4 = new Error("Pipe canceled by `unpipeSignal` option.");
+      throw createNonCommandError({
+        error: error4,
+        fileDescriptors,
+        sourceOptions,
+        startTime
+      });
+    };
+  }
+});
+
+// node_modules/execa/lib/pipe/setup.js
+var pipeToSubprocess, handlePipePromise, getSubprocessPromises;
+var init_setup = __esm({
+  "node_modules/execa/lib/pipe/setup.js"() {
+    init_is_plain_obj();
+    init_pipe_arguments();
+    init_throw();
+    init_sequence();
+    init_streaming();
+    init_abort();
+    pipeToSubprocess = (sourceInfo, ...pipeArguments) => {
+      if (isPlainObject(pipeArguments[0])) {
+        return pipeToSubprocess.bind(void 0, {
+          ...sourceInfo,
+          boundOptions: { ...sourceInfo.boundOptions, ...pipeArguments[0] }
+        });
+      }
+      const { destination, ...normalizedInfo } = normalizePipeArguments(sourceInfo, ...pipeArguments);
+      const promise2 = handlePipePromise({ ...normalizedInfo, destination });
+      promise2.pipe = pipeToSubprocess.bind(void 0, {
+        ...sourceInfo,
+        source: destination,
+        sourcePromise: promise2,
+        boundOptions: {}
+      });
+      return promise2;
+    };
+    handlePipePromise = async ({
+      sourcePromise,
+      sourceStream,
+      sourceOptions,
+      sourceError,
+      destination,
+      destinationStream,
+      destinationError,
+      unpipeSignal,
+      fileDescriptors,
+      startTime
+    }) => {
+      const subprocessPromises = getSubprocessPromises(sourcePromise, destination);
+      handlePipeArgumentsError({
+        sourceStream,
+        sourceError,
+        destinationStream,
+        destinationError,
+        fileDescriptors,
+        sourceOptions,
+        startTime
+      });
+      const maxListenersController = new AbortController();
+      try {
+        const mergedStream = pipeSubprocessStream(sourceStream, destinationStream, maxListenersController);
+        return await Promise.race([
+          waitForBothSubprocesses(subprocessPromises),
+          ...unpipeOnAbort(unpipeSignal, {
+            sourceStream,
+            mergedStream,
+            sourceOptions,
+            fileDescriptors,
+            startTime
+          })
+        ]);
+      } finally {
+        maxListenersController.abort();
+      }
+    };
+    getSubprocessPromises = (sourcePromise, destination) => Promise.allSettled([sourcePromise, destination]);
+  }
+});
+
+// node_modules/execa/lib/io/iterate.js
+var import_node_events12, import_node_stream5, iterateOnSubprocessStream, stopReadingOnExit, iterateForResult, stopReadingOnStreamEnd, iterateOnStream, DEFAULT_OBJECT_HIGH_WATER_MARK, HIGH_WATER_MARK, iterateOnData, getGenerators;
+var init_iterate = __esm({
+  "node_modules/execa/lib/io/iterate.js"() {
+    import_node_events12 = require("node:events");
+    import_node_stream5 = require("node:stream");
+    init_encoding_transform();
+    init_split();
+    init_run_sync();
+    iterateOnSubprocessStream = ({ subprocessStdout, subprocess, binary: binary3, shouldEncode, encoding, preserveNewlines }) => {
+      const controller = new AbortController();
+      stopReadingOnExit(subprocess, controller);
+      return iterateOnStream({
+        stream: subprocessStdout,
+        controller,
+        binary: binary3,
+        shouldEncode: !subprocessStdout.readableObjectMode && shouldEncode,
+        encoding,
+        shouldSplit: !subprocessStdout.readableObjectMode,
+        preserveNewlines
+      });
+    };
+    stopReadingOnExit = async (subprocess, controller) => {
+      try {
+        await subprocess;
+      } catch {
+      } finally {
+        controller.abort();
+      }
+    };
+    iterateForResult = ({ stream: stream4, onStreamEnd, lines, encoding, stripFinalNewline: stripFinalNewline3, allMixed }) => {
+      const controller = new AbortController();
+      stopReadingOnStreamEnd(onStreamEnd, controller, stream4);
+      const objectMode = stream4.readableObjectMode && !allMixed;
+      return iterateOnStream({
+        stream: stream4,
+        controller,
+        binary: encoding === "buffer",
+        shouldEncode: !objectMode,
+        encoding,
+        shouldSplit: !objectMode && lines,
+        preserveNewlines: !stripFinalNewline3
+      });
+    };
+    stopReadingOnStreamEnd = async (onStreamEnd, controller, stream4) => {
+      try {
+        await onStreamEnd;
+      } catch {
+        stream4.destroy();
+      } finally {
+        controller.abort();
+      }
+    };
+    iterateOnStream = ({ stream: stream4, controller, binary: binary3, shouldEncode, encoding, shouldSplit, preserveNewlines }) => {
+      const onStdoutChunk = (0, import_node_events12.on)(stream4, "data", {
+        signal: controller.signal,
+        highWaterMark: HIGH_WATER_MARK,
+        // Backward compatibility with older name for this option
+        // See https://github.com/nodejs/node/pull/52080#discussion_r1525227861
+        // @todo Remove after removing support for Node 21
+        highWatermark: HIGH_WATER_MARK
+      });
+      return iterateOnData({
+        onStdoutChunk,
+        controller,
+        binary: binary3,
+        shouldEncode,
+        encoding,
+        shouldSplit,
+        preserveNewlines
+      });
+    };
+    DEFAULT_OBJECT_HIGH_WATER_MARK = (0, import_node_stream5.getDefaultHighWaterMark)(true);
+    HIGH_WATER_MARK = DEFAULT_OBJECT_HIGH_WATER_MARK;
+    iterateOnData = async function* ({ onStdoutChunk, controller, binary: binary3, shouldEncode, encoding, shouldSplit, preserveNewlines }) {
+      const generators = getGenerators({
+        binary: binary3,
+        shouldEncode,
+        encoding,
+        shouldSplit,
+        preserveNewlines
+      });
+      try {
+        for await (const [chunk2] of onStdoutChunk) {
+          yield* transformChunkSync(chunk2, generators, 0);
+        }
+      } catch (error4) {
+        if (!controller.signal.aborted) {
+          throw error4;
+        }
+      } finally {
+        yield* finalChunksSync(generators);
+      }
+    };
+    getGenerators = ({ binary: binary3, shouldEncode, encoding, shouldSplit, preserveNewlines }) => [
+      getEncodingTransformGenerator(binary3, encoding, !shouldEncode),
+      getSplitLinesGenerator(binary3, preserveNewlines, !shouldSplit, {})
+    ].filter(Boolean);
+  }
+});
+
+// node_modules/execa/lib/io/contents.js
+var import_promises9, getStreamOutput, logOutputAsync, resumeStream, getStreamContents2, getBufferedData, handleBufferedData;
+var init_contents2 = __esm({
+  "node_modules/execa/lib/io/contents.js"() {
+    import_promises9 = require("node:timers/promises");
+    init_source();
+    init_uint_array();
+    init_output();
+    init_iterate();
+    init_max_buffer();
+    init_strip_newline();
+    getStreamOutput = async ({ stream: stream4, onStreamEnd, fdNumber, encoding, buffer, maxBuffer, lines, allMixed, stripFinalNewline: stripFinalNewline3, verboseInfo, streamInfo }) => {
+      const logPromise = logOutputAsync({
+        stream: stream4,
+        onStreamEnd,
+        fdNumber,
+        encoding,
+        allMixed,
+        verboseInfo,
+        streamInfo
+      });
+      if (!buffer) {
+        await Promise.all([resumeStream(stream4), logPromise]);
+        return;
+      }
+      const stripFinalNewlineValue = getStripFinalNewline(stripFinalNewline3, fdNumber);
+      const iterable = iterateForResult({
+        stream: stream4,
+        onStreamEnd,
+        lines,
+        encoding,
+        stripFinalNewline: stripFinalNewlineValue,
+        allMixed
+      });
+      const [output] = await Promise.all([
+        getStreamContents2({
+          stream: stream4,
+          iterable,
+          fdNumber,
+          encoding,
+          maxBuffer,
+          lines
+        }),
+        logPromise
+      ]);
+      return output;
+    };
+    logOutputAsync = async ({ stream: stream4, onStreamEnd, fdNumber, encoding, allMixed, verboseInfo, streamInfo: { fileDescriptors } }) => {
+      if (!shouldLogOutput({
+        stdioItems: fileDescriptors[fdNumber]?.stdioItems,
+        encoding,
+        verboseInfo,
+        fdNumber
+      })) {
+        return;
+      }
+      const linesIterable = iterateForResult({
+        stream: stream4,
+        onStreamEnd,
+        lines: true,
+        encoding,
+        stripFinalNewline: true,
+        allMixed
+      });
+      await logLines(linesIterable, stream4, fdNumber, verboseInfo);
+    };
+    resumeStream = async (stream4) => {
+      await (0, import_promises9.setImmediate)();
+      if (stream4.readableFlowing === null) {
+        stream4.resume();
+      }
+    };
+    getStreamContents2 = async ({ stream: stream4, stream: { readableObjectMode }, iterable, fdNumber, encoding, maxBuffer, lines }) => {
+      try {
+        if (readableObjectMode || lines) {
+          return await getStreamAsArray(iterable, { maxBuffer });
+        }
+        if (encoding === "buffer") {
+          return new Uint8Array(await getStreamAsArrayBuffer(iterable, { maxBuffer }));
+        }
+        return await getStreamAsString(iterable, { maxBuffer });
+      } catch (error4) {
+        return handleBufferedData(handleMaxBuffer({
+          error: error4,
+          stream: stream4,
+          readableObjectMode,
+          lines,
+          encoding,
+          fdNumber
+        }));
+      }
+    };
+    getBufferedData = async (streamPromise) => {
+      try {
+        return await streamPromise;
+      } catch (error4) {
+        return handleBufferedData(error4);
+      }
+    };
+    handleBufferedData = ({ bufferedData }) => isArrayBuffer(bufferedData) ? new Uint8Array(bufferedData) : bufferedData;
+  }
+});
+
+// node_modules/execa/lib/resolve/wait-stream.js
+var import_promises10, waitForStream, handleStdinDestroy, spyOnStdinDestroy, setStdinCleanedUp, handleStreamError, shouldIgnoreStreamError, isInputFileDescriptor, isStreamAbort, isStreamEpipe;
+var init_wait_stream = __esm({
+  "node_modules/execa/lib/resolve/wait-stream.js"() {
+    import_promises10 = require("node:stream/promises");
+    waitForStream = async (stream4, fdNumber, streamInfo, { isSameDirection, stopOnExit = false } = {}) => {
+      const state4 = handleStdinDestroy(stream4, streamInfo);
+      const abortController = new AbortController();
+      try {
+        await Promise.race([
+          ...stopOnExit ? [streamInfo.exitPromise] : [],
+          (0, import_promises10.finished)(stream4, { cleanup: true, signal: abortController.signal })
+        ]);
+      } catch (error4) {
+        if (!state4.stdinCleanedUp) {
+          handleStreamError(error4, fdNumber, streamInfo, isSameDirection);
+        }
+      } finally {
+        abortController.abort();
+      }
+    };
+    handleStdinDestroy = (stream4, { originalStreams: [originalStdin], subprocess }) => {
+      const state4 = { stdinCleanedUp: false };
+      if (stream4 === originalStdin) {
+        spyOnStdinDestroy(stream4, subprocess, state4);
+      }
+      return state4;
+    };
+    spyOnStdinDestroy = (subprocessStdin, subprocess, state4) => {
+      const { _destroy } = subprocessStdin;
+      subprocessStdin._destroy = (...destroyArguments) => {
+        setStdinCleanedUp(subprocess, state4);
+        _destroy.call(subprocessStdin, ...destroyArguments);
+      };
+    };
+    setStdinCleanedUp = ({ exitCode, signalCode }, state4) => {
+      if (exitCode !== null || signalCode !== null) {
+        state4.stdinCleanedUp = true;
+      }
+    };
+    handleStreamError = (error4, fdNumber, streamInfo, isSameDirection) => {
+      if (!shouldIgnoreStreamError(error4, fdNumber, streamInfo, isSameDirection)) {
+        throw error4;
+      }
+    };
+    shouldIgnoreStreamError = (error4, fdNumber, streamInfo, isSameDirection = true) => {
+      if (streamInfo.propagating) {
+        return isStreamEpipe(error4) || isStreamAbort(error4);
+      }
+      streamInfo.propagating = true;
+      return isInputFileDescriptor(streamInfo, fdNumber) === isSameDirection ? isStreamEpipe(error4) : isStreamAbort(error4);
+    };
+    isInputFileDescriptor = ({ fileDescriptors }, fdNumber) => fdNumber !== "all" && fileDescriptors[fdNumber].direction === "input";
+    isStreamAbort = (error4) => error4?.code === "ERR_STREAM_PREMATURE_CLOSE";
+    isStreamEpipe = (error4) => error4?.code === "EPIPE";
+  }
+});
+
+// node_modules/execa/lib/resolve/stdio.js
+var waitForStdioStreams, waitForSubprocessStream;
+var init_stdio = __esm({
+  "node_modules/execa/lib/resolve/stdio.js"() {
+    init_contents2();
+    init_wait_stream();
+    waitForStdioStreams = ({ subprocess, encoding, buffer, maxBuffer, lines, stripFinalNewline: stripFinalNewline3, verboseInfo, streamInfo }) => subprocess.stdio.map((stream4, fdNumber) => waitForSubprocessStream({
+      stream: stream4,
+      fdNumber,
+      encoding,
+      buffer: buffer[fdNumber],
+      maxBuffer: maxBuffer[fdNumber],
+      lines: lines[fdNumber],
+      allMixed: false,
+      stripFinalNewline: stripFinalNewline3,
+      verboseInfo,
+      streamInfo
+    }));
+    waitForSubprocessStream = async ({ stream: stream4, fdNumber, encoding, buffer, maxBuffer, lines, allMixed, stripFinalNewline: stripFinalNewline3, verboseInfo, streamInfo }) => {
+      if (!stream4) {
+        return;
+      }
+      const onStreamEnd = waitForStream(stream4, fdNumber, streamInfo);
+      if (isInputFileDescriptor(streamInfo, fdNumber)) {
+        await onStreamEnd;
+        return;
+      }
+      const [output] = await Promise.all([
+        getStreamOutput({
+          stream: stream4,
+          onStreamEnd,
+          fdNumber,
+          encoding,
+          buffer,
+          maxBuffer,
+          lines,
+          allMixed,
+          stripFinalNewline: stripFinalNewline3,
+          verboseInfo,
+          streamInfo
+        }),
+        onStreamEnd
+      ]);
+      return output;
+    };
+  }
+});
+
+// node_modules/execa/lib/resolve/all-async.js
+var makeAllStream, waitForAllStream, getAllStream, getAllMixed;
+var init_all_async = __esm({
+  "node_modules/execa/lib/resolve/all-async.js"() {
+    init_merge_streams();
+    init_stdio();
+    makeAllStream = ({ stdout, stderr }, { all: all3 }) => all3 && (stdout || stderr) ? mergeStreams([stdout, stderr].filter(Boolean)) : void 0;
+    waitForAllStream = ({ subprocess, encoding, buffer, maxBuffer, lines, stripFinalNewline: stripFinalNewline3, verboseInfo, streamInfo }) => waitForSubprocessStream({
+      ...getAllStream(subprocess, buffer),
+      fdNumber: "all",
+      encoding,
+      maxBuffer: maxBuffer[1] + maxBuffer[2],
+      lines: lines[1] || lines[2],
+      allMixed: getAllMixed(subprocess),
+      stripFinalNewline: stripFinalNewline3,
+      verboseInfo,
+      streamInfo
+    });
+    getAllStream = ({ stdout, stderr, all: all3 }, [, bufferStdout, bufferStderr]) => {
+      const buffer = bufferStdout || bufferStderr;
+      if (!buffer) {
+        return { stream: all3, buffer };
+      }
+      if (!bufferStdout) {
+        return { stream: stderr, buffer };
+      }
+      if (!bufferStderr) {
+        return { stream: stdout, buffer };
+      }
+      return { stream: all3, buffer };
+    };
+    getAllMixed = ({ all: all3, stdout, stderr }) => all3 && stdout && stderr && stdout.readableObjectMode !== stderr.readableObjectMode;
+  }
+});
+
+// node_modules/execa/lib/verbose/ipc.js
+var shouldLogIpc, logIpcOutput;
+var init_ipc = __esm({
+  "node_modules/execa/lib/verbose/ipc.js"() {
+    init_log();
+    init_values();
+    shouldLogIpc = (verboseInfo) => isFullVerbose(verboseInfo, "ipc");
+    logIpcOutput = (message, verboseInfo) => {
+      const verboseMessage = serializeVerboseMessage(message);
+      verboseLog({
+        type: "ipc",
+        verboseMessage,
+        fdNumber: "ipc",
+        verboseInfo
+      });
+    };
+  }
+});
+
+// node_modules/execa/lib/ipc/buffer-messages.js
+var waitForIpcOutput, getBufferedIpcOutput;
+var init_buffer_messages = __esm({
+  "node_modules/execa/lib/ipc/buffer-messages.js"() {
+    init_max_buffer();
+    init_ipc();
+    init_specific();
+    init_get_each();
+    waitForIpcOutput = async ({
+      subprocess,
+      buffer: bufferArray,
+      maxBuffer: maxBufferArray,
+      ipc,
+      ipcOutput,
+      verboseInfo
+    }) => {
+      if (!ipc) {
+        return ipcOutput;
+      }
+      const isVerbose2 = shouldLogIpc(verboseInfo);
+      const buffer = getFdSpecificValue(bufferArray, "ipc");
+      const maxBuffer = getFdSpecificValue(maxBufferArray, "ipc");
+      for await (const message of loopOnMessages({
+        anyProcess: subprocess,
+        channel: subprocess.channel,
+        isSubprocess: false,
+        ipc,
+        shouldAwait: false,
+        reference: true
+      })) {
+        if (buffer) {
+          checkIpcMaxBuffer(subprocess, ipcOutput, maxBuffer);
+          ipcOutput.push(message);
+        }
+        if (isVerbose2) {
+          logIpcOutput(message, verboseInfo);
+        }
+      }
+      return ipcOutput;
+    };
+    getBufferedIpcOutput = async (ipcOutputPromise, ipcOutput) => {
+      await Promise.allSettled([ipcOutputPromise]);
+      return ipcOutput;
+    };
+  }
+});
+
+// node_modules/execa/lib/resolve/wait-subprocess.js
+var import_node_events13, waitForSubprocessResult, waitForOriginalStreams, waitForCustomStreamsEnd, throwOnSubprocessError;
+var init_wait_subprocess = __esm({
+  "node_modules/execa/lib/resolve/wait-subprocess.js"() {
+    import_node_events13 = require("node:events");
+    init_is_stream2();
+    init_timeout();
+    init_cancel();
+    init_graceful2();
+    init_standard_stream();
+    init_type();
+    init_contents2();
+    init_buffer_messages();
+    init_ipc_input();
+    init_all_async();
+    init_stdio();
+    init_exit_async();
+    init_wait_stream();
+    waitForSubprocessResult = async ({
+      subprocess,
+      options: {
+        encoding,
+        buffer,
+        maxBuffer,
+        lines,
+        timeoutDuration: timeout2,
+        cancelSignal,
+        gracefulCancel,
+        forceKillAfterDelay,
+        stripFinalNewline: stripFinalNewline3,
+        ipc,
+        ipcInput
+      },
+      context: context5,
+      verboseInfo,
+      fileDescriptors,
+      originalStreams,
+      onInternalError,
+      controller
+    }) => {
+      const exitPromise = waitForExit(subprocess, context5);
+      const streamInfo = {
+        originalStreams,
+        fileDescriptors,
+        subprocess,
+        exitPromise,
+        propagating: false
+      };
+      const stdioPromises = waitForStdioStreams({
+        subprocess,
+        encoding,
+        buffer,
+        maxBuffer,
+        lines,
+        stripFinalNewline: stripFinalNewline3,
+        verboseInfo,
+        streamInfo
+      });
+      const allPromise = waitForAllStream({
+        subprocess,
+        encoding,
+        buffer,
+        maxBuffer,
+        lines,
+        stripFinalNewline: stripFinalNewline3,
+        verboseInfo,
+        streamInfo
+      });
+      const ipcOutput = [];
+      const ipcOutputPromise = waitForIpcOutput({
+        subprocess,
+        buffer,
+        maxBuffer,
+        ipc,
+        ipcOutput,
+        verboseInfo
+      });
+      const originalPromises = waitForOriginalStreams(originalStreams, subprocess, streamInfo);
+      const customStreamsEndPromises = waitForCustomStreamsEnd(fileDescriptors, streamInfo);
+      try {
+        return await Promise.race([
+          Promise.all([
+            {},
+            waitForSuccessfulExit(exitPromise),
+            Promise.all(stdioPromises),
+            allPromise,
+            ipcOutputPromise,
+            sendIpcInput(subprocess, ipcInput),
+            ...originalPromises,
+            ...customStreamsEndPromises
+          ]),
+          onInternalError,
+          throwOnSubprocessError(subprocess, controller),
+          ...throwOnTimeout(subprocess, timeout2, context5, controller),
+          ...throwOnCancel({
+            subprocess,
+            cancelSignal,
+            gracefulCancel,
+            context: context5,
+            controller
+          }),
+          ...throwOnGracefulCancel({
+            subprocess,
+            cancelSignal,
+            gracefulCancel,
+            forceKillAfterDelay,
+            context: context5,
+            controller
+          })
+        ]);
+      } catch (error4) {
+        context5.terminationReason ??= "other";
+        return Promise.all([
+          { error: error4 },
+          exitPromise,
+          Promise.all(stdioPromises.map((stdioPromise) => getBufferedData(stdioPromise))),
+          getBufferedData(allPromise),
+          getBufferedIpcOutput(ipcOutputPromise, ipcOutput),
+          Promise.allSettled(originalPromises),
+          Promise.allSettled(customStreamsEndPromises)
+        ]);
+      }
+    };
+    waitForOriginalStreams = (originalStreams, subprocess, streamInfo) => originalStreams.map((stream4, fdNumber) => stream4 === subprocess.stdio[fdNumber] ? void 0 : waitForStream(stream4, fdNumber, streamInfo));
+    waitForCustomStreamsEnd = (fileDescriptors, streamInfo) => fileDescriptors.flatMap(({ stdioItems }, fdNumber) => stdioItems.filter(({ value, stream: stream4 = value }) => isStream2(stream4, { checkOpen: false }) && !isStandardStream(stream4)).map(({ type: type2, value, stream: stream4 = value }) => waitForStream(stream4, fdNumber, streamInfo, {
+      isSameDirection: TRANSFORM_TYPES.has(type2),
+      stopOnExit: type2 === "native"
+    })));
+    throwOnSubprocessError = async (subprocess, { signal }) => {
+      const [error4] = await (0, import_node_events13.once)(subprocess, "error", { signal });
+      throw error4;
+    };
+  }
+});
+
+// node_modules/execa/lib/convert/concurrent.js
+var initializeConcurrentStreams, addConcurrentStream, waitForConcurrentStreams;
+var init_concurrent = __esm({
+  "node_modules/execa/lib/convert/concurrent.js"() {
+    init_deferred();
+    initializeConcurrentStreams = () => ({
+      readableDestroy: /* @__PURE__ */ new WeakMap(),
+      writableFinal: /* @__PURE__ */ new WeakMap(),
+      writableDestroy: /* @__PURE__ */ new WeakMap()
+    });
+    addConcurrentStream = (concurrentStreams, stream4, waitName) => {
+      const weakMap = concurrentStreams[waitName];
+      if (!weakMap.has(stream4)) {
+        weakMap.set(stream4, []);
+      }
+      const promises3 = weakMap.get(stream4);
+      const promise2 = createDeferred();
+      promises3.push(promise2);
+      const resolve17 = promise2.resolve.bind(promise2);
+      return { resolve: resolve17, promises: promises3 };
+    };
+    waitForConcurrentStreams = async ({ resolve: resolve17, promises: promises3 }, subprocess) => {
+      resolve17();
+      const [isSubprocessExit] = await Promise.race([
+        Promise.allSettled([true, subprocess]),
+        Promise.all([false, ...promises3])
+      ]);
+      return !isSubprocessExit;
+    };
+  }
+});
+
+// node_modules/execa/lib/convert/shared.js
+var import_promises11, safeWaitForSubprocessStdin, safeWaitForSubprocessStdout, waitForSubprocessStdin, waitForSubprocessStdout, waitForSubprocess, destroyOtherStream;
+var init_shared = __esm({
+  "node_modules/execa/lib/convert/shared.js"() {
+    import_promises11 = require("node:stream/promises");
+    init_wait_stream();
+    safeWaitForSubprocessStdin = async (subprocessStdin) => {
+      if (subprocessStdin === void 0) {
+        return;
+      }
+      try {
+        await waitForSubprocessStdin(subprocessStdin);
+      } catch {
+      }
+    };
+    safeWaitForSubprocessStdout = async (subprocessStdout) => {
+      if (subprocessStdout === void 0) {
+        return;
+      }
+      try {
+        await waitForSubprocessStdout(subprocessStdout);
+      } catch {
+      }
+    };
+    waitForSubprocessStdin = async (subprocessStdin) => {
+      await (0, import_promises11.finished)(subprocessStdin, { cleanup: true, readable: false, writable: true });
+    };
+    waitForSubprocessStdout = async (subprocessStdout) => {
+      await (0, import_promises11.finished)(subprocessStdout, { cleanup: true, readable: true, writable: false });
+    };
+    waitForSubprocess = async (subprocess, error4) => {
+      await subprocess;
+      if (error4) {
+        throw error4;
+      }
+    };
+    destroyOtherStream = (stream4, isOpen, error4) => {
+      if (error4 && !isStreamAbort(error4)) {
+        stream4.destroy(error4);
+      } else if (isOpen) {
+        stream4.destroy();
+      }
+    };
+  }
+});
+
+// node_modules/execa/lib/convert/readable.js
+var import_node_stream6, import_node_util9, createReadable, getSubprocessStdout, getReadableOptions, getReadableMethods, onRead, onStdoutFinished, onReadableDestroy, destroyOtherReadable;
+var init_readable = __esm({
+  "node_modules/execa/lib/convert/readable.js"() {
+    import_node_stream6 = require("node:stream");
+    import_node_util9 = require("node:util");
+    init_encoding_option();
+    init_fd_options();
+    init_iterate();
+    init_deferred();
+    init_concurrent();
+    init_shared();
+    createReadable = ({ subprocess, concurrentStreams, encoding }, { from: from2, binary: binaryOption = true, preserveNewlines = true } = {}) => {
+      const binary3 = binaryOption || BINARY_ENCODINGS.has(encoding);
+      const { subprocessStdout, waitReadableDestroy } = getSubprocessStdout(subprocess, from2, concurrentStreams);
+      const { readableEncoding, readableObjectMode, readableHighWaterMark } = getReadableOptions(subprocessStdout, binary3);
+      const { read, onStdoutDataDone } = getReadableMethods({
+        subprocessStdout,
+        subprocess,
+        binary: binary3,
+        encoding,
+        preserveNewlines
+      });
+      const readable2 = new import_node_stream6.Readable({
+        read,
+        destroy: (0, import_node_util9.callbackify)(onReadableDestroy.bind(void 0, { subprocessStdout, subprocess, waitReadableDestroy })),
+        highWaterMark: readableHighWaterMark,
+        objectMode: readableObjectMode,
+        encoding: readableEncoding
+      });
+      onStdoutFinished({
+        subprocessStdout,
+        onStdoutDataDone,
+        readable: readable2,
+        subprocess
+      });
+      return readable2;
+    };
+    getSubprocessStdout = (subprocess, from2, concurrentStreams) => {
+      const subprocessStdout = getFromStream(subprocess, from2);
+      const waitReadableDestroy = addConcurrentStream(concurrentStreams, subprocessStdout, "readableDestroy");
+      return { subprocessStdout, waitReadableDestroy };
+    };
+    getReadableOptions = ({ readableEncoding, readableObjectMode, readableHighWaterMark }, binary3) => binary3 ? { readableEncoding, readableObjectMode, readableHighWaterMark } : { readableEncoding, readableObjectMode: true, readableHighWaterMark: DEFAULT_OBJECT_HIGH_WATER_MARK };
+    getReadableMethods = ({ subprocessStdout, subprocess, binary: binary3, encoding, preserveNewlines }) => {
+      const onStdoutDataDone = createDeferred();
+      const onStdoutData = iterateOnSubprocessStream({
+        subprocessStdout,
+        subprocess,
+        binary: binary3,
+        shouldEncode: !binary3,
+        encoding,
+        preserveNewlines
+      });
+      return {
+        read() {
+          onRead(this, onStdoutData, onStdoutDataDone);
+        },
+        onStdoutDataDone
+      };
+    };
+    onRead = async (readable2, onStdoutData, onStdoutDataDone) => {
+      try {
+        const { value, done } = await onStdoutData.next();
+        if (done) {
+          onStdoutDataDone.resolve();
+        } else {
+          readable2.push(value);
+        }
+      } catch {
+      }
+    };
+    onStdoutFinished = async ({ subprocessStdout, onStdoutDataDone, readable: readable2, subprocess, subprocessStdin }) => {
+      try {
+        await waitForSubprocessStdout(subprocessStdout);
+        await subprocess;
+        await safeWaitForSubprocessStdin(subprocessStdin);
+        await onStdoutDataDone;
+        if (readable2.readable) {
+          readable2.push(null);
+        }
+      } catch (error4) {
+        await safeWaitForSubprocessStdin(subprocessStdin);
+        destroyOtherReadable(readable2, error4);
+      }
+    };
+    onReadableDestroy = async ({ subprocessStdout, subprocess, waitReadableDestroy }, error4) => {
+      if (await waitForConcurrentStreams(waitReadableDestroy, subprocess)) {
+        destroyOtherReadable(subprocessStdout, error4);
+        await waitForSubprocess(subprocess, error4);
+      }
+    };
+    destroyOtherReadable = (stream4, error4) => {
+      destroyOtherStream(stream4, stream4.readable, error4);
+    };
+  }
+});
+
+// node_modules/execa/lib/convert/writable.js
+var import_node_stream7, import_node_util10, createWritable, getSubprocessStdin, getWritableMethods, onWrite, onWritableFinal, onStdinFinished, onWritableDestroy, destroyOtherWritable;
+var init_writable = __esm({
+  "node_modules/execa/lib/convert/writable.js"() {
+    import_node_stream7 = require("node:stream");
+    import_node_util10 = require("node:util");
+    init_fd_options();
+    init_concurrent();
+    init_shared();
+    createWritable = ({ subprocess, concurrentStreams }, { to } = {}) => {
+      const { subprocessStdin, waitWritableFinal, waitWritableDestroy } = getSubprocessStdin(subprocess, to, concurrentStreams);
+      const writable2 = new import_node_stream7.Writable({
+        ...getWritableMethods(subprocessStdin, subprocess, waitWritableFinal),
+        destroy: (0, import_node_util10.callbackify)(onWritableDestroy.bind(void 0, {
+          subprocessStdin,
+          subprocess,
+          waitWritableFinal,
+          waitWritableDestroy
+        })),
+        highWaterMark: subprocessStdin.writableHighWaterMark,
+        objectMode: subprocessStdin.writableObjectMode
+      });
+      onStdinFinished(subprocessStdin, writable2);
+      return writable2;
+    };
+    getSubprocessStdin = (subprocess, to, concurrentStreams) => {
+      const subprocessStdin = getToStream(subprocess, to);
+      const waitWritableFinal = addConcurrentStream(concurrentStreams, subprocessStdin, "writableFinal");
+      const waitWritableDestroy = addConcurrentStream(concurrentStreams, subprocessStdin, "writableDestroy");
+      return { subprocessStdin, waitWritableFinal, waitWritableDestroy };
+    };
+    getWritableMethods = (subprocessStdin, subprocess, waitWritableFinal) => ({
+      write: onWrite.bind(void 0, subprocessStdin),
+      final: (0, import_node_util10.callbackify)(onWritableFinal.bind(void 0, subprocessStdin, subprocess, waitWritableFinal))
+    });
+    onWrite = (subprocessStdin, chunk2, encoding, done) => {
+      if (subprocessStdin.write(chunk2, encoding)) {
+        done();
+      } else {
+        subprocessStdin.once("drain", done);
+      }
+    };
+    onWritableFinal = async (subprocessStdin, subprocess, waitWritableFinal) => {
+      if (await waitForConcurrentStreams(waitWritableFinal, subprocess)) {
+        if (subprocessStdin.writable) {
+          subprocessStdin.end();
+        }
+        await subprocess;
+      }
+    };
+    onStdinFinished = async (subprocessStdin, writable2, subprocessStdout) => {
+      try {
+        await waitForSubprocessStdin(subprocessStdin);
+        if (writable2.writable) {
+          writable2.end();
+        }
+      } catch (error4) {
+        await safeWaitForSubprocessStdout(subprocessStdout);
+        destroyOtherWritable(writable2, error4);
+      }
+    };
+    onWritableDestroy = async ({ subprocessStdin, subprocess, waitWritableFinal, waitWritableDestroy }, error4) => {
+      await waitForConcurrentStreams(waitWritableFinal, subprocess);
+      if (await waitForConcurrentStreams(waitWritableDestroy, subprocess)) {
+        destroyOtherWritable(subprocessStdin, error4);
+        await waitForSubprocess(subprocess, error4);
+      }
+    };
+    destroyOtherWritable = (stream4, error4) => {
+      destroyOtherStream(stream4, stream4.writable, error4);
+    };
+  }
+});
+
+// node_modules/execa/lib/convert/duplex.js
+var import_node_stream8, import_node_util11, createDuplex, onDuplexDestroy;
+var init_duplex = __esm({
+  "node_modules/execa/lib/convert/duplex.js"() {
+    import_node_stream8 = require("node:stream");
+    import_node_util11 = require("node:util");
+    init_encoding_option();
+    init_readable();
+    init_writable();
+    createDuplex = ({ subprocess, concurrentStreams, encoding }, { from: from2, to, binary: binaryOption = true, preserveNewlines = true } = {}) => {
+      const binary3 = binaryOption || BINARY_ENCODINGS.has(encoding);
+      const { subprocessStdout, waitReadableDestroy } = getSubprocessStdout(subprocess, from2, concurrentStreams);
+      const { subprocessStdin, waitWritableFinal, waitWritableDestroy } = getSubprocessStdin(subprocess, to, concurrentStreams);
+      const { readableEncoding, readableObjectMode, readableHighWaterMark } = getReadableOptions(subprocessStdout, binary3);
+      const { read, onStdoutDataDone } = getReadableMethods({
+        subprocessStdout,
+        subprocess,
+        binary: binary3,
+        encoding,
+        preserveNewlines
+      });
+      const duplex2 = new import_node_stream8.Duplex({
+        read,
+        ...getWritableMethods(subprocessStdin, subprocess, waitWritableFinal),
+        destroy: (0, import_node_util11.callbackify)(onDuplexDestroy.bind(void 0, {
+          subprocessStdout,
+          subprocessStdin,
+          subprocess,
+          waitReadableDestroy,
+          waitWritableFinal,
+          waitWritableDestroy
+        })),
+        readableHighWaterMark,
+        writableHighWaterMark: subprocessStdin.writableHighWaterMark,
+        readableObjectMode,
+        writableObjectMode: subprocessStdin.writableObjectMode,
+        encoding: readableEncoding
+      });
+      onStdoutFinished({
+        subprocessStdout,
+        onStdoutDataDone,
+        readable: duplex2,
+        subprocess,
+        subprocessStdin
+      });
+      onStdinFinished(subprocessStdin, duplex2, subprocessStdout);
+      return duplex2;
+    };
+    onDuplexDestroy = async ({ subprocessStdout, subprocessStdin, subprocess, waitReadableDestroy, waitWritableFinal, waitWritableDestroy }, error4) => {
+      await Promise.all([
+        onReadableDestroy({ subprocessStdout, subprocess, waitReadableDestroy }, error4),
+        onWritableDestroy({
+          subprocessStdin,
+          subprocess,
+          waitWritableFinal,
+          waitWritableDestroy
+        }, error4)
+      ]);
+    };
+  }
+});
+
+// node_modules/execa/lib/convert/iterable.js
+var createIterable, iterateOnStdoutData;
+var init_iterable = __esm({
+  "node_modules/execa/lib/convert/iterable.js"() {
+    init_encoding_option();
+    init_fd_options();
+    init_iterate();
+    createIterable = (subprocess, encoding, {
+      from: from2,
+      binary: binaryOption = false,
+      preserveNewlines = false
+    } = {}) => {
+      const binary3 = binaryOption || BINARY_ENCODINGS.has(encoding);
+      const subprocessStdout = getFromStream(subprocess, from2);
+      const onStdoutData = iterateOnSubprocessStream({
+        subprocessStdout,
+        subprocess,
+        binary: binary3,
+        shouldEncode: true,
+        encoding,
+        preserveNewlines
+      });
+      return iterateOnStdoutData(onStdoutData, subprocessStdout, subprocess);
+    };
+    iterateOnStdoutData = async function* (onStdoutData, subprocessStdout, subprocess) {
+      try {
+        yield* onStdoutData;
+      } finally {
+        if (subprocessStdout.readable) {
+          subprocessStdout.destroy();
+        }
+        await subprocess;
+      }
+    };
+  }
+});
+
+// node_modules/execa/lib/convert/add.js
+var addConvertedStreams;
+var init_add = __esm({
+  "node_modules/execa/lib/convert/add.js"() {
+    init_concurrent();
+    init_readable();
+    init_writable();
+    init_duplex();
+    init_iterable();
+    addConvertedStreams = (subprocess, { encoding }) => {
+      const concurrentStreams = initializeConcurrentStreams();
+      subprocess.readable = createReadable.bind(void 0, { subprocess, concurrentStreams, encoding });
+      subprocess.writable = createWritable.bind(void 0, { subprocess, concurrentStreams });
+      subprocess.duplex = createDuplex.bind(void 0, { subprocess, concurrentStreams, encoding });
+      subprocess.iterable = createIterable.bind(void 0, subprocess, encoding);
+      subprocess[Symbol.asyncIterator] = createIterable.bind(void 0, subprocess, encoding, {});
+    };
+  }
+});
+
+// node_modules/execa/lib/methods/promise.js
+var mergePromise, nativePromisePrototype, descriptors;
+var init_promise = __esm({
+  "node_modules/execa/lib/methods/promise.js"() {
+    mergePromise = (subprocess, promise2) => {
+      for (const [property2, descriptor] of descriptors) {
+        const value = descriptor.value.bind(promise2);
+        Reflect.defineProperty(subprocess, property2, { ...descriptor, value });
+      }
+    };
+    nativePromisePrototype = (async () => {
+    })().constructor.prototype;
+    descriptors = ["then", "catch", "finally"].map((property2) => [
+      property2,
+      Reflect.getOwnPropertyDescriptor(nativePromisePrototype, property2)
+    ]);
+  }
+});
+
+// node_modules/execa/lib/methods/main-async.js
+var import_node_events14, import_node_child_process5, execaCoreAsync, handleAsyncArguments, handleAsyncOptions, spawnSubprocessAsync, handlePromise, getAsyncResult;
+var init_main_async = __esm({
+  "node_modules/execa/lib/methods/main-async.js"() {
+    import_node_events14 = require("node:events");
+    import_node_child_process5 = require("node:child_process");
+    init_source();
+    init_command();
+    init_options();
+    init_fd_options();
+    init_shell();
+    init_methods();
+    init_result();
+    init_reject();
+    init_early_error();
+    init_handle_async();
+    init_strip_newline();
+    init_output_async();
+    init_kill();
+    init_cleanup();
+    init_setup();
+    init_all_async();
+    init_wait_subprocess();
+    init_add();
+    init_deferred();
+    init_promise();
+    execaCoreAsync = (rawFile, rawArguments, rawOptions, createNested) => {
+      const { file: file2, commandArguments, command: command2, escapedCommand, startTime, verboseInfo, options, fileDescriptors } = handleAsyncArguments(rawFile, rawArguments, rawOptions);
+      const { subprocess, promise: promise2 } = spawnSubprocessAsync({
+        file: file2,
+        commandArguments,
+        options,
+        startTime,
+        verboseInfo,
+        command: command2,
+        escapedCommand,
+        fileDescriptors
+      });
+      subprocess.pipe = pipeToSubprocess.bind(void 0, {
+        source: subprocess,
+        sourcePromise: promise2,
+        boundOptions: {},
+        createNested
+      });
+      mergePromise(subprocess, promise2);
+      SUBPROCESS_OPTIONS.set(subprocess, { options, fileDescriptors });
+      return subprocess;
+    };
+    handleAsyncArguments = (rawFile, rawArguments, rawOptions) => {
+      const { command: command2, escapedCommand, startTime, verboseInfo } = handleCommand(rawFile, rawArguments, rawOptions);
+      const { file: file2, commandArguments, options: normalizedOptions } = normalizeOptions(rawFile, rawArguments, rawOptions);
+      const options = handleAsyncOptions(normalizedOptions);
+      const fileDescriptors = handleStdioAsync(options, verboseInfo);
+      return {
+        file: file2,
+        commandArguments,
+        command: command2,
+        escapedCommand,
+        startTime,
+        verboseInfo,
+        options,
+        fileDescriptors
+      };
+    };
+    handleAsyncOptions = ({ timeout: timeout2, signal, ...options }) => {
+      if (signal !== void 0) {
+        throw new TypeError('The "signal" option has been renamed to "cancelSignal" instead.');
+      }
+      return { ...options, timeoutDuration: timeout2 };
+    };
+    spawnSubprocessAsync = ({ file: file2, commandArguments, options, startTime, verboseInfo, command: command2, escapedCommand, fileDescriptors }) => {
+      let subprocess;
+      try {
+        subprocess = (0, import_node_child_process5.spawn)(...concatenateShell(file2, commandArguments, options));
+      } catch (error4) {
+        return handleEarlyError({
+          error: error4,
+          command: command2,
+          escapedCommand,
+          fileDescriptors,
+          options,
+          startTime,
+          verboseInfo
+        });
+      }
+      const controller = new AbortController();
+      (0, import_node_events14.setMaxListeners)(Number.POSITIVE_INFINITY, controller.signal);
+      const originalStreams = [...subprocess.stdio];
+      pipeOutputAsync(subprocess, fileDescriptors, controller);
+      cleanupOnExit(subprocess, options, controller);
+      const context5 = {};
+      const onInternalError = createDeferred();
+      subprocess.kill = subprocessKill.bind(void 0, {
+        kill: subprocess.kill.bind(subprocess),
+        options,
+        onInternalError,
+        context: context5,
+        controller
+      });
+      subprocess.all = makeAllStream(subprocess, options);
+      addConvertedStreams(subprocess, options);
+      addIpcMethods(subprocess, options);
+      const promise2 = handlePromise({
+        subprocess,
+        options,
+        startTime,
+        verboseInfo,
+        fileDescriptors,
+        originalStreams,
+        command: command2,
+        escapedCommand,
+        context: context5,
+        onInternalError,
+        controller
+      });
+      return { subprocess, promise: promise2 };
+    };
+    handlePromise = async ({ subprocess, options, startTime, verboseInfo, fileDescriptors, originalStreams, command: command2, escapedCommand, context: context5, onInternalError, controller }) => {
+      const [
+        errorInfo,
+        [exitCode, signal],
+        stdioResults,
+        allResult,
+        ipcOutput
+      ] = await waitForSubprocessResult({
+        subprocess,
+        options,
+        context: context5,
+        verboseInfo,
+        fileDescriptors,
+        originalStreams,
+        onInternalError,
+        controller
+      });
+      controller.abort();
+      onInternalError.resolve();
+      const stdio = stdioResults.map((stdioResult, fdNumber) => stripNewline(stdioResult, options, fdNumber));
+      const all3 = stripNewline(allResult, options, "all");
+      const result2 = getAsyncResult({
+        errorInfo,
+        exitCode,
+        signal,
+        stdio,
+        all: all3,
+        ipcOutput,
+        context: context5,
+        options,
+        command: command2,
+        escapedCommand,
+        startTime
+      });
+      return handleResult(result2, verboseInfo, options);
+    };
+    getAsyncResult = ({ errorInfo, exitCode, signal, stdio, all: all3, ipcOutput, context: context5, options, command: command2, escapedCommand, startTime }) => "error" in errorInfo ? makeError({
+      error: errorInfo.error,
+      command: command2,
+      escapedCommand,
+      timedOut: context5.terminationReason === "timeout",
+      isCanceled: context5.terminationReason === "cancel" || context5.terminationReason === "gracefulCancel",
+      isGracefullyCanceled: context5.terminationReason === "gracefulCancel",
+      isMaxBuffer: errorInfo.error instanceof MaxBufferError,
+      isForcefullyTerminated: context5.isForcefullyTerminated,
+      exitCode,
+      signal,
+      stdio,
+      all: all3,
+      ipcOutput,
+      options,
+      startTime,
+      isSync: false
+    }) : makeSuccessResult({
+      command: command2,
+      escapedCommand,
+      stdio,
+      all: all3,
+      ipcOutput,
+      options,
+      startTime
+    });
+  }
+});
+
+// node_modules/execa/lib/methods/bind.js
+var mergeOptions, mergeOption, DEEP_OPTIONS;
+var init_bind = __esm({
+  "node_modules/execa/lib/methods/bind.js"() {
+    init_is_plain_obj();
+    init_specific();
+    mergeOptions = (boundOptions, options) => {
+      const newOptions = Object.fromEntries(
+        Object.entries(options).map(([optionName, optionValue]) => [
+          optionName,
+          mergeOption(optionName, boundOptions[optionName], optionValue)
+        ])
+      );
+      return { ...boundOptions, ...newOptions };
+    };
+    mergeOption = (optionName, boundOptionValue, optionValue) => {
+      if (DEEP_OPTIONS.has(optionName) && isPlainObject(boundOptionValue) && isPlainObject(optionValue)) {
+        return { ...boundOptionValue, ...optionValue };
+      }
+      return optionValue;
+    };
+    DEEP_OPTIONS = /* @__PURE__ */ new Set(["env", ...FD_SPECIFIC_OPTIONS]);
+  }
+});
+
+// node_modules/execa/lib/methods/create.js
+var createExeca, callBoundExeca, parseArguments;
+var init_create = __esm({
+  "node_modules/execa/lib/methods/create.js"() {
+    init_is_plain_obj();
+    init_parameters();
+    init_template();
+    init_main_sync();
+    init_main_async();
+    init_bind();
+    createExeca = (mapArguments, boundOptions, deepOptions, setBoundExeca) => {
+      const createNested = (mapArguments2, boundOptions2, setBoundExeca2) => createExeca(mapArguments2, boundOptions2, deepOptions, setBoundExeca2);
+      const boundExeca = (...execaArguments) => callBoundExeca({
+        mapArguments,
+        deepOptions,
+        boundOptions,
+        setBoundExeca,
+        createNested
+      }, ...execaArguments);
+      if (setBoundExeca !== void 0) {
+        setBoundExeca(boundExeca, createNested, boundOptions);
+      }
+      return boundExeca;
+    };
+    callBoundExeca = ({ mapArguments, deepOptions = {}, boundOptions = {}, setBoundExeca, createNested }, firstArgument, ...nextArguments) => {
+      if (isPlainObject(firstArgument)) {
+        return createNested(mapArguments, mergeOptions(boundOptions, firstArgument), setBoundExeca);
+      }
+      const { file: file2, commandArguments, options, isSync } = parseArguments({
+        mapArguments,
+        firstArgument,
+        nextArguments,
+        deepOptions,
+        boundOptions
+      });
+      return isSync ? execaCoreSync(file2, commandArguments, options) : execaCoreAsync(file2, commandArguments, options, createNested);
+    };
+    parseArguments = ({ mapArguments, firstArgument, nextArguments, deepOptions, boundOptions }) => {
+      const callArguments = isTemplateString(firstArgument) ? parseTemplates(firstArgument, nextArguments) : [firstArgument, ...nextArguments];
+      const [initialFile, initialArguments, initialOptions] = normalizeParameters(...callArguments);
+      const mergedOptions = mergeOptions(mergeOptions(deepOptions, boundOptions), initialOptions);
+      const {
+        file: file2 = initialFile,
+        commandArguments = initialArguments,
+        options = mergedOptions,
+        isSync = false
+      } = mapArguments({ file: initialFile, commandArguments: initialArguments, options: mergedOptions });
+      return {
+        file: file2,
+        commandArguments,
+        options,
+        isSync
+      };
+    };
+  }
+});
+
+// node_modules/execa/lib/methods/command.js
+var mapCommandAsync, mapCommandSync, parseCommand, parseCommandString, SPACES_REGEXP;
+var init_command2 = __esm({
+  "node_modules/execa/lib/methods/command.js"() {
+    mapCommandAsync = ({ file: file2, commandArguments }) => parseCommand(file2, commandArguments);
+    mapCommandSync = ({ file: file2, commandArguments }) => ({ ...parseCommand(file2, commandArguments), isSync: true });
+    parseCommand = (command2, unusedArguments) => {
+      if (unusedArguments.length > 0) {
+        throw new TypeError(`The command and its arguments must be passed as a single string: ${command2} ${unusedArguments}.`);
+      }
+      const [file2, ...commandArguments] = parseCommandString(command2);
+      return { file: file2, commandArguments };
+    };
+    parseCommandString = (command2) => {
+      if (typeof command2 !== "string") {
+        throw new TypeError(`The command must be a string: ${String(command2)}.`);
+      }
+      const trimmedCommand = command2.trim();
+      if (trimmedCommand === "") {
+        return [];
+      }
+      const tokens = [];
+      for (const token of trimmedCommand.split(SPACES_REGEXP)) {
+        const previousToken = tokens.at(-1);
+        if (previousToken && previousToken.endsWith("\\")) {
+          tokens[tokens.length - 1] = `${previousToken.slice(0, -1)} ${token}`;
+        } else {
+          tokens.push(token);
+        }
+      }
+      return tokens;
+    };
+    SPACES_REGEXP = / +/g;
+  }
+});
+
+// node_modules/execa/lib/methods/script.js
+var setScriptSync, mapScriptAsync, mapScriptSync, getScriptOptions, getScriptStdinOption, deepScriptOptions;
+var init_script = __esm({
+  "node_modules/execa/lib/methods/script.js"() {
+    setScriptSync = (boundExeca, createNested, boundOptions) => {
+      boundExeca.sync = createNested(mapScriptSync, boundOptions);
+      boundExeca.s = boundExeca.sync;
+    };
+    mapScriptAsync = ({ options }) => getScriptOptions(options);
+    mapScriptSync = ({ options }) => ({ ...getScriptOptions(options), isSync: true });
+    getScriptOptions = (options) => ({ options: { ...getScriptStdinOption(options), ...options } });
+    getScriptStdinOption = ({ input, inputFile, stdio }) => input === void 0 && inputFile === void 0 && stdio === void 0 ? { stdin: "inherit" } : {};
+    deepScriptOptions = { preferLocal: true };
+  }
+});
+
+// node_modules/execa/index.js
+var execa, execaSync, execaCommand, execaCommandSync, execaNode, $, sendMessage2, getOneMessage2, getEachMessage2, getCancelSignal2;
+var init_execa = __esm({
+  "node_modules/execa/index.js"() {
+    init_create();
+    init_command2();
+    init_node2();
+    init_script();
+    init_methods();
+    execa = createExeca(() => ({}));
+    execaSync = createExeca(() => ({ isSync: true }));
+    execaCommand = createExeca(mapCommandAsync);
+    execaCommandSync = createExeca(mapCommandSync);
+    execaNode = createExeca(mapNode);
+    $ = createExeca(mapScriptAsync, {}, deepScriptOptions, setScriptSync);
+    ({
+      sendMessage: sendMessage2,
+      getOneMessage: getOneMessage2,
+      getEachMessage: getEachMessage2,
+      getCancelSignal: getCancelSignal2
+    } = getIpcExport());
+  }
+});
+
+// src/utils/git.ts
+async function checkGitRepo(cwd) {
+  try {
+    await execAsync("git rev-parse --git-dir", { cwd });
+    return true;
+  } catch (_error) {
+    return false;
+  }
+}
+async function checkGitInstalled() {
+  try {
+    await execAsync("git --version");
+    return true;
+  } catch (_error) {
+    return false;
+  }
+}
+async function checkGitRepoHasCommits(cwd) {
+  try {
+    await execAsync("git rev-parse HEAD", { cwd });
+    return true;
+  } catch (_error) {
+    return false;
+  }
+}
+async function getCommitInfo(hash3, cwd) {
+  try {
+    const isInstalled = await checkGitInstalled();
+    if (!isInstalled) {
+      return "Git is not installed";
+    }
+    const isRepo = await checkGitRepo(cwd);
+    if (!isRepo) {
+      return "Not a git repository";
+    }
+    if (!await checkGitRepoHasCommits(cwd)) {
+      return "Repository has no commits yet";
+    }
+    const { stdout: info2 } = await execAsync(`git show --format="%H%n%h%n%s%n%an%n%ad%n%b" --no-patch ${hash3}`, {
+      cwd
+    });
+    const [fullHash, shortHash, subject, author, date8, body2] = info2.trim().split("\n");
+    const { stdout: stats } = await execAsync(`git show --stat --format="" ${hash3}`, { cwd });
+    const { stdout: diff2 } = await execAsync(`git show --format="" ${hash3}`, { cwd });
+    const summary = [
+      `Commit: ${shortHash} (${fullHash})`,
+      `Author: ${author}`,
+      `Date: ${date8}`,
+      `
+Message: ${subject}`,
+      body2 ? `
+Description:
+${body2}` : "",
+      "\nFiles Changed:",
+      stats.trim(),
+      "\nFull Changes:"
+    ].join("\n");
+    const output = summary + "\n\n" + diff2.trim();
+    return truncateOutput(output);
+  } catch (error4) {
+    Logger.error("Error getting commit info:", error4);
+    return `Failed to get commit info: ${error4 instanceof Error ? error4.message : String(error4)}`;
+  }
+}
+async function getWorkingState(cwd) {
+  try {
+    const isInstalled = await checkGitInstalled();
+    if (!isInstalled) {
+      return "Git is not installed";
+    }
+    const isRepo = await checkGitRepo(cwd);
+    if (!isRepo) {
+      return "Not a git repository";
+    }
+    const { stdout: status } = await execAsync("git status --short", { cwd });
+    if (!status.trim()) {
+      return "No changes in working directory";
+    }
+    let diff2 = "";
+    if (await checkGitRepoHasCommits(cwd)) {
+      const { stdout: diffOutput } = await execAsync("git diff HEAD", { cwd });
+      diff2 = diffOutput;
+    } else {
+      return `Working directory changes (new repository):
+
+${status}`;
+    }
+    const output = `Working directory changes:
+
+${status}
+
+${diff2}`.trim();
+    return truncateOutput(output);
+  } catch (error4) {
+    Logger.error("Error getting working state:", error4);
+    return `Failed to get working state: ${error4 instanceof Error ? error4.message : String(error4)}`;
+  }
+}
+async function getGitRemoteUrls(cwd) {
+  try {
+    const isInstalled = await checkGitInstalled();
+    if (!isInstalled) {
+      return [];
+    }
+    const isRepo = await checkGitRepo(cwd);
+    if (!isRepo) {
+      return [];
+    }
+    const { stdout } = await execAsync("git remote -v", { cwd });
+    if (!stdout.trim()) {
+      return [];
+    }
+    const remotes = stdout.trim().split("\n").filter((line) => line.includes("(fetch)")).map((line) => {
+      const match = line.match(/^(\S+)\s+(\S+)\s+\(fetch\)$/);
+      return match ? { name: match[1], url: match[2] } : null;
+    }).filter((remote) => remote !== null);
+    return remotes.map((remote) => `${remote.name}: ${remote.url}`);
+  } catch (error4) {
+    Logger.error("Error getting git remotes:", error4);
+    return [];
+  }
+}
+async function getLatestGitCommitHash(cwd) {
+  try {
+    const isInstalled = await checkGitInstalled();
+    if (!isInstalled) {
+      return null;
+    }
+    const isRepo = await checkGitRepo(cwd);
+    if (!isRepo) {
+      return null;
+    }
+    const { stdout } = await execAsync("git rev-parse HEAD", { cwd });
+    return stdout.trim() || null;
+  } catch (error4) {
+    Logger.error("Error getting latest git commit hash:", error4);
+    return null;
+  }
+}
+function truncateOutput(content) {
+  if (!GIT_OUTPUT_LINE_LIMIT) {
+    return content;
+  }
+  const lines = content.split("\n");
+  if (lines.length <= GIT_OUTPUT_LINE_LIMIT) {
+    return content;
+  }
+  const beforeLimit = Math.floor(GIT_OUTPUT_LINE_LIMIT * 0.2);
+  const afterLimit = GIT_OUTPUT_LINE_LIMIT - beforeLimit;
+  return [
+    ...lines.slice(0, beforeLimit),
+    `
+[...${lines.length - GIT_OUTPUT_LINE_LIMIT} lines omitted...]
+`,
+    ...lines.slice(-afterLimit)
+  ].join("\n");
+}
+async function isGitRepository(dirPath) {
+  return await checkGitRepo(dirPath);
+}
+var import_child_process, import_util, execAsync, GIT_OUTPUT_LINE_LIMIT;
+var init_git = __esm({
+  "src/utils/git.ts"() {
+    import_child_process = require("child_process");
+    import_util = require("util");
+    init_Logger();
+    execAsync = (0, import_util.promisify)(import_child_process.exec);
+    GIT_OUTPUT_LINE_LIMIT = 500;
+  }
+});
+
+// src/core/workspace/WorkspaceRootManager.ts
+var path8, WorkspaceRootManager;
+var init_WorkspaceRootManager = __esm({
+  "src/core/workspace/WorkspaceRootManager.ts"() {
+    init_types();
+    init_execa();
+    path8 = __toESM(require("path"));
+    init_git();
+    WorkspaceRootManager = class _WorkspaceRootManager {
+      constructor(roots = [], primaryIndex = 0) {
+        this.roots = [];
+        this.primaryIndex = 0;
+        this.roots = roots;
+        this.primaryIndex = Math.min(primaryIndex, Math.max(0, roots.length - 1));
+      }
+      /**
+       * Initialize from a single cwd for backward compatibility
+       */
+      static async fromLegacyCwd(cwd) {
+        const vcs = await _WorkspaceRootManager.detectVcs(cwd);
+        const gitHash = vcs === "git" /* Git */ ? await getLatestGitCommitHash(cwd) : null;
+        const commitHash = gitHash === null ? void 0 : gitHash;
+        const root3 = {
+          path: cwd,
+          name: path8.basename(cwd),
+          vcs,
+          commitHash
+        };
+        return new _WorkspaceRootManager([root3], 0);
+      }
+      /**
+       * Detect version control system for a directory
+       */
+      static async detectVcs(dirPath) {
+        try {
+          await execa("git", ["rev-parse", "--git-dir"], { cwd: dirPath });
+          return "git" /* Git */;
+        } catch {
+        }
+        try {
+          await execa("hg", ["root"], { cwd: dirPath });
+          return "mercurial" /* Mercurial */;
+        } catch {
+        }
+        return "none" /* None */;
+      }
+      /**
+       * Get all workspace roots
+       */
+      getRoots() {
+        return [...this.roots];
+      }
+      /**
+       * Get the primary workspace root
+       */
+      getPrimaryRoot() {
+        return this.roots[this.primaryIndex];
+      }
+      /**
+       * Get the primary workspace root index
+       */
+      getPrimaryIndex() {
+        return this.primaryIndex;
+      }
+      /**
+       * Set the primary workspace root by index
+       */
+      setPrimaryIndex(index3) {
+        if (index3 >= 0 && index3 < this.roots.length) {
+          this.primaryIndex = index3;
+        }
+      }
+      /**
+       * Find the workspace root that contains the given absolute path
+       */
+      resolvePathToRoot(absolutePath) {
+        const sortedRoots = [...this.roots].sort((a8, b7) => b7.path.length - a8.path.length);
+        for (const root3 of sortedRoots) {
+          if (absolutePath.startsWith(root3.path)) {
+            return root3;
+          }
+        }
+        return void 0;
+      }
+      /**
+       * Find workspace root by name
+       */
+      getRootByName(name5) {
+        return this.roots.find((r8) => r8.name === name5);
+      }
+      /**
+       * Get workspace root by index
+       */
+      getRootByIndex(index3) {
+        return this.roots[index3];
+      }
+      /**
+       * Check if a path is within any workspace root
+       */
+      isPathInWorkspace(absolutePath) {
+        return this.resolvePathToRoot(absolutePath) !== void 0;
+      }
+      /**
+       * Get relative path from workspace root
+       */
+      getRelativePathFromRoot(absolutePath, root3) {
+        const targetRoot = root3 || this.resolvePathToRoot(absolutePath);
+        if (!targetRoot) {
+          return void 0;
+        }
+        return path8.relative(targetRoot.path, absolutePath);
+      }
+      /**
+       * Create workspace context for tool execution
+       */
+      createContext(currentRoot) {
+        return {
+          workspaceRoots: this.getRoots(),
+          primaryRoot: this.getPrimaryRoot(),
+          currentRoot: currentRoot || this.getPrimaryRoot()
+        };
+      }
+      /**
+       * Serialize for storage
+       */
+      toJSON() {
+        return {
+          roots: this.roots,
+          primaryIndex: this.primaryIndex
+        };
+      }
+      /**
+       * Deserialize from storage
+       */
+      static fromJSON(data3) {
+        return new _WorkspaceRootManager(data3.roots, data3.primaryIndex);
+      }
+      /**
+       * Get a summary string for display
+       */
+      getSummary() {
+        if (this.roots.length === 0) {
+          return "No workspace roots configured";
+        }
+        if (this.roots.length === 1) {
+          return `Single workspace: ${this.roots[0].name || this.roots[0].path}`;
+        }
+        const primary = this.getPrimaryRoot();
+        return `Multi-workspace (${this.roots.length} roots)
+Primary: ${primary?.name || primary?.path}
+Additional: ${this.roots.filter((_5, i10) => i10 !== this.primaryIndex).map((r8) => r8.name || path8.basename(r8.path)).join(", ")}`;
+      }
+      /**
+       * Check if this is a single-root workspace (for backward compatibility)
+       */
+      isSingleRoot() {
+        return this.roots.length === 1;
+      }
+      /**
+       * Get the single root if this is a single-root workspace
+       * Throws if multiple roots exist
+       */
+      getSingleRoot() {
+        if (this.roots.length !== 1) {
+          throw new Error(`Expected single root, but found ${this.roots.length} roots`);
+        }
+        return this.roots[0];
+      }
+      /**
+       * Update commit hashes for all Git repositories
+       */
+      async updateCommitHashes() {
+        for (const root3 of this.roots) {
+          if (root3.vcs === "git" /* Git */) {
+            const gitHash = await getLatestGitCommitHash(root3.path);
+            root3.commitHash = gitHash === null ? void 0 : gitHash;
+          }
+        }
+      }
+      /**
+       * Build workspaces JSON structure for environment details
+       */
+      async buildWorkspacesJson() {
+        const workspaces = {};
+        for (const root3 of this.roots) {
+          const hint = root3.name || path8.basename(root3.path);
+          const gitRemotes = await getGitRemoteUrls(root3.path);
+          const gitCommitHash = await getLatestGitCommitHash(root3.path);
+          workspaces[root3.path] = {
+            hint,
+            ...gitRemotes.length > 0 && { associatedRemoteUrls: gitRemotes },
+            ...gitCommitHash && { latestGitCommitHash: gitCommitHash }
+          };
+        }
+        if (Object.keys(workspaces).length === 0) {
+          return null;
+        }
+        return JSON.stringify({ workspaces }, null, 2);
+      }
+    };
+  }
+});
+
+// src/core/workspace/index.ts
+var init_workspace = __esm({
+  "src/core/workspace/index.ts"() {
+    init_parseWorkspaceInlinePath();
+    init_WorkspacePathAdapter();
+    init_WorkspaceResolver();
+    init_WorkspaceRootManager();
+  }
+});
+
 // src/hosts/host-provider-standalone.ts
 var _HostProvider, HostProvider;
 var init_host_provider_standalone = __esm({
@@ -102,7 +9336,7 @@ var init_host_provider_standalone = __esm({
           }),
           openClineSidebarPanel: async (_5) => ({}),
           saveOpenDocumentIfDirty: async (_5) => ({}),
-          getDiagnostics: async (_5) => ({ diagnostics: [] }),
+          getDiagnostics: async (_5) => ({ fileDiagnostics: [] }),
           openProblemsPanel: async (_5) => ({}),
           openInFileExplorerPanel: async (_5) => ({}),
           openTerminalPanel: async (_5) => ({}),
@@ -212,6 +9446,108 @@ var init_host_provider_standalone = __esm({
     _HostProvider.instance = null;
     _HostProvider.overriddenWorkspacePaths = null;
     HostProvider = _HostProvider;
+  }
+});
+
+// src/utils/path.ts
+function toPosixPath(p7) {
+  const isExtendedLengthPath = p7.startsWith("\\\\?\\");
+  if (isExtendedLengthPath) {
+    return p7;
+  }
+  return p7.replace(/\\/g, "/");
+}
+function arePathsEqual(path1, path210) {
+  if (!path1 && !path210) {
+    return true;
+  }
+  if (!path1 || !path210) {
+    return false;
+  }
+  path1 = normalizePath(path1);
+  path210 = normalizePath(path210);
+  if (process.platform === "win32") {
+    return path1.toLowerCase() === path210.toLowerCase();
+  }
+  return path1 === path210;
+}
+function normalizePath(p7) {
+  let normalized = path9.normalize(p7);
+  if (normalized.length > 1 && (normalized.endsWith("/") || normalized.endsWith("\\"))) {
+    normalized = normalized.slice(0, -1);
+  }
+  return normalized;
+}
+function getReadablePath(cwd, relPath) {
+  relPath = relPath || "";
+  const absolutePathResult = workspaceResolver.resolveWorkspacePath(cwd, relPath, "Utils.path.getReadablePath");
+  const absolutePath = typeof absolutePathResult === "string" ? absolutePathResult : absolutePathResult.absolutePath;
+  if (arePathsEqual(cwd, getDesktopDir())) {
+    return absolutePath.toPosix();
+  }
+  if (arePathsEqual(path9.normalize(absolutePath), path9.normalize(cwd))) {
+    const basenameResult = workspaceResolver.getBasename(absolutePath, "Utils.path.getReadablePath");
+    return basenameResult.toPosix();
+  }
+  const normalizedRelPath = path9.relative(cwd, absolutePath);
+  if (isLocatedInPath(cwd, absolutePath)) {
+    return normalizedRelPath.toPosix();
+  }
+  return absolutePath.toPosix();
+}
+async function getCwd(defaultCwd = "") {
+  const workspacePaths = await HostProvider.workspace.getWorkspacePaths({});
+  return workspacePaths.paths[0] || defaultCwd || process.cwd();
+}
+function getDesktopDir() {
+  const desktopResult = workspaceResolver.resolveWorkspacePath(import_os.default.homedir(), "Desktop", "Utils.path.getDesktopDir");
+  return typeof desktopResult === "string" ? desktopResult : desktopResult.absolutePath;
+}
+async function isLocatedInWorkspace(pathToCheck = "") {
+  const workspacePaths = (await HostProvider.workspace.getWorkspacePaths({})).paths;
+  for (const workspacePath of workspacePaths) {
+    const resolvedPathResult = workspaceResolver.resolveWorkspacePath(
+      workspacePath,
+      pathToCheck,
+      "Utils.path.isLocatedInWorkspace"
+    );
+    const resolvedPath2 = typeof resolvedPathResult === "string" ? resolvedPathResult : resolvedPathResult.absolutePath;
+    if (isLocatedInPath(workspacePath, resolvedPath2)) {
+      return true;
+    }
+  }
+  return false;
+}
+function isLocatedInPath(dirPath, pathToCheck) {
+  if (!dirPath || !pathToCheck) {
+    return false;
+  }
+  if (dirPath.startsWith("\\\\?\\") || pathToCheck.startsWith("\\\\?\\")) {
+    return pathToCheck.startsWith(dirPath);
+  }
+  const resolvedDirResult = workspaceResolver.resolveWorkspacePath(dirPath, "", "Utils.path.isLocatedInPath");
+  const resolvedDir = typeof resolvedDirResult === "string" ? resolvedDirResult : resolvedDirResult.absolutePath;
+  const resolvedCheckResult = workspaceResolver.resolveWorkspacePath(pathToCheck, "", "Utils.path.isLocatedInPath");
+  const resolvedCheck = typeof resolvedCheckResult === "string" ? resolvedCheckResult : resolvedCheckResult.absolutePath;
+  const relativePath = path9.relative(resolvedDir, resolvedCheck);
+  if (relativePath.startsWith("..")) {
+    return false;
+  }
+  if (path9.isAbsolute(relativePath)) {
+    return false;
+  }
+  return true;
+}
+var import_os, path9;
+var init_path = __esm({
+  "src/utils/path.ts"() {
+    init_workspace();
+    import_os = __toESM(require("os"));
+    path9 = __toESM(require("path"));
+    init_host_provider_standalone();
+    String.prototype.toPosix = function() {
+      return toPosixPath(this);
+    };
   }
 });
 
@@ -6195,12 +15531,12 @@ function readdirp(root3, options = {}) {
   options.root = root3;
   return new ReaddirpStream(options);
 }
-var import_promises, import_node_stream, import_node_path, EntryTypes, defaultOptions, RECURSIVE_ERROR_CODE, NORMAL_FLOW_ERRORS, ALL_TYPES, DIR_TYPES, FILE_TYPES, isNormalFlowError, wantBigintFsStats, emptyFn, normalizeFilter, ReaddirpStream;
+var import_promises12, import_node_stream9, import_node_path6, EntryTypes, defaultOptions, RECURSIVE_ERROR_CODE, NORMAL_FLOW_ERRORS, ALL_TYPES, DIR_TYPES, FILE_TYPES2, isNormalFlowError, wantBigintFsStats, emptyFn, normalizeFilter, ReaddirpStream;
 var init_esm = __esm({
   "node_modules/readdirp/esm/index.js"() {
-    import_promises = require("node:fs/promises");
-    import_node_stream = require("node:stream");
-    import_node_path = require("node:path");
+    import_promises12 = require("node:fs/promises");
+    import_node_stream9 = require("node:stream");
+    import_node_path6 = require("node:path");
     EntryTypes = {
       FILE_TYPE: "files",
       DIR_TYPE: "directories",
@@ -6231,7 +15567,7 @@ var init_esm = __esm({
       EntryTypes.EVERYTHING_TYPE,
       EntryTypes.FILE_DIR_TYPE
     ]);
-    FILE_TYPES = /* @__PURE__ */ new Set([
+    FILE_TYPES2 = /* @__PURE__ */ new Set([
       EntryTypes.EVERYTHING_TYPE,
       EntryTypes.FILE_DIR_TYPE,
       EntryTypes.FILE_TYPE
@@ -6254,7 +15590,7 @@ var init_esm = __esm({
       }
       return emptyFn;
     };
-    ReaddirpStream = class extends import_node_stream.Readable {
+    ReaddirpStream = class extends import_node_stream9.Readable {
       constructor(options = {}) {
         super({
           objectMode: true,
@@ -6265,7 +15601,7 @@ var init_esm = __esm({
         const { root: root3, type: type2 } = opts;
         this._fileFilter = normalizeFilter(opts.fileFilter);
         this._directoryFilter = normalizeFilter(opts.directoryFilter);
-        const statMethod = opts.lstat ? import_promises.lstat : import_promises.stat;
+        const statMethod = opts.lstat ? import_promises12.lstat : import_promises12.stat;
         if (wantBigintFsStats) {
           this._stat = (path77) => statMethod(path77, { bigint: true });
         } else {
@@ -6273,9 +15609,9 @@ var init_esm = __esm({
         }
         this._maxDepth = opts.depth ?? defaultOptions.depth;
         this._wantsDir = type2 ? DIR_TYPES.has(type2) : false;
-        this._wantsFile = type2 ? FILE_TYPES.has(type2) : false;
+        this._wantsFile = type2 ? FILE_TYPES2.has(type2) : false;
         this._wantsEverything = type2 === EntryTypes.EVERYTHING_TYPE;
-        this._root = (0, import_node_path.resolve)(root3);
+        this._root = (0, import_node_path6.resolve)(root3);
         this._isDirent = !opts.alwaysStat;
         this._statsProp = this._isDirent ? "dirent" : "stats";
         this._rdOptions = { encoding: "utf8", withFileTypes: this._isDirent };
@@ -6336,7 +15672,7 @@ var init_esm = __esm({
       async _exploreDir(path77, depth) {
         let files;
         try {
-          files = await (0, import_promises.readdir)(path77, this._rdOptions);
+          files = await (0, import_promises12.readdir)(path77, this._rdOptions);
         } catch (error4) {
           this._onError(error4);
         }
@@ -6346,8 +15682,8 @@ var init_esm = __esm({
         let entry;
         const basename17 = this._isDirent ? dirent.name : dirent;
         try {
-          const fullPath = (0, import_node_path.resolve)((0, import_node_path.join)(path77, basename17));
-          entry = { path: (0, import_node_path.relative)(this._root, fullPath), fullPath, basename: basename17 };
+          const fullPath = (0, import_node_path6.resolve)((0, import_node_path6.join)(path77, basename17));
+          entry = { path: (0, import_node_path6.relative)(this._root, fullPath), fullPath, basename: basename17 };
           entry[this._statsProp] = this._isDirent ? dirent : await this._stat(fullPath);
         } catch (err2) {
           this._onError(err2);
@@ -6374,14 +15710,14 @@ var init_esm = __esm({
         if (stats && stats.isSymbolicLink()) {
           const full = entry.fullPath;
           try {
-            const entryRealPath = await (0, import_promises.realpath)(full);
-            const entryRealPathStats = await (0, import_promises.lstat)(entryRealPath);
+            const entryRealPath = await (0, import_promises12.realpath)(full);
+            const entryRealPathStats = await (0, import_promises12.lstat)(entryRealPath);
             if (entryRealPathStats.isFile()) {
               return "file";
             }
             if (entryRealPathStats.isDirectory()) {
               const len = entryRealPath.length;
-              if (full.startsWith(entryRealPath) && full.substr(len, 1) === import_node_path.sep) {
+              if (full.startsWith(entryRealPath) && full.substr(len, 1) === import_node_path6.sep) {
                 const recursiveError = new Error(`Circular symlink detected: "${full}" points to "${entryRealPath}"`);
                 recursiveError.code = RECURSIVE_ERROR_CODE;
                 return this._onError(recursiveError);
@@ -6420,13 +15756,13 @@ function createFsWatchInstance(path77, options, listener, errHandler, emitRaw) {
     return void 0;
   }
 }
-var import_fs, import_promises2, sysPath, import_os, STR_DATA, STR_END, STR_CLOSE, EMPTY_FN, pl, isWindows, isMacos, isLinux, isFreeBSD, isIBMi, EVENTS, EV, THROTTLE_MODE_WATCH, statMethods, KEY_LISTENERS, KEY_ERR, KEY_RAW, HANDLER_KEYS, binaryExtensions, isBinaryPath, foreach, addAndConvert, clearItem, delFromSet, isEmptySet, FsWatchInstances, fsWatchBroadcast, setFsWatchListener, FsWatchFileInstances, setFsWatchFileListener, NodeFsHandler;
+var import_fs, import_promises13, sysPath, import_os2, STR_DATA, STR_END, STR_CLOSE, EMPTY_FN, pl, isWindows, isMacos, isLinux, isFreeBSD, isIBMi, EVENTS, EV, THROTTLE_MODE_WATCH, statMethods, KEY_LISTENERS, KEY_ERR, KEY_RAW, HANDLER_KEYS, binaryExtensions, isBinaryPath, foreach, addAndConvert, clearItem, delFromSet, isEmptySet, FsWatchInstances, fsWatchBroadcast, setFsWatchListener, FsWatchFileInstances, setFsWatchFileListener, NodeFsHandler;
 var init_handler = __esm({
   "node_modules/chokidar/esm/handler.js"() {
     import_fs = require("fs");
-    import_promises2 = require("fs/promises");
+    import_promises13 = require("fs/promises");
     sysPath = __toESM(require("path"), 1);
-    import_os = require("os");
+    import_os2 = require("os");
     STR_DATA = "data";
     STR_END = "end";
     STR_CLOSE = "close";
@@ -6437,7 +15773,7 @@ var init_handler = __esm({
     isMacos = pl === "darwin";
     isLinux = pl === "linux";
     isFreeBSD = pl === "freebsd";
-    isIBMi = (0, import_os.type)() === "OS400";
+    isIBMi = (0, import_os2.type)() === "OS400";
     EVENTS = {
       ALL: "all",
       READY: "ready",
@@ -6451,7 +15787,7 @@ var init_handler = __esm({
     };
     EV = EVENTS;
     THROTTLE_MODE_WATCH = "watch";
-    statMethods = { lstat: import_promises2.lstat, stat: import_promises2.stat };
+    statMethods = { lstat: import_promises13.lstat, stat: import_promises13.stat };
     KEY_LISTENERS = "listeners";
     KEY_ERR = "errHandlers";
     KEY_RAW = "rawEmitters";
@@ -6791,7 +16127,7 @@ var init_handler = __esm({
             cont.watcherUnusable = true;
           if (isWindows && error4.code === "EPERM") {
             try {
-              const fd = await (0, import_promises2.open)(path77, "r");
+              const fd = await (0, import_promises13.open)(path77, "r");
               await fd.close();
               broadcastErr(error4);
             } catch (err2) {
@@ -6920,7 +16256,7 @@ var init_handler = __esm({
             return;
           if (!newStats || newStats.mtimeMs === 0) {
             try {
-              const newStats2 = await (0, import_promises2.stat)(file2);
+              const newStats2 = await (0, import_promises13.stat)(file2);
               if (this.fsw.closed)
                 return;
               const at2 = newStats2.atimeMs;
@@ -6975,7 +16311,7 @@ var init_handler = __esm({
           this.fsw._incrReadyCount();
           let linkPath;
           try {
-            linkPath = await (0, import_promises2.realpath)(path77);
+            linkPath = await (0, import_promises13.realpath)(path77);
           } catch (e8) {
             this.fsw._emitReady();
             return true;
@@ -7123,7 +16459,7 @@ var init_handler = __esm({
           let closer;
           if (stats.isDirectory()) {
             const absPath = sysPath.resolve(path77);
-            const targetPath = follow ? await (0, import_promises2.realpath)(path77) : path77;
+            const targetPath = follow ? await (0, import_promises13.realpath)(path77) : path77;
             if (this.fsw.closed)
               return;
             closer = await this._handleDir(wh.watchPath, stats, initialAdd, depth, target, wh, targetPath);
@@ -7133,7 +16469,7 @@ var init_handler = __esm({
               this.fsw._symlinkPaths.set(absPath, targetPath);
             }
           } else if (stats.isSymbolicLink()) {
-            const targetPath = follow ? await (0, import_promises2.realpath)(path77) : path77;
+            const targetPath = follow ? await (0, import_promises13.realpath)(path77) : path77;
             if (this.fsw.closed)
               return;
             const parent2 = sysPath.dirname(wh.watchPath);
@@ -7190,7 +16526,7 @@ function createPattern(matcher2) {
   }
   return () => false;
 }
-function normalizePath(path77) {
+function normalizePath2(path77) {
   if (typeof path77 !== "string")
     throw new Error("string expected");
   path77 = sysPath2.normalize(path77);
@@ -7206,7 +16542,7 @@ function normalizePath(path77) {
   return path77;
 }
 function matchPatterns(patterns, testString, stats) {
-  const path77 = normalizePath(testString);
+  const path77 = normalizePath2(testString);
   for (let index3 = 0; index3 < patterns.length; index3++) {
     const pattern = patterns[index3];
     if (pattern(path77, stats)) {
@@ -7233,11 +16569,11 @@ function watch(paths, options = {}) {
   watcher.add(paths);
   return watcher;
 }
-var import_fs2, import_promises3, import_events, sysPath2, SLASH, SLASH_SLASH, ONE_DOT, TWO_DOTS, STRING_TYPE, BACK_SLASH_RE, DOUBLE_SLASH_RE, DOT_RE, REPLACER_RE, isMatcherObject, unifyPaths, toUnix, normalizePathToUnix, normalizeIgnored, getAbsolutePath, EMPTY_SET, DirEntry, STAT_METHOD_F, STAT_METHOD_L, WatchHelper, FSWatcher, esm_default;
+var import_fs2, import_promises14, import_events, sysPath2, SLASH, SLASH_SLASH, ONE_DOT, TWO_DOTS, STRING_TYPE, BACK_SLASH_RE, DOUBLE_SLASH_RE, DOT_RE, REPLACER_RE, isMatcherObject, unifyPaths, toUnix, normalizePathToUnix, normalizeIgnored, getAbsolutePath, EMPTY_SET, DirEntry, STAT_METHOD_F, STAT_METHOD_L, WatchHelper, FSWatcher, esm_default;
 var init_esm2 = __esm({
   "node_modules/chokidar/esm/index.js"() {
     import_fs2 = require("fs");
-    import_promises3 = require("fs/promises");
+    import_promises14 = require("fs/promises");
     import_events = require("events");
     sysPath2 = __toESM(require("path"), 1);
     init_esm();
@@ -7310,7 +16646,7 @@ var init_esm2 = __esm({
           return;
         const dir = this.path;
         try {
-          await (0, import_promises3.readdir)(dir);
+          await (0, import_promises14.readdir)(dir);
         } catch (err2) {
           if (this._removeWatcher) {
             this._removeWatcher(sysPath2.dirname(dir), sysPath2.basename(dir));
@@ -7635,7 +16971,7 @@ var init_esm2 = __esm({
           const fullPath = opts.cwd ? sysPath2.join(opts.cwd, path77) : path77;
           let stats2;
           try {
-            stats2 = await (0, import_promises3.stat)(fullPath);
+            stats2 = await (0, import_promises14.stat)(fullPath);
           } catch (err2) {
           }
           if (!stats2 || this.closed)
@@ -7762,8 +17098,8 @@ var init_esm2 = __esm({
         }
         return this._userIgnored(path77, stats);
       }
-      _isntIgnored(path77, stat7) {
-        return !this._isIgnored(path77, stat7);
+      _isntIgnored(path77, stat8) {
+        return !this._isIgnored(path77, stat8);
       }
       /**
        * Provides a set of common helpers and properties relating to symlink handling.
@@ -8644,7 +17980,7 @@ var init_rng = __esm({
 
 // node_modules/uuid/dist/esm/native.js
 var import_crypto2, native_default;
-var init_native = __esm({
+var init_native2 = __esm({
   "node_modules/uuid/dist/esm/native.js"() {
     import_crypto2 = require("crypto");
     native_default = { randomUUID: import_crypto2.randomUUID };
@@ -8678,7 +18014,7 @@ function v4(options, buf, offset) {
 var v4_default;
 var init_v4 = __esm({
   "node_modules/uuid/dist/esm/v4.js"() {
-    init_native();
+    init_native2();
     init_rng();
     init_stringify();
     v4_default = v4;
@@ -8828,69 +18164,6 @@ var init_registry = __esm({
   }
 });
 
-// src/shared/services/Logger.ts
-var _Logger_static, output_fn, _Logger, Logger;
-var init_Logger = __esm({
-  "src/shared/services/Logger.ts"() {
-    _Logger = class _Logger {
-      static output(msg) {
-        for (const subscriber of _Logger.subscribers) {
-          try {
-            subscriber(msg);
-          } catch {
-          }
-        }
-      }
-      /**
-       * Register a callback to receive log output messages.
-       */
-      static subscribe(outputFn) {
-        _Logger.subscribers.add(outputFn);
-      }
-      static error(message, ...args2) {
-        var _a17;
-        __privateMethod(_a17 = _Logger, _Logger_static, output_fn).call(_a17, "ERROR", message, void 0, args2);
-      }
-      static warn(message, ...args2) {
-        var _a17;
-        __privateMethod(_a17 = _Logger, _Logger_static, output_fn).call(_a17, "WARN", message, void 0, args2);
-      }
-      static log(message, ...args2) {
-        var _a17;
-        __privateMethod(_a17 = _Logger, _Logger_static, output_fn).call(_a17, "LOG", message, void 0, args2);
-      }
-      static debug(message, ...args2) {
-        var _a17;
-        __privateMethod(_a17 = _Logger, _Logger_static, output_fn).call(_a17, "DEBUG", message, void 0, args2);
-      }
-      static info(message, ...args2) {
-        var _a17;
-        __privateMethod(_a17 = _Logger, _Logger_static, output_fn).call(_a17, "INFO", message, void 0, args2);
-      }
-      static trace(message, ...args2) {
-        var _a17;
-        __privateMethod(_a17 = _Logger, _Logger_static, output_fn).call(_a17, "TRACE", message, void 0, args2);
-      }
-    };
-    _Logger_static = new WeakSet();
-    output_fn = function(level, message, error4, args2) {
-      try {
-        let fullMessage = message;
-        if (_Logger.isVerbose && args2.length > 0) {
-          fullMessage += ` ${args2.map((arg) => JSON.stringify(arg)).join(" ")}`;
-        }
-        const errorSuffix = error4?.message ? ` ${error4.message}` : "";
-        _Logger.output(`${level} ${fullMessage}${errorSuffix}`.trimEnd());
-      } catch {
-      }
-    };
-    __privateAdd(_Logger, _Logger_static);
-    _Logger.isVerbose = process.env.IS_DEV === "true";
-    _Logger.subscribers = /* @__PURE__ */ new Set();
-    Logger = _Logger;
-  }
-});
-
 // src/services/logging/distinctId.ts
 async function initializeDistinctId(storage, uuid5 = v4_default) {
   let distinctId = storage.globalState.get(_GENERATED_MACHINE_ID_KEY);
@@ -8943,7 +18216,7 @@ var init_distinctId = __esm({
 function isNothing(subject) {
   return typeof subject === "undefined" || subject === null;
 }
-function isObject2(subject) {
+function isObject3(subject) {
   return typeof subject === "object" && subject !== null;
 }
 function toArray(sequence) {
@@ -9015,7 +18288,7 @@ function getLine(buffer, lineStart, lineEnd, position, maxLineLength) {
   };
 }
 function padStart(string6, max2) {
-  return common.repeat(" ", max2 - string6.length) + string6;
+  return common2.repeat(" ", max2 - string6.length) + string6;
 }
 function makeSnippet(mark2, options) {
   options = Object.create(options || null);
@@ -9049,11 +18322,11 @@ function makeSnippet(mark2, options) {
       mark2.position - (lineStarts[foundLineNo] - lineStarts[foundLineNo - i10]),
       maxLineLength
     );
-    result2 = common.repeat(" ", options.indent) + padStart((mark2.line - i10 + 1).toString(), lineNoLength) + " | " + line.str + "\n" + result2;
+    result2 = common2.repeat(" ", options.indent) + padStart((mark2.line - i10 + 1).toString(), lineNoLength) + " | " + line.str + "\n" + result2;
   }
   line = getLine(mark2.buffer, lineStarts[foundLineNo], lineEnds[foundLineNo], mark2.position, maxLineLength);
-  result2 += common.repeat(" ", options.indent) + padStart((mark2.line + 1).toString(), lineNoLength) + " | " + line.str + "\n";
-  result2 += common.repeat("-", options.indent + lineNoLength + 3 + line.pos) + "^\n";
+  result2 += common2.repeat(" ", options.indent) + padStart((mark2.line + 1).toString(), lineNoLength) + " | " + line.str + "\n";
+  result2 += common2.repeat("-", options.indent + lineNoLength + 3 + line.pos) + "^\n";
   for (i10 = 1; i10 <= options.linesAfter; i10++) {
     if (foundLineNo + i10 >= lineEnds.length) break;
     line = getLine(
@@ -9063,7 +18336,7 @@ function makeSnippet(mark2, options) {
       mark2.position - (lineStarts[foundLineNo] - lineStarts[foundLineNo + i10]),
       maxLineLength
     );
-    result2 += common.repeat(" ", options.indent) + padStart((mark2.line + i10 + 1).toString(), lineNoLength) + " | " + line.str + "\n";
+    result2 += common2.repeat(" ", options.indent) + padStart((mark2.line + i10 + 1).toString(), lineNoLength) + " | " + line.str + "\n";
   }
   return result2.replace(/\n$/, "");
 }
@@ -9252,7 +18525,7 @@ function constructYamlInteger(data3) {
   return sign * parseInt(value, 10);
 }
 function isInteger(object5) {
-  return Object.prototype.toString.call(object5) === "[object Number]" && (object5 % 1 === 0 && !common.isNegativeZero(object5));
+  return Object.prototype.toString.call(object5) === "[object Number]" && (object5 % 1 === 0 && !common2.isNegativeZero(object5));
 }
 function resolveYamlFloat(data3) {
   if (data3 === null) return false;
@@ -9306,14 +18579,14 @@ function representYamlFloat(object5, style) {
       case "camelcase":
         return "-.Inf";
     }
-  } else if (common.isNegativeZero(object5)) {
+  } else if (common2.isNegativeZero(object5)) {
     return "-0.0";
   }
   res = object5.toString(10);
   return SCIENTIFIC_WITHOUT_DOT.test(res) ? res.replace("e", ".e") : res;
 }
 function isFloat(object5) {
-  return Object.prototype.toString.call(object5) === "[object Number]" && (object5 % 1 !== 0 || common.isNegativeZero(object5));
+  return Object.prototype.toString.call(object5) === "[object Number]" && (object5 % 1 !== 0 || common2.isNegativeZero(object5));
 }
 function resolveYamlTimestamp(data3) {
   if (data3 === null) return false;
@@ -9609,7 +18882,7 @@ function captureSegment(state4, start2, end2, checkJson) {
 }
 function mergeMappings(state4, destination, source2, overridableKeys) {
   var sourceKeys, key, index3, quantity;
-  if (!common.isObject(source2)) {
+  if (!common2.isObject(source2)) {
     throwError(state4, "cannot merge mappings; the provided source object is unacceptable");
   }
   sourceKeys = Object.keys(source2);
@@ -9726,7 +18999,7 @@ function writeFoldedLines(state4, count2) {
   if (count2 === 1) {
     state4.result += " ";
   } else if (count2 > 1) {
-    state4.result += common.repeat("\n", count2 - 1);
+    state4.result += common2.repeat("\n", count2 - 1);
   }
 }
 function readPlainScalar(state4, nodeIndent, withinFlowCollection) {
@@ -10017,7 +19290,7 @@ function readBlockScalar(state4, nodeIndent) {
     }
     if (state4.lineIndent < textIndent) {
       if (chomping === CHOMPING_KEEP) {
-        state4.result += common.repeat("\n", didReadContent ? 1 + emptyLines : emptyLines);
+        state4.result += common2.repeat("\n", didReadContent ? 1 + emptyLines : emptyLines);
       } else if (chomping === CHOMPING_CLIP) {
         if (didReadContent) {
           state4.result += "\n";
@@ -10028,19 +19301,19 @@ function readBlockScalar(state4, nodeIndent) {
     if (folding) {
       if (is_WHITE_SPACE(ch)) {
         atMoreIndented = true;
-        state4.result += common.repeat("\n", didReadContent ? 1 + emptyLines : emptyLines);
+        state4.result += common2.repeat("\n", didReadContent ? 1 + emptyLines : emptyLines);
       } else if (atMoreIndented) {
         atMoreIndented = false;
-        state4.result += common.repeat("\n", emptyLines + 1);
+        state4.result += common2.repeat("\n", emptyLines + 1);
       } else if (emptyLines === 0) {
         if (didReadContent) {
           state4.result += " ";
         }
       } else {
-        state4.result += common.repeat("\n", emptyLines);
+        state4.result += common2.repeat("\n", emptyLines);
       }
     } else {
-      state4.result += common.repeat("\n", didReadContent ? 1 + emptyLines : emptyLines);
+      state4.result += common2.repeat("\n", didReadContent ? 1 + emptyLines : emptyLines);
     }
     didReadContent = true;
     detectedIndent = true;
@@ -10601,14 +19874,14 @@ function encodeHex(character) {
   } else {
     throw new exception("code point within a string may not be greater than 0xFFFFFFFF");
   }
-  return "\\" + handle2 + common.repeat("0", length - string6.length) + string6;
+  return "\\" + handle2 + common2.repeat("0", length - string6.length) + string6;
 }
 function State(options) {
   this.schema = options["schema"] || _default;
   this.indent = Math.max(1, options["indent"] || 2);
   this.noArrayIndent = options["noArrayIndent"] || false;
   this.skipInvalid = options["skipInvalid"] || false;
-  this.flowLevel = common.isNothing(options["flowLevel"]) ? -1 : options["flowLevel"];
+  this.flowLevel = common2.isNothing(options["flowLevel"]) ? -1 : options["flowLevel"];
   this.styleMap = compileStyleMap(this.schema, options["styles"] || null);
   this.sortKeys = options["sortKeys"] || false;
   this.lineWidth = options["lineWidth"] || 80;
@@ -10626,7 +19899,7 @@ function State(options) {
   this.usedDuplicates = null;
 }
 function indentString(string6, spaces) {
-  var ind = common.repeat(" ", spaces), position = 0, next2 = -1, result2 = "", line, length = string6.length;
+  var ind = common2.repeat(" ", spaces), position = 0, next2 = -1, result2 = "", line, length = string6.length;
   while (position < length) {
     next2 = string6.indexOf("\n", position);
     if (next2 === -1) {
@@ -10642,7 +19915,7 @@ function indentString(string6, spaces) {
   return result2;
 }
 function generateNextLine(state4, level) {
-  return "\n" + common.repeat(" ", state4.indent * level);
+  return "\n" + common2.repeat(" ", state4.indent * level);
 }
 function testImplicitResolving(state4, str3) {
   var index3, length, type2;
@@ -11121,16 +20394,16 @@ function renamed(from2, to) {
     throw new Error("Function yaml." + from2 + " is removed in js-yaml 4. Use yaml." + to + " instead, which is now safe by default.");
   };
 }
-var isNothing_1, isObject_1, toArray_1, repeat_1, isNegativeZero_1, extend_1, common, exception, snippet, TYPE_CONSTRUCTOR_OPTIONS, YAML_NODE_KINDS, type, schema, str, seq, map, failsafe, _null, bool, int, YAML_FLOAT_PATTERN, SCIENTIFIC_WITHOUT_DOT, float, json, core, YAML_DATE_REGEXP, YAML_TIMESTAMP_REGEXP, timestamp, merge, BASE64_MAP, binary2, _hasOwnProperty$3, _toString$2, omap, _toString$1, pairs, _hasOwnProperty$2, set, _default, _hasOwnProperty$1, CONTEXT_FLOW_IN, CONTEXT_FLOW_OUT, CONTEXT_BLOCK_IN, CONTEXT_BLOCK_OUT, CHOMPING_CLIP, CHOMPING_STRIP, CHOMPING_KEEP, PATTERN_NON_PRINTABLE, PATTERN_NON_ASCII_LINE_BREAKS, PATTERN_FLOW_INDICATORS, PATTERN_TAG_HANDLE, PATTERN_TAG_URI, simpleEscapeCheck, simpleEscapeMap, i10, directiveHandlers, loadAll_1, load_1, loader, _toString, _hasOwnProperty, CHAR_BOM, CHAR_TAB, CHAR_LINE_FEED, CHAR_CARRIAGE_RETURN, CHAR_SPACE, CHAR_EXCLAMATION, CHAR_DOUBLE_QUOTE, CHAR_SHARP, CHAR_PERCENT, CHAR_AMPERSAND, CHAR_SINGLE_QUOTE, CHAR_ASTERISK, CHAR_COMMA, CHAR_MINUS, CHAR_COLON, CHAR_EQUALS, CHAR_GREATER_THAN, CHAR_QUESTION, CHAR_COMMERCIAL_AT, CHAR_LEFT_SQUARE_BRACKET, CHAR_RIGHT_SQUARE_BRACKET, CHAR_GRAVE_ACCENT, CHAR_LEFT_CURLY_BRACKET, CHAR_VERTICAL_LINE, CHAR_RIGHT_CURLY_BRACKET, ESCAPE_SEQUENCES, DEPRECATED_BOOLEANS_SYNTAX, DEPRECATED_BASE60_SYNTAX, QUOTING_TYPE_SINGLE, QUOTING_TYPE_DOUBLE, STYLE_PLAIN, STYLE_SINGLE, STYLE_LITERAL, STYLE_FOLDED, STYLE_DOUBLE, dump_1, dumper, JSON_SCHEMA, load, loadAll, dump, safeLoad, safeLoadAll, safeDump;
+var isNothing_1, isObject_1, toArray_1, repeat_1, isNegativeZero_1, extend_1, common2, exception, snippet, TYPE_CONSTRUCTOR_OPTIONS, YAML_NODE_KINDS, type, schema, str, seq, map, failsafe, _null, bool, int, YAML_FLOAT_PATTERN, SCIENTIFIC_WITHOUT_DOT, float, json, core, YAML_DATE_REGEXP, YAML_TIMESTAMP_REGEXP, timestamp, merge, BASE64_MAP, binary2, _hasOwnProperty$3, _toString$2, omap, _toString$1, pairs, _hasOwnProperty$2, set, _default, _hasOwnProperty$1, CONTEXT_FLOW_IN, CONTEXT_FLOW_OUT, CONTEXT_BLOCK_IN, CONTEXT_BLOCK_OUT, CHOMPING_CLIP, CHOMPING_STRIP, CHOMPING_KEEP, PATTERN_NON_PRINTABLE, PATTERN_NON_ASCII_LINE_BREAKS, PATTERN_FLOW_INDICATORS, PATTERN_TAG_HANDLE, PATTERN_TAG_URI, simpleEscapeCheck, simpleEscapeMap, i10, directiveHandlers, loadAll_1, load_1, loader, _toString, _hasOwnProperty, CHAR_BOM, CHAR_TAB, CHAR_LINE_FEED, CHAR_CARRIAGE_RETURN, CHAR_SPACE, CHAR_EXCLAMATION, CHAR_DOUBLE_QUOTE, CHAR_SHARP, CHAR_PERCENT, CHAR_AMPERSAND, CHAR_SINGLE_QUOTE, CHAR_ASTERISK, CHAR_COMMA, CHAR_MINUS, CHAR_COLON, CHAR_EQUALS, CHAR_GREATER_THAN, CHAR_QUESTION, CHAR_COMMERCIAL_AT, CHAR_LEFT_SQUARE_BRACKET, CHAR_RIGHT_SQUARE_BRACKET, CHAR_GRAVE_ACCENT, CHAR_LEFT_CURLY_BRACKET, CHAR_VERTICAL_LINE, CHAR_RIGHT_CURLY_BRACKET, ESCAPE_SEQUENCES, DEPRECATED_BOOLEANS_SYNTAX, DEPRECATED_BASE60_SYNTAX, QUOTING_TYPE_SINGLE, QUOTING_TYPE_DOUBLE, STYLE_PLAIN, STYLE_SINGLE, STYLE_LITERAL, STYLE_FOLDED, STYLE_DOUBLE, dump_1, dumper, JSON_SCHEMA, load2, loadAll, dump, safeLoad, safeLoadAll, safeDump;
 var init_js_yaml = __esm({
   "node_modules/js-yaml/dist/js-yaml.mjs"() {
     isNothing_1 = isNothing;
-    isObject_1 = isObject2;
+    isObject_1 = isObject3;
     toArray_1 = toArray;
     repeat_1 = repeat;
     isNegativeZero_1 = isNegativeZero;
     extend_1 = extend;
-    common = {
+    common2 = {
       isNothing: isNothing_1,
       isObject: isObject_1,
       toArray: toArray_1,
@@ -11140,7 +20413,7 @@ var init_js_yaml = __esm({
     };
     YAMLException$1.prototype = Object.create(Error.prototype);
     YAMLException$1.prototype.constructor = YAMLException$1;
-    YAMLException$1.prototype.toString = function toString(compact2) {
+    YAMLException$1.prototype.toString = function toString2(compact2) {
       return this.name + ": " + formatError(this, compact2);
     };
     exception = YAMLException$1;
@@ -11521,7 +20794,7 @@ var init_js_yaml = __esm({
       dump: dump_1
     };
     JSON_SCHEMA = json;
-    load = loader.load;
+    load2 = loader.load;
     loadAll = loader.loadAll;
     dump = dumper.dump;
     safeLoad = renamed("safeLoad", "load");
@@ -11539,7 +20812,7 @@ function parseYamlFrontmatter(markdown) {
   }
   const [, yamlContent, body2] = match;
   try {
-    const data3 = load(yamlContent, { schema: JSON_SCHEMA }) || {};
+    const data3 = load2(yamlContent, { schema: JSON_SCHEMA }) || {};
     return { data: data3, body: body2, hadFrontmatter: true };
   } catch (error4) {
     const message = error4 instanceof Error ? error4.message : String(error4);
@@ -12323,8 +21596,8 @@ function custom(check3, _params = {}, fatal) {
     });
   return ZodAny.create();
 }
-var ParseInputLazyPath, handleResult, ZodType, cuidRegex, cuid2Regex, ulidRegex, uuidRegex, nanoidRegex, jwtRegex, durationRegex, emailRegex, _emojiRegex, emojiRegex, ipv4Regex, ipv4CidrRegex, ipv6Regex, ipv6CidrRegex, base64Regex, base64urlRegex, dateRegexSource, dateRegex, ZodString, ZodNumber, ZodBigInt, ZodBoolean, ZodDate, ZodSymbol, ZodUndefined, ZodNull, ZodAny, ZodUnknown, ZodNever, ZodVoid, ZodArray, ZodObject, ZodUnion, getDiscriminator, ZodDiscriminatedUnion, ZodIntersection, ZodTuple, ZodRecord, ZodMap, ZodSet, ZodFunction, ZodLazy, ZodLiteral, ZodEnum, ZodNativeEnum, ZodPromise, ZodEffects, ZodOptional, ZodNullable, ZodDefault, ZodCatch, ZodNaN, BRAND, ZodBranded, ZodPipeline, ZodReadonly, late, ZodFirstPartyTypeKind, instanceOfType, stringType, numberType, nanType, bigIntType, booleanType, dateType, symbolType, undefinedType, nullType, anyType, unknownType, neverType, voidType, arrayType, objectType, strictObjectType, unionType, discriminatedUnionType, intersectionType, tupleType, recordType, mapType, setType, functionType, lazyType, literalType, enumType, nativeEnumType, promiseType, effectsType, optionalType, nullableType, preprocessType, pipelineType, ostring, onumber, oboolean, coerce, NEVER;
-var init_types = __esm({
+var ParseInputLazyPath, handleResult2, ZodType, cuidRegex, cuid2Regex, ulidRegex, uuidRegex, nanoidRegex, jwtRegex, durationRegex, emailRegex, _emojiRegex, emojiRegex, ipv4Regex, ipv4CidrRegex, ipv6Regex, ipv6CidrRegex, base64Regex, base64urlRegex, dateRegexSource, dateRegex, ZodString, ZodNumber, ZodBigInt, ZodBoolean, ZodDate, ZodSymbol, ZodUndefined, ZodNull, ZodAny, ZodUnknown, ZodNever, ZodVoid, ZodArray, ZodObject, ZodUnion, getDiscriminator, ZodDiscriminatedUnion, ZodIntersection, ZodTuple, ZodRecord, ZodMap, ZodSet, ZodFunction, ZodLazy, ZodLiteral, ZodEnum, ZodNativeEnum, ZodPromise, ZodEffects, ZodOptional, ZodNullable, ZodDefault, ZodCatch, ZodNaN, BRAND, ZodBranded, ZodPipeline, ZodReadonly, late, ZodFirstPartyTypeKind, instanceOfType, stringType, numberType, nanType, bigIntType, booleanType, dateType, symbolType, undefinedType, nullType, anyType, unknownType, neverType, voidType, arrayType, objectType, strictObjectType, unionType, discriminatedUnionType, intersectionType, tupleType, recordType, mapType, setType, functionType, lazyType, literalType, enumType, nativeEnumType, promiseType, effectsType, optionalType, nullableType, preprocessType, pipelineType, ostring, onumber, oboolean, coerce, NEVER;
+var init_types2 = __esm({
   "node_modules/zod/v3/types.js"() {
     init_ZodError();
     init_errors();
@@ -12350,7 +21623,7 @@ var init_types = __esm({
         return this._cachedPath;
       }
     };
-    handleResult = (ctx, result2) => {
+    handleResult2 = (ctx, result2) => {
       if (isValid(result2)) {
         return { success: true, data: result2.value };
       } else {
@@ -12430,7 +21703,7 @@ var init_types = __esm({
           parsedType: getParsedType(data3)
         };
         const result2 = this._parseSync({ data: data3, path: ctx.path, parent: ctx });
-        return handleResult(ctx, result2);
+        return handleResult2(ctx, result2);
       }
       "~validate"(data3) {
         const ctx = {
@@ -12489,7 +21762,7 @@ var init_types = __esm({
         };
         const maybeAsyncResult2 = this._parse({ data: data3, path: ctx.path, parent: ctx });
         const result2 = await (isAsync(maybeAsyncResult2) ? maybeAsyncResult2 : Promise.resolve(maybeAsyncResult2));
-        return handleResult(ctx, result2);
+        return handleResult2(ctx, result2);
       }
       refine(check3, message) {
         const getIssueProperties = (val2) => {
@@ -15704,7 +24977,7 @@ var init_external = __esm({
     init_parseUtil();
     init_typeAliases();
     init_util();
-    init_types();
+    init_types2();
     init_ZodError();
   }
 });
@@ -15928,8 +25201,8 @@ function parseAgentConfigFromYaml(content) {
     systemPrompt
   });
 }
-function getAgentsConfigPath(homeDir = import_os2.default.homedir()) {
-  return path.join(homeDir, "Documents", "Cline", AGENTS_CONFIG_DIRECTORY_NAME);
+function getAgentsConfigPath(homeDir = import_os3.default.homedir()) {
+  return path10.join(homeDir, "Documents", "Cline", AGENTS_CONFIG_DIRECTORY_NAME);
 }
 function normalizeAgentName(name5) {
   return name5.trim().toLowerCase();
@@ -15937,18 +25210,18 @@ function normalizeAgentName(name5) {
 function isYamlFile(filePath) {
   return /\.(yaml|yml)$/i.test(filePath);
 }
-async function readAgentConfigsFromDisk(homeDir = import_os2.default.homedir()) {
+async function readAgentConfigsFromDisk(homeDir = import_os3.default.homedir()) {
   const agentsDirectoryPath = getAgentsConfigPath(homeDir);
   const configs = /* @__PURE__ */ new Map();
   try {
-    const entries = await import_promises4.default.readdir(agentsDirectoryPath, { withFileTypes: true });
+    const entries = await import_promises15.default.readdir(agentsDirectoryPath, { withFileTypes: true });
     const yamlFiles = entries.filter((entry) => entry.isFile()).map((entry) => entry.name).filter(isYamlFile).sort((a8, b7) => a8.localeCompare(b7));
     Logger.debug(`[AgentConfigLoader] Found ${yamlFiles.length} YAML file(s).`);
     await Promise.all(
       yamlFiles.map(async (fileName) => {
-        const filePath = path.join(agentsDirectoryPath, fileName);
+        const filePath = path10.join(agentsDirectoryPath, fileName);
         try {
-          const content = await import_promises4.default.readFile(filePath, "utf8");
+          const content = await import_promises15.default.readFile(filePath, "utf8");
           const parsed = parseAgentConfigFromYaml(content);
           Logger.debug(`[AgentConfigLoader] Loaded agent config '${fileName}'`, parsed);
           configs.set(normalizeAgentName(parsed.name), parsed);
@@ -15967,16 +25240,16 @@ async function readAgentConfigsFromDisk(homeDir = import_os2.default.homedir()) 
     throw error4;
   }
 }
-var import_promises4, import_os2, path, AGENTS_CONFIG_DIRECTORY_NAME, SUBAGENT_DYNAMIC_TOOL_NAMESPACE, AgentBaseConfigSchema, AgentConfigFrontmatterSchema, AgentConfigLoader;
+var import_promises15, import_os3, path10, AGENTS_CONFIG_DIRECTORY_NAME, SUBAGENT_DYNAMIC_TOOL_NAMESPACE, AgentBaseConfigSchema, AgentConfigFrontmatterSchema, AgentConfigLoader;
 var init_AgentConfigLoader = __esm({
   "src/core/task/tools/subagent/AgentConfigLoader.ts"() {
     init_frontmatter();
     init_Logger();
     init_tools();
     init_esm2();
-    import_promises4 = __toESM(require("fs/promises"));
-    import_os2 = __toESM(require("os"));
-    path = __toESM(require("path"));
+    import_promises15 = __toESM(require("fs/promises"));
+    import_os3 = __toESM(require("os"));
+    path10 = __toESM(require("path"));
     init_zod();
     init_SubagentToolName();
     AGENTS_CONFIG_DIRECTORY_NAME = "Agents";
@@ -15997,7 +25270,7 @@ var init_AgentConfigLoader = __esm({
       skills: external_exports.union([external_exports.string(), external_exports.array(external_exports.string())]).optional()
     });
     AgentConfigLoader = class _AgentConfigLoader {
-      constructor(homeDir = import_os2.default.homedir()) {
+      constructor(homeDir = import_os3.default.homedir()) {
         this.cachedConfigs = /* @__PURE__ */ new Map();
         this.cachedAgentToolNames = /* @__PURE__ */ new Map();
         this.cachedToolNameToAgentName = /* @__PURE__ */ new Map();
@@ -16010,7 +25283,7 @@ var init_AgentConfigLoader = __esm({
           () => this.watch().catch((error4) => Logger.error("[AgentConfigLoader] Failed to start watching agent configs", error4))
         );
       }
-      static getInstance(homeDir = import_os2.default.homedir()) {
+      static getInstance(homeDir = import_os3.default.homedir()) {
         if (!_AgentConfigLoader.instance) {
           _AgentConfigLoader.instance = new _AgentConfigLoader(homeDir);
         }
@@ -16158,8245 +25431,6 @@ var init_AgentConfigLoader = __esm({
   }
 });
 
-// node_modules/is-plain-obj/index.js
-function isPlainObject(value) {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const prototype2 = Object.getPrototypeOf(value);
-  return (prototype2 === null || prototype2 === Object.prototype || Object.getPrototypeOf(prototype2) === null) && !(Symbol.toStringTag in value) && !(Symbol.iterator in value);
-}
-var init_is_plain_obj = __esm({
-  "node_modules/is-plain-obj/index.js"() {
-  }
-});
-
-// node_modules/execa/lib/arguments/file-url.js
-var import_node_url, safeNormalizeFileUrl, normalizeDenoExecPath, isDenoExecPath, normalizeFileUrl;
-var init_file_url = __esm({
-  "node_modules/execa/lib/arguments/file-url.js"() {
-    import_node_url = require("node:url");
-    safeNormalizeFileUrl = (file2, name5) => {
-      const fileString = normalizeFileUrl(normalizeDenoExecPath(file2));
-      if (typeof fileString !== "string") {
-        throw new TypeError(`${name5} must be a string or a file URL: ${fileString}.`);
-      }
-      return fileString;
-    };
-    normalizeDenoExecPath = (file2) => isDenoExecPath(file2) ? file2.toString() : file2;
-    isDenoExecPath = (file2) => typeof file2 !== "string" && file2 && Object.getPrototypeOf(file2) === String.prototype;
-    normalizeFileUrl = (file2) => file2 instanceof URL ? (0, import_node_url.fileURLToPath)(file2) : file2;
-  }
-});
-
-// node_modules/execa/lib/methods/parameters.js
-var normalizeParameters;
-var init_parameters = __esm({
-  "node_modules/execa/lib/methods/parameters.js"() {
-    init_is_plain_obj();
-    init_file_url();
-    normalizeParameters = (rawFile, rawArguments = [], rawOptions = {}) => {
-      const filePath = safeNormalizeFileUrl(rawFile, "First argument");
-      const [commandArguments, options] = isPlainObject(rawArguments) ? [[], rawArguments] : [rawArguments, rawOptions];
-      if (!Array.isArray(commandArguments)) {
-        throw new TypeError(`Second argument must be either an array of arguments or an options object: ${commandArguments}`);
-      }
-      if (commandArguments.some((commandArgument) => typeof commandArgument === "object" && commandArgument !== null)) {
-        throw new TypeError(`Second argument must be an array of strings: ${commandArguments}`);
-      }
-      const normalizedArguments = commandArguments.map(String);
-      const nullByteArgument = normalizedArguments.find((normalizedArgument) => normalizedArgument.includes("\0"));
-      if (nullByteArgument !== void 0) {
-        throw new TypeError(`Arguments cannot contain null bytes ("\\0"): ${nullByteArgument}`);
-      }
-      if (!isPlainObject(options)) {
-        throw new TypeError(`Last argument must be an options object: ${options}`);
-      }
-      return [filePath, normalizedArguments, options];
-    };
-  }
-});
-
-// node_modules/execa/lib/utils/uint-array.js
-var import_node_string_decoder, objectToString, isArrayBuffer, isUint8Array, bufferToUint8Array, textEncoder, stringToUint8Array, textDecoder, uint8ArrayToString, joinToString, uint8ArraysToStrings, joinToUint8Array, stringsToUint8Arrays, concatUint8Arrays, getJoinLength;
-var init_uint_array = __esm({
-  "node_modules/execa/lib/utils/uint-array.js"() {
-    import_node_string_decoder = require("node:string_decoder");
-    ({ toString: objectToString } = Object.prototype);
-    isArrayBuffer = (value) => objectToString.call(value) === "[object ArrayBuffer]";
-    isUint8Array = (value) => objectToString.call(value) === "[object Uint8Array]";
-    bufferToUint8Array = (buffer) => new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
-    textEncoder = new TextEncoder();
-    stringToUint8Array = (string6) => textEncoder.encode(string6);
-    textDecoder = new TextDecoder();
-    uint8ArrayToString = (uint8Array) => textDecoder.decode(uint8Array);
-    joinToString = (uint8ArraysOrStrings, encoding) => {
-      const strings = uint8ArraysToStrings(uint8ArraysOrStrings, encoding);
-      return strings.join("");
-    };
-    uint8ArraysToStrings = (uint8ArraysOrStrings, encoding) => {
-      if (encoding === "utf8" && uint8ArraysOrStrings.every((uint8ArrayOrString) => typeof uint8ArrayOrString === "string")) {
-        return uint8ArraysOrStrings;
-      }
-      const decoder2 = new import_node_string_decoder.StringDecoder(encoding);
-      const strings = uint8ArraysOrStrings.map((uint8ArrayOrString) => typeof uint8ArrayOrString === "string" ? stringToUint8Array(uint8ArrayOrString) : uint8ArrayOrString).map((uint8Array) => decoder2.write(uint8Array));
-      const finalString = decoder2.end();
-      return finalString === "" ? strings : [...strings, finalString];
-    };
-    joinToUint8Array = (uint8ArraysOrStrings) => {
-      if (uint8ArraysOrStrings.length === 1 && isUint8Array(uint8ArraysOrStrings[0])) {
-        return uint8ArraysOrStrings[0];
-      }
-      return concatUint8Arrays(stringsToUint8Arrays(uint8ArraysOrStrings));
-    };
-    stringsToUint8Arrays = (uint8ArraysOrStrings) => uint8ArraysOrStrings.map((uint8ArrayOrString) => typeof uint8ArrayOrString === "string" ? stringToUint8Array(uint8ArrayOrString) : uint8ArrayOrString);
-    concatUint8Arrays = (uint8Arrays) => {
-      const result2 = new Uint8Array(getJoinLength(uint8Arrays));
-      let index3 = 0;
-      for (const uint8Array of uint8Arrays) {
-        result2.set(uint8Array, index3);
-        index3 += uint8Array.length;
-      }
-      return result2;
-    };
-    getJoinLength = (uint8Arrays) => {
-      let joinLength = 0;
-      for (const uint8Array of uint8Arrays) {
-        joinLength += uint8Array.length;
-      }
-      return joinLength;
-    };
-  }
-});
-
-// node_modules/execa/lib/methods/template.js
-var import_node_child_process, isTemplateString, parseTemplates, parseTemplate, splitByWhitespaces, DELIMITERS, ESCAPE_LENGTH, concatTokens, parseExpression, getSubprocessResult;
-var init_template = __esm({
-  "node_modules/execa/lib/methods/template.js"() {
-    import_node_child_process = require("node:child_process");
-    init_is_plain_obj();
-    init_uint_array();
-    isTemplateString = (templates) => Array.isArray(templates) && Array.isArray(templates.raw);
-    parseTemplates = (templates, expressions) => {
-      let tokens = [];
-      for (const [index3, template2] of templates.entries()) {
-        tokens = parseTemplate({
-          templates,
-          expressions,
-          tokens,
-          index: index3,
-          template: template2
-        });
-      }
-      if (tokens.length === 0) {
-        throw new TypeError("Template script must not be empty");
-      }
-      const [file2, ...commandArguments] = tokens;
-      return [file2, commandArguments, {}];
-    };
-    parseTemplate = ({ templates, expressions, tokens, index: index3, template: template2 }) => {
-      if (template2 === void 0) {
-        throw new TypeError(`Invalid backslash sequence: ${templates.raw[index3]}`);
-      }
-      const { nextTokens, leadingWhitespaces, trailingWhitespaces } = splitByWhitespaces(template2, templates.raw[index3]);
-      const newTokens = concatTokens(tokens, nextTokens, leadingWhitespaces);
-      if (index3 === expressions.length) {
-        return newTokens;
-      }
-      const expression = expressions[index3];
-      const expressionTokens = Array.isArray(expression) ? expression.map((expression2) => parseExpression(expression2)) : [parseExpression(expression)];
-      return concatTokens(newTokens, expressionTokens, trailingWhitespaces);
-    };
-    splitByWhitespaces = (template2, rawTemplate) => {
-      if (rawTemplate.length === 0) {
-        return { nextTokens: [], leadingWhitespaces: false, trailingWhitespaces: false };
-      }
-      const nextTokens = [];
-      let templateStart = 0;
-      const leadingWhitespaces = DELIMITERS.has(rawTemplate[0]);
-      for (let templateIndex = 0, rawIndex = 0; templateIndex < template2.length; templateIndex += 1, rawIndex += 1) {
-        const rawCharacter = rawTemplate[rawIndex];
-        if (DELIMITERS.has(rawCharacter)) {
-          if (templateStart !== templateIndex) {
-            nextTokens.push(template2.slice(templateStart, templateIndex));
-          }
-          templateStart = templateIndex + 1;
-        } else if (rawCharacter === "\\") {
-          const nextRawCharacter = rawTemplate[rawIndex + 1];
-          if (nextRawCharacter === "\n") {
-            templateIndex -= 1;
-            rawIndex += 1;
-          } else if (nextRawCharacter === "u" && rawTemplate[rawIndex + 2] === "{") {
-            rawIndex = rawTemplate.indexOf("}", rawIndex + 3);
-          } else {
-            rawIndex += ESCAPE_LENGTH[nextRawCharacter] ?? 1;
-          }
-        }
-      }
-      const trailingWhitespaces = templateStart === template2.length;
-      if (!trailingWhitespaces) {
-        nextTokens.push(template2.slice(templateStart));
-      }
-      return { nextTokens, leadingWhitespaces, trailingWhitespaces };
-    };
-    DELIMITERS = /* @__PURE__ */ new Set([" ", "	", "\r", "\n"]);
-    ESCAPE_LENGTH = { x: 3, u: 5 };
-    concatTokens = (tokens, nextTokens, isSeparated) => isSeparated || tokens.length === 0 || nextTokens.length === 0 ? [...tokens, ...nextTokens] : [
-      ...tokens.slice(0, -1),
-      `${tokens.at(-1)}${nextTokens[0]}`,
-      ...nextTokens.slice(1)
-    ];
-    parseExpression = (expression) => {
-      const typeOfExpression = typeof expression;
-      if (typeOfExpression === "string") {
-        return expression;
-      }
-      if (typeOfExpression === "number") {
-        return String(expression);
-      }
-      if (isPlainObject(expression) && ("stdout" in expression || "isMaxBuffer" in expression)) {
-        return getSubprocessResult(expression);
-      }
-      if (expression instanceof import_node_child_process.ChildProcess || Object.prototype.toString.call(expression) === "[object Promise]") {
-        throw new TypeError("Unexpected subprocess in template expression. Please use ${await subprocess} instead of ${subprocess}.");
-      }
-      throw new TypeError(`Unexpected "${typeOfExpression}" in template expression`);
-    };
-    getSubprocessResult = ({ stdout }) => {
-      if (typeof stdout === "string") {
-        return stdout;
-      }
-      if (isUint8Array(stdout)) {
-        return uint8ArrayToString(stdout);
-      }
-      if (stdout === void 0) {
-        throw new TypeError(`Missing result.stdout in template expression. This is probably due to the previous subprocess' "stdout" option.`);
-      }
-      throw new TypeError(`Unexpected "${typeof stdout}" stdout in template expression`);
-    };
-  }
-});
-
-// node_modules/execa/lib/utils/standard-stream.js
-var import_node_process, isStandardStream, STANDARD_STREAMS, STANDARD_STREAMS_ALIASES, getStreamName;
-var init_standard_stream = __esm({
-  "node_modules/execa/lib/utils/standard-stream.js"() {
-    import_node_process = __toESM(require("node:process"), 1);
-    isStandardStream = (stream4) => STANDARD_STREAMS.includes(stream4);
-    STANDARD_STREAMS = [import_node_process.default.stdin, import_node_process.default.stdout, import_node_process.default.stderr];
-    STANDARD_STREAMS_ALIASES = ["stdin", "stdout", "stderr"];
-    getStreamName = (fdNumber) => STANDARD_STREAMS_ALIASES[fdNumber] ?? `stdio[${fdNumber}]`;
-  }
-});
-
-// node_modules/execa/lib/arguments/specific.js
-var import_node_util, normalizeFdSpecificOptions, normalizeFdSpecificOption, getStdioLength, normalizeFdSpecificValue, normalizeOptionObject, compareFdName, getFdNameOrder, parseFdName, parseFd, FD_REGEXP, addDefaultValue, verboseDefault, DEFAULT_OPTIONS, FD_SPECIFIC_OPTIONS, getFdSpecificValue;
-var init_specific = __esm({
-  "node_modules/execa/lib/arguments/specific.js"() {
-    import_node_util = require("node:util");
-    init_is_plain_obj();
-    init_standard_stream();
-    normalizeFdSpecificOptions = (options) => {
-      const optionsCopy = { ...options };
-      for (const optionName of FD_SPECIFIC_OPTIONS) {
-        optionsCopy[optionName] = normalizeFdSpecificOption(options, optionName);
-      }
-      return optionsCopy;
-    };
-    normalizeFdSpecificOption = (options, optionName) => {
-      const optionBaseArray = Array.from({ length: getStdioLength(options) + 1 });
-      const optionArray = normalizeFdSpecificValue(options[optionName], optionBaseArray, optionName);
-      return addDefaultValue(optionArray, optionName);
-    };
-    getStdioLength = ({ stdio }) => Array.isArray(stdio) ? Math.max(stdio.length, STANDARD_STREAMS_ALIASES.length) : STANDARD_STREAMS_ALIASES.length;
-    normalizeFdSpecificValue = (optionValue, optionArray, optionName) => isPlainObject(optionValue) ? normalizeOptionObject(optionValue, optionArray, optionName) : optionArray.fill(optionValue);
-    normalizeOptionObject = (optionValue, optionArray, optionName) => {
-      for (const fdName of Object.keys(optionValue).sort(compareFdName)) {
-        for (const fdNumber of parseFdName(fdName, optionName, optionArray)) {
-          optionArray[fdNumber] = optionValue[fdName];
-        }
-      }
-      return optionArray;
-    };
-    compareFdName = (fdNameA, fdNameB) => getFdNameOrder(fdNameA) < getFdNameOrder(fdNameB) ? 1 : -1;
-    getFdNameOrder = (fdName) => {
-      if (fdName === "stdout" || fdName === "stderr") {
-        return 0;
-      }
-      return fdName === "all" ? 2 : 1;
-    };
-    parseFdName = (fdName, optionName, optionArray) => {
-      if (fdName === "ipc") {
-        return [optionArray.length - 1];
-      }
-      const fdNumber = parseFd(fdName);
-      if (fdNumber === void 0 || fdNumber === 0) {
-        throw new TypeError(`"${optionName}.${fdName}" is invalid.
-It must be "${optionName}.stdout", "${optionName}.stderr", "${optionName}.all", "${optionName}.ipc", or "${optionName}.fd3", "${optionName}.fd4" (and so on).`);
-      }
-      if (fdNumber >= optionArray.length) {
-        throw new TypeError(`"${optionName}.${fdName}" is invalid: that file descriptor does not exist.
-Please set the "stdio" option to ensure that file descriptor exists.`);
-      }
-      return fdNumber === "all" ? [1, 2] : [fdNumber];
-    };
-    parseFd = (fdName) => {
-      if (fdName === "all") {
-        return fdName;
-      }
-      if (STANDARD_STREAMS_ALIASES.includes(fdName)) {
-        return STANDARD_STREAMS_ALIASES.indexOf(fdName);
-      }
-      const regexpResult = FD_REGEXP.exec(fdName);
-      if (regexpResult !== null) {
-        return Number(regexpResult[1]);
-      }
-    };
-    FD_REGEXP = /^fd(\d+)$/;
-    addDefaultValue = (optionArray, optionName) => optionArray.map((optionValue) => optionValue === void 0 ? DEFAULT_OPTIONS[optionName] : optionValue);
-    verboseDefault = (0, import_node_util.debuglog)("execa").enabled ? "full" : "none";
-    DEFAULT_OPTIONS = {
-      lines: false,
-      buffer: true,
-      maxBuffer: 1e3 * 1e3 * 100,
-      verbose: verboseDefault,
-      stripFinalNewline: true
-    };
-    FD_SPECIFIC_OPTIONS = ["lines", "buffer", "maxBuffer", "verbose", "stripFinalNewline"];
-    getFdSpecificValue = (optionArray, fdNumber) => fdNumber === "ipc" ? optionArray.at(-1) : optionArray[fdNumber];
-  }
-});
-
-// node_modules/execa/lib/verbose/values.js
-var isVerbose, isFullVerbose, getVerboseFunction, getFdVerbose, getFdGenericVerbose, isVerboseFunction, VERBOSE_VALUES;
-var init_values = __esm({
-  "node_modules/execa/lib/verbose/values.js"() {
-    init_specific();
-    isVerbose = ({ verbose }, fdNumber) => getFdVerbose(verbose, fdNumber) !== "none";
-    isFullVerbose = ({ verbose }, fdNumber) => !["none", "short"].includes(getFdVerbose(verbose, fdNumber));
-    getVerboseFunction = ({ verbose }, fdNumber) => {
-      const fdVerbose = getFdVerbose(verbose, fdNumber);
-      return isVerboseFunction(fdVerbose) ? fdVerbose : void 0;
-    };
-    getFdVerbose = (verbose, fdNumber) => fdNumber === void 0 ? getFdGenericVerbose(verbose) : getFdSpecificValue(verbose, fdNumber);
-    getFdGenericVerbose = (verbose) => verbose.find((fdVerbose) => isVerboseFunction(fdVerbose)) ?? VERBOSE_VALUES.findLast((fdVerbose) => verbose.includes(fdVerbose));
-    isVerboseFunction = (fdVerbose) => typeof fdVerbose === "function";
-    VERBOSE_VALUES = ["none", "short", "full"];
-  }
-});
-
-// node_modules/execa/lib/arguments/escape.js
-var import_node_process2, import_node_util2, joinCommand, escapeLines, escapeControlCharacters, escapeControlCharacter, getSpecialCharRegExp, SPECIAL_CHAR_REGEXP, COMMON_ESCAPES, ASTRAL_START, quoteString, NO_ESCAPE_REGEXP;
-var init_escape = __esm({
-  "node_modules/execa/lib/arguments/escape.js"() {
-    import_node_process2 = require("node:process");
-    import_node_util2 = require("node:util");
-    joinCommand = (filePath, rawArguments) => {
-      const fileAndArguments = [filePath, ...rawArguments];
-      const command2 = fileAndArguments.join(" ");
-      const escapedCommand = fileAndArguments.map((fileAndArgument) => quoteString(escapeControlCharacters(fileAndArgument))).join(" ");
-      return { command: command2, escapedCommand };
-    };
-    escapeLines = (lines) => (0, import_node_util2.stripVTControlCharacters)(lines).split("\n").map((line) => escapeControlCharacters(line)).join("\n");
-    escapeControlCharacters = (line) => line.replaceAll(SPECIAL_CHAR_REGEXP, (character) => escapeControlCharacter(character));
-    escapeControlCharacter = (character) => {
-      const commonEscape = COMMON_ESCAPES[character];
-      if (commonEscape !== void 0) {
-        return commonEscape;
-      }
-      const codepoint = character.codePointAt(0);
-      const codepointHex = codepoint.toString(16);
-      return codepoint <= ASTRAL_START ? `\\u${codepointHex.padStart(4, "0")}` : `\\U${codepointHex}`;
-    };
-    getSpecialCharRegExp = () => {
-      try {
-        return new RegExp("\\p{Separator}|\\p{Other}", "gu");
-      } catch {
-        return /[\s\u0000-\u001F\u007F-\u009F\u00AD]/g;
-      }
-    };
-    SPECIAL_CHAR_REGEXP = getSpecialCharRegExp();
-    COMMON_ESCAPES = {
-      " ": " ",
-      "\b": "\\b",
-      "\f": "\\f",
-      "\n": "\\n",
-      "\r": "\\r",
-      "	": "\\t"
-    };
-    ASTRAL_START = 65535;
-    quoteString = (escapedArgument) => {
-      if (NO_ESCAPE_REGEXP.test(escapedArgument)) {
-        return escapedArgument;
-      }
-      return import_node_process2.platform === "win32" ? `"${escapedArgument.replaceAll('"', '""')}"` : `'${escapedArgument.replaceAll("'", "'\\''")}'`;
-    };
-    NO_ESCAPE_REGEXP = /^[\w./-]+$/;
-  }
-});
-
-// node_modules/is-unicode-supported/index.js
-function isUnicodeSupported() {
-  const { env: env4 } = import_node_process3.default;
-  const { TERM, TERM_PROGRAM } = env4;
-  if (import_node_process3.default.platform !== "win32") {
-    return TERM !== "linux";
-  }
-  return Boolean(env4.WT_SESSION) || Boolean(env4.TERMINUS_SUBLIME) || env4.ConEmuTask === "{cmd::Cmder}" || TERM_PROGRAM === "Terminus-Sublime" || TERM_PROGRAM === "vscode" || TERM === "xterm-256color" || TERM === "alacritty" || TERM === "rxvt-unicode" || TERM === "rxvt-unicode-256color" || env4.TERMINAL_EMULATOR === "JetBrains-JediTerm";
-}
-var import_node_process3;
-var init_is_unicode_supported = __esm({
-  "node_modules/is-unicode-supported/index.js"() {
-    import_node_process3 = __toESM(require("node:process"), 1);
-  }
-});
-
-// node_modules/figures/index.js
-var common2, specialMainSymbols, specialFallbackSymbols, mainSymbols, fallbackSymbols, shouldUseMain, figures, figures_default, replacements;
-var init_figures = __esm({
-  "node_modules/figures/index.js"() {
-    init_is_unicode_supported();
-    common2 = {
-      circleQuestionMark: "(?)",
-      questionMarkPrefix: "(?)",
-      square: "\u2588",
-      squareDarkShade: "\u2593",
-      squareMediumShade: "\u2592",
-      squareLightShade: "\u2591",
-      squareTop: "\u2580",
-      squareBottom: "\u2584",
-      squareLeft: "\u258C",
-      squareRight: "\u2590",
-      squareCenter: "\u25A0",
-      bullet: "\u25CF",
-      dot: "\u2024",
-      ellipsis: "\u2026",
-      pointerSmall: "\u203A",
-      triangleUp: "\u25B2",
-      triangleUpSmall: "\u25B4",
-      triangleDown: "\u25BC",
-      triangleDownSmall: "\u25BE",
-      triangleLeftSmall: "\u25C2",
-      triangleRightSmall: "\u25B8",
-      home: "\u2302",
-      heart: "\u2665",
-      musicNote: "\u266A",
-      musicNoteBeamed: "\u266B",
-      arrowUp: "\u2191",
-      arrowDown: "\u2193",
-      arrowLeft: "\u2190",
-      arrowRight: "\u2192",
-      arrowLeftRight: "\u2194",
-      arrowUpDown: "\u2195",
-      almostEqual: "\u2248",
-      notEqual: "\u2260",
-      lessOrEqual: "\u2264",
-      greaterOrEqual: "\u2265",
-      identical: "\u2261",
-      infinity: "\u221E",
-      subscriptZero: "\u2080",
-      subscriptOne: "\u2081",
-      subscriptTwo: "\u2082",
-      subscriptThree: "\u2083",
-      subscriptFour: "\u2084",
-      subscriptFive: "\u2085",
-      subscriptSix: "\u2086",
-      subscriptSeven: "\u2087",
-      subscriptEight: "\u2088",
-      subscriptNine: "\u2089",
-      oneHalf: "\xBD",
-      oneThird: "\u2153",
-      oneQuarter: "\xBC",
-      oneFifth: "\u2155",
-      oneSixth: "\u2159",
-      oneEighth: "\u215B",
-      twoThirds: "\u2154",
-      twoFifths: "\u2156",
-      threeQuarters: "\xBE",
-      threeFifths: "\u2157",
-      threeEighths: "\u215C",
-      fourFifths: "\u2158",
-      fiveSixths: "\u215A",
-      fiveEighths: "\u215D",
-      sevenEighths: "\u215E",
-      line: "\u2500",
-      lineBold: "\u2501",
-      lineDouble: "\u2550",
-      lineDashed0: "\u2504",
-      lineDashed1: "\u2505",
-      lineDashed2: "\u2508",
-      lineDashed3: "\u2509",
-      lineDashed4: "\u254C",
-      lineDashed5: "\u254D",
-      lineDashed6: "\u2574",
-      lineDashed7: "\u2576",
-      lineDashed8: "\u2578",
-      lineDashed9: "\u257A",
-      lineDashed10: "\u257C",
-      lineDashed11: "\u257E",
-      lineDashed12: "\u2212",
-      lineDashed13: "\u2013",
-      lineDashed14: "\u2010",
-      lineDashed15: "\u2043",
-      lineVertical: "\u2502",
-      lineVerticalBold: "\u2503",
-      lineVerticalDouble: "\u2551",
-      lineVerticalDashed0: "\u2506",
-      lineVerticalDashed1: "\u2507",
-      lineVerticalDashed2: "\u250A",
-      lineVerticalDashed3: "\u250B",
-      lineVerticalDashed4: "\u254E",
-      lineVerticalDashed5: "\u254F",
-      lineVerticalDashed6: "\u2575",
-      lineVerticalDashed7: "\u2577",
-      lineVerticalDashed8: "\u2579",
-      lineVerticalDashed9: "\u257B",
-      lineVerticalDashed10: "\u257D",
-      lineVerticalDashed11: "\u257F",
-      lineDownLeft: "\u2510",
-      lineDownLeftArc: "\u256E",
-      lineDownBoldLeftBold: "\u2513",
-      lineDownBoldLeft: "\u2512",
-      lineDownLeftBold: "\u2511",
-      lineDownDoubleLeftDouble: "\u2557",
-      lineDownDoubleLeft: "\u2556",
-      lineDownLeftDouble: "\u2555",
-      lineDownRight: "\u250C",
-      lineDownRightArc: "\u256D",
-      lineDownBoldRightBold: "\u250F",
-      lineDownBoldRight: "\u250E",
-      lineDownRightBold: "\u250D",
-      lineDownDoubleRightDouble: "\u2554",
-      lineDownDoubleRight: "\u2553",
-      lineDownRightDouble: "\u2552",
-      lineUpLeft: "\u2518",
-      lineUpLeftArc: "\u256F",
-      lineUpBoldLeftBold: "\u251B",
-      lineUpBoldLeft: "\u251A",
-      lineUpLeftBold: "\u2519",
-      lineUpDoubleLeftDouble: "\u255D",
-      lineUpDoubleLeft: "\u255C",
-      lineUpLeftDouble: "\u255B",
-      lineUpRight: "\u2514",
-      lineUpRightArc: "\u2570",
-      lineUpBoldRightBold: "\u2517",
-      lineUpBoldRight: "\u2516",
-      lineUpRightBold: "\u2515",
-      lineUpDoubleRightDouble: "\u255A",
-      lineUpDoubleRight: "\u2559",
-      lineUpRightDouble: "\u2558",
-      lineUpDownLeft: "\u2524",
-      lineUpBoldDownBoldLeftBold: "\u252B",
-      lineUpBoldDownBoldLeft: "\u2528",
-      lineUpDownLeftBold: "\u2525",
-      lineUpBoldDownLeftBold: "\u2529",
-      lineUpDownBoldLeftBold: "\u252A",
-      lineUpDownBoldLeft: "\u2527",
-      lineUpBoldDownLeft: "\u2526",
-      lineUpDoubleDownDoubleLeftDouble: "\u2563",
-      lineUpDoubleDownDoubleLeft: "\u2562",
-      lineUpDownLeftDouble: "\u2561",
-      lineUpDownRight: "\u251C",
-      lineUpBoldDownBoldRightBold: "\u2523",
-      lineUpBoldDownBoldRight: "\u2520",
-      lineUpDownRightBold: "\u251D",
-      lineUpBoldDownRightBold: "\u2521",
-      lineUpDownBoldRightBold: "\u2522",
-      lineUpDownBoldRight: "\u251F",
-      lineUpBoldDownRight: "\u251E",
-      lineUpDoubleDownDoubleRightDouble: "\u2560",
-      lineUpDoubleDownDoubleRight: "\u255F",
-      lineUpDownRightDouble: "\u255E",
-      lineDownLeftRight: "\u252C",
-      lineDownBoldLeftBoldRightBold: "\u2533",
-      lineDownLeftBoldRightBold: "\u252F",
-      lineDownBoldLeftRight: "\u2530",
-      lineDownBoldLeftBoldRight: "\u2531",
-      lineDownBoldLeftRightBold: "\u2532",
-      lineDownLeftRightBold: "\u252E",
-      lineDownLeftBoldRight: "\u252D",
-      lineDownDoubleLeftDoubleRightDouble: "\u2566",
-      lineDownDoubleLeftRight: "\u2565",
-      lineDownLeftDoubleRightDouble: "\u2564",
-      lineUpLeftRight: "\u2534",
-      lineUpBoldLeftBoldRightBold: "\u253B",
-      lineUpLeftBoldRightBold: "\u2537",
-      lineUpBoldLeftRight: "\u2538",
-      lineUpBoldLeftBoldRight: "\u2539",
-      lineUpBoldLeftRightBold: "\u253A",
-      lineUpLeftRightBold: "\u2536",
-      lineUpLeftBoldRight: "\u2535",
-      lineUpDoubleLeftDoubleRightDouble: "\u2569",
-      lineUpDoubleLeftRight: "\u2568",
-      lineUpLeftDoubleRightDouble: "\u2567",
-      lineUpDownLeftRight: "\u253C",
-      lineUpBoldDownBoldLeftBoldRightBold: "\u254B",
-      lineUpDownBoldLeftBoldRightBold: "\u2548",
-      lineUpBoldDownLeftBoldRightBold: "\u2547",
-      lineUpBoldDownBoldLeftRightBold: "\u254A",
-      lineUpBoldDownBoldLeftBoldRight: "\u2549",
-      lineUpBoldDownLeftRight: "\u2540",
-      lineUpDownBoldLeftRight: "\u2541",
-      lineUpDownLeftBoldRight: "\u253D",
-      lineUpDownLeftRightBold: "\u253E",
-      lineUpBoldDownBoldLeftRight: "\u2542",
-      lineUpDownLeftBoldRightBold: "\u253F",
-      lineUpBoldDownLeftBoldRight: "\u2543",
-      lineUpBoldDownLeftRightBold: "\u2544",
-      lineUpDownBoldLeftBoldRight: "\u2545",
-      lineUpDownBoldLeftRightBold: "\u2546",
-      lineUpDoubleDownDoubleLeftDoubleRightDouble: "\u256C",
-      lineUpDoubleDownDoubleLeftRight: "\u256B",
-      lineUpDownLeftDoubleRightDouble: "\u256A",
-      lineCross: "\u2573",
-      lineBackslash: "\u2572",
-      lineSlash: "\u2571"
-    };
-    specialMainSymbols = {
-      tick: "\u2714",
-      info: "\u2139",
-      warning: "\u26A0",
-      cross: "\u2718",
-      squareSmall: "\u25FB",
-      squareSmallFilled: "\u25FC",
-      circle: "\u25EF",
-      circleFilled: "\u25C9",
-      circleDotted: "\u25CC",
-      circleDouble: "\u25CE",
-      circleCircle: "\u24DE",
-      circleCross: "\u24E7",
-      circlePipe: "\u24BE",
-      radioOn: "\u25C9",
-      radioOff: "\u25EF",
-      checkboxOn: "\u2612",
-      checkboxOff: "\u2610",
-      checkboxCircleOn: "\u24E7",
-      checkboxCircleOff: "\u24BE",
-      pointer: "\u276F",
-      triangleUpOutline: "\u25B3",
-      triangleLeft: "\u25C0",
-      triangleRight: "\u25B6",
-      lozenge: "\u25C6",
-      lozengeOutline: "\u25C7",
-      hamburger: "\u2630",
-      smiley: "\u32E1",
-      mustache: "\u0DF4",
-      star: "\u2605",
-      play: "\u25B6",
-      nodejs: "\u2B22",
-      oneSeventh: "\u2150",
-      oneNinth: "\u2151",
-      oneTenth: "\u2152"
-    };
-    specialFallbackSymbols = {
-      tick: "\u221A",
-      info: "i",
-      warning: "\u203C",
-      cross: "\xD7",
-      squareSmall: "\u25A1",
-      squareSmallFilled: "\u25A0",
-      circle: "( )",
-      circleFilled: "(*)",
-      circleDotted: "( )",
-      circleDouble: "( )",
-      circleCircle: "(\u25CB)",
-      circleCross: "(\xD7)",
-      circlePipe: "(\u2502)",
-      radioOn: "(*)",
-      radioOff: "( )",
-      checkboxOn: "[\xD7]",
-      checkboxOff: "[ ]",
-      checkboxCircleOn: "(\xD7)",
-      checkboxCircleOff: "( )",
-      pointer: ">",
-      triangleUpOutline: "\u2206",
-      triangleLeft: "\u25C4",
-      triangleRight: "\u25BA",
-      lozenge: "\u2666",
-      lozengeOutline: "\u25CA",
-      hamburger: "\u2261",
-      smiley: "\u263A",
-      mustache: "\u250C\u2500\u2510",
-      star: "\u2736",
-      play: "\u25BA",
-      nodejs: "\u2666",
-      oneSeventh: "1/7",
-      oneNinth: "1/9",
-      oneTenth: "1/10"
-    };
-    mainSymbols = { ...common2, ...specialMainSymbols };
-    fallbackSymbols = { ...common2, ...specialFallbackSymbols };
-    shouldUseMain = isUnicodeSupported();
-    figures = shouldUseMain ? mainSymbols : fallbackSymbols;
-    figures_default = figures;
-    replacements = Object.entries(specialMainSymbols);
-  }
-});
-
-// node_modules/yoctocolors/base.js
-var import_node_tty, hasColors, format, reset, bold, dim, italic, underline, overline, inverse, hidden, strikethrough, black, red, green, yellow, blue, magenta, cyan, white, gray, bgBlack, bgRed, bgGreen, bgYellow, bgBlue, bgMagenta, bgCyan, bgWhite, bgGray, redBright, greenBright, yellowBright, blueBright, magentaBright, cyanBright, whiteBright, bgRedBright, bgGreenBright, bgYellowBright, bgBlueBright, bgMagentaBright, bgCyanBright, bgWhiteBright;
-var init_base = __esm({
-  "node_modules/yoctocolors/base.js"() {
-    import_node_tty = __toESM(require("node:tty"), 1);
-    hasColors = import_node_tty.default?.WriteStream?.prototype?.hasColors?.() ?? false;
-    format = (open4, close) => {
-      if (!hasColors) {
-        return (input) => input;
-      }
-      const openCode = `\x1B[${open4}m`;
-      const closeCode = `\x1B[${close}m`;
-      return (input) => {
-        const string6 = input + "";
-        let index3 = string6.indexOf(closeCode);
-        if (index3 === -1) {
-          return openCode + string6 + closeCode;
-        }
-        let result2 = openCode;
-        let lastIndex = 0;
-        const reopenOnNestedClose = close === 22;
-        const replaceCode = (reopenOnNestedClose ? closeCode : "") + openCode;
-        while (index3 !== -1) {
-          result2 += string6.slice(lastIndex, index3) + replaceCode;
-          lastIndex = index3 + closeCode.length;
-          index3 = string6.indexOf(closeCode, lastIndex);
-        }
-        result2 += string6.slice(lastIndex) + closeCode;
-        return result2;
-      };
-    };
-    reset = format(0, 0);
-    bold = format(1, 22);
-    dim = format(2, 22);
-    italic = format(3, 23);
-    underline = format(4, 24);
-    overline = format(53, 55);
-    inverse = format(7, 27);
-    hidden = format(8, 28);
-    strikethrough = format(9, 29);
-    black = format(30, 39);
-    red = format(31, 39);
-    green = format(32, 39);
-    yellow = format(33, 39);
-    blue = format(34, 39);
-    magenta = format(35, 39);
-    cyan = format(36, 39);
-    white = format(37, 39);
-    gray = format(90, 39);
-    bgBlack = format(40, 49);
-    bgRed = format(41, 49);
-    bgGreen = format(42, 49);
-    bgYellow = format(43, 49);
-    bgBlue = format(44, 49);
-    bgMagenta = format(45, 49);
-    bgCyan = format(46, 49);
-    bgWhite = format(47, 49);
-    bgGray = format(100, 49);
-    redBright = format(91, 39);
-    greenBright = format(92, 39);
-    yellowBright = format(93, 39);
-    blueBright = format(94, 39);
-    magentaBright = format(95, 39);
-    cyanBright = format(96, 39);
-    whiteBright = format(97, 39);
-    bgRedBright = format(101, 49);
-    bgGreenBright = format(102, 49);
-    bgYellowBright = format(103, 49);
-    bgBlueBright = format(104, 49);
-    bgMagentaBright = format(105, 49);
-    bgCyanBright = format(106, 49);
-    bgWhiteBright = format(107, 49);
-  }
-});
-
-// node_modules/yoctocolors/index.js
-var init_yoctocolors = __esm({
-  "node_modules/yoctocolors/index.js"() {
-    init_base();
-    init_base();
-  }
-});
-
-// node_modules/execa/lib/verbose/default.js
-var defaultVerboseFunction, serializeTimestamp, padField, getFinalIcon, ICONS, identity, COLORS;
-var init_default = __esm({
-  "node_modules/execa/lib/verbose/default.js"() {
-    init_figures();
-    init_yoctocolors();
-    defaultVerboseFunction = ({
-      type: type2,
-      message,
-      timestamp: timestamp2,
-      piped,
-      commandId,
-      result: { failed = false } = {},
-      options: { reject: reject2 = true }
-    }) => {
-      const timestampString = serializeTimestamp(timestamp2);
-      const icon = ICONS[type2]({ failed, reject: reject2, piped });
-      const color = COLORS[type2]({ reject: reject2 });
-      return `${gray(`[${timestampString}]`)} ${gray(`[${commandId}]`)} ${color(icon)} ${color(message)}`;
-    };
-    serializeTimestamp = (timestamp2) => `${padField(timestamp2.getHours(), 2)}:${padField(timestamp2.getMinutes(), 2)}:${padField(timestamp2.getSeconds(), 2)}.${padField(timestamp2.getMilliseconds(), 3)}`;
-    padField = (field, padding) => String(field).padStart(padding, "0");
-    getFinalIcon = ({ failed, reject: reject2 }) => {
-      if (!failed) {
-        return figures_default.tick;
-      }
-      return reject2 ? figures_default.cross : figures_default.warning;
-    };
-    ICONS = {
-      command: ({ piped }) => piped ? "|" : "$",
-      output: () => " ",
-      ipc: () => "*",
-      error: getFinalIcon,
-      duration: getFinalIcon
-    };
-    identity = (string6) => string6;
-    COLORS = {
-      command: () => bold,
-      output: () => identity,
-      ipc: () => identity,
-      error: ({ reject: reject2 }) => reject2 ? redBright : yellowBright,
-      duration: () => gray
-    };
-  }
-});
-
-// node_modules/execa/lib/verbose/custom.js
-var applyVerboseOnLines, applyVerboseFunction, appendNewline;
-var init_custom = __esm({
-  "node_modules/execa/lib/verbose/custom.js"() {
-    init_values();
-    applyVerboseOnLines = (printedLines, verboseInfo, fdNumber) => {
-      const verboseFunction = getVerboseFunction(verboseInfo, fdNumber);
-      return printedLines.map(({ verboseLine, verboseObject }) => applyVerboseFunction(verboseLine, verboseObject, verboseFunction)).filter((printedLine) => printedLine !== void 0).map((printedLine) => appendNewline(printedLine)).join("");
-    };
-    applyVerboseFunction = (verboseLine, verboseObject, verboseFunction) => {
-      if (verboseFunction === void 0) {
-        return verboseLine;
-      }
-      const printedLine = verboseFunction(verboseLine, verboseObject);
-      if (typeof printedLine === "string") {
-        return printedLine;
-      }
-    };
-    appendNewline = (printedLine) => printedLine.endsWith("\n") ? printedLine : `${printedLine}
-`;
-  }
-});
-
-// node_modules/execa/lib/verbose/log.js
-var import_node_util3, verboseLog, getVerboseObject, getPrintedLines, getPrintedLine, serializeVerboseMessage, TAB_SIZE;
-var init_log = __esm({
-  "node_modules/execa/lib/verbose/log.js"() {
-    import_node_util3 = require("node:util");
-    init_escape();
-    init_default();
-    init_custom();
-    verboseLog = ({ type: type2, verboseMessage, fdNumber, verboseInfo, result: result2 }) => {
-      const verboseObject = getVerboseObject({ type: type2, result: result2, verboseInfo });
-      const printedLines = getPrintedLines(verboseMessage, verboseObject);
-      const finalLines = applyVerboseOnLines(printedLines, verboseInfo, fdNumber);
-      if (finalLines !== "") {
-        console.warn(finalLines.slice(0, -1));
-      }
-    };
-    getVerboseObject = ({
-      type: type2,
-      result: result2,
-      verboseInfo: { escapedCommand, commandId, rawOptions: { piped = false, ...options } }
-    }) => ({
-      type: type2,
-      escapedCommand,
-      commandId: `${commandId}`,
-      timestamp: /* @__PURE__ */ new Date(),
-      piped,
-      result: result2,
-      options
-    });
-    getPrintedLines = (verboseMessage, verboseObject) => verboseMessage.split("\n").map((message) => getPrintedLine({ ...verboseObject, message }));
-    getPrintedLine = (verboseObject) => {
-      const verboseLine = defaultVerboseFunction(verboseObject);
-      return { verboseLine, verboseObject };
-    };
-    serializeVerboseMessage = (message) => {
-      const messageString = typeof message === "string" ? message : (0, import_node_util3.inspect)(message);
-      const escapedMessage = escapeLines(messageString);
-      return escapedMessage.replaceAll("	", " ".repeat(TAB_SIZE));
-    };
-    TAB_SIZE = 2;
-  }
-});
-
-// node_modules/execa/lib/verbose/start.js
-var logCommand;
-var init_start = __esm({
-  "node_modules/execa/lib/verbose/start.js"() {
-    init_values();
-    init_log();
-    logCommand = (escapedCommand, verboseInfo) => {
-      if (!isVerbose(verboseInfo)) {
-        return;
-      }
-      verboseLog({
-        type: "command",
-        verboseMessage: escapedCommand,
-        verboseInfo
-      });
-    };
-  }
-});
-
-// node_modules/execa/lib/verbose/info.js
-var getVerboseInfo, getCommandId, COMMAND_ID, validateVerbose;
-var init_info = __esm({
-  "node_modules/execa/lib/verbose/info.js"() {
-    init_values();
-    getVerboseInfo = (verbose, escapedCommand, rawOptions) => {
-      validateVerbose(verbose);
-      const commandId = getCommandId(verbose);
-      return {
-        verbose,
-        escapedCommand,
-        commandId,
-        rawOptions
-      };
-    };
-    getCommandId = (verbose) => isVerbose({ verbose }) ? COMMAND_ID++ : void 0;
-    COMMAND_ID = 0n;
-    validateVerbose = (verbose) => {
-      for (const fdVerbose of verbose) {
-        if (fdVerbose === false) {
-          throw new TypeError(`The "verbose: false" option was renamed to "verbose: 'none'".`);
-        }
-        if (fdVerbose === true) {
-          throw new TypeError(`The "verbose: true" option was renamed to "verbose: 'short'".`);
-        }
-        if (!VERBOSE_VALUES.includes(fdVerbose) && !isVerboseFunction(fdVerbose)) {
-          const allowedValues = VERBOSE_VALUES.map((allowedValue) => `'${allowedValue}'`).join(", ");
-          throw new TypeError(`The "verbose" option must not be ${fdVerbose}. Allowed values are: ${allowedValues} or a function.`);
-        }
-      }
-    };
-  }
-});
-
-// node_modules/execa/lib/return/duration.js
-var import_node_process4, getStartTime, getDurationMs;
-var init_duration = __esm({
-  "node_modules/execa/lib/return/duration.js"() {
-    import_node_process4 = require("node:process");
-    getStartTime = () => import_node_process4.hrtime.bigint();
-    getDurationMs = (startTime) => Number(import_node_process4.hrtime.bigint() - startTime) / 1e6;
-  }
-});
-
-// node_modules/execa/lib/arguments/command.js
-var handleCommand;
-var init_command = __esm({
-  "node_modules/execa/lib/arguments/command.js"() {
-    init_start();
-    init_info();
-    init_duration();
-    init_escape();
-    init_specific();
-    handleCommand = (filePath, rawArguments, rawOptions) => {
-      const startTime = getStartTime();
-      const { command: command2, escapedCommand } = joinCommand(filePath, rawArguments);
-      const verbose = normalizeFdSpecificOption(rawOptions, "verbose");
-      const verboseInfo = getVerboseInfo(verbose, escapedCommand, { ...rawOptions });
-      logCommand(escapedCommand, verboseInfo);
-      return {
-        command: command2,
-        escapedCommand,
-        startTime,
-        verboseInfo
-      };
-    };
-  }
-});
-
-// node_modules/isexe/windows.js
-var require_windows = __commonJS({
-  "node_modules/isexe/windows.js"(exports2, module2) {
-    module2.exports = isexe;
-    isexe.sync = sync;
-    var fs56 = require("fs");
-    function checkPathExt(path77, options) {
-      var pathext = options.pathExt !== void 0 ? options.pathExt : process.env.PATHEXT;
-      if (!pathext) {
-        return true;
-      }
-      pathext = pathext.split(";");
-      if (pathext.indexOf("") !== -1) {
-        return true;
-      }
-      for (var i10 = 0; i10 < pathext.length; i10++) {
-        var p7 = pathext[i10].toLowerCase();
-        if (p7 && path77.substr(-p7.length).toLowerCase() === p7) {
-          return true;
-        }
-      }
-      return false;
-    }
-    function checkStat(stat7, path77, options) {
-      if (!stat7.isSymbolicLink() && !stat7.isFile()) {
-        return false;
-      }
-      return checkPathExt(path77, options);
-    }
-    function isexe(path77, options, cb2) {
-      fs56.stat(path77, function(er2, stat7) {
-        cb2(er2, er2 ? false : checkStat(stat7, path77, options));
-      });
-    }
-    function sync(path77, options) {
-      return checkStat(fs56.statSync(path77), path77, options);
-    }
-  }
-});
-
-// node_modules/isexe/mode.js
-var require_mode = __commonJS({
-  "node_modules/isexe/mode.js"(exports2, module2) {
-    module2.exports = isexe;
-    isexe.sync = sync;
-    var fs56 = require("fs");
-    function isexe(path77, options, cb2) {
-      fs56.stat(path77, function(er2, stat7) {
-        cb2(er2, er2 ? false : checkStat(stat7, options));
-      });
-    }
-    function sync(path77, options) {
-      return checkStat(fs56.statSync(path77), options);
-    }
-    function checkStat(stat7, options) {
-      return stat7.isFile() && checkMode(stat7, options);
-    }
-    function checkMode(stat7, options) {
-      var mod2 = stat7.mode;
-      var uid = stat7.uid;
-      var gid = stat7.gid;
-      var myUid = options.uid !== void 0 ? options.uid : process.getuid && process.getuid();
-      var myGid = options.gid !== void 0 ? options.gid : process.getgid && process.getgid();
-      var u8 = parseInt("100", 8);
-      var g7 = parseInt("010", 8);
-      var o8 = parseInt("001", 8);
-      var ug = u8 | g7;
-      var ret2 = mod2 & o8 || mod2 & g7 && gid === myGid || mod2 & u8 && uid === myUid || mod2 & ug && myUid === 0;
-      return ret2;
-    }
-  }
-});
-
-// node_modules/isexe/index.js
-var require_isexe = __commonJS({
-  "node_modules/isexe/index.js"(exports2, module2) {
-    var fs56 = require("fs");
-    var core3;
-    if (process.platform === "win32" || global.TESTING_WINDOWS) {
-      core3 = require_windows();
-    } else {
-      core3 = require_mode();
-    }
-    module2.exports = isexe;
-    isexe.sync = sync;
-    function isexe(path77, options, cb2) {
-      if (typeof options === "function") {
-        cb2 = options;
-        options = {};
-      }
-      if (!cb2) {
-        if (typeof Promise !== "function") {
-          throw new TypeError("callback not provided");
-        }
-        return new Promise(function(resolve17, reject2) {
-          isexe(path77, options || {}, function(er2, is4) {
-            if (er2) {
-              reject2(er2);
-            } else {
-              resolve17(is4);
-            }
-          });
-        });
-      }
-      core3(path77, options || {}, function(er2, is4) {
-        if (er2) {
-          if (er2.code === "EACCES" || options && options.ignoreErrors) {
-            er2 = null;
-            is4 = false;
-          }
-        }
-        cb2(er2, is4);
-      });
-    }
-    function sync(path77, options) {
-      try {
-        return core3.sync(path77, options || {});
-      } catch (er2) {
-        if (options && options.ignoreErrors || er2.code === "EACCES") {
-          return false;
-        } else {
-          throw er2;
-        }
-      }
-    }
-  }
-});
-
-// node_modules/which/which.js
-var require_which = __commonJS({
-  "node_modules/which/which.js"(exports2, module2) {
-    var isWindows5 = process.platform === "win32" || process.env.OSTYPE === "cygwin" || process.env.OSTYPE === "msys";
-    var path77 = require("path");
-    var COLON2 = isWindows5 ? ";" : ":";
-    var isexe = require_isexe();
-    var getNotFoundError = (cmd) => Object.assign(new Error(`not found: ${cmd}`), { code: "ENOENT" });
-    var getPathInfo = (cmd, opt) => {
-      const colon = opt.colon || COLON2;
-      const pathEnv = cmd.match(/\//) || isWindows5 && cmd.match(/\\/) ? [""] : [
-        // windows always checks the cwd first
-        ...isWindows5 ? [process.cwd()] : [],
-        ...(opt.path || process.env.PATH || /* istanbul ignore next: very unusual */
-        "").split(colon)
-      ];
-      const pathExtExe = isWindows5 ? opt.pathExt || process.env.PATHEXT || ".EXE;.CMD;.BAT;.COM" : "";
-      const pathExt = isWindows5 ? pathExtExe.split(colon) : [""];
-      if (isWindows5) {
-        if (cmd.indexOf(".") !== -1 && pathExt[0] !== "")
-          pathExt.unshift("");
-      }
-      return {
-        pathEnv,
-        pathExt,
-        pathExtExe
-      };
-    };
-    var which = (cmd, opt, cb2) => {
-      if (typeof opt === "function") {
-        cb2 = opt;
-        opt = {};
-      }
-      if (!opt)
-        opt = {};
-      const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
-      const found = [];
-      const step = (i10) => new Promise((resolve17, reject2) => {
-        if (i10 === pathEnv.length)
-          return opt.all && found.length ? resolve17(found) : reject2(getNotFoundError(cmd));
-        const ppRaw = pathEnv[i10];
-        const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
-        const pCmd = path77.join(pathPart, cmd);
-        const p7 = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
-        resolve17(subStep(p7, i10, 0));
-      });
-      const subStep = (p7, i10, ii) => new Promise((resolve17, reject2) => {
-        if (ii === pathExt.length)
-          return resolve17(step(i10 + 1));
-        const ext = pathExt[ii];
-        isexe(p7 + ext, { pathExt: pathExtExe }, (er2, is4) => {
-          if (!er2 && is4) {
-            if (opt.all)
-              found.push(p7 + ext);
-            else
-              return resolve17(p7 + ext);
-          }
-          return resolve17(subStep(p7, i10, ii + 1));
-        });
-      });
-      return cb2 ? step(0).then((res) => cb2(null, res), cb2) : step(0);
-    };
-    var whichSync = (cmd, opt) => {
-      opt = opt || {};
-      const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
-      const found = [];
-      for (let i10 = 0; i10 < pathEnv.length; i10++) {
-        const ppRaw = pathEnv[i10];
-        const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
-        const pCmd = path77.join(pathPart, cmd);
-        const p7 = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
-        for (let j7 = 0; j7 < pathExt.length; j7++) {
-          const cur = p7 + pathExt[j7];
-          try {
-            const is4 = isexe.sync(cur, { pathExt: pathExtExe });
-            if (is4) {
-              if (opt.all)
-                found.push(cur);
-              else
-                return cur;
-            }
-          } catch (ex) {
-          }
-        }
-      }
-      if (opt.all && found.length)
-        return found;
-      if (opt.nothrow)
-        return null;
-      throw getNotFoundError(cmd);
-    };
-    module2.exports = which;
-    which.sync = whichSync;
-  }
-});
-
-// node_modules/path-key/index.js
-var require_path_key = __commonJS({
-  "node_modules/path-key/index.js"(exports2, module2) {
-    "use strict";
-    var pathKey3 = (options = {}) => {
-      const environment2 = options.env || process.env;
-      const platform7 = options.platform || process.platform;
-      if (platform7 !== "win32") {
-        return "PATH";
-      }
-      return Object.keys(environment2).reverse().find((key) => key.toUpperCase() === "PATH") || "Path";
-    };
-    module2.exports = pathKey3;
-    module2.exports.default = pathKey3;
-  }
-});
-
-// node_modules/cross-spawn/lib/util/resolveCommand.js
-var require_resolveCommand = __commonJS({
-  "node_modules/cross-spawn/lib/util/resolveCommand.js"(exports2, module2) {
-    "use strict";
-    var path77 = require("path");
-    var which = require_which();
-    var getPathKey = require_path_key();
-    function resolveCommandAttempt(parsed, withoutPathExt) {
-      const env4 = parsed.options.env || process.env;
-      const cwd = process.cwd();
-      const hasCustomCwd = parsed.options.cwd != null;
-      const shouldSwitchCwd = hasCustomCwd && process.chdir !== void 0 && !process.chdir.disabled;
-      if (shouldSwitchCwd) {
-        try {
-          process.chdir(parsed.options.cwd);
-        } catch (err2) {
-        }
-      }
-      let resolved;
-      try {
-        resolved = which.sync(parsed.command, {
-          path: env4[getPathKey({ env: env4 })],
-          pathExt: withoutPathExt ? path77.delimiter : void 0
-        });
-      } catch (e8) {
-      } finally {
-        if (shouldSwitchCwd) {
-          process.chdir(cwd);
-        }
-      }
-      if (resolved) {
-        resolved = path77.resolve(hasCustomCwd ? parsed.options.cwd : "", resolved);
-      }
-      return resolved;
-    }
-    function resolveCommand(parsed) {
-      return resolveCommandAttempt(parsed) || resolveCommandAttempt(parsed, true);
-    }
-    module2.exports = resolveCommand;
-  }
-});
-
-// node_modules/cross-spawn/lib/util/escape.js
-var require_escape = __commonJS({
-  "node_modules/cross-spawn/lib/util/escape.js"(exports2, module2) {
-    "use strict";
-    var metaCharsRegExp = /([()\][%!^"`<>&|;, *?])/g;
-    function escapeCommand(arg) {
-      arg = arg.replace(metaCharsRegExp, "^$1");
-      return arg;
-    }
-    function escapeArgument(arg, doubleEscapeMetaChars) {
-      arg = `${arg}`;
-      arg = arg.replace(/(?=(\\+?)?)\1"/g, '$1$1\\"');
-      arg = arg.replace(/(?=(\\+?)?)\1$/, "$1$1");
-      arg = `"${arg}"`;
-      arg = arg.replace(metaCharsRegExp, "^$1");
-      if (doubleEscapeMetaChars) {
-        arg = arg.replace(metaCharsRegExp, "^$1");
-      }
-      return arg;
-    }
-    module2.exports.command = escapeCommand;
-    module2.exports.argument = escapeArgument;
-  }
-});
-
-// node_modules/shebang-regex/index.js
-var require_shebang_regex = __commonJS({
-  "node_modules/shebang-regex/index.js"(exports2, module2) {
-    "use strict";
-    module2.exports = /^#!(.*)/;
-  }
-});
-
-// node_modules/shebang-command/index.js
-var require_shebang_command = __commonJS({
-  "node_modules/shebang-command/index.js"(exports2, module2) {
-    "use strict";
-    var shebangRegex = require_shebang_regex();
-    module2.exports = (string6 = "") => {
-      const match = string6.match(shebangRegex);
-      if (!match) {
-        return null;
-      }
-      const [path77, argument] = match[0].replace(/#! ?/, "").split(" ");
-      const binary3 = path77.split("/").pop();
-      if (binary3 === "env") {
-        return argument;
-      }
-      return argument ? `${binary3} ${argument}` : binary3;
-    };
-  }
-});
-
-// node_modules/cross-spawn/lib/util/readShebang.js
-var require_readShebang = __commonJS({
-  "node_modules/cross-spawn/lib/util/readShebang.js"(exports2, module2) {
-    "use strict";
-    var fs56 = require("fs");
-    var shebangCommand = require_shebang_command();
-    function readShebang(command2) {
-      const size2 = 150;
-      const buffer = Buffer.alloc(size2);
-      let fd;
-      try {
-        fd = fs56.openSync(command2, "r");
-        fs56.readSync(fd, buffer, 0, size2, 0);
-        fs56.closeSync(fd);
-      } catch (e8) {
-      }
-      return shebangCommand(buffer.toString());
-    }
-    module2.exports = readShebang;
-  }
-});
-
-// node_modules/cross-spawn/lib/parse.js
-var require_parse = __commonJS({
-  "node_modules/cross-spawn/lib/parse.js"(exports2, module2) {
-    "use strict";
-    var path77 = require("path");
-    var resolveCommand = require_resolveCommand();
-    var escape3 = require_escape();
-    var readShebang = require_readShebang();
-    var isWin = process.platform === "win32";
-    var isExecutableRegExp = /\.(?:com|exe)$/i;
-    var isCmdShimRegExp = /node_modules[\\/].bin[\\/][^\\/]+\.cmd$/i;
-    function detectShebang(parsed) {
-      parsed.file = resolveCommand(parsed);
-      const shebang = parsed.file && readShebang(parsed.file);
-      if (shebang) {
-        parsed.args.unshift(parsed.file);
-        parsed.command = shebang;
-        return resolveCommand(parsed);
-      }
-      return parsed.file;
-    }
-    function parseNonShell(parsed) {
-      if (!isWin) {
-        return parsed;
-      }
-      const commandFile = detectShebang(parsed);
-      const needsShell = !isExecutableRegExp.test(commandFile);
-      if (parsed.options.forceShell || needsShell) {
-        const needsDoubleEscapeMetaChars = isCmdShimRegExp.test(commandFile);
-        parsed.command = path77.normalize(parsed.command);
-        parsed.command = escape3.command(parsed.command);
-        parsed.args = parsed.args.map((arg) => escape3.argument(arg, needsDoubleEscapeMetaChars));
-        const shellCommand = [parsed.command].concat(parsed.args).join(" ");
-        parsed.args = ["/d", "/s", "/c", `"${shellCommand}"`];
-        parsed.command = process.env.comspec || "cmd.exe";
-        parsed.options.windowsVerbatimArguments = true;
-      }
-      return parsed;
-    }
-    function parse17(command2, args2, options) {
-      if (args2 && !Array.isArray(args2)) {
-        options = args2;
-        args2 = null;
-      }
-      args2 = args2 ? args2.slice(0) : [];
-      options = Object.assign({}, options);
-      const parsed = {
-        command: command2,
-        args: args2,
-        options,
-        file: void 0,
-        original: {
-          command: command2,
-          args: args2
-        }
-      };
-      return options.shell ? parsed : parseNonShell(parsed);
-    }
-    module2.exports = parse17;
-  }
-});
-
-// node_modules/cross-spawn/lib/enoent.js
-var require_enoent = __commonJS({
-  "node_modules/cross-spawn/lib/enoent.js"(exports2, module2) {
-    "use strict";
-    var isWin = process.platform === "win32";
-    function notFoundError(original, syscall) {
-      return Object.assign(new Error(`${syscall} ${original.command} ENOENT`), {
-        code: "ENOENT",
-        errno: "ENOENT",
-        syscall: `${syscall} ${original.command}`,
-        path: original.command,
-        spawnargs: original.args
-      });
-    }
-    function hookChildProcess(cp2, parsed) {
-      if (!isWin) {
-        return;
-      }
-      const originalEmit = cp2.emit;
-      cp2.emit = function(name5, arg1) {
-        if (name5 === "exit") {
-          const err2 = verifyENOENT(arg1, parsed);
-          if (err2) {
-            return originalEmit.call(cp2, "error", err2);
-          }
-        }
-        return originalEmit.apply(cp2, arguments);
-      };
-    }
-    function verifyENOENT(status, parsed) {
-      if (isWin && status === 1 && !parsed.file) {
-        return notFoundError(parsed.original, "spawn");
-      }
-      return null;
-    }
-    function verifyENOENTSync(status, parsed) {
-      if (isWin && status === 1 && !parsed.file) {
-        return notFoundError(parsed.original, "spawnSync");
-      }
-      return null;
-    }
-    module2.exports = {
-      hookChildProcess,
-      verifyENOENT,
-      verifyENOENTSync,
-      notFoundError
-    };
-  }
-});
-
-// node_modules/cross-spawn/index.js
-var require_cross_spawn = __commonJS({
-  "node_modules/cross-spawn/index.js"(exports2, module2) {
-    "use strict";
-    var cp2 = require("child_process");
-    var parse17 = require_parse();
-    var enoent = require_enoent();
-    function spawn11(command2, args2, options) {
-      const parsed = parse17(command2, args2, options);
-      const spawned = cp2.spawn(parsed.command, parsed.args, parsed.options);
-      enoent.hookChildProcess(spawned, parsed);
-      return spawned;
-    }
-    function spawnSync4(command2, args2, options) {
-      const parsed = parse17(command2, args2, options);
-      const result2 = cp2.spawnSync(parsed.command, parsed.args, parsed.options);
-      result2.error = result2.error || enoent.verifyENOENTSync(result2.status, parsed);
-      return result2;
-    }
-    module2.exports = spawn11;
-    module2.exports.spawn = spawn11;
-    module2.exports.sync = spawnSync4;
-    module2.exports._parse = parse17;
-    module2.exports._enoent = enoent;
-  }
-});
-
-// node_modules/npm-run-path/node_modules/path-key/index.js
-function pathKey(options = {}) {
-  const {
-    env: env4 = process.env,
-    platform: platform7 = process.platform
-  } = options;
-  if (platform7 !== "win32") {
-    return "PATH";
-  }
-  return Object.keys(env4).reverse().find((key) => key.toUpperCase() === "PATH") || "Path";
-}
-var init_path_key = __esm({
-  "node_modules/npm-run-path/node_modules/path-key/index.js"() {
-  }
-});
-
-// node_modules/unicorn-magic/default.js
-var init_default2 = __esm({
-  "node_modules/unicorn-magic/default.js"() {
-  }
-});
-
-// node_modules/unicorn-magic/node.js
-function toPath(urlOrPath) {
-  return urlOrPath instanceof URL ? (0, import_node_url2.fileURLToPath)(urlOrPath) : urlOrPath;
-}
-function traversePathUp(startPath) {
-  return {
-    *[Symbol.iterator]() {
-      let currentPath = import_node_path2.default.resolve(toPath(startPath));
-      let previousPath;
-      while (previousPath !== currentPath) {
-        yield currentPath;
-        previousPath = currentPath;
-        currentPath = import_node_path2.default.resolve(currentPath, "..");
-      }
-    }
-  };
-}
-var import_node_util4, import_node_child_process2, import_node_path2, import_node_url2, execFileOriginal, TEN_MEGABYTES_IN_BYTES;
-var init_node = __esm({
-  "node_modules/unicorn-magic/node.js"() {
-    import_node_util4 = require("node:util");
-    import_node_child_process2 = require("node:child_process");
-    import_node_path2 = __toESM(require("node:path"), 1);
-    import_node_url2 = require("node:url");
-    init_default2();
-    execFileOriginal = (0, import_node_util4.promisify)(import_node_child_process2.execFile);
-    TEN_MEGABYTES_IN_BYTES = 10 * 1024 * 1024;
-  }
-});
-
-// node_modules/npm-run-path/index.js
-var import_node_process5, import_node_path3, npmRunPath, applyPreferLocal, applyExecPath, npmRunPathEnv;
-var init_npm_run_path = __esm({
-  "node_modules/npm-run-path/index.js"() {
-    import_node_process5 = __toESM(require("node:process"), 1);
-    import_node_path3 = __toESM(require("node:path"), 1);
-    init_path_key();
-    init_node();
-    npmRunPath = ({
-      cwd = import_node_process5.default.cwd(),
-      path: pathOption = import_node_process5.default.env[pathKey()],
-      preferLocal = true,
-      execPath: execPath2 = import_node_process5.default.execPath,
-      addExecPath = true
-    } = {}) => {
-      const cwdPath = import_node_path3.default.resolve(toPath(cwd));
-      const result2 = [];
-      const pathParts = pathOption.split(import_node_path3.default.delimiter);
-      if (preferLocal) {
-        applyPreferLocal(result2, pathParts, cwdPath);
-      }
-      if (addExecPath) {
-        applyExecPath(result2, pathParts, execPath2, cwdPath);
-      }
-      return pathOption === "" || pathOption === import_node_path3.default.delimiter ? `${result2.join(import_node_path3.default.delimiter)}${pathOption}` : [...result2, pathOption].join(import_node_path3.default.delimiter);
-    };
-    applyPreferLocal = (result2, pathParts, cwdPath) => {
-      for (const directory of traversePathUp(cwdPath)) {
-        const pathPart = import_node_path3.default.join(directory, "node_modules/.bin");
-        if (!pathParts.includes(pathPart)) {
-          result2.push(pathPart);
-        }
-      }
-    };
-    applyExecPath = (result2, pathParts, execPath2, cwdPath) => {
-      const pathPart = import_node_path3.default.resolve(cwdPath, toPath(execPath2), "..");
-      if (!pathParts.includes(pathPart)) {
-        result2.push(pathPart);
-      }
-    };
-    npmRunPathEnv = ({ env: env4 = import_node_process5.default.env, ...options } = {}) => {
-      env4 = { ...env4 };
-      const pathName = pathKey({ env: env4 });
-      options.path = env4[pathName];
-      env4[pathName] = npmRunPath(options);
-      return env4;
-    };
-  }
-});
-
-// node_modules/execa/lib/return/final-error.js
-var getFinalError, DiscardedError, setErrorName, isExecaError, execaErrorSymbol, isErrorInstance, ExecaError, ExecaSyncError;
-var init_final_error = __esm({
-  "node_modules/execa/lib/return/final-error.js"() {
-    getFinalError = (originalError, message, isSync) => {
-      const ErrorClass = isSync ? ExecaSyncError : ExecaError;
-      const options = originalError instanceof DiscardedError ? {} : { cause: originalError };
-      return new ErrorClass(message, options);
-    };
-    DiscardedError = class extends Error {
-    };
-    setErrorName = (ErrorClass, value) => {
-      Object.defineProperty(ErrorClass.prototype, "name", {
-        value,
-        writable: true,
-        enumerable: false,
-        configurable: true
-      });
-      Object.defineProperty(ErrorClass.prototype, execaErrorSymbol, {
-        value: true,
-        writable: false,
-        enumerable: false,
-        configurable: false
-      });
-    };
-    isExecaError = (error4) => isErrorInstance(error4) && execaErrorSymbol in error4;
-    execaErrorSymbol = Symbol("isExecaError");
-    isErrorInstance = (value) => Object.prototype.toString.call(value) === "[object Error]";
-    ExecaError = class extends Error {
-    };
-    setErrorName(ExecaError, ExecaError.name);
-    ExecaSyncError = class extends Error {
-    };
-    setErrorName(ExecaSyncError, ExecaSyncError.name);
-  }
-});
-
-// node_modules/human-signals/build/src/realtime.js
-var getRealtimeSignals, getRealtimeSignal, SIGRTMIN, SIGRTMAX;
-var init_realtime = __esm({
-  "node_modules/human-signals/build/src/realtime.js"() {
-    getRealtimeSignals = () => {
-      const length = SIGRTMAX - SIGRTMIN + 1;
-      return Array.from({ length }, getRealtimeSignal);
-    };
-    getRealtimeSignal = (value, index3) => ({
-      name: `SIGRT${index3 + 1}`,
-      number: SIGRTMIN + index3,
-      action: "terminate",
-      description: "Application-specific signal (realtime)",
-      standard: "posix"
-    });
-    SIGRTMIN = 34;
-    SIGRTMAX = 64;
-  }
-});
-
-// node_modules/human-signals/build/src/core.js
-var SIGNALS;
-var init_core = __esm({
-  "node_modules/human-signals/build/src/core.js"() {
-    SIGNALS = [
-      {
-        name: "SIGHUP",
-        number: 1,
-        action: "terminate",
-        description: "Terminal closed",
-        standard: "posix"
-      },
-      {
-        name: "SIGINT",
-        number: 2,
-        action: "terminate",
-        description: "User interruption with CTRL-C",
-        standard: "ansi"
-      },
-      {
-        name: "SIGQUIT",
-        number: 3,
-        action: "core",
-        description: "User interruption with CTRL-\\",
-        standard: "posix"
-      },
-      {
-        name: "SIGILL",
-        number: 4,
-        action: "core",
-        description: "Invalid machine instruction",
-        standard: "ansi"
-      },
-      {
-        name: "SIGTRAP",
-        number: 5,
-        action: "core",
-        description: "Debugger breakpoint",
-        standard: "posix"
-      },
-      {
-        name: "SIGABRT",
-        number: 6,
-        action: "core",
-        description: "Aborted",
-        standard: "ansi"
-      },
-      {
-        name: "SIGIOT",
-        number: 6,
-        action: "core",
-        description: "Aborted",
-        standard: "bsd"
-      },
-      {
-        name: "SIGBUS",
-        number: 7,
-        action: "core",
-        description: "Bus error due to misaligned, non-existing address or paging error",
-        standard: "bsd"
-      },
-      {
-        name: "SIGEMT",
-        number: 7,
-        action: "terminate",
-        description: "Command should be emulated but is not implemented",
-        standard: "other"
-      },
-      {
-        name: "SIGFPE",
-        number: 8,
-        action: "core",
-        description: "Floating point arithmetic error",
-        standard: "ansi"
-      },
-      {
-        name: "SIGKILL",
-        number: 9,
-        action: "terminate",
-        description: "Forced termination",
-        standard: "posix",
-        forced: true
-      },
-      {
-        name: "SIGUSR1",
-        number: 10,
-        action: "terminate",
-        description: "Application-specific signal",
-        standard: "posix"
-      },
-      {
-        name: "SIGSEGV",
-        number: 11,
-        action: "core",
-        description: "Segmentation fault",
-        standard: "ansi"
-      },
-      {
-        name: "SIGUSR2",
-        number: 12,
-        action: "terminate",
-        description: "Application-specific signal",
-        standard: "posix"
-      },
-      {
-        name: "SIGPIPE",
-        number: 13,
-        action: "terminate",
-        description: "Broken pipe or socket",
-        standard: "posix"
-      },
-      {
-        name: "SIGALRM",
-        number: 14,
-        action: "terminate",
-        description: "Timeout or timer",
-        standard: "posix"
-      },
-      {
-        name: "SIGTERM",
-        number: 15,
-        action: "terminate",
-        description: "Termination",
-        standard: "ansi"
-      },
-      {
-        name: "SIGSTKFLT",
-        number: 16,
-        action: "terminate",
-        description: "Stack is empty or overflowed",
-        standard: "other"
-      },
-      {
-        name: "SIGCHLD",
-        number: 17,
-        action: "ignore",
-        description: "Child process terminated, paused or unpaused",
-        standard: "posix"
-      },
-      {
-        name: "SIGCLD",
-        number: 17,
-        action: "ignore",
-        description: "Child process terminated, paused or unpaused",
-        standard: "other"
-      },
-      {
-        name: "SIGCONT",
-        number: 18,
-        action: "unpause",
-        description: "Unpaused",
-        standard: "posix",
-        forced: true
-      },
-      {
-        name: "SIGSTOP",
-        number: 19,
-        action: "pause",
-        description: "Paused",
-        standard: "posix",
-        forced: true
-      },
-      {
-        name: "SIGTSTP",
-        number: 20,
-        action: "pause",
-        description: 'Paused using CTRL-Z or "suspend"',
-        standard: "posix"
-      },
-      {
-        name: "SIGTTIN",
-        number: 21,
-        action: "pause",
-        description: "Background process cannot read terminal input",
-        standard: "posix"
-      },
-      {
-        name: "SIGBREAK",
-        number: 21,
-        action: "terminate",
-        description: "User interruption with CTRL-BREAK",
-        standard: "other"
-      },
-      {
-        name: "SIGTTOU",
-        number: 22,
-        action: "pause",
-        description: "Background process cannot write to terminal output",
-        standard: "posix"
-      },
-      {
-        name: "SIGURG",
-        number: 23,
-        action: "ignore",
-        description: "Socket received out-of-band data",
-        standard: "bsd"
-      },
-      {
-        name: "SIGXCPU",
-        number: 24,
-        action: "core",
-        description: "Process timed out",
-        standard: "bsd"
-      },
-      {
-        name: "SIGXFSZ",
-        number: 25,
-        action: "core",
-        description: "File too big",
-        standard: "bsd"
-      },
-      {
-        name: "SIGVTALRM",
-        number: 26,
-        action: "terminate",
-        description: "Timeout or timer",
-        standard: "bsd"
-      },
-      {
-        name: "SIGPROF",
-        number: 27,
-        action: "terminate",
-        description: "Timeout or timer",
-        standard: "bsd"
-      },
-      {
-        name: "SIGWINCH",
-        number: 28,
-        action: "ignore",
-        description: "Terminal window size changed",
-        standard: "bsd"
-      },
-      {
-        name: "SIGIO",
-        number: 29,
-        action: "terminate",
-        description: "I/O is available",
-        standard: "other"
-      },
-      {
-        name: "SIGPOLL",
-        number: 29,
-        action: "terminate",
-        description: "Watched event",
-        standard: "other"
-      },
-      {
-        name: "SIGINFO",
-        number: 29,
-        action: "ignore",
-        description: "Request for process information",
-        standard: "other"
-      },
-      {
-        name: "SIGPWR",
-        number: 30,
-        action: "terminate",
-        description: "Device running out of power",
-        standard: "systemv"
-      },
-      {
-        name: "SIGSYS",
-        number: 31,
-        action: "core",
-        description: "Invalid system call",
-        standard: "other"
-      },
-      {
-        name: "SIGUNUSED",
-        number: 31,
-        action: "terminate",
-        description: "Invalid system call",
-        standard: "other"
-      }
-    ];
-  }
-});
-
-// node_modules/human-signals/build/src/signals.js
-var import_node_os, getSignals, normalizeSignal;
-var init_signals = __esm({
-  "node_modules/human-signals/build/src/signals.js"() {
-    import_node_os = require("node:os");
-    init_core();
-    init_realtime();
-    getSignals = () => {
-      const realtimeSignals = getRealtimeSignals();
-      const signals2 = [...SIGNALS, ...realtimeSignals].map(normalizeSignal);
-      return signals2;
-    };
-    normalizeSignal = ({
-      name: name5,
-      number: defaultNumber,
-      description,
-      action,
-      forced = false,
-      standard
-    }) => {
-      const {
-        signals: { [name5]: constantSignal }
-      } = import_node_os.constants;
-      const supported = constantSignal !== void 0;
-      const number6 = supported ? constantSignal : defaultNumber;
-      return { name: name5, number: number6, description, supported, action, forced, standard };
-    };
-  }
-});
-
-// node_modules/human-signals/build/src/main.js
-var import_node_os2, getSignalsByName, getSignalByName, signalsByName, getSignalsByNumber, getSignalByNumber, findSignalByNumber, signalsByNumber;
-var init_main = __esm({
-  "node_modules/human-signals/build/src/main.js"() {
-    import_node_os2 = require("node:os");
-    init_realtime();
-    init_signals();
-    getSignalsByName = () => {
-      const signals2 = getSignals();
-      return Object.fromEntries(signals2.map(getSignalByName));
-    };
-    getSignalByName = ({
-      name: name5,
-      number: number6,
-      description,
-      supported,
-      action,
-      forced,
-      standard
-    }) => [name5, { name: name5, number: number6, description, supported, action, forced, standard }];
-    signalsByName = getSignalsByName();
-    getSignalsByNumber = () => {
-      const signals2 = getSignals();
-      const length = SIGRTMAX + 1;
-      const signalsA = Array.from(
-        { length },
-        (value, number6) => getSignalByNumber(number6, signals2)
-      );
-      return Object.assign({}, ...signalsA);
-    };
-    getSignalByNumber = (number6, signals2) => {
-      const signal = findSignalByNumber(number6, signals2);
-      if (signal === void 0) {
-        return {};
-      }
-      const { name: name5, description, supported, action, forced, standard } = signal;
-      return {
-        [number6]: {
-          name: name5,
-          number: number6,
-          description,
-          supported,
-          action,
-          forced,
-          standard
-        }
-      };
-    };
-    findSignalByNumber = (number6, signals2) => {
-      const signal = signals2.find(({ name: name5 }) => import_node_os2.constants.signals[name5] === number6);
-      if (signal !== void 0) {
-        return signal;
-      }
-      return signals2.find((signalA) => signalA.number === number6);
-    };
-    signalsByNumber = getSignalsByNumber();
-  }
-});
-
-// node_modules/execa/lib/terminate/signal.js
-var import_node_os3, normalizeKillSignal, normalizeSignalArgument, normalizeSignal2, normalizeSignalInteger, getSignalsIntegerToName, signalsIntegerToName, normalizeSignalName, getAvailableSignals, getAvailableSignalNames, getAvailableSignalIntegers, getSignalDescription;
-var init_signal = __esm({
-  "node_modules/execa/lib/terminate/signal.js"() {
-    import_node_os3 = require("node:os");
-    init_main();
-    normalizeKillSignal = (killSignal) => {
-      const optionName = "option `killSignal`";
-      if (killSignal === 0) {
-        throw new TypeError(`Invalid ${optionName}: 0 cannot be used.`);
-      }
-      return normalizeSignal2(killSignal, optionName);
-    };
-    normalizeSignalArgument = (signal) => signal === 0 ? signal : normalizeSignal2(signal, "`subprocess.kill()`'s argument");
-    normalizeSignal2 = (signalNameOrInteger, optionName) => {
-      if (Number.isInteger(signalNameOrInteger)) {
-        return normalizeSignalInteger(signalNameOrInteger, optionName);
-      }
-      if (typeof signalNameOrInteger === "string") {
-        return normalizeSignalName(signalNameOrInteger, optionName);
-      }
-      throw new TypeError(`Invalid ${optionName} ${String(signalNameOrInteger)}: it must be a string or an integer.
-${getAvailableSignals()}`);
-    };
-    normalizeSignalInteger = (signalInteger, optionName) => {
-      if (signalsIntegerToName.has(signalInteger)) {
-        return signalsIntegerToName.get(signalInteger);
-      }
-      throw new TypeError(`Invalid ${optionName} ${signalInteger}: this signal integer does not exist.
-${getAvailableSignals()}`);
-    };
-    getSignalsIntegerToName = () => new Map(Object.entries(import_node_os3.constants.signals).reverse().map(([signalName, signalInteger]) => [signalInteger, signalName]));
-    signalsIntegerToName = getSignalsIntegerToName();
-    normalizeSignalName = (signalName, optionName) => {
-      if (signalName in import_node_os3.constants.signals) {
-        return signalName;
-      }
-      if (signalName.toUpperCase() in import_node_os3.constants.signals) {
-        throw new TypeError(`Invalid ${optionName} '${signalName}': please rename it to '${signalName.toUpperCase()}'.`);
-      }
-      throw new TypeError(`Invalid ${optionName} '${signalName}': this signal name does not exist.
-${getAvailableSignals()}`);
-    };
-    getAvailableSignals = () => `Available signal names: ${getAvailableSignalNames()}.
-Available signal numbers: ${getAvailableSignalIntegers()}.`;
-    getAvailableSignalNames = () => Object.keys(import_node_os3.constants.signals).sort().map((signalName) => `'${signalName}'`).join(", ");
-    getAvailableSignalIntegers = () => [...new Set(Object.values(import_node_os3.constants.signals).sort((signalInteger, signalIntegerTwo) => signalInteger - signalIntegerTwo))].join(", ");
-    getSignalDescription = (signal) => signalsByName[signal].description;
-  }
-});
-
-// node_modules/execa/lib/terminate/kill.js
-var import_promises5, normalizeForceKillAfterDelay, DEFAULT_FORCE_KILL_TIMEOUT, subprocessKill, parseKillArguments, emitKillError, setKillTimeout, killOnTimeout;
-var init_kill = __esm({
-  "node_modules/execa/lib/terminate/kill.js"() {
-    import_promises5 = require("node:timers/promises");
-    init_final_error();
-    init_signal();
-    normalizeForceKillAfterDelay = (forceKillAfterDelay) => {
-      if (forceKillAfterDelay === false) {
-        return forceKillAfterDelay;
-      }
-      if (forceKillAfterDelay === true) {
-        return DEFAULT_FORCE_KILL_TIMEOUT;
-      }
-      if (!Number.isFinite(forceKillAfterDelay) || forceKillAfterDelay < 0) {
-        throw new TypeError(`Expected the \`forceKillAfterDelay\` option to be a non-negative integer, got \`${forceKillAfterDelay}\` (${typeof forceKillAfterDelay})`);
-      }
-      return forceKillAfterDelay;
-    };
-    DEFAULT_FORCE_KILL_TIMEOUT = 1e3 * 5;
-    subprocessKill = ({ kill, options: { forceKillAfterDelay, killSignal }, onInternalError, context: context5, controller }, signalOrError, errorArgument) => {
-      const { signal, error: error4 } = parseKillArguments(signalOrError, errorArgument, killSignal);
-      emitKillError(error4, onInternalError);
-      const killResult = kill(signal);
-      setKillTimeout({
-        kill,
-        signal,
-        forceKillAfterDelay,
-        killSignal,
-        killResult,
-        context: context5,
-        controller
-      });
-      return killResult;
-    };
-    parseKillArguments = (signalOrError, errorArgument, killSignal) => {
-      const [signal = killSignal, error4] = isErrorInstance(signalOrError) ? [void 0, signalOrError] : [signalOrError, errorArgument];
-      if (typeof signal !== "string" && !Number.isInteger(signal)) {
-        throw new TypeError(`The first argument must be an error instance or a signal name string/integer: ${String(signal)}`);
-      }
-      if (error4 !== void 0 && !isErrorInstance(error4)) {
-        throw new TypeError(`The second argument is optional. If specified, it must be an error instance: ${error4}`);
-      }
-      return { signal: normalizeSignalArgument(signal), error: error4 };
-    };
-    emitKillError = (error4, onInternalError) => {
-      if (error4 !== void 0) {
-        onInternalError.reject(error4);
-      }
-    };
-    setKillTimeout = async ({ kill, signal, forceKillAfterDelay, killSignal, killResult, context: context5, controller }) => {
-      if (signal === killSignal && killResult) {
-        killOnTimeout({
-          kill,
-          forceKillAfterDelay,
-          context: context5,
-          controllerSignal: controller.signal
-        });
-      }
-    };
-    killOnTimeout = async ({ kill, forceKillAfterDelay, context: context5, controllerSignal }) => {
-      if (forceKillAfterDelay === false) {
-        return;
-      }
-      try {
-        await (0, import_promises5.setTimeout)(forceKillAfterDelay, void 0, { signal: controllerSignal });
-        if (kill("SIGKILL")) {
-          context5.isForcefullyTerminated ??= true;
-        }
-      } catch {
-      }
-    };
-  }
-});
-
-// node_modules/execa/lib/utils/abort-signal.js
-var import_node_events, onAbortedSignal;
-var init_abort_signal = __esm({
-  "node_modules/execa/lib/utils/abort-signal.js"() {
-    import_node_events = require("node:events");
-    onAbortedSignal = async (mainSignal, stopSignal) => {
-      if (!mainSignal.aborted) {
-        await (0, import_node_events.once)(mainSignal, "abort", { signal: stopSignal });
-      }
-    };
-  }
-});
-
-// node_modules/execa/lib/terminate/cancel.js
-var validateCancelSignal, throwOnCancel, terminateOnCancel;
-var init_cancel = __esm({
-  "node_modules/execa/lib/terminate/cancel.js"() {
-    init_abort_signal();
-    validateCancelSignal = ({ cancelSignal }) => {
-      if (cancelSignal !== void 0 && Object.prototype.toString.call(cancelSignal) !== "[object AbortSignal]") {
-        throw new Error(`The \`cancelSignal\` option must be an AbortSignal: ${String(cancelSignal)}`);
-      }
-    };
-    throwOnCancel = ({ subprocess, cancelSignal, gracefulCancel, context: context5, controller }) => cancelSignal === void 0 || gracefulCancel ? [] : [terminateOnCancel(subprocess, cancelSignal, context5, controller)];
-    terminateOnCancel = async (subprocess, cancelSignal, context5, { signal }) => {
-      await onAbortedSignal(cancelSignal, signal);
-      context5.terminationReason ??= "cancel";
-      subprocess.kill();
-      throw cancelSignal.reason;
-    };
-  }
-});
-
-// node_modules/execa/lib/ipc/validation.js
-var validateIpcMethod, validateIpcOption, validateConnection, throwOnEarlyDisconnect, throwOnStrictDeadlockError, getStrictResponseError, throwOnMissingStrict, throwOnStrictDisconnect, getAbortDisconnectError, throwOnMissingParent, handleEpipeError, handleSerializationError, isSerializationError, SERIALIZATION_ERROR_CODES, SERIALIZATION_ERROR_MESSAGES, getMethodName, getNamespaceName, getOtherProcessName, disconnect;
-var init_validation = __esm({
-  "node_modules/execa/lib/ipc/validation.js"() {
-    validateIpcMethod = ({ methodName, isSubprocess, ipc, isConnected: isConnected2 }) => {
-      validateIpcOption(methodName, isSubprocess, ipc);
-      validateConnection(methodName, isSubprocess, isConnected2);
-    };
-    validateIpcOption = (methodName, isSubprocess, ipc) => {
-      if (!ipc) {
-        throw new Error(`${getMethodName(methodName, isSubprocess)} can only be used if the \`ipc\` option is \`true\`.`);
-      }
-    };
-    validateConnection = (methodName, isSubprocess, isConnected2) => {
-      if (!isConnected2) {
-        throw new Error(`${getMethodName(methodName, isSubprocess)} cannot be used: the ${getOtherProcessName(isSubprocess)} has already exited or disconnected.`);
-      }
-    };
-    throwOnEarlyDisconnect = (isSubprocess) => {
-      throw new Error(`${getMethodName("getOneMessage", isSubprocess)} could not complete: the ${getOtherProcessName(isSubprocess)} exited or disconnected.`);
-    };
-    throwOnStrictDeadlockError = (isSubprocess) => {
-      throw new Error(`${getMethodName("sendMessage", isSubprocess)} failed: the ${getOtherProcessName(isSubprocess)} is sending a message too, instead of listening to incoming messages.
-This can be fixed by both sending a message and listening to incoming messages at the same time:
-
-const [receivedMessage] = await Promise.all([
-	${getMethodName("getOneMessage", isSubprocess)},
-	${getMethodName("sendMessage", isSubprocess, "message, {strict: true}")},
-]);`);
-    };
-    getStrictResponseError = (error4, isSubprocess) => new Error(`${getMethodName("sendMessage", isSubprocess)} failed when sending an acknowledgment response to the ${getOtherProcessName(isSubprocess)}.`, { cause: error4 });
-    throwOnMissingStrict = (isSubprocess) => {
-      throw new Error(`${getMethodName("sendMessage", isSubprocess)} failed: the ${getOtherProcessName(isSubprocess)} is not listening to incoming messages.`);
-    };
-    throwOnStrictDisconnect = (isSubprocess) => {
-      throw new Error(`${getMethodName("sendMessage", isSubprocess)} failed: the ${getOtherProcessName(isSubprocess)} exited without listening to incoming messages.`);
-    };
-    getAbortDisconnectError = () => new Error(`\`cancelSignal\` aborted: the ${getOtherProcessName(true)} disconnected.`);
-    throwOnMissingParent = () => {
-      throw new Error("`getCancelSignal()` cannot be used without setting the `cancelSignal` subprocess option.");
-    };
-    handleEpipeError = ({ error: error4, methodName, isSubprocess }) => {
-      if (error4.code === "EPIPE") {
-        throw new Error(`${getMethodName(methodName, isSubprocess)} cannot be used: the ${getOtherProcessName(isSubprocess)} is disconnecting.`, { cause: error4 });
-      }
-    };
-    handleSerializationError = ({ error: error4, methodName, isSubprocess, message }) => {
-      if (isSerializationError(error4)) {
-        throw new Error(`${getMethodName(methodName, isSubprocess)}'s argument type is invalid: the message cannot be serialized: ${String(message)}.`, { cause: error4 });
-      }
-    };
-    isSerializationError = ({ code, message }) => SERIALIZATION_ERROR_CODES.has(code) || SERIALIZATION_ERROR_MESSAGES.some((serializationErrorMessage) => message.includes(serializationErrorMessage));
-    SERIALIZATION_ERROR_CODES = /* @__PURE__ */ new Set([
-      // Message is `undefined`
-      "ERR_MISSING_ARGS",
-      // Message is a function, a bigint, a symbol
-      "ERR_INVALID_ARG_TYPE"
-    ]);
-    SERIALIZATION_ERROR_MESSAGES = [
-      // Message is a promise or a proxy, with `serialization: 'advanced'`
-      "could not be cloned",
-      // Message has cycles, with `serialization: 'json'`
-      "circular structure",
-      // Message has cycles inside toJSON(), with `serialization: 'json'`
-      "call stack size exceeded"
-    ];
-    getMethodName = (methodName, isSubprocess, parameters = "") => methodName === "cancelSignal" ? "`cancelSignal`'s `controller.abort()`" : `${getNamespaceName(isSubprocess)}${methodName}(${parameters})`;
-    getNamespaceName = (isSubprocess) => isSubprocess ? "" : "subprocess.";
-    getOtherProcessName = (isSubprocess) => isSubprocess ? "parent process" : "subprocess";
-    disconnect = (anyProcess) => {
-      if (anyProcess.connected) {
-        anyProcess.disconnect();
-      }
-    };
-  }
-});
-
-// node_modules/execa/lib/utils/deferred.js
-var createDeferred;
-var init_deferred = __esm({
-  "node_modules/execa/lib/utils/deferred.js"() {
-    createDeferred = () => {
-      const methods2 = {};
-      const promise2 = new Promise((resolve17, reject2) => {
-        Object.assign(methods2, { resolve: resolve17, reject: reject2 });
-      });
-      return Object.assign(promise2, methods2);
-    };
-  }
-});
-
-// node_modules/execa/lib/arguments/fd-options.js
-var getToStream, getFromStream, SUBPROCESS_OPTIONS, getFdNumber, parseFdNumber, validateFdNumber, getInvalidStdioOptionMessage, getInvalidStdioOption, getUsedDescriptor, getOptionName, serializeOptionValue;
-var init_fd_options = __esm({
-  "node_modules/execa/lib/arguments/fd-options.js"() {
-    init_specific();
-    getToStream = (destination, to = "stdin") => {
-      const isWritable = true;
-      const { options, fileDescriptors } = SUBPROCESS_OPTIONS.get(destination);
-      const fdNumber = getFdNumber(fileDescriptors, to, isWritable);
-      const destinationStream = destination.stdio[fdNumber];
-      if (destinationStream === null) {
-        throw new TypeError(getInvalidStdioOptionMessage(fdNumber, to, options, isWritable));
-      }
-      return destinationStream;
-    };
-    getFromStream = (source2, from2 = "stdout") => {
-      const isWritable = false;
-      const { options, fileDescriptors } = SUBPROCESS_OPTIONS.get(source2);
-      const fdNumber = getFdNumber(fileDescriptors, from2, isWritable);
-      const sourceStream = fdNumber === "all" ? source2.all : source2.stdio[fdNumber];
-      if (sourceStream === null || sourceStream === void 0) {
-        throw new TypeError(getInvalidStdioOptionMessage(fdNumber, from2, options, isWritable));
-      }
-      return sourceStream;
-    };
-    SUBPROCESS_OPTIONS = /* @__PURE__ */ new WeakMap();
-    getFdNumber = (fileDescriptors, fdName, isWritable) => {
-      const fdNumber = parseFdNumber(fdName, isWritable);
-      validateFdNumber(fdNumber, fdName, isWritable, fileDescriptors);
-      return fdNumber;
-    };
-    parseFdNumber = (fdName, isWritable) => {
-      const fdNumber = parseFd(fdName);
-      if (fdNumber !== void 0) {
-        return fdNumber;
-      }
-      const { validOptions, defaultValue } = isWritable ? { validOptions: '"stdin"', defaultValue: "stdin" } : { validOptions: '"stdout", "stderr", "all"', defaultValue: "stdout" };
-      throw new TypeError(`"${getOptionName(isWritable)}" must not be "${fdName}".
-It must be ${validOptions} or "fd3", "fd4" (and so on).
-It is optional and defaults to "${defaultValue}".`);
-    };
-    validateFdNumber = (fdNumber, fdName, isWritable, fileDescriptors) => {
-      const fileDescriptor = fileDescriptors[getUsedDescriptor(fdNumber)];
-      if (fileDescriptor === void 0) {
-        throw new TypeError(`"${getOptionName(isWritable)}" must not be ${fdName}. That file descriptor does not exist.
-Please set the "stdio" option to ensure that file descriptor exists.`);
-      }
-      if (fileDescriptor.direction === "input" && !isWritable) {
-        throw new TypeError(`"${getOptionName(isWritable)}" must not be ${fdName}. It must be a readable stream, not writable.`);
-      }
-      if (fileDescriptor.direction !== "input" && isWritable) {
-        throw new TypeError(`"${getOptionName(isWritable)}" must not be ${fdName}. It must be a writable stream, not readable.`);
-      }
-    };
-    getInvalidStdioOptionMessage = (fdNumber, fdName, options, isWritable) => {
-      if (fdNumber === "all" && !options.all) {
-        return `The "all" option must be true to use "from: 'all'".`;
-      }
-      const { optionName, optionValue } = getInvalidStdioOption(fdNumber, options);
-      return `The "${optionName}: ${serializeOptionValue(optionValue)}" option is incompatible with using "${getOptionName(isWritable)}: ${serializeOptionValue(fdName)}".
-Please set this option with "pipe" instead.`;
-    };
-    getInvalidStdioOption = (fdNumber, { stdin, stdout, stderr, stdio }) => {
-      const usedDescriptor = getUsedDescriptor(fdNumber);
-      if (usedDescriptor === 0 && stdin !== void 0) {
-        return { optionName: "stdin", optionValue: stdin };
-      }
-      if (usedDescriptor === 1 && stdout !== void 0) {
-        return { optionName: "stdout", optionValue: stdout };
-      }
-      if (usedDescriptor === 2 && stderr !== void 0) {
-        return { optionName: "stderr", optionValue: stderr };
-      }
-      return { optionName: `stdio[${usedDescriptor}]`, optionValue: stdio[usedDescriptor] };
-    };
-    getUsedDescriptor = (fdNumber) => fdNumber === "all" ? 1 : fdNumber;
-    getOptionName = (isWritable) => isWritable ? "to" : "from";
-    serializeOptionValue = (value) => {
-      if (typeof value === "string") {
-        return `'${value}'`;
-      }
-      return typeof value === "number" ? `${value}` : "Stream";
-    };
-  }
-});
-
-// node_modules/execa/lib/utils/max-listeners.js
-var import_node_events2, incrementMaxListeners;
-var init_max_listeners = __esm({
-  "node_modules/execa/lib/utils/max-listeners.js"() {
-    import_node_events2 = require("node:events");
-    incrementMaxListeners = (eventEmitter, maxListenersIncrement, signal) => {
-      const maxListeners = eventEmitter.getMaxListeners();
-      if (maxListeners === 0 || maxListeners === Number.POSITIVE_INFINITY) {
-        return;
-      }
-      eventEmitter.setMaxListeners(maxListeners + maxListenersIncrement);
-      (0, import_node_events2.addAbortListener)(signal, () => {
-        eventEmitter.setMaxListeners(eventEmitter.getMaxListeners() - maxListenersIncrement);
-      });
-    };
-  }
-});
-
-// node_modules/execa/lib/ipc/reference.js
-var addReference, addReferenceCount, removeReference, removeReferenceCount, undoAddedReferences, redoAddedReferences;
-var init_reference = __esm({
-  "node_modules/execa/lib/ipc/reference.js"() {
-    addReference = (channel, reference) => {
-      if (reference) {
-        addReferenceCount(channel);
-      }
-    };
-    addReferenceCount = (channel) => {
-      channel.refCounted();
-    };
-    removeReference = (channel, reference) => {
-      if (reference) {
-        removeReferenceCount(channel);
-      }
-    };
-    removeReferenceCount = (channel) => {
-      channel.unrefCounted();
-    };
-    undoAddedReferences = (channel, isSubprocess) => {
-      if (isSubprocess) {
-        removeReferenceCount(channel);
-        removeReferenceCount(channel);
-      }
-    };
-    redoAddedReferences = (channel, isSubprocess) => {
-      if (isSubprocess) {
-        addReferenceCount(channel);
-        addReferenceCount(channel);
-      }
-    };
-  }
-});
-
-// node_modules/execa/lib/ipc/incoming.js
-var import_node_events3, import_promises6, onMessage, onDisconnect, INCOMING_MESSAGES;
-var init_incoming = __esm({
-  "node_modules/execa/lib/ipc/incoming.js"() {
-    import_node_events3 = require("node:events");
-    import_promises6 = require("node:timers/promises");
-    init_outgoing();
-    init_reference();
-    init_strict();
-    init_graceful();
-    onMessage = async ({ anyProcess, channel, isSubprocess, ipcEmitter }, wrappedMessage) => {
-      if (handleStrictResponse(wrappedMessage) || handleAbort(wrappedMessage)) {
-        return;
-      }
-      if (!INCOMING_MESSAGES.has(anyProcess)) {
-        INCOMING_MESSAGES.set(anyProcess, []);
-      }
-      const incomingMessages = INCOMING_MESSAGES.get(anyProcess);
-      incomingMessages.push(wrappedMessage);
-      if (incomingMessages.length > 1) {
-        return;
-      }
-      while (incomingMessages.length > 0) {
-        await waitForOutgoingMessages(anyProcess, ipcEmitter, wrappedMessage);
-        await import_promises6.scheduler.yield();
-        const message = await handleStrictRequest({
-          wrappedMessage: incomingMessages[0],
-          anyProcess,
-          channel,
-          isSubprocess,
-          ipcEmitter
-        });
-        incomingMessages.shift();
-        ipcEmitter.emit("message", message);
-        ipcEmitter.emit("message:done");
-      }
-    };
-    onDisconnect = async ({ anyProcess, channel, isSubprocess, ipcEmitter, boundOnMessage }) => {
-      abortOnDisconnect();
-      const incomingMessages = INCOMING_MESSAGES.get(anyProcess);
-      while (incomingMessages?.length > 0) {
-        await (0, import_node_events3.once)(ipcEmitter, "message:done");
-      }
-      anyProcess.removeListener("message", boundOnMessage);
-      redoAddedReferences(channel, isSubprocess);
-      ipcEmitter.connected = false;
-      ipcEmitter.emit("disconnect");
-    };
-    INCOMING_MESSAGES = /* @__PURE__ */ new WeakMap();
-  }
-});
-
-// node_modules/execa/lib/ipc/forward.js
-var import_node_events4, getIpcEmitter, IPC_EMITTERS, forwardEvents, isConnected;
-var init_forward = __esm({
-  "node_modules/execa/lib/ipc/forward.js"() {
-    import_node_events4 = require("node:events");
-    init_incoming();
-    init_reference();
-    getIpcEmitter = (anyProcess, channel, isSubprocess) => {
-      if (IPC_EMITTERS.has(anyProcess)) {
-        return IPC_EMITTERS.get(anyProcess);
-      }
-      const ipcEmitter = new import_node_events4.EventEmitter();
-      ipcEmitter.connected = true;
-      IPC_EMITTERS.set(anyProcess, ipcEmitter);
-      forwardEvents({
-        ipcEmitter,
-        anyProcess,
-        channel,
-        isSubprocess
-      });
-      return ipcEmitter;
-    };
-    IPC_EMITTERS = /* @__PURE__ */ new WeakMap();
-    forwardEvents = ({ ipcEmitter, anyProcess, channel, isSubprocess }) => {
-      const boundOnMessage = onMessage.bind(void 0, {
-        anyProcess,
-        channel,
-        isSubprocess,
-        ipcEmitter
-      });
-      anyProcess.on("message", boundOnMessage);
-      anyProcess.once("disconnect", onDisconnect.bind(void 0, {
-        anyProcess,
-        channel,
-        isSubprocess,
-        ipcEmitter,
-        boundOnMessage
-      }));
-      undoAddedReferences(channel, isSubprocess);
-    };
-    isConnected = (anyProcess) => {
-      const ipcEmitter = IPC_EMITTERS.get(anyProcess);
-      return ipcEmitter === void 0 ? anyProcess.channel !== null : ipcEmitter.connected;
-    };
-  }
-});
-
-// node_modules/execa/lib/ipc/strict.js
-var import_node_events5, handleSendStrict, count, validateStrictDeadlock, handleStrictRequest, handleStrictResponse, waitForStrictResponse, STRICT_RESPONSES, throwOnDisconnect, REQUEST_TYPE, RESPONSE_TYPE;
-var init_strict = __esm({
-  "node_modules/execa/lib/ipc/strict.js"() {
-    import_node_events5 = require("node:events");
-    init_deferred();
-    init_max_listeners();
-    init_send();
-    init_validation();
-    init_forward();
-    init_outgoing();
-    handleSendStrict = ({ anyProcess, channel, isSubprocess, message, strict }) => {
-      if (!strict) {
-        return message;
-      }
-      const ipcEmitter = getIpcEmitter(anyProcess, channel, isSubprocess);
-      const hasListeners = hasMessageListeners(anyProcess, ipcEmitter);
-      return {
-        id: count++,
-        type: REQUEST_TYPE,
-        message,
-        hasListeners
-      };
-    };
-    count = 0n;
-    validateStrictDeadlock = (outgoingMessages, wrappedMessage) => {
-      if (wrappedMessage?.type !== REQUEST_TYPE || wrappedMessage.hasListeners) {
-        return;
-      }
-      for (const { id: id16 } of outgoingMessages) {
-        if (id16 !== void 0) {
-          STRICT_RESPONSES[id16].resolve({ isDeadlock: true, hasListeners: false });
-        }
-      }
-    };
-    handleStrictRequest = async ({ wrappedMessage, anyProcess, channel, isSubprocess, ipcEmitter }) => {
-      if (wrappedMessage?.type !== REQUEST_TYPE || !anyProcess.connected) {
-        return wrappedMessage;
-      }
-      const { id: id16, message } = wrappedMessage;
-      const response = { id: id16, type: RESPONSE_TYPE, message: hasMessageListeners(anyProcess, ipcEmitter) };
-      try {
-        await sendMessage({
-          anyProcess,
-          channel,
-          isSubprocess,
-          ipc: true
-        }, response);
-      } catch (error4) {
-        ipcEmitter.emit("strict:error", error4);
-      }
-      return message;
-    };
-    handleStrictResponse = (wrappedMessage) => {
-      if (wrappedMessage?.type !== RESPONSE_TYPE) {
-        return false;
-      }
-      const { id: id16, message: hasListeners } = wrappedMessage;
-      STRICT_RESPONSES[id16]?.resolve({ isDeadlock: false, hasListeners });
-      return true;
-    };
-    waitForStrictResponse = async (wrappedMessage, anyProcess, isSubprocess) => {
-      if (wrappedMessage?.type !== REQUEST_TYPE) {
-        return;
-      }
-      const deferred2 = createDeferred();
-      STRICT_RESPONSES[wrappedMessage.id] = deferred2;
-      const controller = new AbortController();
-      try {
-        const { isDeadlock, hasListeners } = await Promise.race([
-          deferred2,
-          throwOnDisconnect(anyProcess, isSubprocess, controller)
-        ]);
-        if (isDeadlock) {
-          throwOnStrictDeadlockError(isSubprocess);
-        }
-        if (!hasListeners) {
-          throwOnMissingStrict(isSubprocess);
-        }
-      } finally {
-        controller.abort();
-        delete STRICT_RESPONSES[wrappedMessage.id];
-      }
-    };
-    STRICT_RESPONSES = {};
-    throwOnDisconnect = async (anyProcess, isSubprocess, { signal }) => {
-      incrementMaxListeners(anyProcess, 1, signal);
-      await (0, import_node_events5.once)(anyProcess, "disconnect", { signal });
-      throwOnStrictDisconnect(isSubprocess);
-    };
-    REQUEST_TYPE = "execa:ipc:request";
-    RESPONSE_TYPE = "execa:ipc:response";
-  }
-});
-
-// node_modules/execa/lib/ipc/outgoing.js
-var startSendMessage, endSendMessage, waitForOutgoingMessages, OUTGOING_MESSAGES, hasMessageListeners, getMinListenerCount;
-var init_outgoing = __esm({
-  "node_modules/execa/lib/ipc/outgoing.js"() {
-    init_deferred();
-    init_specific();
-    init_fd_options();
-    init_strict();
-    startSendMessage = (anyProcess, wrappedMessage, strict) => {
-      if (!OUTGOING_MESSAGES.has(anyProcess)) {
-        OUTGOING_MESSAGES.set(anyProcess, /* @__PURE__ */ new Set());
-      }
-      const outgoingMessages = OUTGOING_MESSAGES.get(anyProcess);
-      const onMessageSent = createDeferred();
-      const id16 = strict ? wrappedMessage.id : void 0;
-      const outgoingMessage = { onMessageSent, id: id16 };
-      outgoingMessages.add(outgoingMessage);
-      return { outgoingMessages, outgoingMessage };
-    };
-    endSendMessage = ({ outgoingMessages, outgoingMessage }) => {
-      outgoingMessages.delete(outgoingMessage);
-      outgoingMessage.onMessageSent.resolve();
-    };
-    waitForOutgoingMessages = async (anyProcess, ipcEmitter, wrappedMessage) => {
-      while (!hasMessageListeners(anyProcess, ipcEmitter) && OUTGOING_MESSAGES.get(anyProcess)?.size > 0) {
-        const outgoingMessages = [...OUTGOING_MESSAGES.get(anyProcess)];
-        validateStrictDeadlock(outgoingMessages, wrappedMessage);
-        await Promise.all(outgoingMessages.map(({ onMessageSent }) => onMessageSent));
-      }
-    };
-    OUTGOING_MESSAGES = /* @__PURE__ */ new WeakMap();
-    hasMessageListeners = (anyProcess, ipcEmitter) => ipcEmitter.listenerCount("message") > getMinListenerCount(anyProcess);
-    getMinListenerCount = (anyProcess) => SUBPROCESS_OPTIONS.has(anyProcess) && !getFdSpecificValue(SUBPROCESS_OPTIONS.get(anyProcess).options.buffer, "ipc") ? 1 : 0;
-  }
-});
-
-// node_modules/execa/lib/ipc/send.js
-var import_node_util5, sendMessage, sendMessageAsync, sendOneMessage, getSendMethod, PROCESS_SEND_METHODS;
-var init_send = __esm({
-  "node_modules/execa/lib/ipc/send.js"() {
-    import_node_util5 = require("node:util");
-    init_validation();
-    init_outgoing();
-    init_strict();
-    sendMessage = ({ anyProcess, channel, isSubprocess, ipc }, message, { strict = false } = {}) => {
-      const methodName = "sendMessage";
-      validateIpcMethod({
-        methodName,
-        isSubprocess,
-        ipc,
-        isConnected: anyProcess.connected
-      });
-      return sendMessageAsync({
-        anyProcess,
-        channel,
-        methodName,
-        isSubprocess,
-        message,
-        strict
-      });
-    };
-    sendMessageAsync = async ({ anyProcess, channel, methodName, isSubprocess, message, strict }) => {
-      const wrappedMessage = handleSendStrict({
-        anyProcess,
-        channel,
-        isSubprocess,
-        message,
-        strict
-      });
-      const outgoingMessagesState = startSendMessage(anyProcess, wrappedMessage, strict);
-      try {
-        await sendOneMessage({
-          anyProcess,
-          methodName,
-          isSubprocess,
-          wrappedMessage,
-          message
-        });
-      } catch (error4) {
-        disconnect(anyProcess);
-        throw error4;
-      } finally {
-        endSendMessage(outgoingMessagesState);
-      }
-    };
-    sendOneMessage = async ({ anyProcess, methodName, isSubprocess, wrappedMessage, message }) => {
-      const sendMethod = getSendMethod(anyProcess);
-      try {
-        await Promise.all([
-          waitForStrictResponse(wrappedMessage, anyProcess, isSubprocess),
-          sendMethod(wrappedMessage)
-        ]);
-      } catch (error4) {
-        handleEpipeError({ error: error4, methodName, isSubprocess });
-        handleSerializationError({
-          error: error4,
-          methodName,
-          isSubprocess,
-          message
-        });
-        throw error4;
-      }
-    };
-    getSendMethod = (anyProcess) => {
-      if (PROCESS_SEND_METHODS.has(anyProcess)) {
-        return PROCESS_SEND_METHODS.get(anyProcess);
-      }
-      const sendMethod = (0, import_node_util5.promisify)(anyProcess.send.bind(anyProcess));
-      PROCESS_SEND_METHODS.set(anyProcess, sendMethod);
-      return sendMethod;
-    };
-    PROCESS_SEND_METHODS = /* @__PURE__ */ new WeakMap();
-  }
-});
-
-// node_modules/execa/lib/ipc/graceful.js
-var import_promises7, sendAbort, getCancelSignal, startIpc, cancelListening, handleAbort, GRACEFUL_CANCEL_TYPE, abortOnDisconnect, cancelController;
-var init_graceful = __esm({
-  "node_modules/execa/lib/ipc/graceful.js"() {
-    import_promises7 = require("node:timers/promises");
-    init_send();
-    init_forward();
-    init_validation();
-    sendAbort = (subprocess, message) => {
-      const methodName = "cancelSignal";
-      validateConnection(methodName, false, subprocess.connected);
-      return sendOneMessage({
-        anyProcess: subprocess,
-        methodName,
-        isSubprocess: false,
-        wrappedMessage: { type: GRACEFUL_CANCEL_TYPE, message },
-        message
-      });
-    };
-    getCancelSignal = async ({ anyProcess, channel, isSubprocess, ipc }) => {
-      await startIpc({
-        anyProcess,
-        channel,
-        isSubprocess,
-        ipc
-      });
-      return cancelController.signal;
-    };
-    startIpc = async ({ anyProcess, channel, isSubprocess, ipc }) => {
-      if (cancelListening) {
-        return;
-      }
-      cancelListening = true;
-      if (!ipc) {
-        throwOnMissingParent();
-        return;
-      }
-      if (channel === null) {
-        abortOnDisconnect();
-        return;
-      }
-      getIpcEmitter(anyProcess, channel, isSubprocess);
-      await import_promises7.scheduler.yield();
-    };
-    cancelListening = false;
-    handleAbort = (wrappedMessage) => {
-      if (wrappedMessage?.type !== GRACEFUL_CANCEL_TYPE) {
-        return false;
-      }
-      cancelController.abort(wrappedMessage.message);
-      return true;
-    };
-    GRACEFUL_CANCEL_TYPE = "execa:ipc:cancel";
-    abortOnDisconnect = () => {
-      cancelController.abort(getAbortDisconnectError());
-    };
-    cancelController = new AbortController();
-  }
-});
-
-// node_modules/execa/lib/terminate/graceful.js
-var validateGracefulCancel, throwOnGracefulCancel, sendOnAbort, getReason;
-var init_graceful2 = __esm({
-  "node_modules/execa/lib/terminate/graceful.js"() {
-    init_abort_signal();
-    init_graceful();
-    init_kill();
-    validateGracefulCancel = ({ gracefulCancel, cancelSignal, ipc, serialization }) => {
-      if (!gracefulCancel) {
-        return;
-      }
-      if (cancelSignal === void 0) {
-        throw new Error("The `cancelSignal` option must be defined when setting the `gracefulCancel` option.");
-      }
-      if (!ipc) {
-        throw new Error("The `ipc` option cannot be false when setting the `gracefulCancel` option.");
-      }
-      if (serialization === "json") {
-        throw new Error("The `serialization` option cannot be 'json' when setting the `gracefulCancel` option.");
-      }
-    };
-    throwOnGracefulCancel = ({
-      subprocess,
-      cancelSignal,
-      gracefulCancel,
-      forceKillAfterDelay,
-      context: context5,
-      controller
-    }) => gracefulCancel ? [sendOnAbort({
-      subprocess,
-      cancelSignal,
-      forceKillAfterDelay,
-      context: context5,
-      controller
-    })] : [];
-    sendOnAbort = async ({ subprocess, cancelSignal, forceKillAfterDelay, context: context5, controller: { signal } }) => {
-      await onAbortedSignal(cancelSignal, signal);
-      const reason = getReason(cancelSignal);
-      await sendAbort(subprocess, reason);
-      killOnTimeout({
-        kill: subprocess.kill,
-        forceKillAfterDelay,
-        context: context5,
-        controllerSignal: signal
-      });
-      context5.terminationReason ??= "gracefulCancel";
-      throw cancelSignal.reason;
-    };
-    getReason = ({ reason }) => {
-      if (!(reason instanceof DOMException)) {
-        return reason;
-      }
-      const error4 = new Error(reason.message);
-      Object.defineProperty(error4, "stack", {
-        value: reason.stack,
-        enumerable: false,
-        configurable: true,
-        writable: true
-      });
-      return error4;
-    };
-  }
-});
-
-// node_modules/execa/lib/terminate/timeout.js
-var import_promises8, validateTimeout, throwOnTimeout, killAfterTimeout;
-var init_timeout = __esm({
-  "node_modules/execa/lib/terminate/timeout.js"() {
-    import_promises8 = require("node:timers/promises");
-    init_final_error();
-    validateTimeout = ({ timeout: timeout2 }) => {
-      if (timeout2 !== void 0 && (!Number.isFinite(timeout2) || timeout2 < 0)) {
-        throw new TypeError(`Expected the \`timeout\` option to be a non-negative integer, got \`${timeout2}\` (${typeof timeout2})`);
-      }
-    };
-    throwOnTimeout = (subprocess, timeout2, context5, controller) => timeout2 === 0 || timeout2 === void 0 ? [] : [killAfterTimeout(subprocess, timeout2, context5, controller)];
-    killAfterTimeout = async (subprocess, timeout2, context5, { signal }) => {
-      await (0, import_promises8.setTimeout)(timeout2, void 0, { signal });
-      context5.terminationReason ??= "timeout";
-      subprocess.kill();
-      throw new DiscardedError();
-    };
-  }
-});
-
-// node_modules/execa/lib/methods/node.js
-var import_node_process6, import_node_path4, mapNode, handleNodeOption;
-var init_node2 = __esm({
-  "node_modules/execa/lib/methods/node.js"() {
-    import_node_process6 = require("node:process");
-    import_node_path4 = __toESM(require("node:path"), 1);
-    init_file_url();
-    mapNode = ({ options }) => {
-      if (options.node === false) {
-        throw new TypeError('The "node" option cannot be false with `execaNode()`.');
-      }
-      return { options: { ...options, node: true } };
-    };
-    handleNodeOption = (file2, commandArguments, {
-      node: shouldHandleNode = false,
-      nodePath: nodePath3 = import_node_process6.execPath,
-      nodeOptions = import_node_process6.execArgv.filter((nodeOption) => !nodeOption.startsWith("--inspect")),
-      cwd,
-      execPath: formerNodePath,
-      ...options
-    }) => {
-      if (formerNodePath !== void 0) {
-        throw new TypeError('The "execPath" option has been removed. Please use the "nodePath" option instead.');
-      }
-      const normalizedNodePath = safeNormalizeFileUrl(nodePath3, 'The "nodePath" option');
-      const resolvedNodePath = import_node_path4.default.resolve(cwd, normalizedNodePath);
-      const newOptions = {
-        ...options,
-        nodePath: resolvedNodePath,
-        node: shouldHandleNode,
-        cwd
-      };
-      if (!shouldHandleNode) {
-        return [file2, commandArguments, newOptions];
-      }
-      if (import_node_path4.default.basename(file2, ".exe") === "node") {
-        throw new TypeError('When the "node" option is true, the first argument does not need to be "node".');
-      }
-      return [
-        resolvedNodePath,
-        [...nodeOptions, file2, ...commandArguments],
-        { ipc: true, ...newOptions, shell: false }
-      ];
-    };
-  }
-});
-
-// node_modules/execa/lib/ipc/ipc-input.js
-var import_node_v8, validateIpcInputOption, validateAdvancedInput, validateJsonInput, validateIpcInput, sendIpcInput;
-var init_ipc_input = __esm({
-  "node_modules/execa/lib/ipc/ipc-input.js"() {
-    import_node_v8 = require("node:v8");
-    validateIpcInputOption = ({ ipcInput, ipc, serialization }) => {
-      if (ipcInput === void 0) {
-        return;
-      }
-      if (!ipc) {
-        throw new Error("The `ipcInput` option cannot be set unless the `ipc` option is `true`.");
-      }
-      validateIpcInput[serialization](ipcInput);
-    };
-    validateAdvancedInput = (ipcInput) => {
-      try {
-        (0, import_node_v8.serialize)(ipcInput);
-      } catch (error4) {
-        throw new Error("The `ipcInput` option is not serializable with a structured clone.", { cause: error4 });
-      }
-    };
-    validateJsonInput = (ipcInput) => {
-      try {
-        JSON.stringify(ipcInput);
-      } catch (error4) {
-        throw new Error("The `ipcInput` option is not serializable with JSON.", { cause: error4 });
-      }
-    };
-    validateIpcInput = {
-      advanced: validateAdvancedInput,
-      json: validateJsonInput
-    };
-    sendIpcInput = async (subprocess, ipcInput) => {
-      if (ipcInput === void 0) {
-        return;
-      }
-      await subprocess.sendMessage(ipcInput);
-    };
-  }
-});
-
-// node_modules/execa/lib/arguments/encoding-option.js
-var validateEncoding, TEXT_ENCODINGS, BINARY_ENCODINGS, ENCODINGS, getCorrectEncoding, ENCODING_ALIASES, serializeEncoding;
-var init_encoding_option = __esm({
-  "node_modules/execa/lib/arguments/encoding-option.js"() {
-    validateEncoding = ({ encoding }) => {
-      if (ENCODINGS.has(encoding)) {
-        return;
-      }
-      const correctEncoding = getCorrectEncoding(encoding);
-      if (correctEncoding !== void 0) {
-        throw new TypeError(`Invalid option \`encoding: ${serializeEncoding(encoding)}\`.
-Please rename it to ${serializeEncoding(correctEncoding)}.`);
-      }
-      const correctEncodings = [...ENCODINGS].map((correctEncoding2) => serializeEncoding(correctEncoding2)).join(", ");
-      throw new TypeError(`Invalid option \`encoding: ${serializeEncoding(encoding)}\`.
-Please rename it to one of: ${correctEncodings}.`);
-    };
-    TEXT_ENCODINGS = /* @__PURE__ */ new Set(["utf8", "utf16le"]);
-    BINARY_ENCODINGS = /* @__PURE__ */ new Set(["buffer", "hex", "base64", "base64url", "latin1", "ascii"]);
-    ENCODINGS = /* @__PURE__ */ new Set([...TEXT_ENCODINGS, ...BINARY_ENCODINGS]);
-    getCorrectEncoding = (encoding) => {
-      if (encoding === null) {
-        return "buffer";
-      }
-      if (typeof encoding !== "string") {
-        return;
-      }
-      const lowerEncoding = encoding.toLowerCase();
-      if (lowerEncoding in ENCODING_ALIASES) {
-        return ENCODING_ALIASES[lowerEncoding];
-      }
-      if (ENCODINGS.has(lowerEncoding)) {
-        return lowerEncoding;
-      }
-    };
-    ENCODING_ALIASES = {
-      // eslint-disable-next-line unicorn/text-encoding-identifier-case
-      "utf-8": "utf8",
-      "utf-16le": "utf16le",
-      "ucs-2": "utf16le",
-      ucs2: "utf16le",
-      binary: "latin1"
-    };
-    serializeEncoding = (encoding) => typeof encoding === "string" ? `"${encoding}"` : String(encoding);
-  }
-});
-
-// node_modules/execa/lib/arguments/cwd.js
-var import_node_fs, import_node_path5, import_node_process7, normalizeCwd, getDefaultCwd, fixCwdError;
-var init_cwd = __esm({
-  "node_modules/execa/lib/arguments/cwd.js"() {
-    import_node_fs = require("node:fs");
-    import_node_path5 = __toESM(require("node:path"), 1);
-    import_node_process7 = __toESM(require("node:process"), 1);
-    init_file_url();
-    normalizeCwd = (cwd = getDefaultCwd()) => {
-      const cwdString = safeNormalizeFileUrl(cwd, 'The "cwd" option');
-      return import_node_path5.default.resolve(cwdString);
-    };
-    getDefaultCwd = () => {
-      try {
-        return import_node_process7.default.cwd();
-      } catch (error4) {
-        error4.message = `The current directory does not exist.
-${error4.message}`;
-        throw error4;
-      }
-    };
-    fixCwdError = (originalMessage, cwd) => {
-      if (cwd === getDefaultCwd()) {
-        return originalMessage;
-      }
-      let cwdStat;
-      try {
-        cwdStat = (0, import_node_fs.statSync)(cwd);
-      } catch (error4) {
-        return `The "cwd" option is invalid: ${cwd}.
-${error4.message}
-${originalMessage}`;
-      }
-      if (!cwdStat.isDirectory()) {
-        return `The "cwd" option is not a directory: ${cwd}.
-${originalMessage}`;
-      }
-      return originalMessage;
-    };
-  }
-});
-
-// node_modules/execa/lib/arguments/options.js
-var import_node_path6, import_node_process8, import_cross_spawn, normalizeOptions, addDefaultOptions, getEnv;
-var init_options = __esm({
-  "node_modules/execa/lib/arguments/options.js"() {
-    import_node_path6 = __toESM(require("node:path"), 1);
-    import_node_process8 = __toESM(require("node:process"), 1);
-    import_cross_spawn = __toESM(require_cross_spawn(), 1);
-    init_npm_run_path();
-    init_kill();
-    init_signal();
-    init_cancel();
-    init_graceful2();
-    init_timeout();
-    init_node2();
-    init_ipc_input();
-    init_encoding_option();
-    init_cwd();
-    init_file_url();
-    init_specific();
-    normalizeOptions = (filePath, rawArguments, rawOptions) => {
-      rawOptions.cwd = normalizeCwd(rawOptions.cwd);
-      const [processedFile, processedArguments, processedOptions] = handleNodeOption(filePath, rawArguments, rawOptions);
-      const { command: file2, args: commandArguments, options: initialOptions } = import_cross_spawn.default._parse(processedFile, processedArguments, processedOptions);
-      const fdOptions = normalizeFdSpecificOptions(initialOptions);
-      const options = addDefaultOptions(fdOptions);
-      validateTimeout(options);
-      validateEncoding(options);
-      validateIpcInputOption(options);
-      validateCancelSignal(options);
-      validateGracefulCancel(options);
-      options.shell = normalizeFileUrl(options.shell);
-      options.env = getEnv(options);
-      options.killSignal = normalizeKillSignal(options.killSignal);
-      options.forceKillAfterDelay = normalizeForceKillAfterDelay(options.forceKillAfterDelay);
-      options.lines = options.lines.map((lines, fdNumber) => lines && !BINARY_ENCODINGS.has(options.encoding) && options.buffer[fdNumber]);
-      if (import_node_process8.default.platform === "win32" && import_node_path6.default.basename(file2, ".exe") === "cmd") {
-        commandArguments.unshift("/q");
-      }
-      return { file: file2, commandArguments, options };
-    };
-    addDefaultOptions = ({
-      extendEnv = true,
-      preferLocal = false,
-      cwd,
-      localDir: localDirectory = cwd,
-      encoding = "utf8",
-      reject: reject2 = true,
-      cleanup = true,
-      all: all3 = false,
-      windowsHide = true,
-      killSignal = "SIGTERM",
-      forceKillAfterDelay = true,
-      gracefulCancel = false,
-      ipcInput,
-      ipc = ipcInput !== void 0 || gracefulCancel,
-      serialization = "advanced",
-      ...options
-    }) => ({
-      ...options,
-      extendEnv,
-      preferLocal,
-      cwd,
-      localDirectory,
-      encoding,
-      reject: reject2,
-      cleanup,
-      all: all3,
-      windowsHide,
-      killSignal,
-      forceKillAfterDelay,
-      gracefulCancel,
-      ipcInput,
-      ipc,
-      serialization
-    });
-    getEnv = ({ env: envOption, extendEnv, preferLocal, node, localDirectory, nodePath: nodePath3 }) => {
-      const env4 = extendEnv ? { ...import_node_process8.default.env, ...envOption } : envOption;
-      if (preferLocal || node) {
-        return npmRunPathEnv({
-          env: env4,
-          cwd: localDirectory,
-          execPath: nodePath3,
-          preferLocal,
-          addExecPath: node
-        });
-      }
-      return env4;
-    };
-  }
-});
-
-// node_modules/execa/lib/arguments/shell.js
-var concatenateShell;
-var init_shell = __esm({
-  "node_modules/execa/lib/arguments/shell.js"() {
-    concatenateShell = (file2, commandArguments, options) => options.shell && commandArguments.length > 0 ? [[file2, ...commandArguments].join(" "), [], options] : [file2, commandArguments, options];
-  }
-});
-
-// node_modules/strip-final-newline/index.js
-function stripFinalNewline(input) {
-  if (typeof input === "string") {
-    return stripFinalNewlineString(input);
-  }
-  if (!(ArrayBuffer.isView(input) && input.BYTES_PER_ELEMENT === 1)) {
-    throw new Error("Input must be a string or a Uint8Array");
-  }
-  return stripFinalNewlineBinary(input);
-}
-var stripFinalNewlineString, stripFinalNewlineBinary, LF, LF_BINARY, CR, CR_BINARY;
-var init_strip_final_newline = __esm({
-  "node_modules/strip-final-newline/index.js"() {
-    stripFinalNewlineString = (input) => input.at(-1) === LF ? input.slice(0, input.at(-2) === CR ? -2 : -1) : input;
-    stripFinalNewlineBinary = (input) => input.at(-1) === LF_BINARY ? input.subarray(0, input.at(-2) === CR_BINARY ? -2 : -1) : input;
-    LF = "\n";
-    LF_BINARY = LF.codePointAt(0);
-    CR = "\r";
-    CR_BINARY = CR.codePointAt(0);
-  }
-});
-
-// node_modules/get-stream/node_modules/is-stream/index.js
-function isStream(stream4, { checkOpen = true } = {}) {
-  return stream4 !== null && typeof stream4 === "object" && (stream4.writable || stream4.readable || !checkOpen || stream4.writable === void 0 && stream4.readable === void 0) && typeof stream4.pipe === "function";
-}
-function isReadableStream(stream4, { checkOpen = true } = {}) {
-  return isStream(stream4, { checkOpen }) && (stream4.readable || !checkOpen) && typeof stream4.read === "function" && typeof stream4.readable === "boolean" && typeof stream4.readableObjectMode === "boolean" && typeof stream4.destroy === "function" && typeof stream4.destroyed === "boolean";
-}
-var init_is_stream = __esm({
-  "node_modules/get-stream/node_modules/is-stream/index.js"() {
-  }
-});
-
-// node_modules/@sec-ant/readable-stream/dist/ponyfill/asyncIterator.js
-function i2() {
-  return this[n].next();
-}
-function o(r8) {
-  return this[n].return(r8);
-}
-function h({ preventCancel: r8 = false } = {}) {
-  const e8 = this.getReader(), t8 = new c(
-    e8,
-    r8
-  ), s8 = Object.create(u);
-  return s8[n] = t8, s8;
-}
-var a, c, n, u;
-var init_asyncIterator = __esm({
-  "node_modules/@sec-ant/readable-stream/dist/ponyfill/asyncIterator.js"() {
-    a = Object.getPrototypeOf(
-      Object.getPrototypeOf(
-        /* istanbul ignore next */
-        async function* () {
-        }
-      ).prototype
-    );
-    c = class {
-      #t;
-      #n;
-      #r = false;
-      #e = void 0;
-      constructor(e8, t8) {
-        this.#t = e8, this.#n = t8;
-      }
-      next() {
-        const e8 = () => this.#s();
-        return this.#e = this.#e ? this.#e.then(e8, e8) : e8(), this.#e;
-      }
-      return(e8) {
-        const t8 = () => this.#i(e8);
-        return this.#e ? this.#e.then(t8, t8) : t8();
-      }
-      async #s() {
-        if (this.#r)
-          return {
-            done: true,
-            value: void 0
-          };
-        let e8;
-        try {
-          e8 = await this.#t.read();
-        } catch (t8) {
-          throw this.#e = void 0, this.#r = true, this.#t.releaseLock(), t8;
-        }
-        return e8.done && (this.#e = void 0, this.#r = true, this.#t.releaseLock()), e8;
-      }
-      async #i(e8) {
-        if (this.#r)
-          return {
-            done: true,
-            value: e8
-          };
-        if (this.#r = true, !this.#n) {
-          const t8 = this.#t.cancel(e8);
-          return this.#t.releaseLock(), await t8, {
-            done: true,
-            value: e8
-          };
-        }
-        return this.#t.releaseLock(), {
-          done: true,
-          value: e8
-        };
-      }
-    };
-    n = Symbol();
-    Object.defineProperty(i2, "name", { value: "next" });
-    Object.defineProperty(o, "name", { value: "return" });
-    u = Object.create(a, {
-      next: {
-        enumerable: true,
-        configurable: true,
-        writable: true,
-        value: i2
-      },
-      return: {
-        enumerable: true,
-        configurable: true,
-        writable: true,
-        value: o
-      }
-    });
-  }
-});
-
-// node_modules/@sec-ant/readable-stream/dist/ponyfill/fromAnyIterable.js
-var init_fromAnyIterable = __esm({
-  "node_modules/@sec-ant/readable-stream/dist/ponyfill/fromAnyIterable.js"() {
-  }
-});
-
-// node_modules/@sec-ant/readable-stream/dist/ponyfill/index.js
-var init_ponyfill = __esm({
-  "node_modules/@sec-ant/readable-stream/dist/ponyfill/index.js"() {
-    init_asyncIterator();
-    init_fromAnyIterable();
-  }
-});
-
-// node_modules/get-stream/source/stream.js
-var getAsyncIterable, toString2, getStreamIterable, handleStreamEnd, nodeImports;
-var init_stream = __esm({
-  "node_modules/get-stream/source/stream.js"() {
-    init_is_stream();
-    init_ponyfill();
-    getAsyncIterable = (stream4) => {
-      if (isReadableStream(stream4, { checkOpen: false }) && nodeImports.on !== void 0) {
-        return getStreamIterable(stream4);
-      }
-      if (typeof stream4?.[Symbol.asyncIterator] === "function") {
-        return stream4;
-      }
-      if (toString2.call(stream4) === "[object ReadableStream]") {
-        return h.call(stream4);
-      }
-      throw new TypeError("The first argument must be a Readable, a ReadableStream, or an async iterable.");
-    };
-    ({ toString: toString2 } = Object.prototype);
-    getStreamIterable = async function* (stream4) {
-      const controller = new AbortController();
-      const state4 = {};
-      handleStreamEnd(stream4, controller, state4);
-      try {
-        for await (const [chunk2] of nodeImports.on(stream4, "data", { signal: controller.signal })) {
-          yield chunk2;
-        }
-      } catch (error4) {
-        if (state4.error !== void 0) {
-          throw state4.error;
-        } else if (!controller.signal.aborted) {
-          throw error4;
-        }
-      } finally {
-        stream4.destroy();
-      }
-    };
-    handleStreamEnd = async (stream4, controller, state4) => {
-      try {
-        await nodeImports.finished(stream4, {
-          cleanup: true,
-          readable: true,
-          writable: false,
-          error: false
-        });
-      } catch (error4) {
-        state4.error = error4;
-      } finally {
-        controller.abort();
-      }
-    };
-    nodeImports = {};
-  }
-});
-
-// node_modules/get-stream/source/contents.js
-var getStreamContents, appendFinalChunk, appendChunk, addNewChunk, getChunkType, objectToString2, MaxBufferError;
-var init_contents = __esm({
-  "node_modules/get-stream/source/contents.js"() {
-    init_stream();
-    getStreamContents = async (stream4, { init: init4, convertChunk, getSize, truncateChunk, addChunk, getFinalChunk, finalize: finalize2 }, { maxBuffer = Number.POSITIVE_INFINITY } = {}) => {
-      const asyncIterable = getAsyncIterable(stream4);
-      const state4 = init4();
-      state4.length = 0;
-      try {
-        for await (const chunk2 of asyncIterable) {
-          const chunkType = getChunkType(chunk2);
-          const convertedChunk = convertChunk[chunkType](chunk2, state4);
-          appendChunk({
-            convertedChunk,
-            state: state4,
-            getSize,
-            truncateChunk,
-            addChunk,
-            maxBuffer
-          });
-        }
-        appendFinalChunk({
-          state: state4,
-          convertChunk,
-          getSize,
-          truncateChunk,
-          addChunk,
-          getFinalChunk,
-          maxBuffer
-        });
-        return finalize2(state4);
-      } catch (error4) {
-        const normalizedError = typeof error4 === "object" && error4 !== null ? error4 : new Error(error4);
-        normalizedError.bufferedData = finalize2(state4);
-        throw normalizedError;
-      }
-    };
-    appendFinalChunk = ({ state: state4, getSize, truncateChunk, addChunk, getFinalChunk, maxBuffer }) => {
-      const convertedChunk = getFinalChunk(state4);
-      if (convertedChunk !== void 0) {
-        appendChunk({
-          convertedChunk,
-          state: state4,
-          getSize,
-          truncateChunk,
-          addChunk,
-          maxBuffer
-        });
-      }
-    };
-    appendChunk = ({ convertedChunk, state: state4, getSize, truncateChunk, addChunk, maxBuffer }) => {
-      const chunkSize = getSize(convertedChunk);
-      const newLength = state4.length + chunkSize;
-      if (newLength <= maxBuffer) {
-        addNewChunk(convertedChunk, state4, addChunk, newLength);
-        return;
-      }
-      const truncatedChunk = truncateChunk(convertedChunk, maxBuffer - state4.length);
-      if (truncatedChunk !== void 0) {
-        addNewChunk(truncatedChunk, state4, addChunk, maxBuffer);
-      }
-      throw new MaxBufferError();
-    };
-    addNewChunk = (convertedChunk, state4, addChunk, newLength) => {
-      state4.contents = addChunk(convertedChunk, state4, newLength);
-      state4.length = newLength;
-    };
-    getChunkType = (chunk2) => {
-      const typeOfChunk = typeof chunk2;
-      if (typeOfChunk === "string") {
-        return "string";
-      }
-      if (typeOfChunk !== "object" || chunk2 === null) {
-        return "others";
-      }
-      if (globalThis.Buffer?.isBuffer(chunk2)) {
-        return "buffer";
-      }
-      const prototypeName = objectToString2.call(chunk2);
-      if (prototypeName === "[object ArrayBuffer]") {
-        return "arrayBuffer";
-      }
-      if (prototypeName === "[object DataView]") {
-        return "dataView";
-      }
-      if (Number.isInteger(chunk2.byteLength) && Number.isInteger(chunk2.byteOffset) && objectToString2.call(chunk2.buffer) === "[object ArrayBuffer]") {
-        return "typedArray";
-      }
-      return "others";
-    };
-    ({ toString: objectToString2 } = Object.prototype);
-    MaxBufferError = class extends Error {
-      name = "MaxBufferError";
-      constructor() {
-        super("maxBuffer exceeded");
-      }
-    };
-  }
-});
-
-// node_modules/get-stream/source/utils.js
-var identity2, noop, getContentsProperty, throwObjectStream, getLengthProperty;
-var init_utils = __esm({
-  "node_modules/get-stream/source/utils.js"() {
-    identity2 = (value) => value;
-    noop = () => void 0;
-    getContentsProperty = ({ contents: contents2 }) => contents2;
-    throwObjectStream = (chunk2) => {
-      throw new Error(`Streams in object mode are not supported: ${String(chunk2)}`);
-    };
-    getLengthProperty = (convertedChunk) => convertedChunk.length;
-  }
-});
-
-// node_modules/get-stream/source/array.js
-async function getStreamAsArray(stream4, options) {
-  return getStreamContents(stream4, arrayMethods, options);
-}
-var initArray, increment, addArrayChunk, arrayMethods;
-var init_array = __esm({
-  "node_modules/get-stream/source/array.js"() {
-    init_contents();
-    init_utils();
-    initArray = () => ({ contents: [] });
-    increment = () => 1;
-    addArrayChunk = (convertedChunk, { contents: contents2 }) => {
-      contents2.push(convertedChunk);
-      return contents2;
-    };
-    arrayMethods = {
-      init: initArray,
-      convertChunk: {
-        string: identity2,
-        buffer: identity2,
-        arrayBuffer: identity2,
-        dataView: identity2,
-        typedArray: identity2,
-        others: identity2
-      },
-      getSize: increment,
-      truncateChunk: noop,
-      addChunk: addArrayChunk,
-      getFinalChunk: noop,
-      finalize: getContentsProperty
-    };
-  }
-});
-
-// node_modules/get-stream/source/array-buffer.js
-async function getStreamAsArrayBuffer(stream4, options) {
-  return getStreamContents(stream4, arrayBufferMethods, options);
-}
-var initArrayBuffer, useTextEncoder, textEncoder2, useUint8Array, useUint8ArrayWithOffset, truncateArrayBufferChunk, addArrayBufferChunk, resizeArrayBufferSlow, resizeArrayBuffer, getNewContentsLength, SCALE_FACTOR, finalizeArrayBuffer, hasArrayBufferResize, arrayBufferMethods;
-var init_array_buffer = __esm({
-  "node_modules/get-stream/source/array-buffer.js"() {
-    init_contents();
-    init_utils();
-    initArrayBuffer = () => ({ contents: new ArrayBuffer(0) });
-    useTextEncoder = (chunk2) => textEncoder2.encode(chunk2);
-    textEncoder2 = new TextEncoder();
-    useUint8Array = (chunk2) => new Uint8Array(chunk2);
-    useUint8ArrayWithOffset = (chunk2) => new Uint8Array(chunk2.buffer, chunk2.byteOffset, chunk2.byteLength);
-    truncateArrayBufferChunk = (convertedChunk, chunkSize) => convertedChunk.slice(0, chunkSize);
-    addArrayBufferChunk = (convertedChunk, { contents: contents2, length: previousLength }, length) => {
-      const newContents = hasArrayBufferResize() ? resizeArrayBuffer(contents2, length) : resizeArrayBufferSlow(contents2, length);
-      new Uint8Array(newContents).set(convertedChunk, previousLength);
-      return newContents;
-    };
-    resizeArrayBufferSlow = (contents2, length) => {
-      if (length <= contents2.byteLength) {
-        return contents2;
-      }
-      const arrayBuffer = new ArrayBuffer(getNewContentsLength(length));
-      new Uint8Array(arrayBuffer).set(new Uint8Array(contents2), 0);
-      return arrayBuffer;
-    };
-    resizeArrayBuffer = (contents2, length) => {
-      if (length <= contents2.maxByteLength) {
-        contents2.resize(length);
-        return contents2;
-      }
-      const arrayBuffer = new ArrayBuffer(length, { maxByteLength: getNewContentsLength(length) });
-      new Uint8Array(arrayBuffer).set(new Uint8Array(contents2), 0);
-      return arrayBuffer;
-    };
-    getNewContentsLength = (length) => SCALE_FACTOR ** Math.ceil(Math.log(length) / Math.log(SCALE_FACTOR));
-    SCALE_FACTOR = 2;
-    finalizeArrayBuffer = ({ contents: contents2, length }) => hasArrayBufferResize() ? contents2 : contents2.slice(0, length);
-    hasArrayBufferResize = () => "resize" in ArrayBuffer.prototype;
-    arrayBufferMethods = {
-      init: initArrayBuffer,
-      convertChunk: {
-        string: useTextEncoder,
-        buffer: useUint8Array,
-        arrayBuffer: useUint8Array,
-        dataView: useUint8ArrayWithOffset,
-        typedArray: useUint8ArrayWithOffset,
-        others: throwObjectStream
-      },
-      getSize: getLengthProperty,
-      truncateChunk: truncateArrayBufferChunk,
-      addChunk: addArrayBufferChunk,
-      getFinalChunk: noop,
-      finalize: finalizeArrayBuffer
-    };
-  }
-});
-
-// node_modules/get-stream/source/string.js
-async function getStreamAsString(stream4, options) {
-  return getStreamContents(stream4, stringMethods, options);
-}
-var initString, useTextDecoder, addStringChunk, truncateStringChunk, getFinalStringChunk, stringMethods;
-var init_string = __esm({
-  "node_modules/get-stream/source/string.js"() {
-    init_contents();
-    init_utils();
-    initString = () => ({ contents: "", textDecoder: new TextDecoder() });
-    useTextDecoder = (chunk2, { textDecoder: textDecoder3 }) => textDecoder3.decode(chunk2, { stream: true });
-    addStringChunk = (convertedChunk, { contents: contents2 }) => contents2 + convertedChunk;
-    truncateStringChunk = (convertedChunk, chunkSize) => convertedChunk.slice(0, chunkSize);
-    getFinalStringChunk = ({ textDecoder: textDecoder3 }) => {
-      const finalChunk = textDecoder3.decode();
-      return finalChunk === "" ? void 0 : finalChunk;
-    };
-    stringMethods = {
-      init: initString,
-      convertChunk: {
-        string: identity2,
-        buffer: useTextDecoder,
-        arrayBuffer: useTextDecoder,
-        dataView: useTextDecoder,
-        typedArray: useTextDecoder,
-        others: throwObjectStream
-      },
-      getSize: getLengthProperty,
-      truncateChunk: truncateStringChunk,
-      addChunk: addStringChunk,
-      getFinalChunk: getFinalStringChunk,
-      finalize: getContentsProperty
-    };
-  }
-});
-
-// node_modules/get-stream/source/exports.js
-var init_exports = __esm({
-  "node_modules/get-stream/source/exports.js"() {
-    init_array();
-    init_array_buffer();
-    init_string();
-    init_contents();
-  }
-});
-
-// node_modules/get-stream/source/index.js
-var import_node_events6, import_promises9;
-var init_source = __esm({
-  "node_modules/get-stream/source/index.js"() {
-    import_node_events6 = require("node:events");
-    import_promises9 = require("node:stream/promises");
-    init_stream();
-    init_exports();
-    Object.assign(nodeImports, { on: import_node_events6.on, finished: import_promises9.finished });
-  }
-});
-
-// node_modules/execa/lib/io/max-buffer.js
-var handleMaxBuffer, getMaxBufferUnit, checkIpcMaxBuffer, getMaxBufferMessage, getMaxBufferInfo, isMaxBufferSync, truncateMaxBufferSync, getMaxBufferSync;
-var init_max_buffer = __esm({
-  "node_modules/execa/lib/io/max-buffer.js"() {
-    init_source();
-    init_standard_stream();
-    init_specific();
-    handleMaxBuffer = ({ error: error4, stream: stream4, readableObjectMode, lines, encoding, fdNumber }) => {
-      if (!(error4 instanceof MaxBufferError)) {
-        throw error4;
-      }
-      if (fdNumber === "all") {
-        return error4;
-      }
-      const unit = getMaxBufferUnit(readableObjectMode, lines, encoding);
-      error4.maxBufferInfo = { fdNumber, unit };
-      stream4.destroy();
-      throw error4;
-    };
-    getMaxBufferUnit = (readableObjectMode, lines, encoding) => {
-      if (readableObjectMode) {
-        return "objects";
-      }
-      if (lines) {
-        return "lines";
-      }
-      if (encoding === "buffer") {
-        return "bytes";
-      }
-      return "characters";
-    };
-    checkIpcMaxBuffer = (subprocess, ipcOutput, maxBuffer) => {
-      if (ipcOutput.length !== maxBuffer) {
-        return;
-      }
-      const error4 = new MaxBufferError();
-      error4.maxBufferInfo = { fdNumber: "ipc" };
-      throw error4;
-    };
-    getMaxBufferMessage = (error4, maxBuffer) => {
-      const { streamName, threshold, unit } = getMaxBufferInfo(error4, maxBuffer);
-      return `Command's ${streamName} was larger than ${threshold} ${unit}`;
-    };
-    getMaxBufferInfo = (error4, maxBuffer) => {
-      if (error4?.maxBufferInfo === void 0) {
-        return { streamName: "output", threshold: maxBuffer[1], unit: "bytes" };
-      }
-      const { maxBufferInfo: { fdNumber, unit } } = error4;
-      delete error4.maxBufferInfo;
-      const threshold = getFdSpecificValue(maxBuffer, fdNumber);
-      if (fdNumber === "ipc") {
-        return { streamName: "IPC output", threshold, unit: "messages" };
-      }
-      return { streamName: getStreamName(fdNumber), threshold, unit };
-    };
-    isMaxBufferSync = (resultError, output, maxBuffer) => resultError?.code === "ENOBUFS" && output !== null && output.some((result2) => result2 !== null && result2.length > getMaxBufferSync(maxBuffer));
-    truncateMaxBufferSync = (result2, isMaxBuffer, maxBuffer) => {
-      if (!isMaxBuffer) {
-        return result2;
-      }
-      const maxBufferValue = getMaxBufferSync(maxBuffer);
-      return result2.length > maxBufferValue ? result2.slice(0, maxBufferValue) : result2;
-    };
-    getMaxBufferSync = ([, stdoutMaxBuffer]) => stdoutMaxBuffer;
-  }
-});
-
-// node_modules/execa/lib/return/message.js
-var import_node_util6, createMessages, getErrorPrefix, getForcefulSuffix, getOriginalMessage, serializeIpcMessage, serializeMessagePart, serializeMessageItem;
-var init_message = __esm({
-  "node_modules/execa/lib/return/message.js"() {
-    import_node_util6 = require("node:util");
-    init_strip_final_newline();
-    init_uint_array();
-    init_cwd();
-    init_escape();
-    init_max_buffer();
-    init_signal();
-    init_final_error();
-    createMessages = ({
-      stdio,
-      all: all3,
-      ipcOutput,
-      originalError,
-      signal,
-      signalDescription,
-      exitCode,
-      escapedCommand,
-      timedOut,
-      isCanceled,
-      isGracefullyCanceled,
-      isMaxBuffer,
-      isForcefullyTerminated,
-      forceKillAfterDelay,
-      killSignal,
-      maxBuffer,
-      timeout: timeout2,
-      cwd
-    }) => {
-      const errorCode = originalError?.code;
-      const prefix2 = getErrorPrefix({
-        originalError,
-        timedOut,
-        timeout: timeout2,
-        isMaxBuffer,
-        maxBuffer,
-        errorCode,
-        signal,
-        signalDescription,
-        exitCode,
-        isCanceled,
-        isGracefullyCanceled,
-        isForcefullyTerminated,
-        forceKillAfterDelay,
-        killSignal
-      });
-      const originalMessage = getOriginalMessage(originalError, cwd);
-      const suffix = originalMessage === void 0 ? "" : `
-${originalMessage}`;
-      const shortMessage = `${prefix2}: ${escapedCommand}${suffix}`;
-      const messageStdio = all3 === void 0 ? [stdio[2], stdio[1]] : [all3];
-      const message = [
-        shortMessage,
-        ...messageStdio,
-        ...stdio.slice(3),
-        ipcOutput.map((ipcMessage) => serializeIpcMessage(ipcMessage)).join("\n")
-      ].map((messagePart) => escapeLines(stripFinalNewline(serializeMessagePart(messagePart)))).filter(Boolean).join("\n\n");
-      return { originalMessage, shortMessage, message };
-    };
-    getErrorPrefix = ({
-      originalError,
-      timedOut,
-      timeout: timeout2,
-      isMaxBuffer,
-      maxBuffer,
-      errorCode,
-      signal,
-      signalDescription,
-      exitCode,
-      isCanceled,
-      isGracefullyCanceled,
-      isForcefullyTerminated,
-      forceKillAfterDelay,
-      killSignal
-    }) => {
-      const forcefulSuffix = getForcefulSuffix(isForcefullyTerminated, forceKillAfterDelay);
-      if (timedOut) {
-        return `Command timed out after ${timeout2} milliseconds${forcefulSuffix}`;
-      }
-      if (isGracefullyCanceled) {
-        if (signal === void 0) {
-          return `Command was gracefully canceled with exit code ${exitCode}`;
-        }
-        return isForcefullyTerminated ? `Command was gracefully canceled${forcefulSuffix}` : `Command was gracefully canceled with ${signal} (${signalDescription})`;
-      }
-      if (isCanceled) {
-        return `Command was canceled${forcefulSuffix}`;
-      }
-      if (isMaxBuffer) {
-        return `${getMaxBufferMessage(originalError, maxBuffer)}${forcefulSuffix}`;
-      }
-      if (errorCode !== void 0) {
-        return `Command failed with ${errorCode}${forcefulSuffix}`;
-      }
-      if (isForcefullyTerminated) {
-        return `Command was killed with ${killSignal} (${getSignalDescription(killSignal)})${forcefulSuffix}`;
-      }
-      if (signal !== void 0) {
-        return `Command was killed with ${signal} (${signalDescription})`;
-      }
-      if (exitCode !== void 0) {
-        return `Command failed with exit code ${exitCode}`;
-      }
-      return "Command failed";
-    };
-    getForcefulSuffix = (isForcefullyTerminated, forceKillAfterDelay) => isForcefullyTerminated ? ` and was forcefully terminated after ${forceKillAfterDelay} milliseconds` : "";
-    getOriginalMessage = (originalError, cwd) => {
-      if (originalError instanceof DiscardedError) {
-        return;
-      }
-      const originalMessage = isExecaError(originalError) ? originalError.originalMessage : String(originalError?.message ?? originalError);
-      const escapedOriginalMessage = escapeLines(fixCwdError(originalMessage, cwd));
-      return escapedOriginalMessage === "" ? void 0 : escapedOriginalMessage;
-    };
-    serializeIpcMessage = (ipcMessage) => typeof ipcMessage === "string" ? ipcMessage : (0, import_node_util6.inspect)(ipcMessage);
-    serializeMessagePart = (messagePart) => Array.isArray(messagePart) ? messagePart.map((messageItem) => stripFinalNewline(serializeMessageItem(messageItem))).filter(Boolean).join("\n") : serializeMessageItem(messagePart);
-    serializeMessageItem = (messageItem) => {
-      if (typeof messageItem === "string") {
-        return messageItem;
-      }
-      if (isUint8Array(messageItem)) {
-        return uint8ArrayToString(messageItem);
-      }
-      return "";
-    };
-  }
-});
-
-// node_modules/execa/lib/return/result.js
-var makeSuccessResult, makeEarlyError, makeError, getErrorProperties, omitUndefinedProperties, normalizeExitPayload;
-var init_result = __esm({
-  "node_modules/execa/lib/return/result.js"() {
-    init_signal();
-    init_duration();
-    init_final_error();
-    init_message();
-    makeSuccessResult = ({
-      command: command2,
-      escapedCommand,
-      stdio,
-      all: all3,
-      ipcOutput,
-      options: { cwd },
-      startTime
-    }) => omitUndefinedProperties({
-      command: command2,
-      escapedCommand,
-      cwd,
-      durationMs: getDurationMs(startTime),
-      failed: false,
-      timedOut: false,
-      isCanceled: false,
-      isGracefullyCanceled: false,
-      isTerminated: false,
-      isMaxBuffer: false,
-      isForcefullyTerminated: false,
-      exitCode: 0,
-      stdout: stdio[1],
-      stderr: stdio[2],
-      all: all3,
-      stdio,
-      ipcOutput,
-      pipedFrom: []
-    });
-    makeEarlyError = ({
-      error: error4,
-      command: command2,
-      escapedCommand,
-      fileDescriptors,
-      options,
-      startTime,
-      isSync
-    }) => makeError({
-      error: error4,
-      command: command2,
-      escapedCommand,
-      startTime,
-      timedOut: false,
-      isCanceled: false,
-      isGracefullyCanceled: false,
-      isMaxBuffer: false,
-      isForcefullyTerminated: false,
-      stdio: Array.from({ length: fileDescriptors.length }),
-      ipcOutput: [],
-      options,
-      isSync
-    });
-    makeError = ({
-      error: originalError,
-      command: command2,
-      escapedCommand,
-      startTime,
-      timedOut,
-      isCanceled,
-      isGracefullyCanceled,
-      isMaxBuffer,
-      isForcefullyTerminated,
-      exitCode: rawExitCode,
-      signal: rawSignal,
-      stdio,
-      all: all3,
-      ipcOutput,
-      options: {
-        timeoutDuration,
-        timeout: timeout2 = timeoutDuration,
-        forceKillAfterDelay,
-        killSignal,
-        cwd,
-        maxBuffer
-      },
-      isSync
-    }) => {
-      const { exitCode, signal, signalDescription } = normalizeExitPayload(rawExitCode, rawSignal);
-      const { originalMessage, shortMessage, message } = createMessages({
-        stdio,
-        all: all3,
-        ipcOutput,
-        originalError,
-        signal,
-        signalDescription,
-        exitCode,
-        escapedCommand,
-        timedOut,
-        isCanceled,
-        isGracefullyCanceled,
-        isMaxBuffer,
-        isForcefullyTerminated,
-        forceKillAfterDelay,
-        killSignal,
-        maxBuffer,
-        timeout: timeout2,
-        cwd
-      });
-      const error4 = getFinalError(originalError, message, isSync);
-      Object.assign(error4, getErrorProperties({
-        error: error4,
-        command: command2,
-        escapedCommand,
-        startTime,
-        timedOut,
-        isCanceled,
-        isGracefullyCanceled,
-        isMaxBuffer,
-        isForcefullyTerminated,
-        exitCode,
-        signal,
-        signalDescription,
-        stdio,
-        all: all3,
-        ipcOutput,
-        cwd,
-        originalMessage,
-        shortMessage
-      }));
-      return error4;
-    };
-    getErrorProperties = ({
-      error: error4,
-      command: command2,
-      escapedCommand,
-      startTime,
-      timedOut,
-      isCanceled,
-      isGracefullyCanceled,
-      isMaxBuffer,
-      isForcefullyTerminated,
-      exitCode,
-      signal,
-      signalDescription,
-      stdio,
-      all: all3,
-      ipcOutput,
-      cwd,
-      originalMessage,
-      shortMessage
-    }) => omitUndefinedProperties({
-      shortMessage,
-      originalMessage,
-      command: command2,
-      escapedCommand,
-      cwd,
-      durationMs: getDurationMs(startTime),
-      failed: true,
-      timedOut,
-      isCanceled,
-      isGracefullyCanceled,
-      isTerminated: signal !== void 0,
-      isMaxBuffer,
-      isForcefullyTerminated,
-      exitCode,
-      signal,
-      signalDescription,
-      code: error4.cause?.code,
-      stdout: stdio[1],
-      stderr: stdio[2],
-      all: all3,
-      stdio,
-      ipcOutput,
-      pipedFrom: []
-    });
-    omitUndefinedProperties = (result2) => Object.fromEntries(Object.entries(result2).filter(([, value]) => value !== void 0));
-    normalizeExitPayload = (rawExitCode, rawSignal) => {
-      const exitCode = rawExitCode === null ? void 0 : rawExitCode;
-      const signal = rawSignal === null ? void 0 : rawSignal;
-      const signalDescription = signal === void 0 ? void 0 : getSignalDescription(rawSignal);
-      return { exitCode, signal, signalDescription };
-    };
-  }
-});
-
-// node_modules/parse-ms/index.js
-function parseNumber(milliseconds) {
-  return {
-    days: Math.trunc(milliseconds / 864e5),
-    hours: Math.trunc(milliseconds / 36e5 % 24),
-    minutes: Math.trunc(milliseconds / 6e4 % 60),
-    seconds: Math.trunc(milliseconds / 1e3 % 60),
-    milliseconds: Math.trunc(milliseconds % 1e3),
-    microseconds: Math.trunc(toZeroIfInfinity(milliseconds * 1e3) % 1e3),
-    nanoseconds: Math.trunc(toZeroIfInfinity(milliseconds * 1e6) % 1e3)
-  };
-}
-function parseBigint(milliseconds) {
-  return {
-    days: milliseconds / 86400000n,
-    hours: milliseconds / 3600000n % 24n,
-    minutes: milliseconds / 60000n % 60n,
-    seconds: milliseconds / 1000n % 60n,
-    milliseconds: milliseconds % 1000n,
-    microseconds: 0n,
-    nanoseconds: 0n
-  };
-}
-function parseMilliseconds(milliseconds) {
-  switch (typeof milliseconds) {
-    case "number": {
-      if (Number.isFinite(milliseconds)) {
-        return parseNumber(milliseconds);
-      }
-      break;
-    }
-    case "bigint": {
-      return parseBigint(milliseconds);
-    }
-  }
-  throw new TypeError("Expected a finite number or bigint");
-}
-var toZeroIfInfinity;
-var init_parse_ms = __esm({
-  "node_modules/parse-ms/index.js"() {
-    toZeroIfInfinity = (value) => Number.isFinite(value) ? value : 0;
-  }
-});
-
-// node_modules/pretty-ms/index.js
-function prettyMilliseconds(milliseconds, options) {
-  const isBigInt = typeof milliseconds === "bigint";
-  if (!isBigInt && !Number.isFinite(milliseconds)) {
-    throw new TypeError("Expected a finite number or bigint");
-  }
-  options = { ...options };
-  const sign = milliseconds < 0 ? "-" : "";
-  milliseconds = milliseconds < 0 ? -milliseconds : milliseconds;
-  if (options.colonNotation) {
-    options.compact = false;
-    options.formatSubMilliseconds = false;
-    options.separateMilliseconds = false;
-    options.verbose = false;
-  }
-  if (options.compact) {
-    options.unitCount = 1;
-    options.secondsDecimalDigits = 0;
-    options.millisecondsDecimalDigits = 0;
-  }
-  let result2 = [];
-  const floorDecimals = (value, decimalDigits) => {
-    const flooredInterimValue = Math.floor(value * 10 ** decimalDigits + SECOND_ROUNDING_EPSILON);
-    const flooredValue = Math.round(flooredInterimValue) / 10 ** decimalDigits;
-    return flooredValue.toFixed(decimalDigits);
-  };
-  const add2 = (value, long, short, valueString) => {
-    if ((result2.length === 0 || !options.colonNotation) && isZero(value) && !(options.colonNotation && short === "m")) {
-      return;
-    }
-    valueString ??= String(value);
-    if (options.colonNotation) {
-      const wholeDigits = valueString.includes(".") ? valueString.split(".")[0].length : valueString.length;
-      const minLength = result2.length > 0 ? 2 : 1;
-      valueString = "0".repeat(Math.max(0, minLength - wholeDigits)) + valueString;
-    } else {
-      valueString += options.verbose ? " " + pluralize(long, value) : short;
-    }
-    result2.push(valueString);
-  };
-  const parsed = parseMilliseconds(milliseconds);
-  const days = BigInt(parsed.days);
-  if (options.hideYearAndDays) {
-    add2(BigInt(days) * 24n + BigInt(parsed.hours), "hour", "h");
-  } else {
-    if (options.hideYear) {
-      add2(days, "day", "d");
-    } else {
-      add2(days / 365n, "year", "y");
-      add2(days % 365n, "day", "d");
-    }
-    add2(Number(parsed.hours), "hour", "h");
-  }
-  add2(Number(parsed.minutes), "minute", "m");
-  if (!options.hideSeconds) {
-    if (options.separateMilliseconds || options.formatSubMilliseconds || !options.colonNotation && milliseconds < 1e3 && !options.subSecondsAsDecimals) {
-      const seconds = Number(parsed.seconds);
-      const milliseconds2 = Number(parsed.milliseconds);
-      const microseconds = Number(parsed.microseconds);
-      const nanoseconds = Number(parsed.nanoseconds);
-      add2(seconds, "second", "s");
-      if (options.formatSubMilliseconds) {
-        add2(milliseconds2, "millisecond", "ms");
-        add2(microseconds, "microsecond", "\xB5s");
-        add2(nanoseconds, "nanosecond", "ns");
-      } else {
-        const millisecondsAndBelow = milliseconds2 + microseconds / 1e3 + nanoseconds / 1e6;
-        const millisecondsDecimalDigits = typeof options.millisecondsDecimalDigits === "number" ? options.millisecondsDecimalDigits : 0;
-        const roundedMilliseconds = millisecondsAndBelow >= 1 ? Math.round(millisecondsAndBelow) : Math.ceil(millisecondsAndBelow);
-        const millisecondsString = millisecondsDecimalDigits ? millisecondsAndBelow.toFixed(millisecondsDecimalDigits) : roundedMilliseconds;
-        add2(
-          Number.parseFloat(millisecondsString),
-          "millisecond",
-          "ms",
-          millisecondsString
-        );
-      }
-    } else {
-      const seconds = (isBigInt ? Number(milliseconds % ONE_DAY_IN_MILLISECONDS) : milliseconds) / 1e3 % 60;
-      const secondsDecimalDigits = typeof options.secondsDecimalDigits === "number" ? options.secondsDecimalDigits : 1;
-      const secondsFixed = floorDecimals(seconds, secondsDecimalDigits);
-      const secondsString = options.keepDecimalsOnWholeSeconds ? secondsFixed : secondsFixed.replace(/\.0+$/, "");
-      add2(Number.parseFloat(secondsString), "second", "s", secondsString);
-    }
-  }
-  if (result2.length === 0) {
-    return sign + "0" + (options.verbose ? " milliseconds" : "ms");
-  }
-  const separator = options.colonNotation ? ":" : " ";
-  if (typeof options.unitCount === "number") {
-    result2 = result2.slice(0, Math.max(options.unitCount, 1));
-  }
-  return sign + result2.join(separator);
-}
-var isZero, pluralize, SECOND_ROUNDING_EPSILON, ONE_DAY_IN_MILLISECONDS;
-var init_pretty_ms = __esm({
-  "node_modules/pretty-ms/index.js"() {
-    init_parse_ms();
-    isZero = (value) => value === 0 || value === 0n;
-    pluralize = (word, count2) => count2 === 1 || count2 === 1n ? word : `${word}s`;
-    SECOND_ROUNDING_EPSILON = 1e-7;
-    ONE_DAY_IN_MILLISECONDS = 24n * 60n * 60n * 1000n;
-  }
-});
-
-// node_modules/execa/lib/verbose/error.js
-var logError;
-var init_error = __esm({
-  "node_modules/execa/lib/verbose/error.js"() {
-    init_log();
-    logError = (result2, verboseInfo) => {
-      if (result2.failed) {
-        verboseLog({
-          type: "error",
-          verboseMessage: result2.shortMessage,
-          verboseInfo,
-          result: result2
-        });
-      }
-    };
-  }
-});
-
-// node_modules/execa/lib/verbose/complete.js
-var logResult, logDuration;
-var init_complete = __esm({
-  "node_modules/execa/lib/verbose/complete.js"() {
-    init_pretty_ms();
-    init_values();
-    init_log();
-    init_error();
-    logResult = (result2, verboseInfo) => {
-      if (!isVerbose(verboseInfo)) {
-        return;
-      }
-      logError(result2, verboseInfo);
-      logDuration(result2, verboseInfo);
-    };
-    logDuration = (result2, verboseInfo) => {
-      const verboseMessage = `(done in ${prettyMilliseconds(result2.durationMs)})`;
-      verboseLog({
-        type: "duration",
-        verboseMessage,
-        verboseInfo,
-        result: result2
-      });
-    };
-  }
-});
-
-// node_modules/execa/lib/return/reject.js
-var handleResult2;
-var init_reject = __esm({
-  "node_modules/execa/lib/return/reject.js"() {
-    init_complete();
-    handleResult2 = (result2, verboseInfo, { reject: reject2 }) => {
-      logResult(result2, verboseInfo);
-      if (result2.failed && reject2) {
-        throw result2;
-      }
-      return result2;
-    };
-  }
-});
-
-// node_modules/execa/node_modules/is-stream/index.js
-function isStream2(stream4, { checkOpen = true } = {}) {
-  return stream4 !== null && typeof stream4 === "object" && (stream4.writable || stream4.readable || !checkOpen || stream4.writable === void 0 && stream4.readable === void 0) && typeof stream4.pipe === "function";
-}
-function isWritableStream(stream4, { checkOpen = true } = {}) {
-  return isStream2(stream4, { checkOpen }) && (stream4.writable || !checkOpen) && typeof stream4.write === "function" && typeof stream4.end === "function" && typeof stream4.writable === "boolean" && typeof stream4.writableObjectMode === "boolean" && typeof stream4.destroy === "function" && typeof stream4.destroyed === "boolean";
-}
-function isReadableStream2(stream4, { checkOpen = true } = {}) {
-  return isStream2(stream4, { checkOpen }) && (stream4.readable || !checkOpen) && typeof stream4.read === "function" && typeof stream4.readable === "boolean" && typeof stream4.readableObjectMode === "boolean" && typeof stream4.destroy === "function" && typeof stream4.destroyed === "boolean";
-}
-function isDuplexStream(stream4, options) {
-  return isWritableStream(stream4, options) && isReadableStream2(stream4, options);
-}
-var init_is_stream2 = __esm({
-  "node_modules/execa/node_modules/is-stream/index.js"() {
-  }
-});
-
-// node_modules/execa/lib/stdio/type.js
-var getStdioItemType, getTransformObjectType, getDuplexType, getTransformStreamType, validateNonGeneratorType, checkUndefinedOption, getGeneratorObjectType, checkBooleanOption, isGenerator, isAsyncGenerator, isSyncGenerator, isTransformOptions, isUrl, isRegularUrl, isFilePathObject, FILE_PATH_KEYS, isFilePathString, isUnknownStdioString, KNOWN_STDIO_STRINGS, isReadableStream3, isWritableStream2, isWebStream, isTransformStream, isAsyncIterableObject, isIterableObject, isObject3, TRANSFORM_TYPES, FILE_TYPES2, SPECIAL_DUPLICATE_TYPES_SYNC, SPECIAL_DUPLICATE_TYPES, FORBID_DUPLICATE_TYPES, TYPE_TO_MESSAGE;
-var init_type = __esm({
-  "node_modules/execa/lib/stdio/type.js"() {
-    init_is_stream2();
-    init_is_plain_obj();
-    init_uint_array();
-    getStdioItemType = (value, optionName) => {
-      if (isAsyncGenerator(value)) {
-        return "asyncGenerator";
-      }
-      if (isSyncGenerator(value)) {
-        return "generator";
-      }
-      if (isUrl(value)) {
-        return "fileUrl";
-      }
-      if (isFilePathObject(value)) {
-        return "filePath";
-      }
-      if (isWebStream(value)) {
-        return "webStream";
-      }
-      if (isStream2(value, { checkOpen: false })) {
-        return "native";
-      }
-      if (isUint8Array(value)) {
-        return "uint8Array";
-      }
-      if (isAsyncIterableObject(value)) {
-        return "asyncIterable";
-      }
-      if (isIterableObject(value)) {
-        return "iterable";
-      }
-      if (isTransformStream(value)) {
-        return getTransformStreamType({ transform: value }, optionName);
-      }
-      if (isTransformOptions(value)) {
-        return getTransformObjectType(value, optionName);
-      }
-      return "native";
-    };
-    getTransformObjectType = (value, optionName) => {
-      if (isDuplexStream(value.transform, { checkOpen: false })) {
-        return getDuplexType(value, optionName);
-      }
-      if (isTransformStream(value.transform)) {
-        return getTransformStreamType(value, optionName);
-      }
-      return getGeneratorObjectType(value, optionName);
-    };
-    getDuplexType = (value, optionName) => {
-      validateNonGeneratorType(value, optionName, "Duplex stream");
-      return "duplex";
-    };
-    getTransformStreamType = (value, optionName) => {
-      validateNonGeneratorType(value, optionName, "web TransformStream");
-      return "webTransform";
-    };
-    validateNonGeneratorType = ({ final, binary: binary3, objectMode }, optionName, typeName) => {
-      checkUndefinedOption(final, `${optionName}.final`, typeName);
-      checkUndefinedOption(binary3, `${optionName}.binary`, typeName);
-      checkBooleanOption(objectMode, `${optionName}.objectMode`);
-    };
-    checkUndefinedOption = (value, optionName, typeName) => {
-      if (value !== void 0) {
-        throw new TypeError(`The \`${optionName}\` option can only be defined when using a generator, not a ${typeName}.`);
-      }
-    };
-    getGeneratorObjectType = ({ transform: transform3, final, binary: binary3, objectMode }, optionName) => {
-      if (transform3 !== void 0 && !isGenerator(transform3)) {
-        throw new TypeError(`The \`${optionName}.transform\` option must be a generator, a Duplex stream or a web TransformStream.`);
-      }
-      if (isDuplexStream(final, { checkOpen: false })) {
-        throw new TypeError(`The \`${optionName}.final\` option must not be a Duplex stream.`);
-      }
-      if (isTransformStream(final)) {
-        throw new TypeError(`The \`${optionName}.final\` option must not be a web TransformStream.`);
-      }
-      if (final !== void 0 && !isGenerator(final)) {
-        throw new TypeError(`The \`${optionName}.final\` option must be a generator.`);
-      }
-      checkBooleanOption(binary3, `${optionName}.binary`);
-      checkBooleanOption(objectMode, `${optionName}.objectMode`);
-      return isAsyncGenerator(transform3) || isAsyncGenerator(final) ? "asyncGenerator" : "generator";
-    };
-    checkBooleanOption = (value, optionName) => {
-      if (value !== void 0 && typeof value !== "boolean") {
-        throw new TypeError(`The \`${optionName}\` option must use a boolean.`);
-      }
-    };
-    isGenerator = (value) => isAsyncGenerator(value) || isSyncGenerator(value);
-    isAsyncGenerator = (value) => Object.prototype.toString.call(value) === "[object AsyncGeneratorFunction]";
-    isSyncGenerator = (value) => Object.prototype.toString.call(value) === "[object GeneratorFunction]";
-    isTransformOptions = (value) => isPlainObject(value) && (value.transform !== void 0 || value.final !== void 0);
-    isUrl = (value) => Object.prototype.toString.call(value) === "[object URL]";
-    isRegularUrl = (value) => isUrl(value) && value.protocol !== "file:";
-    isFilePathObject = (value) => isPlainObject(value) && Object.keys(value).length > 0 && Object.keys(value).every((key) => FILE_PATH_KEYS.has(key)) && isFilePathString(value.file);
-    FILE_PATH_KEYS = /* @__PURE__ */ new Set(["file", "append"]);
-    isFilePathString = (file2) => typeof file2 === "string";
-    isUnknownStdioString = (type2, value) => type2 === "native" && typeof value === "string" && !KNOWN_STDIO_STRINGS.has(value);
-    KNOWN_STDIO_STRINGS = /* @__PURE__ */ new Set(["ipc", "ignore", "inherit", "overlapped", "pipe"]);
-    isReadableStream3 = (value) => Object.prototype.toString.call(value) === "[object ReadableStream]";
-    isWritableStream2 = (value) => Object.prototype.toString.call(value) === "[object WritableStream]";
-    isWebStream = (value) => isReadableStream3(value) || isWritableStream2(value);
-    isTransformStream = (value) => isReadableStream3(value?.readable) && isWritableStream2(value?.writable);
-    isAsyncIterableObject = (value) => isObject3(value) && typeof value[Symbol.asyncIterator] === "function";
-    isIterableObject = (value) => isObject3(value) && typeof value[Symbol.iterator] === "function";
-    isObject3 = (value) => typeof value === "object" && value !== null;
-    TRANSFORM_TYPES = /* @__PURE__ */ new Set(["generator", "asyncGenerator", "duplex", "webTransform"]);
-    FILE_TYPES2 = /* @__PURE__ */ new Set(["fileUrl", "filePath", "fileNumber"]);
-    SPECIAL_DUPLICATE_TYPES_SYNC = /* @__PURE__ */ new Set(["fileUrl", "filePath"]);
-    SPECIAL_DUPLICATE_TYPES = /* @__PURE__ */ new Set([...SPECIAL_DUPLICATE_TYPES_SYNC, "webStream", "nodeStream"]);
-    FORBID_DUPLICATE_TYPES = /* @__PURE__ */ new Set(["webTransform", "duplex"]);
-    TYPE_TO_MESSAGE = {
-      generator: "a generator",
-      asyncGenerator: "an async generator",
-      fileUrl: "a file URL",
-      filePath: "a file path string",
-      fileNumber: "a file descriptor number",
-      webStream: "a web stream",
-      nodeStream: "a Node.js stream",
-      webTransform: "a web TransformStream",
-      duplex: "a Duplex stream",
-      native: "any value",
-      iterable: "an iterable",
-      asyncIterable: "an async iterable",
-      string: "a string",
-      uint8Array: "a Uint8Array"
-    };
-  }
-});
-
-// node_modules/execa/lib/transform/object-mode.js
-var getTransformObjectModes, getOutputObjectModes, getInputObjectModes, getFdObjectMode;
-var init_object_mode = __esm({
-  "node_modules/execa/lib/transform/object-mode.js"() {
-    init_type();
-    getTransformObjectModes = (objectMode, index3, newTransforms, direction) => direction === "output" ? getOutputObjectModes(objectMode, index3, newTransforms) : getInputObjectModes(objectMode, index3, newTransforms);
-    getOutputObjectModes = (objectMode, index3, newTransforms) => {
-      const writableObjectMode = index3 !== 0 && newTransforms[index3 - 1].value.readableObjectMode;
-      const readableObjectMode = objectMode ?? writableObjectMode;
-      return { writableObjectMode, readableObjectMode };
-    };
-    getInputObjectModes = (objectMode, index3, newTransforms) => {
-      const writableObjectMode = index3 === 0 ? objectMode === true : newTransforms[index3 - 1].value.readableObjectMode;
-      const readableObjectMode = index3 !== newTransforms.length - 1 && (objectMode ?? writableObjectMode);
-      return { writableObjectMode, readableObjectMode };
-    };
-    getFdObjectMode = (stdioItems, direction) => {
-      const lastTransform = stdioItems.findLast(({ type: type2 }) => TRANSFORM_TYPES.has(type2));
-      if (lastTransform === void 0) {
-        return false;
-      }
-      return direction === "input" ? lastTransform.value.writableObjectMode : lastTransform.value.readableObjectMode;
-    };
-  }
-});
-
-// node_modules/execa/lib/transform/normalize.js
-var normalizeTransforms, getTransforms, normalizeTransform, normalizeDuplex, normalizeTransformStream, normalizeGenerator, sortTransforms;
-var init_normalize = __esm({
-  "node_modules/execa/lib/transform/normalize.js"() {
-    init_is_plain_obj();
-    init_encoding_option();
-    init_type();
-    init_object_mode();
-    normalizeTransforms = (stdioItems, optionName, direction, options) => [
-      ...stdioItems.filter(({ type: type2 }) => !TRANSFORM_TYPES.has(type2)),
-      ...getTransforms(stdioItems, optionName, direction, options)
-    ];
-    getTransforms = (stdioItems, optionName, direction, { encoding }) => {
-      const transforms = stdioItems.filter(({ type: type2 }) => TRANSFORM_TYPES.has(type2));
-      const newTransforms = Array.from({ length: transforms.length });
-      for (const [index3, stdioItem] of Object.entries(transforms)) {
-        newTransforms[index3] = normalizeTransform({
-          stdioItem,
-          index: Number(index3),
-          newTransforms,
-          optionName,
-          direction,
-          encoding
-        });
-      }
-      return sortTransforms(newTransforms, direction);
-    };
-    normalizeTransform = ({ stdioItem, stdioItem: { type: type2 }, index: index3, newTransforms, optionName, direction, encoding }) => {
-      if (type2 === "duplex") {
-        return normalizeDuplex({ stdioItem, optionName });
-      }
-      if (type2 === "webTransform") {
-        return normalizeTransformStream({
-          stdioItem,
-          index: index3,
-          newTransforms,
-          direction
-        });
-      }
-      return normalizeGenerator({
-        stdioItem,
-        index: index3,
-        newTransforms,
-        direction,
-        encoding
-      });
-    };
-    normalizeDuplex = ({
-      stdioItem,
-      stdioItem: {
-        value: {
-          transform: transform3,
-          transform: { writableObjectMode, readableObjectMode },
-          objectMode = readableObjectMode
-        }
-      },
-      optionName
-    }) => {
-      if (objectMode && !readableObjectMode) {
-        throw new TypeError(`The \`${optionName}.objectMode\` option can only be \`true\` if \`new Duplex({objectMode: true})\` is used.`);
-      }
-      if (!objectMode && readableObjectMode) {
-        throw new TypeError(`The \`${optionName}.objectMode\` option cannot be \`false\` if \`new Duplex({objectMode: true})\` is used.`);
-      }
-      return {
-        ...stdioItem,
-        value: { transform: transform3, writableObjectMode, readableObjectMode }
-      };
-    };
-    normalizeTransformStream = ({ stdioItem, stdioItem: { value }, index: index3, newTransforms, direction }) => {
-      const { transform: transform3, objectMode } = isPlainObject(value) ? value : { transform: value };
-      const { writableObjectMode, readableObjectMode } = getTransformObjectModes(objectMode, index3, newTransforms, direction);
-      return {
-        ...stdioItem,
-        value: { transform: transform3, writableObjectMode, readableObjectMode }
-      };
-    };
-    normalizeGenerator = ({ stdioItem, stdioItem: { value }, index: index3, newTransforms, direction, encoding }) => {
-      const {
-        transform: transform3,
-        final,
-        binary: binaryOption = false,
-        preserveNewlines = false,
-        objectMode
-      } = isPlainObject(value) ? value : { transform: value };
-      const binary3 = binaryOption || BINARY_ENCODINGS.has(encoding);
-      const { writableObjectMode, readableObjectMode } = getTransformObjectModes(objectMode, index3, newTransforms, direction);
-      return {
-        ...stdioItem,
-        value: {
-          transform: transform3,
-          final,
-          binary: binary3,
-          preserveNewlines,
-          writableObjectMode,
-          readableObjectMode
-        }
-      };
-    };
-    sortTransforms = (newTransforms, direction) => direction === "input" ? newTransforms.reverse() : newTransforms;
-  }
-});
-
-// node_modules/execa/lib/stdio/direction.js
-var import_node_process9, getStreamDirection, getStdioItemDirection, KNOWN_DIRECTIONS, anyDirection, alwaysInput, guessStreamDirection, getStandardStreamDirection, DEFAULT_DIRECTION;
-var init_direction = __esm({
-  "node_modules/execa/lib/stdio/direction.js"() {
-    import_node_process9 = __toESM(require("node:process"), 1);
-    init_is_stream2();
-    init_type();
-    getStreamDirection = (stdioItems, fdNumber, optionName) => {
-      const directions = stdioItems.map((stdioItem) => getStdioItemDirection(stdioItem, fdNumber));
-      if (directions.includes("input") && directions.includes("output")) {
-        throw new TypeError(`The \`${optionName}\` option must not be an array of both readable and writable values.`);
-      }
-      return directions.find(Boolean) ?? DEFAULT_DIRECTION;
-    };
-    getStdioItemDirection = ({ type: type2, value }, fdNumber) => KNOWN_DIRECTIONS[fdNumber] ?? guessStreamDirection[type2](value);
-    KNOWN_DIRECTIONS = ["input", "output", "output"];
-    anyDirection = () => void 0;
-    alwaysInput = () => "input";
-    guessStreamDirection = {
-      generator: anyDirection,
-      asyncGenerator: anyDirection,
-      fileUrl: anyDirection,
-      filePath: anyDirection,
-      iterable: alwaysInput,
-      asyncIterable: alwaysInput,
-      uint8Array: alwaysInput,
-      webStream: (value) => isWritableStream2(value) ? "output" : "input",
-      nodeStream(value) {
-        if (!isReadableStream2(value, { checkOpen: false })) {
-          return "output";
-        }
-        return isWritableStream(value, { checkOpen: false }) ? void 0 : "input";
-      },
-      webTransform: anyDirection,
-      duplex: anyDirection,
-      native(value) {
-        const standardStreamDirection = getStandardStreamDirection(value);
-        if (standardStreamDirection !== void 0) {
-          return standardStreamDirection;
-        }
-        if (isStream2(value, { checkOpen: false })) {
-          return guessStreamDirection.nodeStream(value);
-        }
-      }
-    };
-    getStandardStreamDirection = (value) => {
-      if ([0, import_node_process9.default.stdin].includes(value)) {
-        return "input";
-      }
-      if ([1, 2, import_node_process9.default.stdout, import_node_process9.default.stderr].includes(value)) {
-        return "output";
-      }
-    };
-    DEFAULT_DIRECTION = "output";
-  }
-});
-
-// node_modules/execa/lib/ipc/array.js
-var normalizeIpcStdioArray;
-var init_array2 = __esm({
-  "node_modules/execa/lib/ipc/array.js"() {
-    normalizeIpcStdioArray = (stdioArray, ipc) => ipc && !stdioArray.includes("ipc") ? [...stdioArray, "ipc"] : stdioArray;
-  }
-});
-
-// node_modules/execa/lib/stdio/stdio-option.js
-var normalizeStdioOption, getStdioArray, hasAlias, addDefaultValue2, normalizeStdioSync, isOutputPipeOnly;
-var init_stdio_option = __esm({
-  "node_modules/execa/lib/stdio/stdio-option.js"() {
-    init_standard_stream();
-    init_array2();
-    init_values();
-    normalizeStdioOption = ({ stdio, ipc, buffer, ...options }, verboseInfo, isSync) => {
-      const stdioArray = getStdioArray(stdio, options).map((stdioOption, fdNumber) => addDefaultValue2(stdioOption, fdNumber));
-      return isSync ? normalizeStdioSync(stdioArray, buffer, verboseInfo) : normalizeIpcStdioArray(stdioArray, ipc);
-    };
-    getStdioArray = (stdio, options) => {
-      if (stdio === void 0) {
-        return STANDARD_STREAMS_ALIASES.map((alias) => options[alias]);
-      }
-      if (hasAlias(options)) {
-        throw new Error(`It's not possible to provide \`stdio\` in combination with one of ${STANDARD_STREAMS_ALIASES.map((alias) => `\`${alias}\``).join(", ")}`);
-      }
-      if (typeof stdio === "string") {
-        return [stdio, stdio, stdio];
-      }
-      if (!Array.isArray(stdio)) {
-        throw new TypeError(`Expected \`stdio\` to be of type \`string\` or \`Array\`, got \`${typeof stdio}\``);
-      }
-      const length = Math.max(stdio.length, STANDARD_STREAMS_ALIASES.length);
-      return Array.from({ length }, (_5, fdNumber) => stdio[fdNumber]);
-    };
-    hasAlias = (options) => STANDARD_STREAMS_ALIASES.some((alias) => options[alias] !== void 0);
-    addDefaultValue2 = (stdioOption, fdNumber) => {
-      if (Array.isArray(stdioOption)) {
-        return stdioOption.map((item) => addDefaultValue2(item, fdNumber));
-      }
-      if (stdioOption === null || stdioOption === void 0) {
-        return fdNumber >= STANDARD_STREAMS_ALIASES.length ? "ignore" : "pipe";
-      }
-      return stdioOption;
-    };
-    normalizeStdioSync = (stdioArray, buffer, verboseInfo) => stdioArray.map((stdioOption, fdNumber) => !buffer[fdNumber] && fdNumber !== 0 && !isFullVerbose(verboseInfo, fdNumber) && isOutputPipeOnly(stdioOption) ? "ignore" : stdioOption);
-    isOutputPipeOnly = (stdioOption) => stdioOption === "pipe" || Array.isArray(stdioOption) && stdioOption.every((item) => item === "pipe");
-  }
-});
-
-// node_modules/execa/lib/stdio/native.js
-var import_node_fs2, import_node_tty2, handleNativeStream, handleNativeStreamSync, getTargetFd, getTargetFdNumber, handleNativeStreamAsync, getStandardStream;
-var init_native2 = __esm({
-  "node_modules/execa/lib/stdio/native.js"() {
-    import_node_fs2 = require("node:fs");
-    import_node_tty2 = __toESM(require("node:tty"), 1);
-    init_is_stream2();
-    init_standard_stream();
-    init_uint_array();
-    init_fd_options();
-    handleNativeStream = ({ stdioItem, stdioItem: { type: type2 }, isStdioArray, fdNumber, direction, isSync }) => {
-      if (!isStdioArray || type2 !== "native") {
-        return stdioItem;
-      }
-      return isSync ? handleNativeStreamSync({ stdioItem, fdNumber, direction }) : handleNativeStreamAsync({ stdioItem, fdNumber });
-    };
-    handleNativeStreamSync = ({ stdioItem, stdioItem: { value, optionName }, fdNumber, direction }) => {
-      const targetFd = getTargetFd({
-        value,
-        optionName,
-        fdNumber,
-        direction
-      });
-      if (targetFd !== void 0) {
-        return targetFd;
-      }
-      if (isStream2(value, { checkOpen: false })) {
-        throw new TypeError(`The \`${optionName}: Stream\` option cannot both be an array and include a stream with synchronous methods.`);
-      }
-      return stdioItem;
-    };
-    getTargetFd = ({ value, optionName, fdNumber, direction }) => {
-      const targetFdNumber = getTargetFdNumber(value, fdNumber);
-      if (targetFdNumber === void 0) {
-        return;
-      }
-      if (direction === "output") {
-        return { type: "fileNumber", value: targetFdNumber, optionName };
-      }
-      if (import_node_tty2.default.isatty(targetFdNumber)) {
-        throw new TypeError(`The \`${optionName}: ${serializeOptionValue(value)}\` option is invalid: it cannot be a TTY with synchronous methods.`);
-      }
-      return { type: "uint8Array", value: bufferToUint8Array((0, import_node_fs2.readFileSync)(targetFdNumber)), optionName };
-    };
-    getTargetFdNumber = (value, fdNumber) => {
-      if (value === "inherit") {
-        return fdNumber;
-      }
-      if (typeof value === "number") {
-        return value;
-      }
-      const standardStreamIndex = STANDARD_STREAMS.indexOf(value);
-      if (standardStreamIndex !== -1) {
-        return standardStreamIndex;
-      }
-    };
-    handleNativeStreamAsync = ({ stdioItem, stdioItem: { value, optionName }, fdNumber }) => {
-      if (value === "inherit") {
-        return { type: "nodeStream", value: getStandardStream(fdNumber, value, optionName), optionName };
-      }
-      if (typeof value === "number") {
-        return { type: "nodeStream", value: getStandardStream(value, value, optionName), optionName };
-      }
-      if (isStream2(value, { checkOpen: false })) {
-        return { type: "nodeStream", value, optionName };
-      }
-      return stdioItem;
-    };
-    getStandardStream = (fdNumber, value, optionName) => {
-      const standardStream = STANDARD_STREAMS[fdNumber];
-      if (standardStream === void 0) {
-        throw new TypeError(`The \`${optionName}: ${value}\` option is invalid: no such standard stream.`);
-      }
-      return standardStream;
-    };
-  }
-});
-
-// node_modules/execa/lib/stdio/input-option.js
-var handleInputOptions, handleInputOption, getInputType, handleInputFileOption, getInputFileType;
-var init_input_option = __esm({
-  "node_modules/execa/lib/stdio/input-option.js"() {
-    init_is_stream2();
-    init_uint_array();
-    init_type();
-    handleInputOptions = ({ input, inputFile }, fdNumber) => fdNumber === 0 ? [
-      ...handleInputOption(input),
-      ...handleInputFileOption(inputFile)
-    ] : [];
-    handleInputOption = (input) => input === void 0 ? [] : [{
-      type: getInputType(input),
-      value: input,
-      optionName: "input"
-    }];
-    getInputType = (input) => {
-      if (isReadableStream2(input, { checkOpen: false })) {
-        return "nodeStream";
-      }
-      if (typeof input === "string") {
-        return "string";
-      }
-      if (isUint8Array(input)) {
-        return "uint8Array";
-      }
-      throw new Error("The `input` option must be a string, a Uint8Array or a Node.js Readable stream.");
-    };
-    handleInputFileOption = (inputFile) => inputFile === void 0 ? [] : [{
-      ...getInputFileType(inputFile),
-      optionName: "inputFile"
-    }];
-    getInputFileType = (inputFile) => {
-      if (isUrl(inputFile)) {
-        return { type: "fileUrl", value: inputFile };
-      }
-      if (isFilePathString(inputFile)) {
-        return { type: "filePath", value: { file: inputFile } };
-      }
-      throw new Error("The `inputFile` option must be a file path string or a file URL.");
-    };
-  }
-});
-
-// node_modules/execa/lib/stdio/duplicate.js
-var filterDuplicates, getDuplicateStream, getOtherStdioItems, validateDuplicateStreamSync, getDuplicateStreamInstance, hasSameValue, validateDuplicateTransform, throwOnDuplicateStream;
-var init_duplicate = __esm({
-  "node_modules/execa/lib/stdio/duplicate.js"() {
-    init_type();
-    filterDuplicates = (stdioItems) => stdioItems.filter((stdioItemOne, indexOne) => stdioItems.every((stdioItemTwo, indexTwo) => stdioItemOne.value !== stdioItemTwo.value || indexOne >= indexTwo || stdioItemOne.type === "generator" || stdioItemOne.type === "asyncGenerator"));
-    getDuplicateStream = ({ stdioItem: { type: type2, value, optionName }, direction, fileDescriptors, isSync }) => {
-      const otherStdioItems = getOtherStdioItems(fileDescriptors, type2);
-      if (otherStdioItems.length === 0) {
-        return;
-      }
-      if (isSync) {
-        validateDuplicateStreamSync({
-          otherStdioItems,
-          type: type2,
-          value,
-          optionName,
-          direction
-        });
-        return;
-      }
-      if (SPECIAL_DUPLICATE_TYPES.has(type2)) {
-        return getDuplicateStreamInstance({
-          otherStdioItems,
-          type: type2,
-          value,
-          optionName,
-          direction
-        });
-      }
-      if (FORBID_DUPLICATE_TYPES.has(type2)) {
-        validateDuplicateTransform({
-          otherStdioItems,
-          type: type2,
-          value,
-          optionName
-        });
-      }
-    };
-    getOtherStdioItems = (fileDescriptors, type2) => fileDescriptors.flatMap(({ direction, stdioItems }) => stdioItems.filter((stdioItem) => stdioItem.type === type2).map(((stdioItem) => ({ ...stdioItem, direction }))));
-    validateDuplicateStreamSync = ({ otherStdioItems, type: type2, value, optionName, direction }) => {
-      if (SPECIAL_DUPLICATE_TYPES_SYNC.has(type2)) {
-        getDuplicateStreamInstance({
-          otherStdioItems,
-          type: type2,
-          value,
-          optionName,
-          direction
-        });
-      }
-    };
-    getDuplicateStreamInstance = ({ otherStdioItems, type: type2, value, optionName, direction }) => {
-      const duplicateStdioItems = otherStdioItems.filter((stdioItem) => hasSameValue(stdioItem, value));
-      if (duplicateStdioItems.length === 0) {
-        return;
-      }
-      const differentStdioItem = duplicateStdioItems.find((stdioItem) => stdioItem.direction !== direction);
-      throwOnDuplicateStream(differentStdioItem, optionName, type2);
-      return direction === "output" ? duplicateStdioItems[0].stream : void 0;
-    };
-    hasSameValue = ({ type: type2, value }, secondValue) => {
-      if (type2 === "filePath") {
-        return value.file === secondValue.file;
-      }
-      if (type2 === "fileUrl") {
-        return value.href === secondValue.href;
-      }
-      return value === secondValue;
-    };
-    validateDuplicateTransform = ({ otherStdioItems, type: type2, value, optionName }) => {
-      const duplicateStdioItem = otherStdioItems.find(({ value: { transform: transform3 } }) => transform3 === value.transform);
-      throwOnDuplicateStream(duplicateStdioItem, optionName, type2);
-    };
-    throwOnDuplicateStream = (stdioItem, optionName, type2) => {
-      if (stdioItem !== void 0) {
-        throw new TypeError(`The \`${stdioItem.optionName}\` and \`${optionName}\` options must not target ${TYPE_TO_MESSAGE[type2]} that is the same.`);
-      }
-    };
-  }
-});
-
-// node_modules/execa/lib/stdio/handle.js
-var handleStdio, getFileDescriptor, initializeStdioItems, initializeStdioItem, validateStdioArray, INVALID_STDIO_ARRAY_OPTIONS, validateStreams, validateFileStdio, validateFileObjectMode, getFinalFileDescriptors, getFinalFileDescriptor, addStreamProperties, cleanupCustomStreams, forwardStdio;
-var init_handle = __esm({
-  "node_modules/execa/lib/stdio/handle.js"() {
-    init_standard_stream();
-    init_normalize();
-    init_object_mode();
-    init_type();
-    init_direction();
-    init_stdio_option();
-    init_native2();
-    init_input_option();
-    init_duplicate();
-    handleStdio = (addProperties3, options, verboseInfo, isSync) => {
-      const stdio = normalizeStdioOption(options, verboseInfo, isSync);
-      const initialFileDescriptors = stdio.map((stdioOption, fdNumber) => getFileDescriptor({
-        stdioOption,
-        fdNumber,
-        options,
-        isSync
-      }));
-      const fileDescriptors = getFinalFileDescriptors({
-        initialFileDescriptors,
-        addProperties: addProperties3,
-        options,
-        isSync
-      });
-      options.stdio = fileDescriptors.map(({ stdioItems }) => forwardStdio(stdioItems));
-      return fileDescriptors;
-    };
-    getFileDescriptor = ({ stdioOption, fdNumber, options, isSync }) => {
-      const optionName = getStreamName(fdNumber);
-      const { stdioItems: initialStdioItems, isStdioArray } = initializeStdioItems({
-        stdioOption,
-        fdNumber,
-        options,
-        optionName
-      });
-      const direction = getStreamDirection(initialStdioItems, fdNumber, optionName);
-      const stdioItems = initialStdioItems.map((stdioItem) => handleNativeStream({
-        stdioItem,
-        isStdioArray,
-        fdNumber,
-        direction,
-        isSync
-      }));
-      const normalizedStdioItems = normalizeTransforms(stdioItems, optionName, direction, options);
-      const objectMode = getFdObjectMode(normalizedStdioItems, direction);
-      validateFileObjectMode(normalizedStdioItems, objectMode);
-      return { direction, objectMode, stdioItems: normalizedStdioItems };
-    };
-    initializeStdioItems = ({ stdioOption, fdNumber, options, optionName }) => {
-      const values2 = Array.isArray(stdioOption) ? stdioOption : [stdioOption];
-      const initialStdioItems = [
-        ...values2.map((value) => initializeStdioItem(value, optionName)),
-        ...handleInputOptions(options, fdNumber)
-      ];
-      const stdioItems = filterDuplicates(initialStdioItems);
-      const isStdioArray = stdioItems.length > 1;
-      validateStdioArray(stdioItems, isStdioArray, optionName);
-      validateStreams(stdioItems);
-      return { stdioItems, isStdioArray };
-    };
-    initializeStdioItem = (value, optionName) => ({
-      type: getStdioItemType(value, optionName),
-      value,
-      optionName
-    });
-    validateStdioArray = (stdioItems, isStdioArray, optionName) => {
-      if (stdioItems.length === 0) {
-        throw new TypeError(`The \`${optionName}\` option must not be an empty array.`);
-      }
-      if (!isStdioArray) {
-        return;
-      }
-      for (const { value, optionName: optionName2 } of stdioItems) {
-        if (INVALID_STDIO_ARRAY_OPTIONS.has(value)) {
-          throw new Error(`The \`${optionName2}\` option must not include \`${value}\`.`);
-        }
-      }
-    };
-    INVALID_STDIO_ARRAY_OPTIONS = /* @__PURE__ */ new Set(["ignore", "ipc"]);
-    validateStreams = (stdioItems) => {
-      for (const stdioItem of stdioItems) {
-        validateFileStdio(stdioItem);
-      }
-    };
-    validateFileStdio = ({ type: type2, value, optionName }) => {
-      if (isRegularUrl(value)) {
-        throw new TypeError(`The \`${optionName}: URL\` option must use the \`file:\` scheme.
-For example, you can use the \`pathToFileURL()\` method of the \`url\` core module.`);
-      }
-      if (isUnknownStdioString(type2, value)) {
-        throw new TypeError(`The \`${optionName}: { file: '...' }\` option must be used instead of \`${optionName}: '...'\`.`);
-      }
-    };
-    validateFileObjectMode = (stdioItems, objectMode) => {
-      if (!objectMode) {
-        return;
-      }
-      const fileStdioItem = stdioItems.find(({ type: type2 }) => FILE_TYPES2.has(type2));
-      if (fileStdioItem !== void 0) {
-        throw new TypeError(`The \`${fileStdioItem.optionName}\` option cannot use both files and transforms in objectMode.`);
-      }
-    };
-    getFinalFileDescriptors = ({ initialFileDescriptors, addProperties: addProperties3, options, isSync }) => {
-      const fileDescriptors = [];
-      try {
-        for (const fileDescriptor of initialFileDescriptors) {
-          fileDescriptors.push(getFinalFileDescriptor({
-            fileDescriptor,
-            fileDescriptors,
-            addProperties: addProperties3,
-            options,
-            isSync
-          }));
-        }
-        return fileDescriptors;
-      } catch (error4) {
-        cleanupCustomStreams(fileDescriptors);
-        throw error4;
-      }
-    };
-    getFinalFileDescriptor = ({
-      fileDescriptor: { direction, objectMode, stdioItems },
-      fileDescriptors,
-      addProperties: addProperties3,
-      options,
-      isSync
-    }) => {
-      const finalStdioItems = stdioItems.map((stdioItem) => addStreamProperties({
-        stdioItem,
-        addProperties: addProperties3,
-        direction,
-        options,
-        fileDescriptors,
-        isSync
-      }));
-      return { direction, objectMode, stdioItems: finalStdioItems };
-    };
-    addStreamProperties = ({ stdioItem, addProperties: addProperties3, direction, options, fileDescriptors, isSync }) => {
-      const duplicateStream = getDuplicateStream({
-        stdioItem,
-        direction,
-        fileDescriptors,
-        isSync
-      });
-      if (duplicateStream !== void 0) {
-        return { ...stdioItem, stream: duplicateStream };
-      }
-      return {
-        ...stdioItem,
-        ...addProperties3[direction][stdioItem.type](stdioItem, options)
-      };
-    };
-    cleanupCustomStreams = (fileDescriptors) => {
-      for (const { stdioItems } of fileDescriptors) {
-        for (const { stream: stream4 } of stdioItems) {
-          if (stream4 !== void 0 && !isStandardStream(stream4)) {
-            stream4.destroy();
-          }
-        }
-      }
-    };
-    forwardStdio = (stdioItems) => {
-      if (stdioItems.length > 1) {
-        return stdioItems.some(({ value: value2 }) => value2 === "overlapped") ? "overlapped" : "pipe";
-      }
-      const [{ type: type2, value }] = stdioItems;
-      return type2 === "native" ? value : "pipe";
-    };
-  }
-});
-
-// node_modules/execa/lib/stdio/handle-sync.js
-var import_node_fs3, handleStdioSync, forbiddenIfSync, forbiddenNativeIfSync, throwInvalidSyncValue, addProperties, addPropertiesSync;
-var init_handle_sync = __esm({
-  "node_modules/execa/lib/stdio/handle-sync.js"() {
-    import_node_fs3 = require("node:fs");
-    init_uint_array();
-    init_handle();
-    init_type();
-    handleStdioSync = (options, verboseInfo) => handleStdio(addPropertiesSync, options, verboseInfo, true);
-    forbiddenIfSync = ({ type: type2, optionName }) => {
-      throwInvalidSyncValue(optionName, TYPE_TO_MESSAGE[type2]);
-    };
-    forbiddenNativeIfSync = ({ optionName, value }) => {
-      if (value === "ipc" || value === "overlapped") {
-        throwInvalidSyncValue(optionName, `"${value}"`);
-      }
-      return {};
-    };
-    throwInvalidSyncValue = (optionName, value) => {
-      throw new TypeError(`The \`${optionName}\` option cannot be ${value} with synchronous methods.`);
-    };
-    addProperties = {
-      generator() {
-      },
-      asyncGenerator: forbiddenIfSync,
-      webStream: forbiddenIfSync,
-      nodeStream: forbiddenIfSync,
-      webTransform: forbiddenIfSync,
-      duplex: forbiddenIfSync,
-      asyncIterable: forbiddenIfSync,
-      native: forbiddenNativeIfSync
-    };
-    addPropertiesSync = {
-      input: {
-        ...addProperties,
-        fileUrl: ({ value }) => ({ contents: [bufferToUint8Array((0, import_node_fs3.readFileSync)(value))] }),
-        filePath: ({ value: { file: file2 } }) => ({ contents: [bufferToUint8Array((0, import_node_fs3.readFileSync)(file2))] }),
-        fileNumber: forbiddenIfSync,
-        iterable: ({ value }) => ({ contents: [...value] }),
-        string: ({ value }) => ({ contents: [value] }),
-        uint8Array: ({ value }) => ({ contents: [value] })
-      },
-      output: {
-        ...addProperties,
-        fileUrl: ({ value }) => ({ path: value }),
-        filePath: ({ value: { file: file2, append: append5 } }) => ({ path: file2, append: append5 }),
-        fileNumber: ({ value }) => ({ path: value }),
-        iterable: forbiddenIfSync,
-        string: forbiddenIfSync,
-        uint8Array: forbiddenIfSync
-      }
-    };
-  }
-});
-
-// node_modules/execa/lib/io/strip-newline.js
-var stripNewline, getStripFinalNewline;
-var init_strip_newline = __esm({
-  "node_modules/execa/lib/io/strip-newline.js"() {
-    init_strip_final_newline();
-    stripNewline = (value, { stripFinalNewline: stripFinalNewline3 }, fdNumber) => getStripFinalNewline(stripFinalNewline3, fdNumber) && value !== void 0 && !Array.isArray(value) ? stripFinalNewline(value) : value;
-    getStripFinalNewline = (stripFinalNewline3, fdNumber) => fdNumber === "all" ? stripFinalNewline3[1] || stripFinalNewline3[2] : stripFinalNewline3[fdNumber];
-  }
-});
-
-// node_modules/execa/lib/transform/split.js
-var getSplitLinesGenerator, splitLinesSync, splitLinesItemSync, initializeSplitLines, splitGenerator, getNewlineLength, linesFinal, getAppendNewlineGenerator, appendNewlineGenerator, concatString, linesStringInfo, concatUint8Array, linesUint8ArrayInfo;
-var init_split = __esm({
-  "node_modules/execa/lib/transform/split.js"() {
-    getSplitLinesGenerator = (binary3, preserveNewlines, skipped, state4) => binary3 || skipped ? void 0 : initializeSplitLines(preserveNewlines, state4);
-    splitLinesSync = (chunk2, preserveNewlines, objectMode) => objectMode ? chunk2.flatMap((item) => splitLinesItemSync(item, preserveNewlines)) : splitLinesItemSync(chunk2, preserveNewlines);
-    splitLinesItemSync = (chunk2, preserveNewlines) => {
-      const { transform: transform3, final } = initializeSplitLines(preserveNewlines, {});
-      return [...transform3(chunk2), ...final()];
-    };
-    initializeSplitLines = (preserveNewlines, state4) => {
-      state4.previousChunks = "";
-      return {
-        transform: splitGenerator.bind(void 0, state4, preserveNewlines),
-        final: linesFinal.bind(void 0, state4)
-      };
-    };
-    splitGenerator = function* (state4, preserveNewlines, chunk2) {
-      if (typeof chunk2 !== "string") {
-        yield chunk2;
-        return;
-      }
-      let { previousChunks } = state4;
-      let start2 = -1;
-      for (let end2 = 0; end2 < chunk2.length; end2 += 1) {
-        if (chunk2[end2] === "\n") {
-          const newlineLength = getNewlineLength(chunk2, end2, preserveNewlines, state4);
-          let line = chunk2.slice(start2 + 1, end2 + 1 - newlineLength);
-          if (previousChunks.length > 0) {
-            line = concatString(previousChunks, line);
-            previousChunks = "";
-          }
-          yield line;
-          start2 = end2;
-        }
-      }
-      if (start2 !== chunk2.length - 1) {
-        previousChunks = concatString(previousChunks, chunk2.slice(start2 + 1));
-      }
-      state4.previousChunks = previousChunks;
-    };
-    getNewlineLength = (chunk2, end2, preserveNewlines, state4) => {
-      if (preserveNewlines) {
-        return 0;
-      }
-      state4.isWindowsNewline = end2 !== 0 && chunk2[end2 - 1] === "\r";
-      return state4.isWindowsNewline ? 2 : 1;
-    };
-    linesFinal = function* ({ previousChunks }) {
-      if (previousChunks.length > 0) {
-        yield previousChunks;
-      }
-    };
-    getAppendNewlineGenerator = ({ binary: binary3, preserveNewlines, readableObjectMode, state: state4 }) => binary3 || preserveNewlines || readableObjectMode ? void 0 : { transform: appendNewlineGenerator.bind(void 0, state4) };
-    appendNewlineGenerator = function* ({ isWindowsNewline = false }, chunk2) {
-      const { unixNewline, windowsNewline, LF: LF3, concatBytes: concatBytes3 } = typeof chunk2 === "string" ? linesStringInfo : linesUint8ArrayInfo;
-      if (chunk2.at(-1) === LF3) {
-        yield chunk2;
-        return;
-      }
-      const newline = isWindowsNewline ? windowsNewline : unixNewline;
-      yield concatBytes3(chunk2, newline);
-    };
-    concatString = (firstChunk, secondChunk) => `${firstChunk}${secondChunk}`;
-    linesStringInfo = {
-      windowsNewline: "\r\n",
-      unixNewline: "\n",
-      LF: "\n",
-      concatBytes: concatString
-    };
-    concatUint8Array = (firstChunk, secondChunk) => {
-      const chunk2 = new Uint8Array(firstChunk.length + secondChunk.length);
-      chunk2.set(firstChunk, 0);
-      chunk2.set(secondChunk, firstChunk.length);
-      return chunk2;
-    };
-    linesUint8ArrayInfo = {
-      windowsNewline: new Uint8Array([13, 10]),
-      unixNewline: new Uint8Array([10]),
-      LF: 10,
-      concatBytes: concatUint8Array
-    };
-  }
-});
-
-// node_modules/execa/lib/transform/validate.js
-var import_node_buffer, getValidateTransformInput, validateStringTransformInput, getValidateTransformReturn, validateObjectTransformReturn, validateStringTransformReturn, validateEmptyReturn;
-var init_validate = __esm({
-  "node_modules/execa/lib/transform/validate.js"() {
-    import_node_buffer = require("node:buffer");
-    init_uint_array();
-    getValidateTransformInput = (writableObjectMode, optionName) => writableObjectMode ? void 0 : validateStringTransformInput.bind(void 0, optionName);
-    validateStringTransformInput = function* (optionName, chunk2) {
-      if (typeof chunk2 !== "string" && !isUint8Array(chunk2) && !import_node_buffer.Buffer.isBuffer(chunk2)) {
-        throw new TypeError(`The \`${optionName}\` option's transform must use "objectMode: true" to receive as input: ${typeof chunk2}.`);
-      }
-      yield chunk2;
-    };
-    getValidateTransformReturn = (readableObjectMode, optionName) => readableObjectMode ? validateObjectTransformReturn.bind(void 0, optionName) : validateStringTransformReturn.bind(void 0, optionName);
-    validateObjectTransformReturn = function* (optionName, chunk2) {
-      validateEmptyReturn(optionName, chunk2);
-      yield chunk2;
-    };
-    validateStringTransformReturn = function* (optionName, chunk2) {
-      validateEmptyReturn(optionName, chunk2);
-      if (typeof chunk2 !== "string" && !isUint8Array(chunk2)) {
-        throw new TypeError(`The \`${optionName}\` option's function must yield a string or an Uint8Array, not ${typeof chunk2}.`);
-      }
-      yield chunk2;
-    };
-    validateEmptyReturn = (optionName, chunk2) => {
-      if (chunk2 === null || chunk2 === void 0) {
-        throw new TypeError(`The \`${optionName}\` option's function must not call \`yield ${chunk2}\`.
-Instead, \`yield\` should either be called with a value, or not be called at all. For example:
-  if (condition) { yield value; }`);
-      }
-    };
-  }
-});
-
-// node_modules/execa/lib/transform/encoding-transform.js
-var import_node_buffer2, import_node_string_decoder2, getEncodingTransformGenerator, encodingUint8ArrayGenerator, encodingStringGenerator, encodingStringFinal;
-var init_encoding_transform = __esm({
-  "node_modules/execa/lib/transform/encoding-transform.js"() {
-    import_node_buffer2 = require("node:buffer");
-    import_node_string_decoder2 = require("node:string_decoder");
-    init_uint_array();
-    getEncodingTransformGenerator = (binary3, encoding, skipped) => {
-      if (skipped) {
-        return;
-      }
-      if (binary3) {
-        return { transform: encodingUint8ArrayGenerator.bind(void 0, new TextEncoder()) };
-      }
-      const stringDecoder = new import_node_string_decoder2.StringDecoder(encoding);
-      return {
-        transform: encodingStringGenerator.bind(void 0, stringDecoder),
-        final: encodingStringFinal.bind(void 0, stringDecoder)
-      };
-    };
-    encodingUint8ArrayGenerator = function* (textEncoder5, chunk2) {
-      if (import_node_buffer2.Buffer.isBuffer(chunk2)) {
-        yield bufferToUint8Array(chunk2);
-      } else if (typeof chunk2 === "string") {
-        yield textEncoder5.encode(chunk2);
-      } else {
-        yield chunk2;
-      }
-    };
-    encodingStringGenerator = function* (stringDecoder, chunk2) {
-      yield isUint8Array(chunk2) ? stringDecoder.write(chunk2) : chunk2;
-    };
-    encodingStringFinal = function* (stringDecoder) {
-      const lastChunk = stringDecoder.end();
-      if (lastChunk !== "") {
-        yield lastChunk;
-      }
-    };
-  }
-});
-
-// node_modules/execa/lib/transform/run-async.js
-var import_node_util7, pushChunks, transformChunk, finalChunks, generatorFinalChunks, destroyTransform, identityGenerator;
-var init_run_async = __esm({
-  "node_modules/execa/lib/transform/run-async.js"() {
-    import_node_util7 = require("node:util");
-    pushChunks = (0, import_node_util7.callbackify)(async (getChunks, state4, getChunksArguments, transformStream) => {
-      state4.currentIterable = getChunks(...getChunksArguments);
-      try {
-        for await (const chunk2 of state4.currentIterable) {
-          transformStream.push(chunk2);
-        }
-      } finally {
-        delete state4.currentIterable;
-      }
-    });
-    transformChunk = async function* (chunk2, generators, index3) {
-      if (index3 === generators.length) {
-        yield chunk2;
-        return;
-      }
-      const { transform: transform3 = identityGenerator } = generators[index3];
-      for await (const transformedChunk of transform3(chunk2)) {
-        yield* transformChunk(transformedChunk, generators, index3 + 1);
-      }
-    };
-    finalChunks = async function* (generators) {
-      for (const [index3, { final }] of Object.entries(generators)) {
-        yield* generatorFinalChunks(final, Number(index3), generators);
-      }
-    };
-    generatorFinalChunks = async function* (final, index3, generators) {
-      if (final === void 0) {
-        return;
-      }
-      for await (const finalChunk of final()) {
-        yield* transformChunk(finalChunk, generators, index3 + 1);
-      }
-    };
-    destroyTransform = (0, import_node_util7.callbackify)(async ({ currentIterable }, error4) => {
-      if (currentIterable !== void 0) {
-        await (error4 ? currentIterable.throw(error4) : currentIterable.return());
-        return;
-      }
-      if (error4) {
-        throw error4;
-      }
-    });
-    identityGenerator = function* (chunk2) {
-      yield chunk2;
-    };
-  }
-});
-
-// node_modules/execa/lib/transform/run-sync.js
-var pushChunksSync, runTransformSync, transformChunkSync, finalChunksSync, generatorFinalChunksSync, identityGenerator2;
-var init_run_sync = __esm({
-  "node_modules/execa/lib/transform/run-sync.js"() {
-    pushChunksSync = (getChunksSync, getChunksArguments, transformStream, done) => {
-      try {
-        for (const chunk2 of getChunksSync(...getChunksArguments)) {
-          transformStream.push(chunk2);
-        }
-        done();
-      } catch (error4) {
-        done(error4);
-      }
-    };
-    runTransformSync = (generators, chunks) => [
-      ...chunks.flatMap((chunk2) => [...transformChunkSync(chunk2, generators, 0)]),
-      ...finalChunksSync(generators)
-    ];
-    transformChunkSync = function* (chunk2, generators, index3) {
-      if (index3 === generators.length) {
-        yield chunk2;
-        return;
-      }
-      const { transform: transform3 = identityGenerator2 } = generators[index3];
-      for (const transformedChunk of transform3(chunk2)) {
-        yield* transformChunkSync(transformedChunk, generators, index3 + 1);
-      }
-    };
-    finalChunksSync = function* (generators) {
-      for (const [index3, { final }] of Object.entries(generators)) {
-        yield* generatorFinalChunksSync(final, Number(index3), generators);
-      }
-    };
-    generatorFinalChunksSync = function* (final, index3, generators) {
-      if (final === void 0) {
-        return;
-      }
-      for (const finalChunk of final()) {
-        yield* transformChunkSync(finalChunk, generators, index3 + 1);
-      }
-    };
-    identityGenerator2 = function* (chunk2) {
-      yield chunk2;
-    };
-  }
-});
-
-// node_modules/execa/lib/transform/generator.js
-var import_node_stream2, generatorToStream, runGeneratorsSync, addInternalGenerators;
-var init_generator = __esm({
-  "node_modules/execa/lib/transform/generator.js"() {
-    import_node_stream2 = require("node:stream");
-    init_type();
-    init_split();
-    init_validate();
-    init_encoding_transform();
-    init_run_async();
-    init_run_sync();
-    generatorToStream = ({
-      value,
-      value: { transform: transform3, final, writableObjectMode, readableObjectMode },
-      optionName
-    }, { encoding }) => {
-      const state4 = {};
-      const generators = addInternalGenerators(value, encoding, optionName);
-      const transformAsync = isAsyncGenerator(transform3);
-      const finalAsync = isAsyncGenerator(final);
-      const transformMethod = transformAsync ? pushChunks.bind(void 0, transformChunk, state4) : pushChunksSync.bind(void 0, transformChunkSync);
-      const finalMethod = transformAsync || finalAsync ? pushChunks.bind(void 0, finalChunks, state4) : pushChunksSync.bind(void 0, finalChunksSync);
-      const destroyMethod = transformAsync || finalAsync ? destroyTransform.bind(void 0, state4) : void 0;
-      const stream4 = new import_node_stream2.Transform({
-        writableObjectMode,
-        writableHighWaterMark: (0, import_node_stream2.getDefaultHighWaterMark)(writableObjectMode),
-        readableObjectMode,
-        readableHighWaterMark: (0, import_node_stream2.getDefaultHighWaterMark)(readableObjectMode),
-        transform(chunk2, encoding2, done) {
-          transformMethod([chunk2, generators, 0], this, done);
-        },
-        flush(done) {
-          finalMethod([generators], this, done);
-        },
-        destroy: destroyMethod
-      });
-      return { stream: stream4 };
-    };
-    runGeneratorsSync = (chunks, stdioItems, encoding, isInput) => {
-      const generators = stdioItems.filter(({ type: type2 }) => type2 === "generator");
-      const reversedGenerators = isInput ? generators.reverse() : generators;
-      for (const { value, optionName } of reversedGenerators) {
-        const generators2 = addInternalGenerators(value, encoding, optionName);
-        chunks = runTransformSync(generators2, chunks);
-      }
-      return chunks;
-    };
-    addInternalGenerators = ({ transform: transform3, final, binary: binary3, writableObjectMode, readableObjectMode, preserveNewlines }, encoding, optionName) => {
-      const state4 = {};
-      return [
-        { transform: getValidateTransformInput(writableObjectMode, optionName) },
-        getEncodingTransformGenerator(binary3, encoding, writableObjectMode),
-        getSplitLinesGenerator(binary3, preserveNewlines, writableObjectMode, state4),
-        { transform: transform3, final },
-        { transform: getValidateTransformReturn(readableObjectMode, optionName) },
-        getAppendNewlineGenerator({
-          binary: binary3,
-          preserveNewlines,
-          readableObjectMode,
-          state: state4
-        })
-      ].filter(Boolean);
-    };
-  }
-});
-
-// node_modules/execa/lib/io/input-sync.js
-var addInputOptionsSync, getInputFdNumbers, addInputOptionSync, applySingleInputGeneratorsSync, validateSerializable;
-var init_input_sync = __esm({
-  "node_modules/execa/lib/io/input-sync.js"() {
-    init_generator();
-    init_uint_array();
-    init_type();
-    addInputOptionsSync = (fileDescriptors, options) => {
-      for (const fdNumber of getInputFdNumbers(fileDescriptors)) {
-        addInputOptionSync(fileDescriptors, fdNumber, options);
-      }
-    };
-    getInputFdNumbers = (fileDescriptors) => new Set(Object.entries(fileDescriptors).filter(([, { direction }]) => direction === "input").map(([fdNumber]) => Number(fdNumber)));
-    addInputOptionSync = (fileDescriptors, fdNumber, options) => {
-      const { stdioItems } = fileDescriptors[fdNumber];
-      const allStdioItems = stdioItems.filter(({ contents: contents2 }) => contents2 !== void 0);
-      if (allStdioItems.length === 0) {
-        return;
-      }
-      if (fdNumber !== 0) {
-        const [{ type: type2, optionName }] = allStdioItems;
-        throw new TypeError(`Only the \`stdin\` option, not \`${optionName}\`, can be ${TYPE_TO_MESSAGE[type2]} with synchronous methods.`);
-      }
-      const allContents = allStdioItems.map(({ contents: contents2 }) => contents2);
-      const transformedContents = allContents.map((contents2) => applySingleInputGeneratorsSync(contents2, stdioItems));
-      options.input = joinToUint8Array(transformedContents);
-    };
-    applySingleInputGeneratorsSync = (contents2, stdioItems) => {
-      const newContents = runGeneratorsSync(contents2, stdioItems, "utf8", true);
-      validateSerializable(newContents);
-      return joinToUint8Array(newContents);
-    };
-    validateSerializable = (newContents) => {
-      const invalidItem = newContents.find((item) => typeof item !== "string" && !isUint8Array(item));
-      if (invalidItem !== void 0) {
-        throw new TypeError(`The \`stdin\` option is invalid: when passing objects as input, a transform must be used to serialize them to strings or Uint8Arrays: ${invalidItem}.`);
-      }
-    };
-  }
-});
-
-// node_modules/execa/lib/verbose/output.js
-var shouldLogOutput, fdUsesVerbose, PIPED_STDIO_VALUES, logLines, logLinesSync, isPipingStream, logLine;
-var init_output = __esm({
-  "node_modules/execa/lib/verbose/output.js"() {
-    init_encoding_option();
-    init_type();
-    init_log();
-    init_values();
-    shouldLogOutput = ({ stdioItems, encoding, verboseInfo, fdNumber }) => fdNumber !== "all" && isFullVerbose(verboseInfo, fdNumber) && !BINARY_ENCODINGS.has(encoding) && fdUsesVerbose(fdNumber) && (stdioItems.some(({ type: type2, value }) => type2 === "native" && PIPED_STDIO_VALUES.has(value)) || stdioItems.every(({ type: type2 }) => TRANSFORM_TYPES.has(type2)));
-    fdUsesVerbose = (fdNumber) => fdNumber === 1 || fdNumber === 2;
-    PIPED_STDIO_VALUES = /* @__PURE__ */ new Set(["pipe", "overlapped"]);
-    logLines = async (linesIterable, stream4, fdNumber, verboseInfo) => {
-      for await (const line of linesIterable) {
-        if (!isPipingStream(stream4)) {
-          logLine(line, fdNumber, verboseInfo);
-        }
-      }
-    };
-    logLinesSync = (linesArray, fdNumber, verboseInfo) => {
-      for (const line of linesArray) {
-        logLine(line, fdNumber, verboseInfo);
-      }
-    };
-    isPipingStream = (stream4) => stream4._readableState.pipes.length > 0;
-    logLine = (line, fdNumber, verboseInfo) => {
-      const verboseMessage = serializeVerboseMessage(line);
-      verboseLog({
-        type: "output",
-        verboseMessage,
-        fdNumber,
-        verboseInfo
-      });
-    };
-  }
-});
-
-// node_modules/execa/lib/io/output-sync.js
-var import_node_fs4, transformOutputSync, transformOutputResultSync, runOutputGeneratorsSync, serializeChunks, logOutputSync, writeToFiles;
-var init_output_sync = __esm({
-  "node_modules/execa/lib/io/output-sync.js"() {
-    import_node_fs4 = require("node:fs");
-    init_output();
-    init_generator();
-    init_split();
-    init_uint_array();
-    init_type();
-    init_max_buffer();
-    transformOutputSync = ({ fileDescriptors, syncResult: { output }, options, isMaxBuffer, verboseInfo }) => {
-      if (output === null) {
-        return { output: Array.from({ length: 3 }) };
-      }
-      const state4 = {};
-      const outputFiles = /* @__PURE__ */ new Set([]);
-      const transformedOutput = output.map((result2, fdNumber) => transformOutputResultSync({
-        result: result2,
-        fileDescriptors,
-        fdNumber,
-        state: state4,
-        outputFiles,
-        isMaxBuffer,
-        verboseInfo
-      }, options));
-      return { output: transformedOutput, ...state4 };
-    };
-    transformOutputResultSync = ({ result: result2, fileDescriptors, fdNumber, state: state4, outputFiles, isMaxBuffer, verboseInfo }, { buffer, encoding, lines, stripFinalNewline: stripFinalNewline3, maxBuffer }) => {
-      if (result2 === null) {
-        return;
-      }
-      const truncatedResult = truncateMaxBufferSync(result2, isMaxBuffer, maxBuffer);
-      const uint8ArrayResult = bufferToUint8Array(truncatedResult);
-      const { stdioItems, objectMode } = fileDescriptors[fdNumber];
-      const chunks = runOutputGeneratorsSync([uint8ArrayResult], stdioItems, encoding, state4);
-      const { serializedResult, finalResult = serializedResult } = serializeChunks({
-        chunks,
-        objectMode,
-        encoding,
-        lines,
-        stripFinalNewline: stripFinalNewline3,
-        fdNumber
-      });
-      logOutputSync({
-        serializedResult,
-        fdNumber,
-        state: state4,
-        verboseInfo,
-        encoding,
-        stdioItems,
-        objectMode
-      });
-      const returnedResult = buffer[fdNumber] ? finalResult : void 0;
-      try {
-        if (state4.error === void 0) {
-          writeToFiles(serializedResult, stdioItems, outputFiles);
-        }
-        return returnedResult;
-      } catch (error4) {
-        state4.error = error4;
-        return returnedResult;
-      }
-    };
-    runOutputGeneratorsSync = (chunks, stdioItems, encoding, state4) => {
-      try {
-        return runGeneratorsSync(chunks, stdioItems, encoding, false);
-      } catch (error4) {
-        state4.error = error4;
-        return chunks;
-      }
-    };
-    serializeChunks = ({ chunks, objectMode, encoding, lines, stripFinalNewline: stripFinalNewline3, fdNumber }) => {
-      if (objectMode) {
-        return { serializedResult: chunks };
-      }
-      if (encoding === "buffer") {
-        return { serializedResult: joinToUint8Array(chunks) };
-      }
-      const serializedResult = joinToString(chunks, encoding);
-      if (lines[fdNumber]) {
-        return { serializedResult, finalResult: splitLinesSync(serializedResult, !stripFinalNewline3[fdNumber], objectMode) };
-      }
-      return { serializedResult };
-    };
-    logOutputSync = ({ serializedResult, fdNumber, state: state4, verboseInfo, encoding, stdioItems, objectMode }) => {
-      if (!shouldLogOutput({
-        stdioItems,
-        encoding,
-        verboseInfo,
-        fdNumber
-      })) {
-        return;
-      }
-      const linesArray = splitLinesSync(serializedResult, false, objectMode);
-      try {
-        logLinesSync(linesArray, fdNumber, verboseInfo);
-      } catch (error4) {
-        state4.error ??= error4;
-      }
-    };
-    writeToFiles = (serializedResult, stdioItems, outputFiles) => {
-      for (const { path: path77, append: append5 } of stdioItems.filter(({ type: type2 }) => FILE_TYPES2.has(type2))) {
-        const pathString = typeof path77 === "string" ? path77 : path77.toString();
-        if (append5 || outputFiles.has(pathString)) {
-          (0, import_node_fs4.appendFileSync)(path77, serializedResult);
-        } else {
-          outputFiles.add(pathString);
-          (0, import_node_fs4.writeFileSync)(path77, serializedResult);
-        }
-      }
-    };
-  }
-});
-
-// node_modules/execa/lib/resolve/all-sync.js
-var getAllSync;
-var init_all_sync = __esm({
-  "node_modules/execa/lib/resolve/all-sync.js"() {
-    init_uint_array();
-    init_strip_newline();
-    getAllSync = ([, stdout, stderr], options) => {
-      if (!options.all) {
-        return;
-      }
-      if (stdout === void 0) {
-        return stderr;
-      }
-      if (stderr === void 0) {
-        return stdout;
-      }
-      if (Array.isArray(stdout)) {
-        return Array.isArray(stderr) ? [...stdout, ...stderr] : [...stdout, stripNewline(stderr, options, "all")];
-      }
-      if (Array.isArray(stderr)) {
-        return [stripNewline(stdout, options, "all"), ...stderr];
-      }
-      if (isUint8Array(stdout) && isUint8Array(stderr)) {
-        return concatUint8Arrays([stdout, stderr]);
-      }
-      return `${stdout}${stderr}`;
-    };
-  }
-});
-
-// node_modules/execa/lib/resolve/exit-async.js
-var import_node_events7, waitForExit, waitForExitOrError, waitForSubprocessExit, waitForSuccessfulExit, isSubprocessErrorExit, isFailedExit;
-var init_exit_async = __esm({
-  "node_modules/execa/lib/resolve/exit-async.js"() {
-    import_node_events7 = require("node:events");
-    init_final_error();
-    waitForExit = async (subprocess, context5) => {
-      const [exitCode, signal] = await waitForExitOrError(subprocess);
-      context5.isForcefullyTerminated ??= false;
-      return [exitCode, signal];
-    };
-    waitForExitOrError = async (subprocess) => {
-      const [spawnPayload, exitPayload] = await Promise.allSettled([
-        (0, import_node_events7.once)(subprocess, "spawn"),
-        (0, import_node_events7.once)(subprocess, "exit")
-      ]);
-      if (spawnPayload.status === "rejected") {
-        return [];
-      }
-      return exitPayload.status === "rejected" ? waitForSubprocessExit(subprocess) : exitPayload.value;
-    };
-    waitForSubprocessExit = async (subprocess) => {
-      try {
-        return await (0, import_node_events7.once)(subprocess, "exit");
-      } catch {
-        return waitForSubprocessExit(subprocess);
-      }
-    };
-    waitForSuccessfulExit = async (exitPromise) => {
-      const [exitCode, signal] = await exitPromise;
-      if (!isSubprocessErrorExit(exitCode, signal) && isFailedExit(exitCode, signal)) {
-        throw new DiscardedError();
-      }
-      return [exitCode, signal];
-    };
-    isSubprocessErrorExit = (exitCode, signal) => exitCode === void 0 && signal === void 0;
-    isFailedExit = (exitCode, signal) => exitCode !== 0 || signal !== null;
-  }
-});
-
-// node_modules/execa/lib/resolve/exit-sync.js
-var getExitResultSync, getResultError;
-var init_exit_sync = __esm({
-  "node_modules/execa/lib/resolve/exit-sync.js"() {
-    init_final_error();
-    init_max_buffer();
-    init_exit_async();
-    getExitResultSync = ({ error: error4, status: exitCode, signal, output }, { maxBuffer }) => {
-      const resultError = getResultError(error4, exitCode, signal);
-      const timedOut = resultError?.code === "ETIMEDOUT";
-      const isMaxBuffer = isMaxBufferSync(resultError, output, maxBuffer);
-      return {
-        resultError,
-        exitCode,
-        signal,
-        timedOut,
-        isMaxBuffer
-      };
-    };
-    getResultError = (error4, exitCode, signal) => {
-      if (error4 !== void 0) {
-        return error4;
-      }
-      return isFailedExit(exitCode, signal) ? new DiscardedError() : void 0;
-    };
-  }
-});
-
-// node_modules/execa/lib/methods/main-sync.js
-var import_node_child_process3, execaCoreSync, handleSyncArguments, normalizeSyncOptions, validateSyncOptions, throwInvalidSyncOption, spawnSubprocessSync, runSubprocessSync, normalizeSpawnSyncOptions, getSyncResult;
-var init_main_sync = __esm({
-  "node_modules/execa/lib/methods/main-sync.js"() {
-    import_node_child_process3 = require("node:child_process");
-    init_command();
-    init_options();
-    init_shell();
-    init_result();
-    init_reject();
-    init_handle_sync();
-    init_strip_newline();
-    init_input_sync();
-    init_output_sync();
-    init_max_buffer();
-    init_all_sync();
-    init_exit_sync();
-    execaCoreSync = (rawFile, rawArguments, rawOptions) => {
-      const { file: file2, commandArguments, command: command2, escapedCommand, startTime, verboseInfo, options, fileDescriptors } = handleSyncArguments(rawFile, rawArguments, rawOptions);
-      const result2 = spawnSubprocessSync({
-        file: file2,
-        commandArguments,
-        options,
-        command: command2,
-        escapedCommand,
-        verboseInfo,
-        fileDescriptors,
-        startTime
-      });
-      return handleResult2(result2, verboseInfo, options);
-    };
-    handleSyncArguments = (rawFile, rawArguments, rawOptions) => {
-      const { command: command2, escapedCommand, startTime, verboseInfo } = handleCommand(rawFile, rawArguments, rawOptions);
-      const syncOptions = normalizeSyncOptions(rawOptions);
-      const { file: file2, commandArguments, options } = normalizeOptions(rawFile, rawArguments, syncOptions);
-      validateSyncOptions(options);
-      const fileDescriptors = handleStdioSync(options, verboseInfo);
-      return {
-        file: file2,
-        commandArguments,
-        command: command2,
-        escapedCommand,
-        startTime,
-        verboseInfo,
-        options,
-        fileDescriptors
-      };
-    };
-    normalizeSyncOptions = (options) => options.node && !options.ipc ? { ...options, ipc: false } : options;
-    validateSyncOptions = ({ ipc, ipcInput, detached, cancelSignal }) => {
-      if (ipcInput) {
-        throwInvalidSyncOption("ipcInput");
-      }
-      if (ipc) {
-        throwInvalidSyncOption("ipc: true");
-      }
-      if (detached) {
-        throwInvalidSyncOption("detached: true");
-      }
-      if (cancelSignal) {
-        throwInvalidSyncOption("cancelSignal");
-      }
-    };
-    throwInvalidSyncOption = (value) => {
-      throw new TypeError(`The "${value}" option cannot be used with synchronous methods.`);
-    };
-    spawnSubprocessSync = ({ file: file2, commandArguments, options, command: command2, escapedCommand, verboseInfo, fileDescriptors, startTime }) => {
-      const syncResult = runSubprocessSync({
-        file: file2,
-        commandArguments,
-        options,
-        command: command2,
-        escapedCommand,
-        fileDescriptors,
-        startTime
-      });
-      if (syncResult.failed) {
-        return syncResult;
-      }
-      const { resultError, exitCode, signal, timedOut, isMaxBuffer } = getExitResultSync(syncResult, options);
-      const { output, error: error4 = resultError } = transformOutputSync({
-        fileDescriptors,
-        syncResult,
-        options,
-        isMaxBuffer,
-        verboseInfo
-      });
-      const stdio = output.map((stdioOutput, fdNumber) => stripNewline(stdioOutput, options, fdNumber));
-      const all3 = stripNewline(getAllSync(output, options), options, "all");
-      return getSyncResult({
-        error: error4,
-        exitCode,
-        signal,
-        timedOut,
-        isMaxBuffer,
-        stdio,
-        all: all3,
-        options,
-        command: command2,
-        escapedCommand,
-        startTime
-      });
-    };
-    runSubprocessSync = ({ file: file2, commandArguments, options, command: command2, escapedCommand, fileDescriptors, startTime }) => {
-      try {
-        addInputOptionsSync(fileDescriptors, options);
-        const normalizedOptions = normalizeSpawnSyncOptions(options);
-        return (0, import_node_child_process3.spawnSync)(...concatenateShell(file2, commandArguments, normalizedOptions));
-      } catch (error4) {
-        return makeEarlyError({
-          error: error4,
-          command: command2,
-          escapedCommand,
-          fileDescriptors,
-          options,
-          startTime,
-          isSync: true
-        });
-      }
-    };
-    normalizeSpawnSyncOptions = ({ encoding, maxBuffer, ...options }) => ({ ...options, encoding: "buffer", maxBuffer: getMaxBufferSync(maxBuffer) });
-    getSyncResult = ({ error: error4, exitCode, signal, timedOut, isMaxBuffer, stdio, all: all3, options, command: command2, escapedCommand, startTime }) => error4 === void 0 ? makeSuccessResult({
-      command: command2,
-      escapedCommand,
-      stdio,
-      all: all3,
-      ipcOutput: [],
-      options,
-      startTime
-    }) : makeError({
-      error: error4,
-      command: command2,
-      escapedCommand,
-      timedOut,
-      isCanceled: false,
-      isGracefullyCanceled: false,
-      isMaxBuffer,
-      isForcefullyTerminated: false,
-      exitCode,
-      signal,
-      stdio,
-      all: all3,
-      ipcOutput: [],
-      options,
-      startTime,
-      isSync: true
-    });
-  }
-});
-
-// node_modules/execa/lib/ipc/get-one.js
-var import_node_events8, getOneMessage, getOneMessageAsync, getMessage, throwOnDisconnect2, throwOnStrictError;
-var init_get_one = __esm({
-  "node_modules/execa/lib/ipc/get-one.js"() {
-    import_node_events8 = require("node:events");
-    init_validation();
-    init_forward();
-    init_reference();
-    getOneMessage = ({ anyProcess, channel, isSubprocess, ipc }, { reference = true, filter: filter7 } = {}) => {
-      validateIpcMethod({
-        methodName: "getOneMessage",
-        isSubprocess,
-        ipc,
-        isConnected: isConnected(anyProcess)
-      });
-      return getOneMessageAsync({
-        anyProcess,
-        channel,
-        isSubprocess,
-        filter: filter7,
-        reference
-      });
-    };
-    getOneMessageAsync = async ({ anyProcess, channel, isSubprocess, filter: filter7, reference }) => {
-      addReference(channel, reference);
-      const ipcEmitter = getIpcEmitter(anyProcess, channel, isSubprocess);
-      const controller = new AbortController();
-      try {
-        return await Promise.race([
-          getMessage(ipcEmitter, filter7, controller),
-          throwOnDisconnect2(ipcEmitter, isSubprocess, controller),
-          throwOnStrictError(ipcEmitter, isSubprocess, controller)
-        ]);
-      } catch (error4) {
-        disconnect(anyProcess);
-        throw error4;
-      } finally {
-        controller.abort();
-        removeReference(channel, reference);
-      }
-    };
-    getMessage = async (ipcEmitter, filter7, { signal }) => {
-      if (filter7 === void 0) {
-        const [message] = await (0, import_node_events8.once)(ipcEmitter, "message", { signal });
-        return message;
-      }
-      for await (const [message] of (0, import_node_events8.on)(ipcEmitter, "message", { signal })) {
-        if (filter7(message)) {
-          return message;
-        }
-      }
-    };
-    throwOnDisconnect2 = async (ipcEmitter, isSubprocess, { signal }) => {
-      await (0, import_node_events8.once)(ipcEmitter, "disconnect", { signal });
-      throwOnEarlyDisconnect(isSubprocess);
-    };
-    throwOnStrictError = async (ipcEmitter, isSubprocess, { signal }) => {
-      const [error4] = await (0, import_node_events8.once)(ipcEmitter, "strict:error", { signal });
-      throw getStrictResponseError(error4, isSubprocess);
-    };
-  }
-});
-
-// node_modules/execa/lib/ipc/get-each.js
-var import_node_events9, getEachMessage, loopOnMessages, stopOnDisconnect, abortOnStrictError, iterateOnMessages, throwIfStrictError;
-var init_get_each = __esm({
-  "node_modules/execa/lib/ipc/get-each.js"() {
-    import_node_events9 = require("node:events");
-    init_validation();
-    init_forward();
-    init_reference();
-    getEachMessage = ({ anyProcess, channel, isSubprocess, ipc }, { reference = true } = {}) => loopOnMessages({
-      anyProcess,
-      channel,
-      isSubprocess,
-      ipc,
-      shouldAwait: !isSubprocess,
-      reference
-    });
-    loopOnMessages = ({ anyProcess, channel, isSubprocess, ipc, shouldAwait, reference }) => {
-      validateIpcMethod({
-        methodName: "getEachMessage",
-        isSubprocess,
-        ipc,
-        isConnected: isConnected(anyProcess)
-      });
-      addReference(channel, reference);
-      const ipcEmitter = getIpcEmitter(anyProcess, channel, isSubprocess);
-      const controller = new AbortController();
-      const state4 = {};
-      stopOnDisconnect(anyProcess, ipcEmitter, controller);
-      abortOnStrictError({
-        ipcEmitter,
-        isSubprocess,
-        controller,
-        state: state4
-      });
-      return iterateOnMessages({
-        anyProcess,
-        channel,
-        ipcEmitter,
-        isSubprocess,
-        shouldAwait,
-        controller,
-        state: state4,
-        reference
-      });
-    };
-    stopOnDisconnect = async (anyProcess, ipcEmitter, controller) => {
-      try {
-        await (0, import_node_events9.once)(ipcEmitter, "disconnect", { signal: controller.signal });
-        controller.abort();
-      } catch {
-      }
-    };
-    abortOnStrictError = async ({ ipcEmitter, isSubprocess, controller, state: state4 }) => {
-      try {
-        const [error4] = await (0, import_node_events9.once)(ipcEmitter, "strict:error", { signal: controller.signal });
-        state4.error = getStrictResponseError(error4, isSubprocess);
-        controller.abort();
-      } catch {
-      }
-    };
-    iterateOnMessages = async function* ({ anyProcess, channel, ipcEmitter, isSubprocess, shouldAwait, controller, state: state4, reference }) {
-      try {
-        for await (const [message] of (0, import_node_events9.on)(ipcEmitter, "message", { signal: controller.signal })) {
-          throwIfStrictError(state4);
-          yield message;
-        }
-      } catch {
-        throwIfStrictError(state4);
-      } finally {
-        controller.abort();
-        removeReference(channel, reference);
-        if (!isSubprocess) {
-          disconnect(anyProcess);
-        }
-        if (shouldAwait) {
-          await anyProcess;
-        }
-      }
-    };
-    throwIfStrictError = ({ error: error4 }) => {
-      if (error4) {
-        throw error4;
-      }
-    };
-  }
-});
-
-// node_modules/execa/lib/ipc/methods.js
-var import_node_process10, addIpcMethods, getIpcExport, getIpcMethods;
-var init_methods = __esm({
-  "node_modules/execa/lib/ipc/methods.js"() {
-    import_node_process10 = __toESM(require("node:process"), 1);
-    init_send();
-    init_get_one();
-    init_get_each();
-    init_graceful();
-    addIpcMethods = (subprocess, { ipc }) => {
-      Object.assign(subprocess, getIpcMethods(subprocess, false, ipc));
-    };
-    getIpcExport = () => {
-      const anyProcess = import_node_process10.default;
-      const isSubprocess = true;
-      const ipc = import_node_process10.default.channel !== void 0;
-      return {
-        ...getIpcMethods(anyProcess, isSubprocess, ipc),
-        getCancelSignal: getCancelSignal.bind(void 0, {
-          anyProcess,
-          channel: anyProcess.channel,
-          isSubprocess,
-          ipc
-        })
-      };
-    };
-    getIpcMethods = (anyProcess, isSubprocess, ipc) => ({
-      sendMessage: sendMessage.bind(void 0, {
-        anyProcess,
-        channel: anyProcess.channel,
-        isSubprocess,
-        ipc
-      }),
-      getOneMessage: getOneMessage.bind(void 0, {
-        anyProcess,
-        channel: anyProcess.channel,
-        isSubprocess,
-        ipc
-      }),
-      getEachMessage: getEachMessage.bind(void 0, {
-        anyProcess,
-        channel: anyProcess.channel,
-        isSubprocess,
-        ipc
-      })
-    });
-  }
-});
-
-// node_modules/execa/lib/return/early-error.js
-var import_node_child_process4, import_node_stream3, handleEarlyError, createDummyStreams, createDummyStream, readable, writable, duplex, handleDummyPromise;
-var init_early_error = __esm({
-  "node_modules/execa/lib/return/early-error.js"() {
-    import_node_child_process4 = require("node:child_process");
-    import_node_stream3 = require("node:stream");
-    init_handle();
-    init_result();
-    init_reject();
-    handleEarlyError = ({ error: error4, command: command2, escapedCommand, fileDescriptors, options, startTime, verboseInfo }) => {
-      cleanupCustomStreams(fileDescriptors);
-      const subprocess = new import_node_child_process4.ChildProcess();
-      createDummyStreams(subprocess, fileDescriptors);
-      Object.assign(subprocess, { readable, writable, duplex });
-      const earlyError = makeEarlyError({
-        error: error4,
-        command: command2,
-        escapedCommand,
-        fileDescriptors,
-        options,
-        startTime,
-        isSync: false
-      });
-      const promise2 = handleDummyPromise(earlyError, verboseInfo, options);
-      return { subprocess, promise: promise2 };
-    };
-    createDummyStreams = (subprocess, fileDescriptors) => {
-      const stdin = createDummyStream();
-      const stdout = createDummyStream();
-      const stderr = createDummyStream();
-      const extraStdio = Array.from({ length: fileDescriptors.length - 3 }, createDummyStream);
-      const all3 = createDummyStream();
-      const stdio = [stdin, stdout, stderr, ...extraStdio];
-      Object.assign(subprocess, {
-        stdin,
-        stdout,
-        stderr,
-        all: all3,
-        stdio
-      });
-    };
-    createDummyStream = () => {
-      const stream4 = new import_node_stream3.PassThrough();
-      stream4.end();
-      return stream4;
-    };
-    readable = () => new import_node_stream3.Readable({ read() {
-    } });
-    writable = () => new import_node_stream3.Writable({ write() {
-    } });
-    duplex = () => new import_node_stream3.Duplex({ read() {
-    }, write() {
-    } });
-    handleDummyPromise = async (error4, verboseInfo, options) => handleResult2(error4, verboseInfo, options);
-  }
-});
-
-// node_modules/execa/lib/stdio/handle-async.js
-var import_node_fs5, import_node_buffer3, import_node_stream4, handleStdioAsync, forbiddenIfAsync, addProperties2, addPropertiesAsync;
-var init_handle_async = __esm({
-  "node_modules/execa/lib/stdio/handle-async.js"() {
-    import_node_fs5 = require("node:fs");
-    import_node_buffer3 = require("node:buffer");
-    import_node_stream4 = require("node:stream");
-    init_generator();
-    init_handle();
-    init_type();
-    handleStdioAsync = (options, verboseInfo) => handleStdio(addPropertiesAsync, options, verboseInfo, false);
-    forbiddenIfAsync = ({ type: type2, optionName }) => {
-      throw new TypeError(`The \`${optionName}\` option cannot be ${TYPE_TO_MESSAGE[type2]}.`);
-    };
-    addProperties2 = {
-      fileNumber: forbiddenIfAsync,
-      generator: generatorToStream,
-      asyncGenerator: generatorToStream,
-      nodeStream: ({ value }) => ({ stream: value }),
-      webTransform({ value: { transform: transform3, writableObjectMode, readableObjectMode } }) {
-        const objectMode = writableObjectMode || readableObjectMode;
-        const stream4 = import_node_stream4.Duplex.fromWeb(transform3, { objectMode });
-        return { stream: stream4 };
-      },
-      duplex: ({ value: { transform: transform3 } }) => ({ stream: transform3 }),
-      native() {
-      }
-    };
-    addPropertiesAsync = {
-      input: {
-        ...addProperties2,
-        fileUrl: ({ value }) => ({ stream: (0, import_node_fs5.createReadStream)(value) }),
-        filePath: ({ value: { file: file2 } }) => ({ stream: (0, import_node_fs5.createReadStream)(file2) }),
-        webStream: ({ value }) => ({ stream: import_node_stream4.Readable.fromWeb(value) }),
-        iterable: ({ value }) => ({ stream: import_node_stream4.Readable.from(value) }),
-        asyncIterable: ({ value }) => ({ stream: import_node_stream4.Readable.from(value) }),
-        string: ({ value }) => ({ stream: import_node_stream4.Readable.from(value) }),
-        uint8Array: ({ value }) => ({ stream: import_node_stream4.Readable.from(import_node_buffer3.Buffer.from(value)) })
-      },
-      output: {
-        ...addProperties2,
-        fileUrl: ({ value }) => ({ stream: (0, import_node_fs5.createWriteStream)(value) }),
-        filePath: ({ value: { file: file2, append: append5 } }) => ({ stream: (0, import_node_fs5.createWriteStream)(file2, append5 ? { flags: "a" } : {}) }),
-        webStream: ({ value }) => ({ stream: import_node_stream4.Writable.fromWeb(value) }),
-        iterable: forbiddenIfAsync,
-        asyncIterable: forbiddenIfAsync,
-        string: forbiddenIfAsync,
-        uint8Array: forbiddenIfAsync
-      }
-    };
-  }
-});
-
-// node_modules/@sindresorhus/merge-streams/index.js
-function mergeStreams(streams) {
-  if (!Array.isArray(streams)) {
-    throw new TypeError(`Expected an array, got \`${typeof streams}\`.`);
-  }
-  for (const stream4 of streams) {
-    validateStream(stream4);
-  }
-  const objectMode = streams.some(({ readableObjectMode }) => readableObjectMode);
-  const highWaterMark = getHighWaterMark(streams, objectMode);
-  const passThroughStream = new MergedStream({
-    objectMode,
-    writableHighWaterMark: highWaterMark,
-    readableHighWaterMark: highWaterMark
-  });
-  for (const stream4 of streams) {
-    passThroughStream.add(stream4);
-  }
-  return passThroughStream;
-}
-var import_node_events10, import_node_stream5, import_promises10, getHighWaterMark, MergedStream, onMergedStreamFinished, onMergedStreamEnd, onInputStreamsUnpipe, validateStream, endWhenStreamsDone, afterMergedStreamFinished, onInputStreamEnd, onInputStreamUnpipe, endStream, errorOrAbortStream, isAbortError, abortStream, errorStream, noop2, updateMaxListeners, PASSTHROUGH_LISTENERS_COUNT, PASSTHROUGH_LISTENERS_PER_STREAM;
-var init_merge_streams = __esm({
-  "node_modules/@sindresorhus/merge-streams/index.js"() {
-    import_node_events10 = require("node:events");
-    import_node_stream5 = require("node:stream");
-    import_promises10 = require("node:stream/promises");
-    getHighWaterMark = (streams, objectMode) => {
-      if (streams.length === 0) {
-        return (0, import_node_stream5.getDefaultHighWaterMark)(objectMode);
-      }
-      const highWaterMarks = streams.filter(({ readableObjectMode }) => readableObjectMode === objectMode).map(({ readableHighWaterMark }) => readableHighWaterMark);
-      return Math.max(...highWaterMarks);
-    };
-    MergedStream = class extends import_node_stream5.PassThrough {
-      #streams = /* @__PURE__ */ new Set([]);
-      #ended = /* @__PURE__ */ new Set([]);
-      #aborted = /* @__PURE__ */ new Set([]);
-      #onFinished;
-      #unpipeEvent = Symbol("unpipe");
-      #streamPromises = /* @__PURE__ */ new WeakMap();
-      add(stream4) {
-        validateStream(stream4);
-        if (this.#streams.has(stream4)) {
-          return;
-        }
-        this.#streams.add(stream4);
-        this.#onFinished ??= onMergedStreamFinished(this, this.#streams, this.#unpipeEvent);
-        const streamPromise = endWhenStreamsDone({
-          passThroughStream: this,
-          stream: stream4,
-          streams: this.#streams,
-          ended: this.#ended,
-          aborted: this.#aborted,
-          onFinished: this.#onFinished,
-          unpipeEvent: this.#unpipeEvent
-        });
-        this.#streamPromises.set(stream4, streamPromise);
-        stream4.pipe(this, { end: false });
-      }
-      async remove(stream4) {
-        validateStream(stream4);
-        if (!this.#streams.has(stream4)) {
-          return false;
-        }
-        const streamPromise = this.#streamPromises.get(stream4);
-        if (streamPromise === void 0) {
-          return false;
-        }
-        this.#streamPromises.delete(stream4);
-        stream4.unpipe(this);
-        await streamPromise;
-        return true;
-      }
-    };
-    onMergedStreamFinished = async (passThroughStream, streams, unpipeEvent2) => {
-      updateMaxListeners(passThroughStream, PASSTHROUGH_LISTENERS_COUNT);
-      const controller = new AbortController();
-      try {
-        await Promise.race([
-          onMergedStreamEnd(passThroughStream, controller),
-          onInputStreamsUnpipe(passThroughStream, streams, unpipeEvent2, controller)
-        ]);
-      } finally {
-        controller.abort();
-        updateMaxListeners(passThroughStream, -PASSTHROUGH_LISTENERS_COUNT);
-      }
-    };
-    onMergedStreamEnd = async (passThroughStream, { signal }) => {
-      try {
-        await (0, import_promises10.finished)(passThroughStream, { signal, cleanup: true });
-      } catch (error4) {
-        errorOrAbortStream(passThroughStream, error4);
-        throw error4;
-      }
-    };
-    onInputStreamsUnpipe = async (passThroughStream, streams, unpipeEvent2, { signal }) => {
-      for await (const [unpipedStream] of (0, import_node_events10.on)(passThroughStream, "unpipe", { signal })) {
-        if (streams.has(unpipedStream)) {
-          unpipedStream.emit(unpipeEvent2);
-        }
-      }
-    };
-    validateStream = (stream4) => {
-      if (typeof stream4?.pipe !== "function") {
-        throw new TypeError(`Expected a readable stream, got: \`${typeof stream4}\`.`);
-      }
-    };
-    endWhenStreamsDone = async ({ passThroughStream, stream: stream4, streams, ended, aborted: aborted4, onFinished, unpipeEvent: unpipeEvent2 }) => {
-      updateMaxListeners(passThroughStream, PASSTHROUGH_LISTENERS_PER_STREAM);
-      const controller = new AbortController();
-      try {
-        await Promise.race([
-          afterMergedStreamFinished(onFinished, stream4, controller),
-          onInputStreamEnd({
-            passThroughStream,
-            stream: stream4,
-            streams,
-            ended,
-            aborted: aborted4,
-            controller
-          }),
-          onInputStreamUnpipe({
-            stream: stream4,
-            streams,
-            ended,
-            aborted: aborted4,
-            unpipeEvent: unpipeEvent2,
-            controller
-          })
-        ]);
-      } finally {
-        controller.abort();
-        updateMaxListeners(passThroughStream, -PASSTHROUGH_LISTENERS_PER_STREAM);
-      }
-      if (streams.size > 0 && streams.size === ended.size + aborted4.size) {
-        if (ended.size === 0 && aborted4.size > 0) {
-          abortStream(passThroughStream);
-        } else {
-          endStream(passThroughStream);
-        }
-      }
-    };
-    afterMergedStreamFinished = async (onFinished, stream4, { signal }) => {
-      try {
-        await onFinished;
-        if (!signal.aborted) {
-          abortStream(stream4);
-        }
-      } catch (error4) {
-        if (!signal.aborted) {
-          errorOrAbortStream(stream4, error4);
-        }
-      }
-    };
-    onInputStreamEnd = async ({ passThroughStream, stream: stream4, streams, ended, aborted: aborted4, controller: { signal } }) => {
-      try {
-        await (0, import_promises10.finished)(stream4, {
-          signal,
-          cleanup: true,
-          readable: true,
-          writable: false
-        });
-        if (streams.has(stream4)) {
-          ended.add(stream4);
-        }
-      } catch (error4) {
-        if (signal.aborted || !streams.has(stream4)) {
-          return;
-        }
-        if (isAbortError(error4)) {
-          aborted4.add(stream4);
-        } else {
-          errorStream(passThroughStream, error4);
-        }
-      }
-    };
-    onInputStreamUnpipe = async ({ stream: stream4, streams, ended, aborted: aborted4, unpipeEvent: unpipeEvent2, controller: { signal } }) => {
-      await (0, import_node_events10.once)(stream4, unpipeEvent2, { signal });
-      if (!stream4.readable) {
-        return (0, import_node_events10.once)(signal, "abort", { signal });
-      }
-      streams.delete(stream4);
-      ended.delete(stream4);
-      aborted4.delete(stream4);
-    };
-    endStream = (stream4) => {
-      if (stream4.writable) {
-        stream4.end();
-      }
-    };
-    errorOrAbortStream = (stream4, error4) => {
-      if (isAbortError(error4)) {
-        abortStream(stream4);
-      } else {
-        errorStream(stream4, error4);
-      }
-    };
-    isAbortError = (error4) => error4?.code === "ERR_STREAM_PREMATURE_CLOSE";
-    abortStream = (stream4) => {
-      if (stream4.readable || stream4.writable) {
-        stream4.destroy();
-      }
-    };
-    errorStream = (stream4, error4) => {
-      if (!stream4.destroyed) {
-        stream4.once("error", noop2);
-        stream4.destroy(error4);
-      }
-    };
-    noop2 = () => {
-    };
-    updateMaxListeners = (passThroughStream, increment3) => {
-      const maxListeners = passThroughStream.getMaxListeners();
-      if (maxListeners !== 0 && maxListeners !== Number.POSITIVE_INFINITY) {
-        passThroughStream.setMaxListeners(maxListeners + increment3);
-      }
-    };
-    PASSTHROUGH_LISTENERS_COUNT = 2;
-    PASSTHROUGH_LISTENERS_PER_STREAM = 1;
-  }
-});
-
-// node_modules/execa/lib/io/pipeline.js
-var import_promises11, pipeStreams, onSourceFinish, endDestinationStream, onDestinationFinish, abortSourceStream;
-var init_pipeline = __esm({
-  "node_modules/execa/lib/io/pipeline.js"() {
-    import_promises11 = require("node:stream/promises");
-    init_standard_stream();
-    pipeStreams = (source2, destination) => {
-      source2.pipe(destination);
-      onSourceFinish(source2, destination);
-      onDestinationFinish(source2, destination);
-    };
-    onSourceFinish = async (source2, destination) => {
-      if (isStandardStream(source2) || isStandardStream(destination)) {
-        return;
-      }
-      try {
-        await (0, import_promises11.finished)(source2, { cleanup: true, readable: true, writable: false });
-      } catch {
-      }
-      endDestinationStream(destination);
-    };
-    endDestinationStream = (destination) => {
-      if (destination.writable) {
-        destination.end();
-      }
-    };
-    onDestinationFinish = async (source2, destination) => {
-      if (isStandardStream(source2) || isStandardStream(destination)) {
-        return;
-      }
-      try {
-        await (0, import_promises11.finished)(destination, { cleanup: true, readable: false, writable: true });
-      } catch {
-      }
-      abortSourceStream(source2);
-    };
-    abortSourceStream = (source2) => {
-      if (source2.readable) {
-        source2.destroy();
-      }
-    };
-  }
-});
-
-// node_modules/execa/lib/io/output-async.js
-var pipeOutputAsync, pipeTransform, SUBPROCESS_STREAM_PROPERTIES, pipeStdioItem, setStandardStreamMaxListeners, MAX_LISTENERS_INCREMENT;
-var init_output_async = __esm({
-  "node_modules/execa/lib/io/output-async.js"() {
-    init_merge_streams();
-    init_standard_stream();
-    init_max_listeners();
-    init_type();
-    init_pipeline();
-    pipeOutputAsync = (subprocess, fileDescriptors, controller) => {
-      const pipeGroups = /* @__PURE__ */ new Map();
-      for (const [fdNumber, { stdioItems, direction }] of Object.entries(fileDescriptors)) {
-        for (const { stream: stream4 } of stdioItems.filter(({ type: type2 }) => TRANSFORM_TYPES.has(type2))) {
-          pipeTransform(subprocess, stream4, direction, fdNumber);
-        }
-        for (const { stream: stream4 } of stdioItems.filter(({ type: type2 }) => !TRANSFORM_TYPES.has(type2))) {
-          pipeStdioItem({
-            subprocess,
-            stream: stream4,
-            direction,
-            fdNumber,
-            pipeGroups,
-            controller
-          });
-        }
-      }
-      for (const [outputStream, inputStreams] of pipeGroups.entries()) {
-        const inputStream = inputStreams.length === 1 ? inputStreams[0] : mergeStreams(inputStreams);
-        pipeStreams(inputStream, outputStream);
-      }
-    };
-    pipeTransform = (subprocess, stream4, direction, fdNumber) => {
-      if (direction === "output") {
-        pipeStreams(subprocess.stdio[fdNumber], stream4);
-      } else {
-        pipeStreams(stream4, subprocess.stdio[fdNumber]);
-      }
-      const streamProperty = SUBPROCESS_STREAM_PROPERTIES[fdNumber];
-      if (streamProperty !== void 0) {
-        subprocess[streamProperty] = stream4;
-      }
-      subprocess.stdio[fdNumber] = stream4;
-    };
-    SUBPROCESS_STREAM_PROPERTIES = ["stdin", "stdout", "stderr"];
-    pipeStdioItem = ({ subprocess, stream: stream4, direction, fdNumber, pipeGroups, controller }) => {
-      if (stream4 === void 0) {
-        return;
-      }
-      setStandardStreamMaxListeners(stream4, controller);
-      const [inputStream, outputStream] = direction === "output" ? [stream4, subprocess.stdio[fdNumber]] : [subprocess.stdio[fdNumber], stream4];
-      const outputStreams = pipeGroups.get(inputStream) ?? [];
-      pipeGroups.set(inputStream, [...outputStreams, outputStream]);
-    };
-    setStandardStreamMaxListeners = (stream4, { signal }) => {
-      if (isStandardStream(stream4)) {
-        incrementMaxListeners(stream4, MAX_LISTENERS_INCREMENT, signal);
-      }
-    };
-    MAX_LISTENERS_INCREMENT = 2;
-  }
-});
-
-// node_modules/signal-exit/dist/mjs/signals.js
-var signals;
-var init_signals2 = __esm({
-  "node_modules/signal-exit/dist/mjs/signals.js"() {
-    signals = [];
-    signals.push("SIGHUP", "SIGINT", "SIGTERM");
-    if (process.platform !== "win32") {
-      signals.push(
-        "SIGALRM",
-        "SIGABRT",
-        "SIGVTALRM",
-        "SIGXCPU",
-        "SIGXFSZ",
-        "SIGUSR2",
-        "SIGTRAP",
-        "SIGSYS",
-        "SIGQUIT",
-        "SIGIOT"
-        // should detect profiler and enable/disable accordingly.
-        // see #21
-        // 'SIGPROF'
-      );
-    }
-    if (process.platform === "linux") {
-      signals.push("SIGIO", "SIGPOLL", "SIGPWR", "SIGSTKFLT");
-    }
-  }
-});
-
-// node_modules/signal-exit/dist/mjs/index.js
-var processOk, kExitEmitter, global2, ObjectDefineProperty, Emitter, SignalExitBase, signalExitWrap, SignalExitFallback, SignalExit, process9, onExit, load2, unload;
-var init_mjs = __esm({
-  "node_modules/signal-exit/dist/mjs/index.js"() {
-    init_signals2();
-    processOk = (process23) => !!process23 && typeof process23 === "object" && typeof process23.removeListener === "function" && typeof process23.emit === "function" && typeof process23.reallyExit === "function" && typeof process23.listeners === "function" && typeof process23.kill === "function" && typeof process23.pid === "number" && typeof process23.on === "function";
-    kExitEmitter = Symbol.for("signal-exit emitter");
-    global2 = globalThis;
-    ObjectDefineProperty = Object.defineProperty.bind(Object);
-    Emitter = class {
-      emitted = {
-        afterExit: false,
-        exit: false
-      };
-      listeners = {
-        afterExit: [],
-        exit: []
-      };
-      count = 0;
-      id = Math.random();
-      constructor() {
-        if (global2[kExitEmitter]) {
-          return global2[kExitEmitter];
-        }
-        ObjectDefineProperty(global2, kExitEmitter, {
-          value: this,
-          writable: false,
-          enumerable: false,
-          configurable: false
-        });
-      }
-      on(ev, fn) {
-        this.listeners[ev].push(fn);
-      }
-      removeListener(ev, fn) {
-        const list3 = this.listeners[ev];
-        const i10 = list3.indexOf(fn);
-        if (i10 === -1) {
-          return;
-        }
-        if (i10 === 0 && list3.length === 1) {
-          list3.length = 0;
-        } else {
-          list3.splice(i10, 1);
-        }
-      }
-      emit(ev, code, signal) {
-        if (this.emitted[ev]) {
-          return false;
-        }
-        this.emitted[ev] = true;
-        let ret2 = false;
-        for (const fn of this.listeners[ev]) {
-          ret2 = fn(code, signal) === true || ret2;
-        }
-        if (ev === "exit") {
-          ret2 = this.emit("afterExit", code, signal) || ret2;
-        }
-        return ret2;
-      }
-    };
-    SignalExitBase = class {
-    };
-    signalExitWrap = (handler) => {
-      return {
-        onExit(cb2, opts) {
-          return handler.onExit(cb2, opts);
-        },
-        load() {
-          return handler.load();
-        },
-        unload() {
-          return handler.unload();
-        }
-      };
-    };
-    SignalExitFallback = class extends SignalExitBase {
-      onExit() {
-        return () => {
-        };
-      }
-      load() {
-      }
-      unload() {
-      }
-    };
-    SignalExit = class extends SignalExitBase {
-      // "SIGHUP" throws an `ENOSYS` error on Windows,
-      // so use a supported signal instead
-      /* c8 ignore start */
-      #hupSig = process9.platform === "win32" ? "SIGINT" : "SIGHUP";
-      /* c8 ignore stop */
-      #emitter = new Emitter();
-      #process;
-      #originalProcessEmit;
-      #originalProcessReallyExit;
-      #sigListeners = {};
-      #loaded = false;
-      constructor(process23) {
-        super();
-        this.#process = process23;
-        this.#sigListeners = {};
-        for (const sig of signals) {
-          this.#sigListeners[sig] = () => {
-            const listeners = this.#process.listeners(sig);
-            let { count: count2 } = this.#emitter;
-            const p7 = process23;
-            if (typeof p7.__signal_exit_emitter__ === "object" && typeof p7.__signal_exit_emitter__.count === "number") {
-              count2 += p7.__signal_exit_emitter__.count;
-            }
-            if (listeners.length === count2) {
-              this.unload();
-              const ret2 = this.#emitter.emit("exit", null, sig);
-              const s8 = sig === "SIGHUP" ? this.#hupSig : sig;
-              if (!ret2)
-                process23.kill(process23.pid, s8);
-            }
-          };
-        }
-        this.#originalProcessReallyExit = process23.reallyExit;
-        this.#originalProcessEmit = process23.emit;
-      }
-      onExit(cb2, opts) {
-        if (!processOk(this.#process)) {
-          return () => {
-          };
-        }
-        if (this.#loaded === false) {
-          this.load();
-        }
-        const ev = opts?.alwaysLast ? "afterExit" : "exit";
-        this.#emitter.on(ev, cb2);
-        return () => {
-          this.#emitter.removeListener(ev, cb2);
-          if (this.#emitter.listeners["exit"].length === 0 && this.#emitter.listeners["afterExit"].length === 0) {
-            this.unload();
-          }
-        };
-      }
-      load() {
-        if (this.#loaded) {
-          return;
-        }
-        this.#loaded = true;
-        this.#emitter.count += 1;
-        for (const sig of signals) {
-          try {
-            const fn = this.#sigListeners[sig];
-            if (fn)
-              this.#process.on(sig, fn);
-          } catch (_5) {
-          }
-        }
-        this.#process.emit = (ev, ...a8) => {
-          return this.#processEmit(ev, ...a8);
-        };
-        this.#process.reallyExit = (code) => {
-          return this.#processReallyExit(code);
-        };
-      }
-      unload() {
-        if (!this.#loaded) {
-          return;
-        }
-        this.#loaded = false;
-        signals.forEach((sig) => {
-          const listener = this.#sigListeners[sig];
-          if (!listener) {
-            throw new Error("Listener not defined for signal: " + sig);
-          }
-          try {
-            this.#process.removeListener(sig, listener);
-          } catch (_5) {
-          }
-        });
-        this.#process.emit = this.#originalProcessEmit;
-        this.#process.reallyExit = this.#originalProcessReallyExit;
-        this.#emitter.count -= 1;
-      }
-      #processReallyExit(code) {
-        if (!processOk(this.#process)) {
-          return 0;
-        }
-        this.#process.exitCode = code || 0;
-        this.#emitter.emit("exit", this.#process.exitCode, null);
-        return this.#originalProcessReallyExit.call(this.#process, this.#process.exitCode);
-      }
-      #processEmit(ev, ...args2) {
-        const og = this.#originalProcessEmit;
-        if (ev === "exit" && processOk(this.#process)) {
-          if (typeof args2[0] === "number") {
-            this.#process.exitCode = args2[0];
-          }
-          const ret2 = og.call(this.#process, ev, ...args2);
-          this.#emitter.emit("exit", this.#process.exitCode, null);
-          return ret2;
-        } else {
-          return og.call(this.#process, ev, ...args2);
-        }
-      }
-    };
-    process9 = globalThis.process;
-    ({
-      onExit: (
-        /**
-         * Called when the process is exiting, whether via signal, explicit
-         * exit, or running out of stuff to do.
-         *
-         * If the global process object is not suitable for instrumentation,
-         * then this will be a no-op.
-         *
-         * Returns a function that may be used to unload signal-exit.
-         */
-        onExit
-      ),
-      load: (
-        /**
-         * Load the listeners.  Likely you never need to call this, unless
-         * doing a rather deep integration with signal-exit functionality.
-         * Mostly exposed for the benefit of testing.
-         *
-         * @internal
-         */
-        load2
-      ),
-      unload: (
-        /**
-         * Unload the listeners.  Likely you never need to call this, unless
-         * doing a rather deep integration with signal-exit functionality.
-         * Mostly exposed for the benefit of testing.
-         *
-         * @internal
-         */
-        unload
-      )
-    } = signalExitWrap(processOk(process9) ? new SignalExit(process9) : new SignalExitFallback()));
-  }
-});
-
-// node_modules/execa/lib/terminate/cleanup.js
-var import_node_events11, cleanupOnExit;
-var init_cleanup = __esm({
-  "node_modules/execa/lib/terminate/cleanup.js"() {
-    import_node_events11 = require("node:events");
-    init_mjs();
-    cleanupOnExit = (subprocess, { cleanup, detached }, { signal }) => {
-      if (!cleanup || detached) {
-        return;
-      }
-      const removeExitHandler = onExit(() => {
-        subprocess.kill();
-      });
-      (0, import_node_events11.addAbortListener)(signal, () => {
-        removeExitHandler();
-      });
-    };
-  }
-});
-
-// node_modules/execa/lib/pipe/pipe-arguments.js
-var normalizePipeArguments, getDestinationStream, getDestination, mapDestinationArguments, getSourceStream;
-var init_pipe_arguments = __esm({
-  "node_modules/execa/lib/pipe/pipe-arguments.js"() {
-    init_parameters();
-    init_duration();
-    init_fd_options();
-    init_file_url();
-    normalizePipeArguments = ({ source: source2, sourcePromise, boundOptions, createNested }, ...pipeArguments) => {
-      const startTime = getStartTime();
-      const {
-        destination,
-        destinationStream,
-        destinationError,
-        from: from2,
-        unpipeSignal
-      } = getDestinationStream(boundOptions, createNested, pipeArguments);
-      const { sourceStream, sourceError } = getSourceStream(source2, from2);
-      const { options: sourceOptions, fileDescriptors } = SUBPROCESS_OPTIONS.get(source2);
-      return {
-        sourcePromise,
-        sourceStream,
-        sourceOptions,
-        sourceError,
-        destination,
-        destinationStream,
-        destinationError,
-        unpipeSignal,
-        fileDescriptors,
-        startTime
-      };
-    };
-    getDestinationStream = (boundOptions, createNested, pipeArguments) => {
-      try {
-        const {
-          destination,
-          pipeOptions: { from: from2, to, unpipeSignal } = {}
-        } = getDestination(boundOptions, createNested, ...pipeArguments);
-        const destinationStream = getToStream(destination, to);
-        return {
-          destination,
-          destinationStream,
-          from: from2,
-          unpipeSignal
-        };
-      } catch (error4) {
-        return { destinationError: error4 };
-      }
-    };
-    getDestination = (boundOptions, createNested, firstArgument, ...pipeArguments) => {
-      if (Array.isArray(firstArgument)) {
-        const destination = createNested(mapDestinationArguments, boundOptions)(firstArgument, ...pipeArguments);
-        return { destination, pipeOptions: boundOptions };
-      }
-      if (typeof firstArgument === "string" || firstArgument instanceof URL || isDenoExecPath(firstArgument)) {
-        if (Object.keys(boundOptions).length > 0) {
-          throw new TypeError('Please use .pipe("file", ..., options) or .pipe(execa("file", ..., options)) instead of .pipe(options)("file", ...).');
-        }
-        const [rawFile, rawArguments, rawOptions] = normalizeParameters(firstArgument, ...pipeArguments);
-        const destination = createNested(mapDestinationArguments)(rawFile, rawArguments, rawOptions);
-        return { destination, pipeOptions: rawOptions };
-      }
-      if (SUBPROCESS_OPTIONS.has(firstArgument)) {
-        if (Object.keys(boundOptions).length > 0) {
-          throw new TypeError("Please use .pipe(options)`command` or .pipe($(options)`command`) instead of .pipe(options)($`command`).");
-        }
-        return { destination: firstArgument, pipeOptions: pipeArguments[0] };
-      }
-      throw new TypeError(`The first argument must be a template string, an options object, or an Execa subprocess: ${firstArgument}`);
-    };
-    mapDestinationArguments = ({ options }) => ({ options: { ...options, stdin: "pipe", piped: true } });
-    getSourceStream = (source2, from2) => {
-      try {
-        const sourceStream = getFromStream(source2, from2);
-        return { sourceStream };
-      } catch (error4) {
-        return { sourceError: error4 };
-      }
-    };
-  }
-});
-
-// node_modules/execa/lib/pipe/throw.js
-var handlePipeArgumentsError, getPipeArgumentsError, createNonCommandError, PIPE_COMMAND_MESSAGE;
-var init_throw = __esm({
-  "node_modules/execa/lib/pipe/throw.js"() {
-    init_result();
-    init_pipeline();
-    handlePipeArgumentsError = ({
-      sourceStream,
-      sourceError,
-      destinationStream,
-      destinationError,
-      fileDescriptors,
-      sourceOptions,
-      startTime
-    }) => {
-      const error4 = getPipeArgumentsError({
-        sourceStream,
-        sourceError,
-        destinationStream,
-        destinationError
-      });
-      if (error4 !== void 0) {
-        throw createNonCommandError({
-          error: error4,
-          fileDescriptors,
-          sourceOptions,
-          startTime
-        });
-      }
-    };
-    getPipeArgumentsError = ({ sourceStream, sourceError, destinationStream, destinationError }) => {
-      if (sourceError !== void 0 && destinationError !== void 0) {
-        return destinationError;
-      }
-      if (destinationError !== void 0) {
-        abortSourceStream(sourceStream);
-        return destinationError;
-      }
-      if (sourceError !== void 0) {
-        endDestinationStream(destinationStream);
-        return sourceError;
-      }
-    };
-    createNonCommandError = ({ error: error4, fileDescriptors, sourceOptions, startTime }) => makeEarlyError({
-      error: error4,
-      command: PIPE_COMMAND_MESSAGE,
-      escapedCommand: PIPE_COMMAND_MESSAGE,
-      fileDescriptors,
-      options: sourceOptions,
-      startTime,
-      isSync: false
-    });
-    PIPE_COMMAND_MESSAGE = "source.pipe(destination)";
-  }
-});
-
-// node_modules/execa/lib/pipe/sequence.js
-var waitForBothSubprocesses;
-var init_sequence = __esm({
-  "node_modules/execa/lib/pipe/sequence.js"() {
-    waitForBothSubprocesses = async (subprocessPromises) => {
-      const [
-        { status: sourceStatus, reason: sourceReason, value: sourceResult = sourceReason },
-        { status: destinationStatus, reason: destinationReason, value: destinationResult = destinationReason }
-      ] = await subprocessPromises;
-      if (!destinationResult.pipedFrom.includes(sourceResult)) {
-        destinationResult.pipedFrom.push(sourceResult);
-      }
-      if (destinationStatus === "rejected") {
-        throw destinationResult;
-      }
-      if (sourceStatus === "rejected") {
-        throw sourceResult;
-      }
-      return destinationResult;
-    };
-  }
-});
-
-// node_modules/execa/lib/pipe/streaming.js
-var import_promises12, pipeSubprocessStream, pipeFirstSubprocessStream, pipeMoreSubprocessStream, cleanupMergedStreamsMap, MERGED_STREAMS, SOURCE_LISTENERS_PER_PIPE, DESTINATION_LISTENERS_PER_PIPE;
-var init_streaming = __esm({
-  "node_modules/execa/lib/pipe/streaming.js"() {
-    import_promises12 = require("node:stream/promises");
-    init_merge_streams();
-    init_max_listeners();
-    init_pipeline();
-    pipeSubprocessStream = (sourceStream, destinationStream, maxListenersController) => {
-      const mergedStream = MERGED_STREAMS.has(destinationStream) ? pipeMoreSubprocessStream(sourceStream, destinationStream) : pipeFirstSubprocessStream(sourceStream, destinationStream);
-      incrementMaxListeners(sourceStream, SOURCE_LISTENERS_PER_PIPE, maxListenersController.signal);
-      incrementMaxListeners(destinationStream, DESTINATION_LISTENERS_PER_PIPE, maxListenersController.signal);
-      cleanupMergedStreamsMap(destinationStream);
-      return mergedStream;
-    };
-    pipeFirstSubprocessStream = (sourceStream, destinationStream) => {
-      const mergedStream = mergeStreams([sourceStream]);
-      pipeStreams(mergedStream, destinationStream);
-      MERGED_STREAMS.set(destinationStream, mergedStream);
-      return mergedStream;
-    };
-    pipeMoreSubprocessStream = (sourceStream, destinationStream) => {
-      const mergedStream = MERGED_STREAMS.get(destinationStream);
-      mergedStream.add(sourceStream);
-      return mergedStream;
-    };
-    cleanupMergedStreamsMap = async (destinationStream) => {
-      try {
-        await (0, import_promises12.finished)(destinationStream, { cleanup: true, readable: false, writable: true });
-      } catch {
-      }
-      MERGED_STREAMS.delete(destinationStream);
-    };
-    MERGED_STREAMS = /* @__PURE__ */ new WeakMap();
-    SOURCE_LISTENERS_PER_PIPE = 2;
-    DESTINATION_LISTENERS_PER_PIPE = 1;
-  }
-});
-
-// node_modules/execa/lib/pipe/abort.js
-var import_node_util8, unpipeOnAbort, unpipeOnSignalAbort;
-var init_abort = __esm({
-  "node_modules/execa/lib/pipe/abort.js"() {
-    import_node_util8 = require("node:util");
-    init_throw();
-    unpipeOnAbort = (unpipeSignal, unpipeContext) => unpipeSignal === void 0 ? [] : [unpipeOnSignalAbort(unpipeSignal, unpipeContext)];
-    unpipeOnSignalAbort = async (unpipeSignal, { sourceStream, mergedStream, fileDescriptors, sourceOptions, startTime }) => {
-      await (0, import_node_util8.aborted)(unpipeSignal, sourceStream);
-      await mergedStream.remove(sourceStream);
-      const error4 = new Error("Pipe canceled by `unpipeSignal` option.");
-      throw createNonCommandError({
-        error: error4,
-        fileDescriptors,
-        sourceOptions,
-        startTime
-      });
-    };
-  }
-});
-
-// node_modules/execa/lib/pipe/setup.js
-var pipeToSubprocess, handlePipePromise, getSubprocessPromises;
-var init_setup = __esm({
-  "node_modules/execa/lib/pipe/setup.js"() {
-    init_is_plain_obj();
-    init_pipe_arguments();
-    init_throw();
-    init_sequence();
-    init_streaming();
-    init_abort();
-    pipeToSubprocess = (sourceInfo, ...pipeArguments) => {
-      if (isPlainObject(pipeArguments[0])) {
-        return pipeToSubprocess.bind(void 0, {
-          ...sourceInfo,
-          boundOptions: { ...sourceInfo.boundOptions, ...pipeArguments[0] }
-        });
-      }
-      const { destination, ...normalizedInfo } = normalizePipeArguments(sourceInfo, ...pipeArguments);
-      const promise2 = handlePipePromise({ ...normalizedInfo, destination });
-      promise2.pipe = pipeToSubprocess.bind(void 0, {
-        ...sourceInfo,
-        source: destination,
-        sourcePromise: promise2,
-        boundOptions: {}
-      });
-      return promise2;
-    };
-    handlePipePromise = async ({
-      sourcePromise,
-      sourceStream,
-      sourceOptions,
-      sourceError,
-      destination,
-      destinationStream,
-      destinationError,
-      unpipeSignal,
-      fileDescriptors,
-      startTime
-    }) => {
-      const subprocessPromises = getSubprocessPromises(sourcePromise, destination);
-      handlePipeArgumentsError({
-        sourceStream,
-        sourceError,
-        destinationStream,
-        destinationError,
-        fileDescriptors,
-        sourceOptions,
-        startTime
-      });
-      const maxListenersController = new AbortController();
-      try {
-        const mergedStream = pipeSubprocessStream(sourceStream, destinationStream, maxListenersController);
-        return await Promise.race([
-          waitForBothSubprocesses(subprocessPromises),
-          ...unpipeOnAbort(unpipeSignal, {
-            sourceStream,
-            mergedStream,
-            sourceOptions,
-            fileDescriptors,
-            startTime
-          })
-        ]);
-      } finally {
-        maxListenersController.abort();
-      }
-    };
-    getSubprocessPromises = (sourcePromise, destination) => Promise.allSettled([sourcePromise, destination]);
-  }
-});
-
-// node_modules/execa/lib/io/iterate.js
-var import_node_events12, import_node_stream6, iterateOnSubprocessStream, stopReadingOnExit, iterateForResult, stopReadingOnStreamEnd, iterateOnStream, DEFAULT_OBJECT_HIGH_WATER_MARK, HIGH_WATER_MARK, iterateOnData, getGenerators;
-var init_iterate = __esm({
-  "node_modules/execa/lib/io/iterate.js"() {
-    import_node_events12 = require("node:events");
-    import_node_stream6 = require("node:stream");
-    init_encoding_transform();
-    init_split();
-    init_run_sync();
-    iterateOnSubprocessStream = ({ subprocessStdout, subprocess, binary: binary3, shouldEncode, encoding, preserveNewlines }) => {
-      const controller = new AbortController();
-      stopReadingOnExit(subprocess, controller);
-      return iterateOnStream({
-        stream: subprocessStdout,
-        controller,
-        binary: binary3,
-        shouldEncode: !subprocessStdout.readableObjectMode && shouldEncode,
-        encoding,
-        shouldSplit: !subprocessStdout.readableObjectMode,
-        preserveNewlines
-      });
-    };
-    stopReadingOnExit = async (subprocess, controller) => {
-      try {
-        await subprocess;
-      } catch {
-      } finally {
-        controller.abort();
-      }
-    };
-    iterateForResult = ({ stream: stream4, onStreamEnd, lines, encoding, stripFinalNewline: stripFinalNewline3, allMixed }) => {
-      const controller = new AbortController();
-      stopReadingOnStreamEnd(onStreamEnd, controller, stream4);
-      const objectMode = stream4.readableObjectMode && !allMixed;
-      return iterateOnStream({
-        stream: stream4,
-        controller,
-        binary: encoding === "buffer",
-        shouldEncode: !objectMode,
-        encoding,
-        shouldSplit: !objectMode && lines,
-        preserveNewlines: !stripFinalNewline3
-      });
-    };
-    stopReadingOnStreamEnd = async (onStreamEnd, controller, stream4) => {
-      try {
-        await onStreamEnd;
-      } catch {
-        stream4.destroy();
-      } finally {
-        controller.abort();
-      }
-    };
-    iterateOnStream = ({ stream: stream4, controller, binary: binary3, shouldEncode, encoding, shouldSplit, preserveNewlines }) => {
-      const onStdoutChunk = (0, import_node_events12.on)(stream4, "data", {
-        signal: controller.signal,
-        highWaterMark: HIGH_WATER_MARK,
-        // Backward compatibility with older name for this option
-        // See https://github.com/nodejs/node/pull/52080#discussion_r1525227861
-        // @todo Remove after removing support for Node 21
-        highWatermark: HIGH_WATER_MARK
-      });
-      return iterateOnData({
-        onStdoutChunk,
-        controller,
-        binary: binary3,
-        shouldEncode,
-        encoding,
-        shouldSplit,
-        preserveNewlines
-      });
-    };
-    DEFAULT_OBJECT_HIGH_WATER_MARK = (0, import_node_stream6.getDefaultHighWaterMark)(true);
-    HIGH_WATER_MARK = DEFAULT_OBJECT_HIGH_WATER_MARK;
-    iterateOnData = async function* ({ onStdoutChunk, controller, binary: binary3, shouldEncode, encoding, shouldSplit, preserveNewlines }) {
-      const generators = getGenerators({
-        binary: binary3,
-        shouldEncode,
-        encoding,
-        shouldSplit,
-        preserveNewlines
-      });
-      try {
-        for await (const [chunk2] of onStdoutChunk) {
-          yield* transformChunkSync(chunk2, generators, 0);
-        }
-      } catch (error4) {
-        if (!controller.signal.aborted) {
-          throw error4;
-        }
-      } finally {
-        yield* finalChunksSync(generators);
-      }
-    };
-    getGenerators = ({ binary: binary3, shouldEncode, encoding, shouldSplit, preserveNewlines }) => [
-      getEncodingTransformGenerator(binary3, encoding, !shouldEncode),
-      getSplitLinesGenerator(binary3, preserveNewlines, !shouldSplit, {})
-    ].filter(Boolean);
-  }
-});
-
-// node_modules/execa/lib/io/contents.js
-var import_promises13, getStreamOutput, logOutputAsync, resumeStream, getStreamContents2, getBufferedData, handleBufferedData;
-var init_contents2 = __esm({
-  "node_modules/execa/lib/io/contents.js"() {
-    import_promises13 = require("node:timers/promises");
-    init_source();
-    init_uint_array();
-    init_output();
-    init_iterate();
-    init_max_buffer();
-    init_strip_newline();
-    getStreamOutput = async ({ stream: stream4, onStreamEnd, fdNumber, encoding, buffer, maxBuffer, lines, allMixed, stripFinalNewline: stripFinalNewline3, verboseInfo, streamInfo }) => {
-      const logPromise = logOutputAsync({
-        stream: stream4,
-        onStreamEnd,
-        fdNumber,
-        encoding,
-        allMixed,
-        verboseInfo,
-        streamInfo
-      });
-      if (!buffer) {
-        await Promise.all([resumeStream(stream4), logPromise]);
-        return;
-      }
-      const stripFinalNewlineValue = getStripFinalNewline(stripFinalNewline3, fdNumber);
-      const iterable = iterateForResult({
-        stream: stream4,
-        onStreamEnd,
-        lines,
-        encoding,
-        stripFinalNewline: stripFinalNewlineValue,
-        allMixed
-      });
-      const [output] = await Promise.all([
-        getStreamContents2({
-          stream: stream4,
-          iterable,
-          fdNumber,
-          encoding,
-          maxBuffer,
-          lines
-        }),
-        logPromise
-      ]);
-      return output;
-    };
-    logOutputAsync = async ({ stream: stream4, onStreamEnd, fdNumber, encoding, allMixed, verboseInfo, streamInfo: { fileDescriptors } }) => {
-      if (!shouldLogOutput({
-        stdioItems: fileDescriptors[fdNumber]?.stdioItems,
-        encoding,
-        verboseInfo,
-        fdNumber
-      })) {
-        return;
-      }
-      const linesIterable = iterateForResult({
-        stream: stream4,
-        onStreamEnd,
-        lines: true,
-        encoding,
-        stripFinalNewline: true,
-        allMixed
-      });
-      await logLines(linesIterable, stream4, fdNumber, verboseInfo);
-    };
-    resumeStream = async (stream4) => {
-      await (0, import_promises13.setImmediate)();
-      if (stream4.readableFlowing === null) {
-        stream4.resume();
-      }
-    };
-    getStreamContents2 = async ({ stream: stream4, stream: { readableObjectMode }, iterable, fdNumber, encoding, maxBuffer, lines }) => {
-      try {
-        if (readableObjectMode || lines) {
-          return await getStreamAsArray(iterable, { maxBuffer });
-        }
-        if (encoding === "buffer") {
-          return new Uint8Array(await getStreamAsArrayBuffer(iterable, { maxBuffer }));
-        }
-        return await getStreamAsString(iterable, { maxBuffer });
-      } catch (error4) {
-        return handleBufferedData(handleMaxBuffer({
-          error: error4,
-          stream: stream4,
-          readableObjectMode,
-          lines,
-          encoding,
-          fdNumber
-        }));
-      }
-    };
-    getBufferedData = async (streamPromise) => {
-      try {
-        return await streamPromise;
-      } catch (error4) {
-        return handleBufferedData(error4);
-      }
-    };
-    handleBufferedData = ({ bufferedData }) => isArrayBuffer(bufferedData) ? new Uint8Array(bufferedData) : bufferedData;
-  }
-});
-
-// node_modules/execa/lib/resolve/wait-stream.js
-var import_promises14, waitForStream, handleStdinDestroy, spyOnStdinDestroy, setStdinCleanedUp, handleStreamError, shouldIgnoreStreamError, isInputFileDescriptor, isStreamAbort, isStreamEpipe;
-var init_wait_stream = __esm({
-  "node_modules/execa/lib/resolve/wait-stream.js"() {
-    import_promises14 = require("node:stream/promises");
-    waitForStream = async (stream4, fdNumber, streamInfo, { isSameDirection, stopOnExit = false } = {}) => {
-      const state4 = handleStdinDestroy(stream4, streamInfo);
-      const abortController = new AbortController();
-      try {
-        await Promise.race([
-          ...stopOnExit ? [streamInfo.exitPromise] : [],
-          (0, import_promises14.finished)(stream4, { cleanup: true, signal: abortController.signal })
-        ]);
-      } catch (error4) {
-        if (!state4.stdinCleanedUp) {
-          handleStreamError(error4, fdNumber, streamInfo, isSameDirection);
-        }
-      } finally {
-        abortController.abort();
-      }
-    };
-    handleStdinDestroy = (stream4, { originalStreams: [originalStdin], subprocess }) => {
-      const state4 = { stdinCleanedUp: false };
-      if (stream4 === originalStdin) {
-        spyOnStdinDestroy(stream4, subprocess, state4);
-      }
-      return state4;
-    };
-    spyOnStdinDestroy = (subprocessStdin, subprocess, state4) => {
-      const { _destroy } = subprocessStdin;
-      subprocessStdin._destroy = (...destroyArguments) => {
-        setStdinCleanedUp(subprocess, state4);
-        _destroy.call(subprocessStdin, ...destroyArguments);
-      };
-    };
-    setStdinCleanedUp = ({ exitCode, signalCode }, state4) => {
-      if (exitCode !== null || signalCode !== null) {
-        state4.stdinCleanedUp = true;
-      }
-    };
-    handleStreamError = (error4, fdNumber, streamInfo, isSameDirection) => {
-      if (!shouldIgnoreStreamError(error4, fdNumber, streamInfo, isSameDirection)) {
-        throw error4;
-      }
-    };
-    shouldIgnoreStreamError = (error4, fdNumber, streamInfo, isSameDirection = true) => {
-      if (streamInfo.propagating) {
-        return isStreamEpipe(error4) || isStreamAbort(error4);
-      }
-      streamInfo.propagating = true;
-      return isInputFileDescriptor(streamInfo, fdNumber) === isSameDirection ? isStreamEpipe(error4) : isStreamAbort(error4);
-    };
-    isInputFileDescriptor = ({ fileDescriptors }, fdNumber) => fdNumber !== "all" && fileDescriptors[fdNumber].direction === "input";
-    isStreamAbort = (error4) => error4?.code === "ERR_STREAM_PREMATURE_CLOSE";
-    isStreamEpipe = (error4) => error4?.code === "EPIPE";
-  }
-});
-
-// node_modules/execa/lib/resolve/stdio.js
-var waitForStdioStreams, waitForSubprocessStream;
-var init_stdio = __esm({
-  "node_modules/execa/lib/resolve/stdio.js"() {
-    init_contents2();
-    init_wait_stream();
-    waitForStdioStreams = ({ subprocess, encoding, buffer, maxBuffer, lines, stripFinalNewline: stripFinalNewline3, verboseInfo, streamInfo }) => subprocess.stdio.map((stream4, fdNumber) => waitForSubprocessStream({
-      stream: stream4,
-      fdNumber,
-      encoding,
-      buffer: buffer[fdNumber],
-      maxBuffer: maxBuffer[fdNumber],
-      lines: lines[fdNumber],
-      allMixed: false,
-      stripFinalNewline: stripFinalNewline3,
-      verboseInfo,
-      streamInfo
-    }));
-    waitForSubprocessStream = async ({ stream: stream4, fdNumber, encoding, buffer, maxBuffer, lines, allMixed, stripFinalNewline: stripFinalNewline3, verboseInfo, streamInfo }) => {
-      if (!stream4) {
-        return;
-      }
-      const onStreamEnd = waitForStream(stream4, fdNumber, streamInfo);
-      if (isInputFileDescriptor(streamInfo, fdNumber)) {
-        await onStreamEnd;
-        return;
-      }
-      const [output] = await Promise.all([
-        getStreamOutput({
-          stream: stream4,
-          onStreamEnd,
-          fdNumber,
-          encoding,
-          buffer,
-          maxBuffer,
-          lines,
-          allMixed,
-          stripFinalNewline: stripFinalNewline3,
-          verboseInfo,
-          streamInfo
-        }),
-        onStreamEnd
-      ]);
-      return output;
-    };
-  }
-});
-
-// node_modules/execa/lib/resolve/all-async.js
-var makeAllStream, waitForAllStream, getAllStream, getAllMixed;
-var init_all_async = __esm({
-  "node_modules/execa/lib/resolve/all-async.js"() {
-    init_merge_streams();
-    init_stdio();
-    makeAllStream = ({ stdout, stderr }, { all: all3 }) => all3 && (stdout || stderr) ? mergeStreams([stdout, stderr].filter(Boolean)) : void 0;
-    waitForAllStream = ({ subprocess, encoding, buffer, maxBuffer, lines, stripFinalNewline: stripFinalNewline3, verboseInfo, streamInfo }) => waitForSubprocessStream({
-      ...getAllStream(subprocess, buffer),
-      fdNumber: "all",
-      encoding,
-      maxBuffer: maxBuffer[1] + maxBuffer[2],
-      lines: lines[1] || lines[2],
-      allMixed: getAllMixed(subprocess),
-      stripFinalNewline: stripFinalNewline3,
-      verboseInfo,
-      streamInfo
-    });
-    getAllStream = ({ stdout, stderr, all: all3 }, [, bufferStdout, bufferStderr]) => {
-      const buffer = bufferStdout || bufferStderr;
-      if (!buffer) {
-        return { stream: all3, buffer };
-      }
-      if (!bufferStdout) {
-        return { stream: stderr, buffer };
-      }
-      if (!bufferStderr) {
-        return { stream: stdout, buffer };
-      }
-      return { stream: all3, buffer };
-    };
-    getAllMixed = ({ all: all3, stdout, stderr }) => all3 && stdout && stderr && stdout.readableObjectMode !== stderr.readableObjectMode;
-  }
-});
-
-// node_modules/execa/lib/verbose/ipc.js
-var shouldLogIpc, logIpcOutput;
-var init_ipc = __esm({
-  "node_modules/execa/lib/verbose/ipc.js"() {
-    init_log();
-    init_values();
-    shouldLogIpc = (verboseInfo) => isFullVerbose(verboseInfo, "ipc");
-    logIpcOutput = (message, verboseInfo) => {
-      const verboseMessage = serializeVerboseMessage(message);
-      verboseLog({
-        type: "ipc",
-        verboseMessage,
-        fdNumber: "ipc",
-        verboseInfo
-      });
-    };
-  }
-});
-
-// node_modules/execa/lib/ipc/buffer-messages.js
-var waitForIpcOutput, getBufferedIpcOutput;
-var init_buffer_messages = __esm({
-  "node_modules/execa/lib/ipc/buffer-messages.js"() {
-    init_max_buffer();
-    init_ipc();
-    init_specific();
-    init_get_each();
-    waitForIpcOutput = async ({
-      subprocess,
-      buffer: bufferArray,
-      maxBuffer: maxBufferArray,
-      ipc,
-      ipcOutput,
-      verboseInfo
-    }) => {
-      if (!ipc) {
-        return ipcOutput;
-      }
-      const isVerbose2 = shouldLogIpc(verboseInfo);
-      const buffer = getFdSpecificValue(bufferArray, "ipc");
-      const maxBuffer = getFdSpecificValue(maxBufferArray, "ipc");
-      for await (const message of loopOnMessages({
-        anyProcess: subprocess,
-        channel: subprocess.channel,
-        isSubprocess: false,
-        ipc,
-        shouldAwait: false,
-        reference: true
-      })) {
-        if (buffer) {
-          checkIpcMaxBuffer(subprocess, ipcOutput, maxBuffer);
-          ipcOutput.push(message);
-        }
-        if (isVerbose2) {
-          logIpcOutput(message, verboseInfo);
-        }
-      }
-      return ipcOutput;
-    };
-    getBufferedIpcOutput = async (ipcOutputPromise, ipcOutput) => {
-      await Promise.allSettled([ipcOutputPromise]);
-      return ipcOutput;
-    };
-  }
-});
-
-// node_modules/execa/lib/resolve/wait-subprocess.js
-var import_node_events13, waitForSubprocessResult, waitForOriginalStreams, waitForCustomStreamsEnd, throwOnSubprocessError;
-var init_wait_subprocess = __esm({
-  "node_modules/execa/lib/resolve/wait-subprocess.js"() {
-    import_node_events13 = require("node:events");
-    init_is_stream2();
-    init_timeout();
-    init_cancel();
-    init_graceful2();
-    init_standard_stream();
-    init_type();
-    init_contents2();
-    init_buffer_messages();
-    init_ipc_input();
-    init_all_async();
-    init_stdio();
-    init_exit_async();
-    init_wait_stream();
-    waitForSubprocessResult = async ({
-      subprocess,
-      options: {
-        encoding,
-        buffer,
-        maxBuffer,
-        lines,
-        timeoutDuration: timeout2,
-        cancelSignal,
-        gracefulCancel,
-        forceKillAfterDelay,
-        stripFinalNewline: stripFinalNewline3,
-        ipc,
-        ipcInput
-      },
-      context: context5,
-      verboseInfo,
-      fileDescriptors,
-      originalStreams,
-      onInternalError,
-      controller
-    }) => {
-      const exitPromise = waitForExit(subprocess, context5);
-      const streamInfo = {
-        originalStreams,
-        fileDescriptors,
-        subprocess,
-        exitPromise,
-        propagating: false
-      };
-      const stdioPromises = waitForStdioStreams({
-        subprocess,
-        encoding,
-        buffer,
-        maxBuffer,
-        lines,
-        stripFinalNewline: stripFinalNewline3,
-        verboseInfo,
-        streamInfo
-      });
-      const allPromise = waitForAllStream({
-        subprocess,
-        encoding,
-        buffer,
-        maxBuffer,
-        lines,
-        stripFinalNewline: stripFinalNewline3,
-        verboseInfo,
-        streamInfo
-      });
-      const ipcOutput = [];
-      const ipcOutputPromise = waitForIpcOutput({
-        subprocess,
-        buffer,
-        maxBuffer,
-        ipc,
-        ipcOutput,
-        verboseInfo
-      });
-      const originalPromises = waitForOriginalStreams(originalStreams, subprocess, streamInfo);
-      const customStreamsEndPromises = waitForCustomStreamsEnd(fileDescriptors, streamInfo);
-      try {
-        return await Promise.race([
-          Promise.all([
-            {},
-            waitForSuccessfulExit(exitPromise),
-            Promise.all(stdioPromises),
-            allPromise,
-            ipcOutputPromise,
-            sendIpcInput(subprocess, ipcInput),
-            ...originalPromises,
-            ...customStreamsEndPromises
-          ]),
-          onInternalError,
-          throwOnSubprocessError(subprocess, controller),
-          ...throwOnTimeout(subprocess, timeout2, context5, controller),
-          ...throwOnCancel({
-            subprocess,
-            cancelSignal,
-            gracefulCancel,
-            context: context5,
-            controller
-          }),
-          ...throwOnGracefulCancel({
-            subprocess,
-            cancelSignal,
-            gracefulCancel,
-            forceKillAfterDelay,
-            context: context5,
-            controller
-          })
-        ]);
-      } catch (error4) {
-        context5.terminationReason ??= "other";
-        return Promise.all([
-          { error: error4 },
-          exitPromise,
-          Promise.all(stdioPromises.map((stdioPromise) => getBufferedData(stdioPromise))),
-          getBufferedData(allPromise),
-          getBufferedIpcOutput(ipcOutputPromise, ipcOutput),
-          Promise.allSettled(originalPromises),
-          Promise.allSettled(customStreamsEndPromises)
-        ]);
-      }
-    };
-    waitForOriginalStreams = (originalStreams, subprocess, streamInfo) => originalStreams.map((stream4, fdNumber) => stream4 === subprocess.stdio[fdNumber] ? void 0 : waitForStream(stream4, fdNumber, streamInfo));
-    waitForCustomStreamsEnd = (fileDescriptors, streamInfo) => fileDescriptors.flatMap(({ stdioItems }, fdNumber) => stdioItems.filter(({ value, stream: stream4 = value }) => isStream2(stream4, { checkOpen: false }) && !isStandardStream(stream4)).map(({ type: type2, value, stream: stream4 = value }) => waitForStream(stream4, fdNumber, streamInfo, {
-      isSameDirection: TRANSFORM_TYPES.has(type2),
-      stopOnExit: type2 === "native"
-    })));
-    throwOnSubprocessError = async (subprocess, { signal }) => {
-      const [error4] = await (0, import_node_events13.once)(subprocess, "error", { signal });
-      throw error4;
-    };
-  }
-});
-
-// node_modules/execa/lib/convert/concurrent.js
-var initializeConcurrentStreams, addConcurrentStream, waitForConcurrentStreams;
-var init_concurrent = __esm({
-  "node_modules/execa/lib/convert/concurrent.js"() {
-    init_deferred();
-    initializeConcurrentStreams = () => ({
-      readableDestroy: /* @__PURE__ */ new WeakMap(),
-      writableFinal: /* @__PURE__ */ new WeakMap(),
-      writableDestroy: /* @__PURE__ */ new WeakMap()
-    });
-    addConcurrentStream = (concurrentStreams, stream4, waitName) => {
-      const weakMap = concurrentStreams[waitName];
-      if (!weakMap.has(stream4)) {
-        weakMap.set(stream4, []);
-      }
-      const promises3 = weakMap.get(stream4);
-      const promise2 = createDeferred();
-      promises3.push(promise2);
-      const resolve17 = promise2.resolve.bind(promise2);
-      return { resolve: resolve17, promises: promises3 };
-    };
-    waitForConcurrentStreams = async ({ resolve: resolve17, promises: promises3 }, subprocess) => {
-      resolve17();
-      const [isSubprocessExit] = await Promise.race([
-        Promise.allSettled([true, subprocess]),
-        Promise.all([false, ...promises3])
-      ]);
-      return !isSubprocessExit;
-    };
-  }
-});
-
-// node_modules/execa/lib/convert/shared.js
-var import_promises15, safeWaitForSubprocessStdin, safeWaitForSubprocessStdout, waitForSubprocessStdin, waitForSubprocessStdout, waitForSubprocess, destroyOtherStream;
-var init_shared = __esm({
-  "node_modules/execa/lib/convert/shared.js"() {
-    import_promises15 = require("node:stream/promises");
-    init_wait_stream();
-    safeWaitForSubprocessStdin = async (subprocessStdin) => {
-      if (subprocessStdin === void 0) {
-        return;
-      }
-      try {
-        await waitForSubprocessStdin(subprocessStdin);
-      } catch {
-      }
-    };
-    safeWaitForSubprocessStdout = async (subprocessStdout) => {
-      if (subprocessStdout === void 0) {
-        return;
-      }
-      try {
-        await waitForSubprocessStdout(subprocessStdout);
-      } catch {
-      }
-    };
-    waitForSubprocessStdin = async (subprocessStdin) => {
-      await (0, import_promises15.finished)(subprocessStdin, { cleanup: true, readable: false, writable: true });
-    };
-    waitForSubprocessStdout = async (subprocessStdout) => {
-      await (0, import_promises15.finished)(subprocessStdout, { cleanup: true, readable: true, writable: false });
-    };
-    waitForSubprocess = async (subprocess, error4) => {
-      await subprocess;
-      if (error4) {
-        throw error4;
-      }
-    };
-    destroyOtherStream = (stream4, isOpen, error4) => {
-      if (error4 && !isStreamAbort(error4)) {
-        stream4.destroy(error4);
-      } else if (isOpen) {
-        stream4.destroy();
-      }
-    };
-  }
-});
-
-// node_modules/execa/lib/convert/readable.js
-var import_node_stream7, import_node_util9, createReadable, getSubprocessStdout, getReadableOptions, getReadableMethods, onRead, onStdoutFinished, onReadableDestroy, destroyOtherReadable;
-var init_readable = __esm({
-  "node_modules/execa/lib/convert/readable.js"() {
-    import_node_stream7 = require("node:stream");
-    import_node_util9 = require("node:util");
-    init_encoding_option();
-    init_fd_options();
-    init_iterate();
-    init_deferred();
-    init_concurrent();
-    init_shared();
-    createReadable = ({ subprocess, concurrentStreams, encoding }, { from: from2, binary: binaryOption = true, preserveNewlines = true } = {}) => {
-      const binary3 = binaryOption || BINARY_ENCODINGS.has(encoding);
-      const { subprocessStdout, waitReadableDestroy } = getSubprocessStdout(subprocess, from2, concurrentStreams);
-      const { readableEncoding, readableObjectMode, readableHighWaterMark } = getReadableOptions(subprocessStdout, binary3);
-      const { read, onStdoutDataDone } = getReadableMethods({
-        subprocessStdout,
-        subprocess,
-        binary: binary3,
-        encoding,
-        preserveNewlines
-      });
-      const readable2 = new import_node_stream7.Readable({
-        read,
-        destroy: (0, import_node_util9.callbackify)(onReadableDestroy.bind(void 0, { subprocessStdout, subprocess, waitReadableDestroy })),
-        highWaterMark: readableHighWaterMark,
-        objectMode: readableObjectMode,
-        encoding: readableEncoding
-      });
-      onStdoutFinished({
-        subprocessStdout,
-        onStdoutDataDone,
-        readable: readable2,
-        subprocess
-      });
-      return readable2;
-    };
-    getSubprocessStdout = (subprocess, from2, concurrentStreams) => {
-      const subprocessStdout = getFromStream(subprocess, from2);
-      const waitReadableDestroy = addConcurrentStream(concurrentStreams, subprocessStdout, "readableDestroy");
-      return { subprocessStdout, waitReadableDestroy };
-    };
-    getReadableOptions = ({ readableEncoding, readableObjectMode, readableHighWaterMark }, binary3) => binary3 ? { readableEncoding, readableObjectMode, readableHighWaterMark } : { readableEncoding, readableObjectMode: true, readableHighWaterMark: DEFAULT_OBJECT_HIGH_WATER_MARK };
-    getReadableMethods = ({ subprocessStdout, subprocess, binary: binary3, encoding, preserveNewlines }) => {
-      const onStdoutDataDone = createDeferred();
-      const onStdoutData = iterateOnSubprocessStream({
-        subprocessStdout,
-        subprocess,
-        binary: binary3,
-        shouldEncode: !binary3,
-        encoding,
-        preserveNewlines
-      });
-      return {
-        read() {
-          onRead(this, onStdoutData, onStdoutDataDone);
-        },
-        onStdoutDataDone
-      };
-    };
-    onRead = async (readable2, onStdoutData, onStdoutDataDone) => {
-      try {
-        const { value, done } = await onStdoutData.next();
-        if (done) {
-          onStdoutDataDone.resolve();
-        } else {
-          readable2.push(value);
-        }
-      } catch {
-      }
-    };
-    onStdoutFinished = async ({ subprocessStdout, onStdoutDataDone, readable: readable2, subprocess, subprocessStdin }) => {
-      try {
-        await waitForSubprocessStdout(subprocessStdout);
-        await subprocess;
-        await safeWaitForSubprocessStdin(subprocessStdin);
-        await onStdoutDataDone;
-        if (readable2.readable) {
-          readable2.push(null);
-        }
-      } catch (error4) {
-        await safeWaitForSubprocessStdin(subprocessStdin);
-        destroyOtherReadable(readable2, error4);
-      }
-    };
-    onReadableDestroy = async ({ subprocessStdout, subprocess, waitReadableDestroy }, error4) => {
-      if (await waitForConcurrentStreams(waitReadableDestroy, subprocess)) {
-        destroyOtherReadable(subprocessStdout, error4);
-        await waitForSubprocess(subprocess, error4);
-      }
-    };
-    destroyOtherReadable = (stream4, error4) => {
-      destroyOtherStream(stream4, stream4.readable, error4);
-    };
-  }
-});
-
-// node_modules/execa/lib/convert/writable.js
-var import_node_stream8, import_node_util10, createWritable, getSubprocessStdin, getWritableMethods, onWrite, onWritableFinal, onStdinFinished, onWritableDestroy, destroyOtherWritable;
-var init_writable = __esm({
-  "node_modules/execa/lib/convert/writable.js"() {
-    import_node_stream8 = require("node:stream");
-    import_node_util10 = require("node:util");
-    init_fd_options();
-    init_concurrent();
-    init_shared();
-    createWritable = ({ subprocess, concurrentStreams }, { to } = {}) => {
-      const { subprocessStdin, waitWritableFinal, waitWritableDestroy } = getSubprocessStdin(subprocess, to, concurrentStreams);
-      const writable2 = new import_node_stream8.Writable({
-        ...getWritableMethods(subprocessStdin, subprocess, waitWritableFinal),
-        destroy: (0, import_node_util10.callbackify)(onWritableDestroy.bind(void 0, {
-          subprocessStdin,
-          subprocess,
-          waitWritableFinal,
-          waitWritableDestroy
-        })),
-        highWaterMark: subprocessStdin.writableHighWaterMark,
-        objectMode: subprocessStdin.writableObjectMode
-      });
-      onStdinFinished(subprocessStdin, writable2);
-      return writable2;
-    };
-    getSubprocessStdin = (subprocess, to, concurrentStreams) => {
-      const subprocessStdin = getToStream(subprocess, to);
-      const waitWritableFinal = addConcurrentStream(concurrentStreams, subprocessStdin, "writableFinal");
-      const waitWritableDestroy = addConcurrentStream(concurrentStreams, subprocessStdin, "writableDestroy");
-      return { subprocessStdin, waitWritableFinal, waitWritableDestroy };
-    };
-    getWritableMethods = (subprocessStdin, subprocess, waitWritableFinal) => ({
-      write: onWrite.bind(void 0, subprocessStdin),
-      final: (0, import_node_util10.callbackify)(onWritableFinal.bind(void 0, subprocessStdin, subprocess, waitWritableFinal))
-    });
-    onWrite = (subprocessStdin, chunk2, encoding, done) => {
-      if (subprocessStdin.write(chunk2, encoding)) {
-        done();
-      } else {
-        subprocessStdin.once("drain", done);
-      }
-    };
-    onWritableFinal = async (subprocessStdin, subprocess, waitWritableFinal) => {
-      if (await waitForConcurrentStreams(waitWritableFinal, subprocess)) {
-        if (subprocessStdin.writable) {
-          subprocessStdin.end();
-        }
-        await subprocess;
-      }
-    };
-    onStdinFinished = async (subprocessStdin, writable2, subprocessStdout) => {
-      try {
-        await waitForSubprocessStdin(subprocessStdin);
-        if (writable2.writable) {
-          writable2.end();
-        }
-      } catch (error4) {
-        await safeWaitForSubprocessStdout(subprocessStdout);
-        destroyOtherWritable(writable2, error4);
-      }
-    };
-    onWritableDestroy = async ({ subprocessStdin, subprocess, waitWritableFinal, waitWritableDestroy }, error4) => {
-      await waitForConcurrentStreams(waitWritableFinal, subprocess);
-      if (await waitForConcurrentStreams(waitWritableDestroy, subprocess)) {
-        destroyOtherWritable(subprocessStdin, error4);
-        await waitForSubprocess(subprocess, error4);
-      }
-    };
-    destroyOtherWritable = (stream4, error4) => {
-      destroyOtherStream(stream4, stream4.writable, error4);
-    };
-  }
-});
-
-// node_modules/execa/lib/convert/duplex.js
-var import_node_stream9, import_node_util11, createDuplex, onDuplexDestroy;
-var init_duplex = __esm({
-  "node_modules/execa/lib/convert/duplex.js"() {
-    import_node_stream9 = require("node:stream");
-    import_node_util11 = require("node:util");
-    init_encoding_option();
-    init_readable();
-    init_writable();
-    createDuplex = ({ subprocess, concurrentStreams, encoding }, { from: from2, to, binary: binaryOption = true, preserveNewlines = true } = {}) => {
-      const binary3 = binaryOption || BINARY_ENCODINGS.has(encoding);
-      const { subprocessStdout, waitReadableDestroy } = getSubprocessStdout(subprocess, from2, concurrentStreams);
-      const { subprocessStdin, waitWritableFinal, waitWritableDestroy } = getSubprocessStdin(subprocess, to, concurrentStreams);
-      const { readableEncoding, readableObjectMode, readableHighWaterMark } = getReadableOptions(subprocessStdout, binary3);
-      const { read, onStdoutDataDone } = getReadableMethods({
-        subprocessStdout,
-        subprocess,
-        binary: binary3,
-        encoding,
-        preserveNewlines
-      });
-      const duplex2 = new import_node_stream9.Duplex({
-        read,
-        ...getWritableMethods(subprocessStdin, subprocess, waitWritableFinal),
-        destroy: (0, import_node_util11.callbackify)(onDuplexDestroy.bind(void 0, {
-          subprocessStdout,
-          subprocessStdin,
-          subprocess,
-          waitReadableDestroy,
-          waitWritableFinal,
-          waitWritableDestroy
-        })),
-        readableHighWaterMark,
-        writableHighWaterMark: subprocessStdin.writableHighWaterMark,
-        readableObjectMode,
-        writableObjectMode: subprocessStdin.writableObjectMode,
-        encoding: readableEncoding
-      });
-      onStdoutFinished({
-        subprocessStdout,
-        onStdoutDataDone,
-        readable: duplex2,
-        subprocess,
-        subprocessStdin
-      });
-      onStdinFinished(subprocessStdin, duplex2, subprocessStdout);
-      return duplex2;
-    };
-    onDuplexDestroy = async ({ subprocessStdout, subprocessStdin, subprocess, waitReadableDestroy, waitWritableFinal, waitWritableDestroy }, error4) => {
-      await Promise.all([
-        onReadableDestroy({ subprocessStdout, subprocess, waitReadableDestroy }, error4),
-        onWritableDestroy({
-          subprocessStdin,
-          subprocess,
-          waitWritableFinal,
-          waitWritableDestroy
-        }, error4)
-      ]);
-    };
-  }
-});
-
-// node_modules/execa/lib/convert/iterable.js
-var createIterable, iterateOnStdoutData;
-var init_iterable = __esm({
-  "node_modules/execa/lib/convert/iterable.js"() {
-    init_encoding_option();
-    init_fd_options();
-    init_iterate();
-    createIterable = (subprocess, encoding, {
-      from: from2,
-      binary: binaryOption = false,
-      preserveNewlines = false
-    } = {}) => {
-      const binary3 = binaryOption || BINARY_ENCODINGS.has(encoding);
-      const subprocessStdout = getFromStream(subprocess, from2);
-      const onStdoutData = iterateOnSubprocessStream({
-        subprocessStdout,
-        subprocess,
-        binary: binary3,
-        shouldEncode: true,
-        encoding,
-        preserveNewlines
-      });
-      return iterateOnStdoutData(onStdoutData, subprocessStdout, subprocess);
-    };
-    iterateOnStdoutData = async function* (onStdoutData, subprocessStdout, subprocess) {
-      try {
-        yield* onStdoutData;
-      } finally {
-        if (subprocessStdout.readable) {
-          subprocessStdout.destroy();
-        }
-        await subprocess;
-      }
-    };
-  }
-});
-
-// node_modules/execa/lib/convert/add.js
-var addConvertedStreams;
-var init_add = __esm({
-  "node_modules/execa/lib/convert/add.js"() {
-    init_concurrent();
-    init_readable();
-    init_writable();
-    init_duplex();
-    init_iterable();
-    addConvertedStreams = (subprocess, { encoding }) => {
-      const concurrentStreams = initializeConcurrentStreams();
-      subprocess.readable = createReadable.bind(void 0, { subprocess, concurrentStreams, encoding });
-      subprocess.writable = createWritable.bind(void 0, { subprocess, concurrentStreams });
-      subprocess.duplex = createDuplex.bind(void 0, { subprocess, concurrentStreams, encoding });
-      subprocess.iterable = createIterable.bind(void 0, subprocess, encoding);
-      subprocess[Symbol.asyncIterator] = createIterable.bind(void 0, subprocess, encoding, {});
-    };
-  }
-});
-
-// node_modules/execa/lib/methods/promise.js
-var mergePromise, nativePromisePrototype, descriptors;
-var init_promise = __esm({
-  "node_modules/execa/lib/methods/promise.js"() {
-    mergePromise = (subprocess, promise2) => {
-      for (const [property2, descriptor] of descriptors) {
-        const value = descriptor.value.bind(promise2);
-        Reflect.defineProperty(subprocess, property2, { ...descriptor, value });
-      }
-    };
-    nativePromisePrototype = (async () => {
-    })().constructor.prototype;
-    descriptors = ["then", "catch", "finally"].map((property2) => [
-      property2,
-      Reflect.getOwnPropertyDescriptor(nativePromisePrototype, property2)
-    ]);
-  }
-});
-
-// node_modules/execa/lib/methods/main-async.js
-var import_node_events14, import_node_child_process5, execaCoreAsync, handleAsyncArguments, handleAsyncOptions, spawnSubprocessAsync, handlePromise, getAsyncResult;
-var init_main_async = __esm({
-  "node_modules/execa/lib/methods/main-async.js"() {
-    import_node_events14 = require("node:events");
-    import_node_child_process5 = require("node:child_process");
-    init_source();
-    init_command();
-    init_options();
-    init_fd_options();
-    init_shell();
-    init_methods();
-    init_result();
-    init_reject();
-    init_early_error();
-    init_handle_async();
-    init_strip_newline();
-    init_output_async();
-    init_kill();
-    init_cleanup();
-    init_setup();
-    init_all_async();
-    init_wait_subprocess();
-    init_add();
-    init_deferred();
-    init_promise();
-    execaCoreAsync = (rawFile, rawArguments, rawOptions, createNested) => {
-      const { file: file2, commandArguments, command: command2, escapedCommand, startTime, verboseInfo, options, fileDescriptors } = handleAsyncArguments(rawFile, rawArguments, rawOptions);
-      const { subprocess, promise: promise2 } = spawnSubprocessAsync({
-        file: file2,
-        commandArguments,
-        options,
-        startTime,
-        verboseInfo,
-        command: command2,
-        escapedCommand,
-        fileDescriptors
-      });
-      subprocess.pipe = pipeToSubprocess.bind(void 0, {
-        source: subprocess,
-        sourcePromise: promise2,
-        boundOptions: {},
-        createNested
-      });
-      mergePromise(subprocess, promise2);
-      SUBPROCESS_OPTIONS.set(subprocess, { options, fileDescriptors });
-      return subprocess;
-    };
-    handleAsyncArguments = (rawFile, rawArguments, rawOptions) => {
-      const { command: command2, escapedCommand, startTime, verboseInfo } = handleCommand(rawFile, rawArguments, rawOptions);
-      const { file: file2, commandArguments, options: normalizedOptions } = normalizeOptions(rawFile, rawArguments, rawOptions);
-      const options = handleAsyncOptions(normalizedOptions);
-      const fileDescriptors = handleStdioAsync(options, verboseInfo);
-      return {
-        file: file2,
-        commandArguments,
-        command: command2,
-        escapedCommand,
-        startTime,
-        verboseInfo,
-        options,
-        fileDescriptors
-      };
-    };
-    handleAsyncOptions = ({ timeout: timeout2, signal, ...options }) => {
-      if (signal !== void 0) {
-        throw new TypeError('The "signal" option has been renamed to "cancelSignal" instead.');
-      }
-      return { ...options, timeoutDuration: timeout2 };
-    };
-    spawnSubprocessAsync = ({ file: file2, commandArguments, options, startTime, verboseInfo, command: command2, escapedCommand, fileDescriptors }) => {
-      let subprocess;
-      try {
-        subprocess = (0, import_node_child_process5.spawn)(...concatenateShell(file2, commandArguments, options));
-      } catch (error4) {
-        return handleEarlyError({
-          error: error4,
-          command: command2,
-          escapedCommand,
-          fileDescriptors,
-          options,
-          startTime,
-          verboseInfo
-        });
-      }
-      const controller = new AbortController();
-      (0, import_node_events14.setMaxListeners)(Number.POSITIVE_INFINITY, controller.signal);
-      const originalStreams = [...subprocess.stdio];
-      pipeOutputAsync(subprocess, fileDescriptors, controller);
-      cleanupOnExit(subprocess, options, controller);
-      const context5 = {};
-      const onInternalError = createDeferred();
-      subprocess.kill = subprocessKill.bind(void 0, {
-        kill: subprocess.kill.bind(subprocess),
-        options,
-        onInternalError,
-        context: context5,
-        controller
-      });
-      subprocess.all = makeAllStream(subprocess, options);
-      addConvertedStreams(subprocess, options);
-      addIpcMethods(subprocess, options);
-      const promise2 = handlePromise({
-        subprocess,
-        options,
-        startTime,
-        verboseInfo,
-        fileDescriptors,
-        originalStreams,
-        command: command2,
-        escapedCommand,
-        context: context5,
-        onInternalError,
-        controller
-      });
-      return { subprocess, promise: promise2 };
-    };
-    handlePromise = async ({ subprocess, options, startTime, verboseInfo, fileDescriptors, originalStreams, command: command2, escapedCommand, context: context5, onInternalError, controller }) => {
-      const [
-        errorInfo,
-        [exitCode, signal],
-        stdioResults,
-        allResult,
-        ipcOutput
-      ] = await waitForSubprocessResult({
-        subprocess,
-        options,
-        context: context5,
-        verboseInfo,
-        fileDescriptors,
-        originalStreams,
-        onInternalError,
-        controller
-      });
-      controller.abort();
-      onInternalError.resolve();
-      const stdio = stdioResults.map((stdioResult, fdNumber) => stripNewline(stdioResult, options, fdNumber));
-      const all3 = stripNewline(allResult, options, "all");
-      const result2 = getAsyncResult({
-        errorInfo,
-        exitCode,
-        signal,
-        stdio,
-        all: all3,
-        ipcOutput,
-        context: context5,
-        options,
-        command: command2,
-        escapedCommand,
-        startTime
-      });
-      return handleResult2(result2, verboseInfo, options);
-    };
-    getAsyncResult = ({ errorInfo, exitCode, signal, stdio, all: all3, ipcOutput, context: context5, options, command: command2, escapedCommand, startTime }) => "error" in errorInfo ? makeError({
-      error: errorInfo.error,
-      command: command2,
-      escapedCommand,
-      timedOut: context5.terminationReason === "timeout",
-      isCanceled: context5.terminationReason === "cancel" || context5.terminationReason === "gracefulCancel",
-      isGracefullyCanceled: context5.terminationReason === "gracefulCancel",
-      isMaxBuffer: errorInfo.error instanceof MaxBufferError,
-      isForcefullyTerminated: context5.isForcefullyTerminated,
-      exitCode,
-      signal,
-      stdio,
-      all: all3,
-      ipcOutput,
-      options,
-      startTime,
-      isSync: false
-    }) : makeSuccessResult({
-      command: command2,
-      escapedCommand,
-      stdio,
-      all: all3,
-      ipcOutput,
-      options,
-      startTime
-    });
-  }
-});
-
-// node_modules/execa/lib/methods/bind.js
-var mergeOptions, mergeOption, DEEP_OPTIONS;
-var init_bind = __esm({
-  "node_modules/execa/lib/methods/bind.js"() {
-    init_is_plain_obj();
-    init_specific();
-    mergeOptions = (boundOptions, options) => {
-      const newOptions = Object.fromEntries(
-        Object.entries(options).map(([optionName, optionValue]) => [
-          optionName,
-          mergeOption(optionName, boundOptions[optionName], optionValue)
-        ])
-      );
-      return { ...boundOptions, ...newOptions };
-    };
-    mergeOption = (optionName, boundOptionValue, optionValue) => {
-      if (DEEP_OPTIONS.has(optionName) && isPlainObject(boundOptionValue) && isPlainObject(optionValue)) {
-        return { ...boundOptionValue, ...optionValue };
-      }
-      return optionValue;
-    };
-    DEEP_OPTIONS = /* @__PURE__ */ new Set(["env", ...FD_SPECIFIC_OPTIONS]);
-  }
-});
-
-// node_modules/execa/lib/methods/create.js
-var createExeca, callBoundExeca, parseArguments;
-var init_create = __esm({
-  "node_modules/execa/lib/methods/create.js"() {
-    init_is_plain_obj();
-    init_parameters();
-    init_template();
-    init_main_sync();
-    init_main_async();
-    init_bind();
-    createExeca = (mapArguments, boundOptions, deepOptions, setBoundExeca) => {
-      const createNested = (mapArguments2, boundOptions2, setBoundExeca2) => createExeca(mapArguments2, boundOptions2, deepOptions, setBoundExeca2);
-      const boundExeca = (...execaArguments) => callBoundExeca({
-        mapArguments,
-        deepOptions,
-        boundOptions,
-        setBoundExeca,
-        createNested
-      }, ...execaArguments);
-      if (setBoundExeca !== void 0) {
-        setBoundExeca(boundExeca, createNested, boundOptions);
-      }
-      return boundExeca;
-    };
-    callBoundExeca = ({ mapArguments, deepOptions = {}, boundOptions = {}, setBoundExeca, createNested }, firstArgument, ...nextArguments) => {
-      if (isPlainObject(firstArgument)) {
-        return createNested(mapArguments, mergeOptions(boundOptions, firstArgument), setBoundExeca);
-      }
-      const { file: file2, commandArguments, options, isSync } = parseArguments({
-        mapArguments,
-        firstArgument,
-        nextArguments,
-        deepOptions,
-        boundOptions
-      });
-      return isSync ? execaCoreSync(file2, commandArguments, options) : execaCoreAsync(file2, commandArguments, options, createNested);
-    };
-    parseArguments = ({ mapArguments, firstArgument, nextArguments, deepOptions, boundOptions }) => {
-      const callArguments = isTemplateString(firstArgument) ? parseTemplates(firstArgument, nextArguments) : [firstArgument, ...nextArguments];
-      const [initialFile, initialArguments, initialOptions] = normalizeParameters(...callArguments);
-      const mergedOptions = mergeOptions(mergeOptions(deepOptions, boundOptions), initialOptions);
-      const {
-        file: file2 = initialFile,
-        commandArguments = initialArguments,
-        options = mergedOptions,
-        isSync = false
-      } = mapArguments({ file: initialFile, commandArguments: initialArguments, options: mergedOptions });
-      return {
-        file: file2,
-        commandArguments,
-        options,
-        isSync
-      };
-    };
-  }
-});
-
-// node_modules/execa/lib/methods/command.js
-var mapCommandAsync, mapCommandSync, parseCommand, parseCommandString, SPACES_REGEXP;
-var init_command2 = __esm({
-  "node_modules/execa/lib/methods/command.js"() {
-    mapCommandAsync = ({ file: file2, commandArguments }) => parseCommand(file2, commandArguments);
-    mapCommandSync = ({ file: file2, commandArguments }) => ({ ...parseCommand(file2, commandArguments), isSync: true });
-    parseCommand = (command2, unusedArguments) => {
-      if (unusedArguments.length > 0) {
-        throw new TypeError(`The command and its arguments must be passed as a single string: ${command2} ${unusedArguments}.`);
-      }
-      const [file2, ...commandArguments] = parseCommandString(command2);
-      return { file: file2, commandArguments };
-    };
-    parseCommandString = (command2) => {
-      if (typeof command2 !== "string") {
-        throw new TypeError(`The command must be a string: ${String(command2)}.`);
-      }
-      const trimmedCommand = command2.trim();
-      if (trimmedCommand === "") {
-        return [];
-      }
-      const tokens = [];
-      for (const token of trimmedCommand.split(SPACES_REGEXP)) {
-        const previousToken = tokens.at(-1);
-        if (previousToken && previousToken.endsWith("\\")) {
-          tokens[tokens.length - 1] = `${previousToken.slice(0, -1)} ${token}`;
-        } else {
-          tokens.push(token);
-        }
-      }
-      return tokens;
-    };
-    SPACES_REGEXP = / +/g;
-  }
-});
-
-// node_modules/execa/lib/methods/script.js
-var setScriptSync, mapScriptAsync, mapScriptSync, getScriptOptions, getScriptStdinOption, deepScriptOptions;
-var init_script = __esm({
-  "node_modules/execa/lib/methods/script.js"() {
-    setScriptSync = (boundExeca, createNested, boundOptions) => {
-      boundExeca.sync = createNested(mapScriptSync, boundOptions);
-      boundExeca.s = boundExeca.sync;
-    };
-    mapScriptAsync = ({ options }) => getScriptOptions(options);
-    mapScriptSync = ({ options }) => ({ ...getScriptOptions(options), isSync: true });
-    getScriptOptions = (options) => ({ options: { ...getScriptStdinOption(options), ...options } });
-    getScriptStdinOption = ({ input, inputFile, stdio }) => input === void 0 && inputFile === void 0 && stdio === void 0 ? { stdin: "inherit" } : {};
-    deepScriptOptions = { preferLocal: true };
-  }
-});
-
-// node_modules/execa/index.js
-var execa, execaSync, execaCommand, execaCommandSync, execaNode, $, sendMessage2, getOneMessage2, getEachMessage2, getCancelSignal2;
-var init_execa = __esm({
-  "node_modules/execa/index.js"() {
-    init_create();
-    init_command2();
-    init_node2();
-    init_script();
-    init_methods();
-    execa = createExeca(() => ({}));
-    execaSync = createExeca(() => ({ isSync: true }));
-    execaCommand = createExeca(mapCommandAsync);
-    execaCommandSync = createExeca(mapCommandSync);
-    execaNode = createExeca(mapNode);
-    $ = createExeca(mapScriptAsync, {}, deepScriptOptions, setScriptSync);
-    ({
-      sendMessage: sendMessage2,
-      getOneMessage: getOneMessage2,
-      getEachMessage: getEachMessage2,
-      getCancelSignal: getCancelSignal2
-    } = getIpcExport());
-  }
-});
-
 // src/packages/execa.ts
 var init_execa2 = __esm({
   "src/packages/execa.ts"() {
@@ -24404,948 +25438,16 @@ var init_execa2 = __esm({
   }
 });
 
-// src/core/workspace/utils/parseWorkspaceInlinePath.ts
-function parseWorkspaceInlinePath(value) {
-  if (!value) {
-    return { workspaceHint: void 0, relPath: value || "" };
-  }
-  const match = value.match(/^@([^:]+):(.*)$/);
-  if (match) {
-    const [, workspaceHint, relPath] = match;
-    return {
-      workspaceHint: workspaceHint.trim(),
-      relPath: relPath.trim()
-    };
-  }
-  return { workspaceHint: void 0, relPath: value };
-}
-var init_parseWorkspaceInlinePath = __esm({
-  "src/core/workspace/utils/parseWorkspaceInlinePath.ts"() {
-  }
-});
-
-// src/core/workspace/MigrationReporter.ts
-var MigrationReporter;
-var init_MigrationReporter = __esm({
-  "src/core/workspace/MigrationReporter.ts"() {
-    MigrationReporter = class {
-      constructor() {
-        this.defaultOptions = {
-          includeExamples: true,
-          includeHighUsage: true,
-          highUsageThreshold: 100,
-          sortByUsage: true
-        };
-      }
-      /**
-       * Generate a comprehensive migration report from usage statistics
-       * @param usageMap - Map of component names to their usage statistics
-       * @param traceEnabled - Whether tracing is currently enabled
-       * @param options - Optional configuration for report generation
-       * @returns Formatted migration report string
-       */
-      generateReport(usageMap, traceEnabled, options = {}) {
-        const config16 = { ...this.defaultOptions, ...options };
-        const entries = this.prepareEntries(usageMap, config16.sortByUsage);
-        let report = this.generateHeader(entries.length, traceEnabled);
-        report += this.generateComponentDetails(entries, config16);
-        report += this.generateSummary(entries);
-        if (config16.includeHighUsage) {
-          report += this.generateHighUsageSection(entries, config16.highUsageThreshold);
-        }
-        return report;
-      }
-      /**
-       * Generate a simplified summary report
-       * @param usageMap - Map of component names to their usage statistics
-       * @returns Brief summary string
-       */
-      generateSummary(entries) {
-        const totalCalls = entries.reduce((sum, [_5, stats]) => sum + stats.count, 0);
-        let summary = `
-=== Summary ===
-`;
-        summary += `Total path resolution calls: ${totalCalls}
-`;
-        return summary;
-      }
-      /**
-       * Prepare and optionally sort the usage entries
-       */
-      prepareEntries(usageMap, sortByUsage) {
-        const entries = Array.from(usageMap.entries());
-        if (sortByUsage) {
-          return entries.sort((a8, b7) => b7[1].count - a8[1].count);
-        }
-        return entries;
-      }
-      /**
-       * Generate the report header section
-       */
-      generateHeader(componentCount, traceEnabled) {
-        let header = "=== Multi-Root Migration Report ===\n";
-        header += `Total components using single-root: ${componentCount}
-`;
-        header += `Trace enabled: ${traceEnabled}
-
-`;
-        return header;
-      }
-      /**
-       * Generate detailed component usage information
-       */
-      generateComponentDetails(entries, config16) {
-        let details = "";
-        entries.forEach(([context5, stats]) => {
-          details += `${context5}:
-`;
-          details += `  Calls: ${stats.count}
-`;
-          details += `  Last used: ${stats.lastUsed.toISOString()}
-`;
-          if (config16.includeExamples && stats.examples.length > 0) {
-            details += `  Example paths:
-`;
-            stats.examples.forEach((ex) => {
-              details += `    - "${ex}"
-`;
-            });
-          }
-          details += "\n";
-        });
-        return details;
-      }
-      /**
-       * Generate high-usage components section
-       */
-      generateHighUsageSection(entries, threshold) {
-        const highUsageComponents = entries.filter(([_5, stats]) => stats.count > threshold).map(([context5, stats]) => ({ context: context5, count: stats.count }));
-        if (highUsageComponents.length === 0) {
-          return "";
-        }
-        let section = `
-=== High-Usage Components ===
-`;
-        section += `(Operations with >${threshold} calls)
-`;
-        highUsageComponents.forEach((h9) => {
-          section += `  - ${h9.context}: ${h9.count} calls
-`;
-        });
-        return section;
-      }
-      /**
-       * Generate a JSON representation of the usage data
-       * @param usageMap - Map of component names to their usage statistics
-       * @returns JSON string representation
-       */
-      generateJsonReport(usageMap) {
-        const data3 = Object.fromEntries(usageMap);
-        return JSON.stringify(data3, null, 2);
-      }
-      /**
-       * Generate a CSV representation of the usage data
-       * @param usageMap - Map of component names to their usage statistics
-       * @returns CSV string representation
-       */
-      generateCsvReport(usageMap) {
-        const entries = Array.from(usageMap.entries());
-        let csv = "Component,Calls,LastUsed,ExamplePaths\n";
-        entries.forEach(([context5, stats]) => {
-          const examples = stats.examples.join("; ");
-          csv += `"${context5}",${stats.count},"${stats.lastUsed.toISOString()}","${examples}"
-`;
-        });
-        return csv;
-      }
-    };
-  }
-});
-
-// src/core/workspace/WorkspaceResolver.ts
-function resolveWorkspacePath(cwdOrConfig, relativePath, context5) {
-  if (typeof cwdOrConfig === "string") {
-    return workspaceResolver.resolveWorkspacePath(cwdOrConfig, relativePath, context5);
-  }
-  const config16 = cwdOrConfig;
-  if (config16.isMultiRootEnabled && config16.workspaceManager) {
-    const { workspaceHint, relPath: parsedPath } = parseWorkspaceInlinePath(relativePath);
-    const adapter3 = new WorkspacePathAdapter({
-      cwd: config16.cwd,
-      isMultiRootEnabled: true,
-      workspaceManager: config16.workspaceManager
-    });
-    const absolutePath2 = adapter3.resolvePath(parsedPath, workspaceHint);
-    const displayPath = workspaceHint ? `@${workspaceHint}:${parsedPath}` : parsedPath;
-    return {
-      absolutePath: absolutePath2,
-      displayPath,
-      resolvedPath: parsedPath
-    };
-  }
-  const absolutePath = workspaceResolver.resolveWorkspacePath(config16.cwd, relativePath, context5);
-  return {
-    absolutePath,
-    displayPath: relativePath,
-    resolvedPath: relativePath
-  };
-}
-function getWorkspaceBasename(filePath, context5) {
-  return workspaceResolver.getBasename(filePath, context5);
-}
-var path7, MAX_EXAMPLE_PATHS, WorkspaceResolver, workspaceResolver;
-var init_WorkspaceResolver = __esm({
-  "src/core/workspace/WorkspaceResolver.ts"() {
-    path7 = __toESM(require("path"));
-    init_Logger();
-    init_MigrationReporter();
-    init_parseWorkspaceInlinePath();
-    init_WorkspacePathAdapter();
-    MAX_EXAMPLE_PATHS = 5;
-    WorkspaceResolver = class {
-      constructor() {
-        this.usageMap = /* @__PURE__ */ new Map();
-        this.traceEnabled = process.env.MULTI_ROOT_TRACE === "true" || process.env.NODE_ENV === "development";
-      }
-      /**
-       * Track usage statistics for a given context and path
-       * @param context - Component/handler name for tracking usage
-       * @param examplePath - The path to track as an example
-       */
-      trackUsage(context5, examplePath) {
-        const stats = this.usageMap.get(context5) || {
-          count: 0,
-          examples: [],
-          lastUsed: /* @__PURE__ */ new Date()
-        };
-        stats.count++;
-        stats.lastUsed = /* @__PURE__ */ new Date();
-        if (stats.examples.length < MAX_EXAMPLE_PATHS && !stats.examples.includes(examplePath)) {
-          stats.examples.push(examplePath);
-        }
-        this.usageMap.set(context5, stats);
-      }
-      /**
-       * Phase 0: Traces single-root path resolution for migration planning
-       * Phase 1+: Will resolve path against multiple workspace roots
-       *
-       * @param cwdOrRoots - Current working directory (Phase 0) or array of workspace roots (Phase 1+)
-       * @param relativePath - The relative path to resolve
-       * @param context - Component/handler name for tracking usage
-       * @returns Absolute path (Phase 0) or object with path and root (Phase 1+)
-       */
-      resolveWorkspacePath(cwdOrRoots, relativePath, context5) {
-        if (typeof cwdOrRoots === "string") {
-          return this.resolveSingleRootPath(cwdOrRoots, relativePath, context5);
-        }
-        return this.resolveMultiRootPath(cwdOrRoots, relativePath);
-      }
-      /**
-       * Resolves a path against a single workspace root (Phase 0)
-       *
-       * @param cwd - Current working directory
-       * @param relativePath - The relative path to resolve
-       * @param context - Component/handler name for tracking usage
-       * @returns Absolute path
-       */
-      resolveSingleRootPath(cwd, relativePath, context5) {
-        if (context5) {
-          this.trackUsage(context5, relativePath);
-          if (this.traceEnabled) {
-            Logger.debug(`[MULTI-ROOT-TRACE] ${context5}: resolving "${relativePath}" against "${cwd}"`);
-          }
-        }
-        return path7.resolve(cwd, relativePath);
-      }
-      /**
-       * Resolves a path against multiple workspace roots (Phase 1+)
-       *
-       * @param workspaceRoots - Array of workspace roots
-       * @param relativePath - The relative path to resolve
-       * @returns Object with absolute path and matching root
-       */
-      resolveMultiRootPath(workspaceRoots, relativePath) {
-        if (path7.isAbsolute(relativePath)) {
-          return this.resolveAbsolutePath(workspaceRoots, relativePath);
-        }
-        return this.resolveRelativePath(workspaceRoots, relativePath);
-      }
-      /**
-       * Resolves an absolute path against workspace roots
-       *
-       * @param workspaceRoots - Array of workspace roots
-       * @param absolutePath - The absolute path to resolve
-       * @returns Object with absolute path and matching root
-       */
-      resolveAbsolutePath(workspaceRoots, absolutePath) {
-        const matchingRoot = workspaceRoots.find((root3) => absolutePath.startsWith(root3.path));
-        return {
-          absolutePath,
-          root: matchingRoot || workspaceRoots[0]
-          // fallback to primary
-        };
-      }
-      /**
-       * Resolves a relative path against workspace roots
-       *
-       * @param workspaceRoots - Array of workspace roots
-       * @param relativePath - The relative path to resolve
-       * @returns Object with absolute path and matching root
-       */
-      resolveRelativePath(workspaceRoots, relativePath) {
-        const candidateRoots = [];
-        for (const root3 of workspaceRoots) {
-          candidateRoots.push(root3);
-        }
-        return this.selectBestRoot(workspaceRoots, candidateRoots, relativePath);
-      }
-      /**
-       * Selects the best root from candidate roots using disambiguation logic
-       *
-       * @param workspaceRoots - All available workspace roots
-       * @param candidateRoots - Candidate roots that could contain the path
-       * @param relativePath - The relative path being resolved
-       * @returns Object with absolute path and selected root
-       */
-      selectBestRoot(workspaceRoots, candidateRoots, relativePath) {
-        if (candidateRoots.length === 0) {
-          return {
-            absolutePath: path7.resolve(workspaceRoots[0].path, relativePath),
-            root: workspaceRoots[0]
-          };
-        }
-        if (candidateRoots.length === 1) {
-          return {
-            absolutePath: path7.resolve(candidateRoots[0].path, relativePath),
-            root: candidateRoots[0]
-          };
-        }
-        const primaryRoot = workspaceRoots[0];
-        const selectedRoot = candidateRoots.find((r8) => r8.path === primaryRoot.path) || candidateRoots[0];
-        return {
-          absolutePath: path7.resolve(selectedRoot.path, relativePath),
-          root: selectedRoot
-        };
-      }
-      /**
-       * Get migration report showing all single-root usage patterns
-       * Currently this function is mainly called by the vscode debugger
-       */
-      getMigrationReport() {
-        const reporter = new MigrationReporter();
-        return reporter.generateReport(this.usageMap, this.traceEnabled);
-      }
-      /**
-       * Get raw usage statistics for external analysis
-       * @returns Map of component names to their usage statistics
-       */
-      getUsageStats() {
-        return new Map(this.usageMap);
-      }
-      /**
-       * Clear usage statistics (useful for testing)
-       */
-      clearUsageStats() {
-        this.usageMap.clear();
-      }
-      /**
-       * Export usage data as JSON for analysis
-       */
-      exportUsageData() {
-        return Object.fromEntries(this.usageMap);
-      }
-      /**
-       * Phase 0: Instance method for getting basename with tracking
-       * Phase 1+: Will handle basename for multi-workspace paths
-       *
-       * @param filePath - The file path to get basename from
-       * @param context - Component/handler name for tracking usage
-       * @returns The basename of the path
-       */
-      getBasename(filePath, context5) {
-        if (!context5?.length) {
-          return path7.basename(filePath);
-        }
-        this.trackUsage(context5, filePath);
-        const result2 = path7.basename(filePath);
-        if (this.traceEnabled) {
-          Logger.debug(`[MULTI-ROOT-TRACE] ${context5}: getting basename for "${filePath}"`);
-        }
-        return result2;
-      }
-    };
-    workspaceResolver = new WorkspaceResolver();
-  }
-});
-
-// src/core/workspace/WorkspacePathAdapter.ts
-var path8, WorkspacePathAdapter;
-var init_WorkspacePathAdapter = __esm({
-  "src/core/workspace/WorkspacePathAdapter.ts"() {
-    path8 = __toESM(require("path"));
-    init_Logger();
-    init_WorkspaceResolver();
-    WorkspacePathAdapter = class {
-      constructor(config16) {
-        this.config = config16;
-      }
-      /**
-       * Resolves a path using either single-root or multi-root logic
-       *
-       * @param relativePath - The path to resolve (can be relative or absolute)
-       * @param workspaceHint - Optional hint for which workspace to use (name or path)
-       * @returns The resolved absolute path
-       */
-      resolvePath(relativePath, workspaceHint) {
-        if (!this.config.isMultiRootEnabled || !this.config.workspaceManager) {
-          return resolveWorkspacePath(this.config.cwd, relativePath, "WorkspacePathAdapter");
-        }
-        const manager = this.config.workspaceManager;
-        if (path8.isAbsolute(relativePath)) {
-          const root3 = manager.resolvePathToRoot(relativePath);
-          if (!root3) {
-            Logger.warn(`[WorkspacePathAdapter] Absolute path ${relativePath} doesn't belong to any workspace`);
-          }
-          return relativePath;
-        }
-        if (workspaceHint) {
-          let root3 = manager.getRootByName(workspaceHint);
-          if (!root3) {
-            const roots = manager.getRoots();
-            root3 = roots.find((r8) => r8.path === workspaceHint || r8.path.includes(workspaceHint));
-          }
-          if (root3) {
-            if (!relativePath) {
-              return root3.path;
-            }
-            return path8.join(root3.path, relativePath);
-          }
-          Logger.warn(`[WorkspacePathAdapter] Workspace hint '${workspaceHint}' not found, using primary workspace`);
-        }
-        const primaryRoot = manager.getPrimaryRoot();
-        if (primaryRoot) {
-          if (!relativePath) {
-            return primaryRoot.path;
-          }
-          return path8.join(primaryRoot.path, relativePath);
-        }
-        Logger.warn(`[WorkspacePathAdapter] No workspace roots found, falling back to cwd`);
-        return resolveWorkspacePath(this.config.cwd, relativePath, "WorkspacePathAdapter-fallback");
-      }
-      /**
-       * Gets all possible paths for a relative path across all workspaces
-       * Useful for search operations or when checking if a file exists in any workspace
-       *
-       * @param relativePath - The relative path to resolve
-       * @returns Array of absolute paths, one for each workspace
-       */
-      getAllPossiblePaths(relativePath) {
-        if (!this.config.isMultiRootEnabled || !this.config.workspaceManager) {
-          return [resolveWorkspacePath(this.config.cwd, relativePath, "WorkspacePathAdapter-getAllPaths")];
-        }
-        const manager = this.config.workspaceManager;
-        return manager.getRoots().map((root3) => path8.join(root3.path, relativePath));
-      }
-      /**
-       * Determines which workspace a given absolute path belongs to
-       *
-       * @param absolutePath - The absolute path to check
-       * @returns The workspace root that contains this path, or undefined if not in any workspace
-       */
-      getWorkspaceForPath(absolutePath) {
-        if (!this.config.isMultiRootEnabled || !this.config.workspaceManager) {
-          if (absolutePath.startsWith(this.config.cwd)) {
-            return {
-              name: path8.basename(this.config.cwd),
-              path: this.config.cwd
-            };
-          }
-          return void 0;
-        }
-        const manager = this.config.workspaceManager;
-        const root3 = manager.resolvePathToRoot(absolutePath);
-        if (root3) {
-          return {
-            name: root3.name || path8.basename(root3.path),
-            path: root3.path
-          };
-        }
-        return void 0;
-      }
-      /**
-       * Gets the relative path from the appropriate workspace root
-       *
-       * @param absolutePath - The absolute path to make relative
-       * @returns The relative path from its workspace root, or the original path if not in a workspace
-       */
-      getRelativePath(absolutePath) {
-        if (!this.config.isMultiRootEnabled || !this.config.workspaceManager) {
-          if (absolutePath.startsWith(this.config.cwd)) {
-            return path8.relative(this.config.cwd, absolutePath);
-          }
-          return absolutePath;
-        }
-        const manager = this.config.workspaceManager;
-        const relativePath = manager.getRelativePathFromRoot(absolutePath);
-        return relativePath || absolutePath;
-      }
-      /**
-       * Checks if multi-root mode is enabled
-       *
-       * @returns True if multi-root mode is enabled and configured
-       */
-      isMultiRootEnabled() {
-        return !!(this.config.isMultiRootEnabled && this.config.workspaceManager);
-      }
-      /**
-       * Gets all workspace roots
-       *
-       * @returns Array of workspace root information
-       */
-      getWorkspaceRoots() {
-        if (!this.config.isMultiRootEnabled || !this.config.workspaceManager) {
-          return [
-            {
-              name: path8.basename(this.config.cwd),
-              path: this.config.cwd
-            }
-          ];
-        }
-        const manager = this.config.workspaceManager;
-        return manager.getRoots().map((root3) => ({
-          name: root3.name || path8.basename(root3.path),
-          path: root3.path
-        }));
-      }
-      /**
-       * Gets the primary workspace root
-       *
-       * @returns The primary workspace root information
-       */
-      getPrimaryWorkspace() {
-        if (!this.config.isMultiRootEnabled || !this.config.workspaceManager) {
-          return {
-            name: path8.basename(this.config.cwd),
-            path: this.config.cwd
-          };
-        }
-        const manager = this.config.workspaceManager;
-        const primaryRoot = manager.getPrimaryRoot();
-        if (primaryRoot) {
-          return {
-            name: primaryRoot.name || path8.basename(primaryRoot.path),
-            path: primaryRoot.path
-          };
-        }
-        return {
-          name: path8.basename(this.config.cwd),
-          path: this.config.cwd
-        };
-      }
-    };
-  }
-});
-
-// src/shared/multi-root/types.ts
-var init_types2 = __esm({
-  "src/shared/multi-root/types.ts"() {
-  }
-});
-
-// src/utils/git.ts
-async function checkGitRepo(cwd) {
-  try {
-    await execAsync("git rev-parse --git-dir", { cwd });
-    return true;
-  } catch (_error) {
-    return false;
-  }
-}
-async function checkGitInstalled() {
-  try {
-    await execAsync("git --version");
-    return true;
-  } catch (_error) {
-    return false;
-  }
-}
-async function checkGitRepoHasCommits(cwd) {
-  try {
-    await execAsync("git rev-parse HEAD", { cwd });
-    return true;
-  } catch (_error) {
-    return false;
-  }
-}
-async function getCommitInfo(hash3, cwd) {
-  try {
-    const isInstalled = await checkGitInstalled();
-    if (!isInstalled) {
-      return "Git is not installed";
-    }
-    const isRepo = await checkGitRepo(cwd);
-    if (!isRepo) {
-      return "Not a git repository";
-    }
-    if (!await checkGitRepoHasCommits(cwd)) {
-      return "Repository has no commits yet";
-    }
-    const { stdout: info2 } = await execAsync(`git show --format="%H%n%h%n%s%n%an%n%ad%n%b" --no-patch ${hash3}`, {
-      cwd
-    });
-    const [fullHash, shortHash, subject, author, date8, body2] = info2.trim().split("\n");
-    const { stdout: stats } = await execAsync(`git show --stat --format="" ${hash3}`, { cwd });
-    const { stdout: diff2 } = await execAsync(`git show --format="" ${hash3}`, { cwd });
-    const summary = [
-      `Commit: ${shortHash} (${fullHash})`,
-      `Author: ${author}`,
-      `Date: ${date8}`,
-      `
-Message: ${subject}`,
-      body2 ? `
-Description:
-${body2}` : "",
-      "\nFiles Changed:",
-      stats.trim(),
-      "\nFull Changes:"
-    ].join("\n");
-    const output = summary + "\n\n" + diff2.trim();
-    return truncateOutput(output);
-  } catch (error4) {
-    Logger.error("Error getting commit info:", error4);
-    return `Failed to get commit info: ${error4 instanceof Error ? error4.message : String(error4)}`;
-  }
-}
-async function getWorkingState(cwd) {
-  try {
-    const isInstalled = await checkGitInstalled();
-    if (!isInstalled) {
-      return "Git is not installed";
-    }
-    const isRepo = await checkGitRepo(cwd);
-    if (!isRepo) {
-      return "Not a git repository";
-    }
-    const { stdout: status } = await execAsync("git status --short", { cwd });
-    if (!status.trim()) {
-      return "No changes in working directory";
-    }
-    let diff2 = "";
-    if (await checkGitRepoHasCommits(cwd)) {
-      const { stdout: diffOutput } = await execAsync("git diff HEAD", { cwd });
-      diff2 = diffOutput;
-    } else {
-      return `Working directory changes (new repository):
-
-${status}`;
-    }
-    const output = `Working directory changes:
-
-${status}
-
-${diff2}`.trim();
-    return truncateOutput(output);
-  } catch (error4) {
-    Logger.error("Error getting working state:", error4);
-    return `Failed to get working state: ${error4 instanceof Error ? error4.message : String(error4)}`;
-  }
-}
-async function getGitRemoteUrls(cwd) {
-  try {
-    const isInstalled = await checkGitInstalled();
-    if (!isInstalled) {
-      return [];
-    }
-    const isRepo = await checkGitRepo(cwd);
-    if (!isRepo) {
-      return [];
-    }
-    const { stdout } = await execAsync("git remote -v", { cwd });
-    if (!stdout.trim()) {
-      return [];
-    }
-    const remotes = stdout.trim().split("\n").filter((line) => line.includes("(fetch)")).map((line) => {
-      const match = line.match(/^(\S+)\s+(\S+)\s+\(fetch\)$/);
-      return match ? { name: match[1], url: match[2] } : null;
-    }).filter((remote) => remote !== null);
-    return remotes.map((remote) => `${remote.name}: ${remote.url}`);
-  } catch (error4) {
-    Logger.error("Error getting git remotes:", error4);
-    return [];
-  }
-}
-async function getLatestGitCommitHash(cwd) {
-  try {
-    const isInstalled = await checkGitInstalled();
-    if (!isInstalled) {
-      return null;
-    }
-    const isRepo = await checkGitRepo(cwd);
-    if (!isRepo) {
-      return null;
-    }
-    const { stdout } = await execAsync("git rev-parse HEAD", { cwd });
-    return stdout.trim() || null;
-  } catch (error4) {
-    Logger.error("Error getting latest git commit hash:", error4);
-    return null;
-  }
-}
-function truncateOutput(content) {
-  if (!GIT_OUTPUT_LINE_LIMIT) {
-    return content;
-  }
-  const lines = content.split("\n");
-  if (lines.length <= GIT_OUTPUT_LINE_LIMIT) {
-    return content;
-  }
-  const beforeLimit = Math.floor(GIT_OUTPUT_LINE_LIMIT * 0.2);
-  const afterLimit = GIT_OUTPUT_LINE_LIMIT - beforeLimit;
-  return [
-    ...lines.slice(0, beforeLimit),
-    `
-[...${lines.length - GIT_OUTPUT_LINE_LIMIT} lines omitted...]
-`,
-    ...lines.slice(-afterLimit)
-  ].join("\n");
-}
-async function isGitRepository(dirPath) {
-  return await checkGitRepo(dirPath);
-}
-var import_child_process, import_util4, execAsync, GIT_OUTPUT_LINE_LIMIT;
-var init_git = __esm({
-  "src/utils/git.ts"() {
-    import_child_process = require("child_process");
-    import_util4 = require("util");
-    init_Logger();
-    execAsync = (0, import_util4.promisify)(import_child_process.exec);
-    GIT_OUTPUT_LINE_LIMIT = 500;
-  }
-});
-
-// src/core/workspace/WorkspaceRootManager.ts
-var path9, WorkspaceRootManager;
-var init_WorkspaceRootManager = __esm({
-  "src/core/workspace/WorkspaceRootManager.ts"() {
-    init_types2();
-    init_execa();
-    path9 = __toESM(require("path"));
-    init_git();
-    WorkspaceRootManager = class _WorkspaceRootManager {
-      constructor(roots = [], primaryIndex = 0) {
-        this.roots = [];
-        this.primaryIndex = 0;
-        this.roots = roots;
-        this.primaryIndex = Math.min(primaryIndex, Math.max(0, roots.length - 1));
-      }
-      /**
-       * Initialize from a single cwd for backward compatibility
-       */
-      static async fromLegacyCwd(cwd) {
-        const vcs = await _WorkspaceRootManager.detectVcs(cwd);
-        const gitHash = vcs === "git" /* Git */ ? await getLatestGitCommitHash(cwd) : null;
-        const commitHash = gitHash === null ? void 0 : gitHash;
-        const root3 = {
-          path: cwd,
-          name: path9.basename(cwd),
-          vcs,
-          commitHash
-        };
-        return new _WorkspaceRootManager([root3], 0);
-      }
-      /**
-       * Detect version control system for a directory
-       */
-      static async detectVcs(dirPath) {
-        try {
-          await execa("git", ["rev-parse", "--git-dir"], { cwd: dirPath });
-          return "git" /* Git */;
-        } catch {
-        }
-        try {
-          await execa("hg", ["root"], { cwd: dirPath });
-          return "mercurial" /* Mercurial */;
-        } catch {
-        }
-        return "none" /* None */;
-      }
-      /**
-       * Get all workspace roots
-       */
-      getRoots() {
-        return [...this.roots];
-      }
-      /**
-       * Get the primary workspace root
-       */
-      getPrimaryRoot() {
-        return this.roots[this.primaryIndex];
-      }
-      /**
-       * Get the primary workspace root index
-       */
-      getPrimaryIndex() {
-        return this.primaryIndex;
-      }
-      /**
-       * Set the primary workspace root by index
-       */
-      setPrimaryIndex(index3) {
-        if (index3 >= 0 && index3 < this.roots.length) {
-          this.primaryIndex = index3;
-        }
-      }
-      /**
-       * Find the workspace root that contains the given absolute path
-       */
-      resolvePathToRoot(absolutePath) {
-        const sortedRoots = [...this.roots].sort((a8, b7) => b7.path.length - a8.path.length);
-        for (const root3 of sortedRoots) {
-          if (absolutePath.startsWith(root3.path)) {
-            return root3;
-          }
-        }
-        return void 0;
-      }
-      /**
-       * Find workspace root by name
-       */
-      getRootByName(name5) {
-        return this.roots.find((r8) => r8.name === name5);
-      }
-      /**
-       * Get workspace root by index
-       */
-      getRootByIndex(index3) {
-        return this.roots[index3];
-      }
-      /**
-       * Check if a path is within any workspace root
-       */
-      isPathInWorkspace(absolutePath) {
-        return this.resolvePathToRoot(absolutePath) !== void 0;
-      }
-      /**
-       * Get relative path from workspace root
-       */
-      getRelativePathFromRoot(absolutePath, root3) {
-        const targetRoot = root3 || this.resolvePathToRoot(absolutePath);
-        if (!targetRoot) {
-          return void 0;
-        }
-        return path9.relative(targetRoot.path, absolutePath);
-      }
-      /**
-       * Create workspace context for tool execution
-       */
-      createContext(currentRoot) {
-        return {
-          workspaceRoots: this.getRoots(),
-          primaryRoot: this.getPrimaryRoot(),
-          currentRoot: currentRoot || this.getPrimaryRoot()
-        };
-      }
-      /**
-       * Serialize for storage
-       */
-      toJSON() {
-        return {
-          roots: this.roots,
-          primaryIndex: this.primaryIndex
-        };
-      }
-      /**
-       * Deserialize from storage
-       */
-      static fromJSON(data3) {
-        return new _WorkspaceRootManager(data3.roots, data3.primaryIndex);
-      }
-      /**
-       * Get a summary string for display
-       */
-      getSummary() {
-        if (this.roots.length === 0) {
-          return "No workspace roots configured";
-        }
-        if (this.roots.length === 1) {
-          return `Single workspace: ${this.roots[0].name || this.roots[0].path}`;
-        }
-        const primary = this.getPrimaryRoot();
-        return `Multi-workspace (${this.roots.length} roots)
-Primary: ${primary?.name || primary?.path}
-Additional: ${this.roots.filter((_5, i10) => i10 !== this.primaryIndex).map((r8) => r8.name || path9.basename(r8.path)).join(", ")}`;
-      }
-      /**
-       * Check if this is a single-root workspace (for backward compatibility)
-       */
-      isSingleRoot() {
-        return this.roots.length === 1;
-      }
-      /**
-       * Get the single root if this is a single-root workspace
-       * Throws if multiple roots exist
-       */
-      getSingleRoot() {
-        if (this.roots.length !== 1) {
-          throw new Error(`Expected single root, but found ${this.roots.length} roots`);
-        }
-        return this.roots[0];
-      }
-      /**
-       * Update commit hashes for all Git repositories
-       */
-      async updateCommitHashes() {
-        for (const root3 of this.roots) {
-          if (root3.vcs === "git" /* Git */) {
-            const gitHash = await getLatestGitCommitHash(root3.path);
-            root3.commitHash = gitHash === null ? void 0 : gitHash;
-          }
-        }
-      }
-      /**
-       * Build workspaces JSON structure for environment details
-       */
-      async buildWorkspacesJson() {
-        const workspaces = {};
-        for (const root3 of this.roots) {
-          const hint = root3.name || path9.basename(root3.path);
-          const gitRemotes = await getGitRemoteUrls(root3.path);
-          const gitCommitHash = await getLatestGitCommitHash(root3.path);
-          workspaces[root3.path] = {
-            hint,
-            ...gitRemotes.length > 0 && { associatedRemoteUrls: gitRemotes },
-            ...gitCommitHash && { latestGitCommitHash: gitCommitHash }
-          };
-        }
-        if (Object.keys(workspaces).length === 0) {
-          return null;
-        }
-        return JSON.stringify({ workspaces }, null, 2);
-      }
-    };
-  }
-});
-
-// src/core/workspace/index.ts
-var init_workspace = __esm({
-  "src/core/workspace/index.ts"() {
-    init_parseWorkspaceInlinePath();
-    init_WorkspacePathAdapter();
-    init_WorkspaceResolver();
-    init_WorkspaceRootManager();
-  }
-});
-
 // src/utils/fs.ts
 async function createDirectoriesForFile(filePath) {
   const newDirectories = [];
-  const normalizedFilePath = path10.normalize(filePath);
-  const directoryPath = path10.dirname(normalizedFilePath);
+  const normalizedFilePath = path11.normalize(filePath);
+  const directoryPath = path11.dirname(normalizedFilePath);
   let currentPath = directoryPath;
   const dirsToCreate = [];
   while (!await fileExistsAtPath(currentPath)) {
     dirsToCreate.push(currentPath);
-    currentPath = path10.dirname(currentPath);
+    currentPath = path11.dirname(currentPath);
   }
   for (let i10 = dirsToCreate.length - 1; i10 >= 0; i10--) {
     await import_promises16.default.mkdir(dirsToCreate[i10]);
@@ -25384,12 +25486,12 @@ async function getBinaryLocation(name5) {
   }
   return location;
 }
-var import_promises16, path10, IS_WINDOWS, OS_GENERATED_FILES, readDirectory;
+var import_promises16, path11, IS_WINDOWS, OS_GENERATED_FILES, readDirectory;
 var init_fs = __esm({
   "src/utils/fs.ts"() {
     init_workspace();
     import_promises16 = __toESM(require("fs/promises"));
-    path10 = __toESM(require("path"));
+    path11 = __toESM(require("path"));
     init_host_provider_standalone();
     IS_WINDOWS = /^win/.test(process.platform);
     OS_GENERATED_FILES = [
@@ -25417,7 +25519,7 @@ var init_fs = __esm({
               return true;
             }
             for (const excludedPathList of excludedPaths) {
-              const pathToSearchFor = path10.sep + excludedPathList.join(path10.sep) + path10.sep;
+              const pathToSearchFor = path11.sep + excludedPathList.join(path11.sep) + path11.sep;
               if (filePath.includes(pathToSearchFor)) {
                 return false;
               }
@@ -29886,12 +29988,12 @@ var init_config_types = __esm({
 });
 
 // src/config.ts
-var fs4, os2, path11, ClineConfigurationError, _ClineEndpoint, ClineEndpoint, ClineEnv;
+var fs4, os3, path12, ClineConfigurationError, _ClineEndpoint, ClineEndpoint, ClineEnv;
 var init_config = __esm({
   "src/config.ts"() {
     fs4 = __toESM(require("fs/promises"));
-    os2 = __toESM(require("os"));
-    path11 = __toESM(require("path"));
+    os3 = __toESM(require("os"));
+    path12 = __toESM(require("path"));
     init_config_types();
     init_Logger();
     ClineConfigurationError = class extends Error {
@@ -29982,14 +30084,14 @@ var init_config = __esm({
        * Located at ~/.cline/endpoints.json
        */
       static getEndpointsFilePath() {
-        return path11.join(os2.homedir(), ".cline", "endpoints.json");
+        return path12.join(os3.homedir(), ".cline", "endpoints.json");
       }
       /**
        * Returns the path to the bundled endpoints.json configuration file.
        * Located in the extension installation directory.
        */
       static getBundledEndpointsFilePath() {
-        return path11.join(_ClineEndpoint._extensionFsPath, "endpoints.json");
+        return path12.join(_ClineEndpoint._extensionFsPath, "endpoints.json");
       }
       /**
        * Loads and validates the endpoints.json file.
@@ -31988,8 +32090,8 @@ var init_resource = __esm({
 function encodeURIPath(str3) {
   return str3.replace(/[^A-Za-z0-9\-._~!$&'()*+,;=:@]+/g, encodeURIComponent);
 }
-var EMPTY, createPathTagFunction, path12;
-var init_path = __esm({
+var EMPTY, createPathTagFunction, path13;
+var init_path2 = __esm({
   "node_modules/openai/internal/utils/path.mjs"() {
     init_error2();
     EMPTY = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.create(null));
@@ -32041,7 +32143,7 @@ ${underline2}`);
       }
       return path78;
     };
-    path12 = /* @__PURE__ */ createPathTagFunction(encodeURIPath);
+    path13 = /* @__PURE__ */ createPathTagFunction(encodeURIPath);
   }
 });
 
@@ -32051,7 +32153,7 @@ var init_messages = __esm({
   "node_modules/openai/resources/chat/completions/messages.mjs"() {
     init_resource();
     init_pagination();
-    init_path();
+    init_path2();
     Messages = class extends APIResource {
       /**
        * Get the messages in a stored chat completion. Only Chat Completions that have
@@ -32068,7 +32170,7 @@ var init_messages = __esm({
        * ```
        */
       list(completionID, query = {}, options) {
-        return this._client.getAPIList(path12`/chat/completions/${completionID}/messages`, CursorPage, { query, ...options });
+        return this._client.getAPIList(path13`/chat/completions/${completionID}/messages`, CursorPage, { query, ...options });
       }
     };
   }
@@ -33435,7 +33537,7 @@ var init_completions = __esm({
     init_messages();
     init_messages();
     init_pagination();
-    init_path();
+    init_path2();
     init_ChatCompletionRunner();
     init_ChatCompletionStreamingRunner();
     init_ChatCompletionStream();
@@ -33463,7 +33565,7 @@ var init_completions = __esm({
        * ```
        */
       retrieve(completionID, options) {
-        return this._client.get(path12`/chat/completions/${completionID}`, options);
+        return this._client.get(path13`/chat/completions/${completionID}`, options);
       }
       /**
        * Modify a stored chat completion. Only Chat Completions that have been created
@@ -33479,7 +33581,7 @@ var init_completions = __esm({
        * ```
        */
       update(completionID, body2, options) {
-        return this._client.post(path12`/chat/completions/${completionID}`, { body: body2, ...options });
+        return this._client.post(path13`/chat/completions/${completionID}`, { body: body2, ...options });
       }
       /**
        * List stored Chat Completions. Only Chat Completions that have been stored with
@@ -33507,7 +33609,7 @@ var init_completions = __esm({
        * ```
        */
       delete(completionID, options) {
-        return this._client.delete(path12`/chat/completions/${completionID}`, options);
+        return this._client.delete(path13`/chat/completions/${completionID}`, options);
       }
       parse(body2, options) {
         validateInputTools(body2.tools);
@@ -33743,7 +33845,7 @@ var init_batches = __esm({
   "node_modules/openai/resources/batches.mjs"() {
     init_resource();
     init_pagination();
-    init_path();
+    init_path2();
     Batches = class extends APIResource {
       /**
        * Creates and executes a batch from an uploaded file of requests
@@ -33755,7 +33857,7 @@ var init_batches = __esm({
        * Retrieves a batch.
        */
       retrieve(batchID, options) {
-        return this._client.get(path12`/batches/${batchID}`, options);
+        return this._client.get(path13`/batches/${batchID}`, options);
       }
       /**
        * List your organization's batches.
@@ -33769,7 +33871,7 @@ var init_batches = __esm({
        * (if any) available in the output file.
        */
       cancel(batchID, options) {
-        return this._client.post(path12`/batches/${batchID}/cancel`, options);
+        return this._client.post(path13`/batches/${batchID}/cancel`, options);
       }
     };
   }
@@ -33782,7 +33884,7 @@ var init_assistants = __esm({
     init_resource();
     init_pagination();
     init_headers();
-    init_path();
+    init_path2();
     Assistants = class extends APIResource {
       /**
        * Create an assistant with a model and instructions.
@@ -33802,7 +33904,7 @@ var init_assistants = __esm({
        * @deprecated
        */
       retrieve(assistantID, options) {
-        return this._client.get(path12`/assistants/${assistantID}`, {
+        return this._client.get(path13`/assistants/${assistantID}`, {
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
         });
@@ -33813,7 +33915,7 @@ var init_assistants = __esm({
        * @deprecated
        */
       update(assistantID, body2, options) {
-        return this._client.post(path12`/assistants/${assistantID}`, {
+        return this._client.post(path13`/assistants/${assistantID}`, {
           body: body2,
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
@@ -33837,7 +33939,7 @@ var init_assistants = __esm({
        * @deprecated
        */
       delete(assistantID, options) {
-        return this._client.delete(path12`/assistants/${assistantID}`, {
+        return this._client.delete(path13`/assistants/${assistantID}`, {
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
         });
@@ -33939,7 +34041,7 @@ var init_sessions2 = __esm({
   "node_modules/openai/resources/beta/chatkit/sessions.mjs"() {
     init_resource();
     init_headers();
-    init_path();
+    init_path2();
     Sessions2 = class extends APIResource {
       /**
        * Create a ChatKit session
@@ -33970,7 +34072,7 @@ var init_sessions2 = __esm({
        * ```
        */
       cancel(sessionID, options) {
-        return this._client.post(path12`/chatkit/sessions/${sessionID}/cancel`, {
+        return this._client.post(path13`/chatkit/sessions/${sessionID}/cancel`, {
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "chatkit_beta=v1" }, options?.headers])
         });
@@ -33986,7 +34088,7 @@ var init_threads = __esm({
     init_resource();
     init_pagination();
     init_headers();
-    init_path();
+    init_path2();
     Threads = class extends APIResource {
       /**
        * Retrieve a ChatKit thread
@@ -33998,7 +34100,7 @@ var init_threads = __esm({
        * ```
        */
       retrieve(threadID, options) {
-        return this._client.get(path12`/chatkit/threads/${threadID}`, {
+        return this._client.get(path13`/chatkit/threads/${threadID}`, {
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "chatkit_beta=v1" }, options?.headers])
         });
@@ -34032,7 +34134,7 @@ var init_threads = __esm({
        * ```
        */
       delete(threadID, options) {
-        return this._client.delete(path12`/chatkit/threads/${threadID}`, {
+        return this._client.delete(path13`/chatkit/threads/${threadID}`, {
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "chatkit_beta=v1" }, options?.headers])
         });
@@ -34051,7 +34153,7 @@ var init_threads = __esm({
        * ```
        */
       listItems(threadID, query = {}, options) {
-        return this._client.getAPIList(path12`/chatkit/threads/${threadID}/items`, ConversationCursorPage, { query, ...options, headers: buildHeaders([{ "OpenAI-Beta": "chatkit_beta=v1" }, options?.headers]) });
+        return this._client.getAPIList(path13`/chatkit/threads/${threadID}/items`, ConversationCursorPage, { query, ...options, headers: buildHeaders([{ "OpenAI-Beta": "chatkit_beta=v1" }, options?.headers]) });
       }
     };
   }
@@ -34085,7 +34187,7 @@ var init_messages2 = __esm({
     init_resource();
     init_pagination();
     init_headers();
-    init_path();
+    init_path2();
     Messages2 = class extends APIResource {
       /**
        * Create a message.
@@ -34093,7 +34195,7 @@ var init_messages2 = __esm({
        * @deprecated The Assistants API is deprecated in favor of the Responses API
        */
       create(threadID, body2, options) {
-        return this._client.post(path12`/threads/${threadID}/messages`, {
+        return this._client.post(path13`/threads/${threadID}/messages`, {
           body: body2,
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
@@ -34106,7 +34208,7 @@ var init_messages2 = __esm({
        */
       retrieve(messageID, params, options) {
         const { thread_id } = params;
-        return this._client.get(path12`/threads/${thread_id}/messages/${messageID}`, {
+        return this._client.get(path13`/threads/${thread_id}/messages/${messageID}`, {
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
         });
@@ -34118,7 +34220,7 @@ var init_messages2 = __esm({
        */
       update(messageID, params, options) {
         const { thread_id, ...body2 } = params;
-        return this._client.post(path12`/threads/${thread_id}/messages/${messageID}`, {
+        return this._client.post(path13`/threads/${thread_id}/messages/${messageID}`, {
           body: body2,
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
@@ -34130,7 +34232,7 @@ var init_messages2 = __esm({
        * @deprecated The Assistants API is deprecated in favor of the Responses API
        */
       list(threadID, query = {}, options) {
-        return this._client.getAPIList(path12`/threads/${threadID}/messages`, CursorPage, {
+        return this._client.getAPIList(path13`/threads/${threadID}/messages`, CursorPage, {
           query,
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
@@ -34143,7 +34245,7 @@ var init_messages2 = __esm({
        */
       delete(messageID, params, options) {
         const { thread_id } = params;
-        return this._client.delete(path12`/threads/${thread_id}/messages/${messageID}`, {
+        return this._client.delete(path13`/threads/${thread_id}/messages/${messageID}`, {
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
         });
@@ -34159,7 +34261,7 @@ var init_steps = __esm({
     init_resource();
     init_pagination();
     init_headers();
-    init_path();
+    init_path2();
     Steps = class extends APIResource {
       /**
        * Retrieves a run step.
@@ -34168,7 +34270,7 @@ var init_steps = __esm({
        */
       retrieve(stepID, params, options) {
         const { thread_id, run_id, ...query } = params;
-        return this._client.get(path12`/threads/${thread_id}/runs/${run_id}/steps/${stepID}`, {
+        return this._client.get(path13`/threads/${thread_id}/runs/${run_id}/steps/${stepID}`, {
           query,
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
@@ -34181,7 +34283,7 @@ var init_steps = __esm({
        */
       list(runID, params, options) {
         const { thread_id, ...query } = params;
-        return this._client.getAPIList(path12`/threads/${thread_id}/runs/${runID}/steps`, CursorPage, {
+        return this._client.getAPIList(path13`/threads/${thread_id}/runs/${runID}/steps`, CursorPage, {
           query,
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
@@ -34779,7 +34881,7 @@ var init_runs = __esm({
     init_headers();
     init_AssistantStream();
     init_sleep();
-    init_path();
+    init_path2();
     Runs = class extends APIResource {
       constructor() {
         super(...arguments);
@@ -34787,7 +34889,7 @@ var init_runs = __esm({
       }
       create(threadID, params, options) {
         const { include, ...body2 } = params;
-        return this._client.post(path12`/threads/${threadID}/runs`, {
+        return this._client.post(path13`/threads/${threadID}/runs`, {
           query: { include },
           body: body2,
           ...options,
@@ -34802,7 +34904,7 @@ var init_runs = __esm({
        */
       retrieve(runID, params, options) {
         const { thread_id } = params;
-        return this._client.get(path12`/threads/${thread_id}/runs/${runID}`, {
+        return this._client.get(path13`/threads/${thread_id}/runs/${runID}`, {
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
         });
@@ -34814,7 +34916,7 @@ var init_runs = __esm({
        */
       update(runID, params, options) {
         const { thread_id, ...body2 } = params;
-        return this._client.post(path12`/threads/${thread_id}/runs/${runID}`, {
+        return this._client.post(path13`/threads/${thread_id}/runs/${runID}`, {
           body: body2,
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
@@ -34826,7 +34928,7 @@ var init_runs = __esm({
        * @deprecated The Assistants API is deprecated in favor of the Responses API
        */
       list(threadID, query = {}, options) {
-        return this._client.getAPIList(path12`/threads/${threadID}/runs`, CursorPage, {
+        return this._client.getAPIList(path13`/threads/${threadID}/runs`, CursorPage, {
           query,
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
@@ -34839,7 +34941,7 @@ var init_runs = __esm({
        */
       cancel(runID, params, options) {
         const { thread_id } = params;
-        return this._client.post(path12`/threads/${thread_id}/runs/${runID}/cancel`, {
+        return this._client.post(path13`/threads/${thread_id}/runs/${runID}/cancel`, {
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
         });
@@ -34917,7 +35019,7 @@ var init_runs = __esm({
       }
       submitToolOutputs(runID, params, options) {
         const { thread_id, ...body2 } = params;
-        return this._client.post(path12`/threads/${thread_id}/runs/${runID}/submit_tool_outputs`, {
+        return this._client.post(path13`/threads/${thread_id}/runs/${runID}/submit_tool_outputs`, {
           body: body2,
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers]),
@@ -34957,7 +35059,7 @@ var init_threads2 = __esm({
     init_runs();
     init_headers();
     init_AssistantStream();
-    init_path();
+    init_path2();
     Threads2 = class extends APIResource {
       constructor() {
         super(...arguments);
@@ -34982,7 +35084,7 @@ var init_threads2 = __esm({
        * @deprecated The Assistants API is deprecated in favor of the Responses API
        */
       retrieve(threadID, options) {
-        return this._client.get(path12`/threads/${threadID}`, {
+        return this._client.get(path13`/threads/${threadID}`, {
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
         });
@@ -34993,7 +35095,7 @@ var init_threads2 = __esm({
        * @deprecated The Assistants API is deprecated in favor of the Responses API
        */
       update(threadID, body2, options) {
-        return this._client.post(path12`/threads/${threadID}`, {
+        return this._client.post(path13`/threads/${threadID}`, {
           body: body2,
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
@@ -35005,7 +35107,7 @@ var init_threads2 = __esm({
        * @deprecated The Assistants API is deprecated in favor of the Responses API
        */
       delete(threadID, options) {
-        return this._client.delete(path12`/threads/${threadID}`, {
+        return this._client.delete(path13`/threads/${threadID}`, {
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
         });
@@ -35087,14 +35189,14 @@ var init_content = __esm({
   "node_modules/openai/resources/containers/files/content.mjs"() {
     init_resource();
     init_headers();
-    init_path();
+    init_path2();
     Content = class extends APIResource {
       /**
        * Retrieve Container File Content
        */
       retrieve(fileID, params, options) {
         const { container_id } = params;
-        return this._client.get(path12`/containers/${container_id}/files/${fileID}/content`, {
+        return this._client.get(path13`/containers/${container_id}/files/${fileID}/content`, {
           ...options,
           headers: buildHeaders([{ Accept: "application/binary" }, options?.headers]),
           __binaryResponse: true
@@ -35114,7 +35216,7 @@ var init_files = __esm({
     init_pagination();
     init_headers();
     init_uploads();
-    init_path();
+    init_path2();
     Files = class extends APIResource {
       constructor() {
         super(...arguments);
@@ -35127,20 +35229,20 @@ var init_files = __esm({
        * a JSON request with a file ID.
        */
       create(containerID, body2, options) {
-        return this._client.post(path12`/containers/${containerID}/files`, multipartFormRequestOptions({ body: body2, ...options }, this._client));
+        return this._client.post(path13`/containers/${containerID}/files`, multipartFormRequestOptions({ body: body2, ...options }, this._client));
       }
       /**
        * Retrieve Container File
        */
       retrieve(fileID, params, options) {
         const { container_id } = params;
-        return this._client.get(path12`/containers/${container_id}/files/${fileID}`, options);
+        return this._client.get(path13`/containers/${container_id}/files/${fileID}`, options);
       }
       /**
        * List Container files
        */
       list(containerID, query = {}, options) {
-        return this._client.getAPIList(path12`/containers/${containerID}/files`, CursorPage, {
+        return this._client.getAPIList(path13`/containers/${containerID}/files`, CursorPage, {
           query,
           ...options
         });
@@ -35150,7 +35252,7 @@ var init_files = __esm({
        */
       delete(fileID, params, options) {
         const { container_id } = params;
-        return this._client.delete(path12`/containers/${container_id}/files/${fileID}`, {
+        return this._client.delete(path13`/containers/${container_id}/files/${fileID}`, {
           ...options,
           headers: buildHeaders([{ Accept: "*/*" }, options?.headers])
         });
@@ -35169,7 +35271,7 @@ var init_containers = __esm({
     init_files();
     init_pagination();
     init_headers();
-    init_path();
+    init_path2();
     Containers = class extends APIResource {
       constructor() {
         super(...arguments);
@@ -35185,7 +35287,7 @@ var init_containers = __esm({
        * Retrieve Container
        */
       retrieve(containerID, options) {
-        return this._client.get(path12`/containers/${containerID}`, options);
+        return this._client.get(path13`/containers/${containerID}`, options);
       }
       /**
        * List Containers
@@ -35197,7 +35299,7 @@ var init_containers = __esm({
        * Delete Container
        */
       delete(containerID, options) {
-        return this._client.delete(path12`/containers/${containerID}`, {
+        return this._client.delete(path13`/containers/${containerID}`, {
           ...options,
           headers: buildHeaders([{ Accept: "*/*" }, options?.headers])
         });
@@ -35213,14 +35315,14 @@ var init_items = __esm({
   "node_modules/openai/resources/conversations/items.mjs"() {
     init_resource();
     init_pagination();
-    init_path();
+    init_path2();
     Items = class extends APIResource {
       /**
        * Create items in a conversation with the given ID.
        */
       create(conversationID, params, options) {
         const { include, ...body2 } = params;
-        return this._client.post(path12`/conversations/${conversationID}/items`, {
+        return this._client.post(path13`/conversations/${conversationID}/items`, {
           query: { include },
           body: body2,
           ...options
@@ -35231,20 +35333,20 @@ var init_items = __esm({
        */
       retrieve(itemID, params, options) {
         const { conversation_id, ...query } = params;
-        return this._client.get(path12`/conversations/${conversation_id}/items/${itemID}`, { query, ...options });
+        return this._client.get(path13`/conversations/${conversation_id}/items/${itemID}`, { query, ...options });
       }
       /**
        * List all items for a conversation with the given ID.
        */
       list(conversationID, query = {}, options) {
-        return this._client.getAPIList(path12`/conversations/${conversationID}/items`, ConversationCursorPage, { query, ...options });
+        return this._client.getAPIList(path13`/conversations/${conversationID}/items`, ConversationCursorPage, { query, ...options });
       }
       /**
        * Delete an item from a conversation with the given IDs.
        */
       delete(itemID, params, options) {
         const { conversation_id } = params;
-        return this._client.delete(path12`/conversations/${conversation_id}/items/${itemID}`, options);
+        return this._client.delete(path13`/conversations/${conversation_id}/items/${itemID}`, options);
       }
     };
   }
@@ -35257,7 +35359,7 @@ var init_conversations = __esm({
     init_resource();
     init_items();
     init_items();
-    init_path();
+    init_path2();
     Conversations = class extends APIResource {
       constructor() {
         super(...arguments);
@@ -35273,19 +35375,19 @@ var init_conversations = __esm({
        * Get a conversation
        */
       retrieve(conversationID, options) {
-        return this._client.get(path12`/conversations/${conversationID}`, options);
+        return this._client.get(path13`/conversations/${conversationID}`, options);
       }
       /**
        * Update a conversation
        */
       update(conversationID, body2, options) {
-        return this._client.post(path12`/conversations/${conversationID}`, { body: body2, ...options });
+        return this._client.post(path13`/conversations/${conversationID}`, { body: body2, ...options });
       }
       /**
        * Delete a conversation. Items in the conversation will not be deleted.
        */
       delete(conversationID, options) {
-        return this._client.delete(path12`/conversations/${conversationID}`, options);
+        return this._client.delete(path13`/conversations/${conversationID}`, options);
       }
     };
     Conversations.Items = Items;
@@ -35348,21 +35450,21 @@ var init_output_items = __esm({
   "node_modules/openai/resources/evals/runs/output-items.mjs"() {
     init_resource();
     init_pagination();
-    init_path();
+    init_path2();
     OutputItems = class extends APIResource {
       /**
        * Get an evaluation run output item by ID.
        */
       retrieve(outputItemID, params, options) {
         const { eval_id, run_id } = params;
-        return this._client.get(path12`/evals/${eval_id}/runs/${run_id}/output_items/${outputItemID}`, options);
+        return this._client.get(path13`/evals/${eval_id}/runs/${run_id}/output_items/${outputItemID}`, options);
       }
       /**
        * Get a list of output items for an evaluation run.
        */
       list(runID, params, options) {
         const { eval_id, ...query } = params;
-        return this._client.getAPIList(path12`/evals/${eval_id}/runs/${runID}/output_items`, CursorPage, { query, ...options });
+        return this._client.getAPIList(path13`/evals/${eval_id}/runs/${runID}/output_items`, CursorPage, { query, ...options });
       }
     };
   }
@@ -35376,7 +35478,7 @@ var init_runs2 = __esm({
     init_output_items();
     init_output_items();
     init_pagination();
-    init_path();
+    init_path2();
     Runs2 = class extends APIResource {
       constructor() {
         super(...arguments);
@@ -35388,20 +35490,20 @@ var init_runs2 = __esm({
        * schema specified in the config of the evaluation.
        */
       create(evalID, body2, options) {
-        return this._client.post(path12`/evals/${evalID}/runs`, { body: body2, ...options });
+        return this._client.post(path13`/evals/${evalID}/runs`, { body: body2, ...options });
       }
       /**
        * Get an evaluation run by ID.
        */
       retrieve(runID, params, options) {
         const { eval_id } = params;
-        return this._client.get(path12`/evals/${eval_id}/runs/${runID}`, options);
+        return this._client.get(path13`/evals/${eval_id}/runs/${runID}`, options);
       }
       /**
        * Get a list of runs for an evaluation.
        */
       list(evalID, query = {}, options) {
-        return this._client.getAPIList(path12`/evals/${evalID}/runs`, CursorPage, {
+        return this._client.getAPIList(path13`/evals/${evalID}/runs`, CursorPage, {
           query,
           ...options
         });
@@ -35411,14 +35513,14 @@ var init_runs2 = __esm({
        */
       delete(runID, params, options) {
         const { eval_id } = params;
-        return this._client.delete(path12`/evals/${eval_id}/runs/${runID}`, options);
+        return this._client.delete(path13`/evals/${eval_id}/runs/${runID}`, options);
       }
       /**
        * Cancel an ongoing evaluation run.
        */
       cancel(runID, params, options) {
         const { eval_id } = params;
-        return this._client.post(path12`/evals/${eval_id}/runs/${runID}`, options);
+        return this._client.post(path13`/evals/${eval_id}/runs/${runID}`, options);
       }
     };
     Runs2.OutputItems = OutputItems;
@@ -35433,7 +35535,7 @@ var init_evals = __esm({
     init_runs2();
     init_runs2();
     init_pagination();
-    init_path();
+    init_path2();
     Evals = class extends APIResource {
       constructor() {
         super(...arguments);
@@ -35454,13 +35556,13 @@ var init_evals = __esm({
        * Get an evaluation by ID.
        */
       retrieve(evalID, options) {
-        return this._client.get(path12`/evals/${evalID}`, options);
+        return this._client.get(path13`/evals/${evalID}`, options);
       }
       /**
        * Update certain properties of an evaluation.
        */
       update(evalID, body2, options) {
-        return this._client.post(path12`/evals/${evalID}`, { body: body2, ...options });
+        return this._client.post(path13`/evals/${evalID}`, { body: body2, ...options });
       }
       /**
        * List evaluations for a project.
@@ -35472,7 +35574,7 @@ var init_evals = __esm({
        * Delete an evaluation.
        */
       delete(evalID, options) {
-        return this._client.delete(path12`/evals/${evalID}`, options);
+        return this._client.delete(path13`/evals/${evalID}`, options);
       }
     };
     Evals.Runs = Runs2;
@@ -35489,7 +35591,7 @@ var init_files2 = __esm({
     init_sleep();
     init_error3();
     init_uploads();
-    init_path();
+    init_path2();
     Files2 = class extends APIResource {
       /**
        * Upload a file that can be used across various endpoints. Individual files can be
@@ -35520,7 +35622,7 @@ var init_files2 = __esm({
        * Returns information about a specific file.
        */
       retrieve(fileID, options) {
-        return this._client.get(path12`/files/${fileID}`, options);
+        return this._client.get(path13`/files/${fileID}`, options);
       }
       /**
        * Returns a list of files.
@@ -35532,13 +35634,13 @@ var init_files2 = __esm({
        * Delete a file and remove it from all vector stores.
        */
       delete(fileID, options) {
-        return this._client.delete(path12`/files/${fileID}`, options);
+        return this._client.delete(path13`/files/${fileID}`, options);
       }
       /**
        * Returns the contents of the specified file.
        */
       content(fileID, options) {
-        return this._client.get(path12`/files/${fileID}/content`, {
+        return this._client.get(path13`/files/${fileID}/content`, {
           ...options,
           headers: buildHeaders([{ Accept: "application/binary" }, options?.headers]),
           __binaryResponse: true
@@ -35649,7 +35751,7 @@ var init_permissions = __esm({
   "node_modules/openai/resources/fine-tuning/checkpoints/permissions.mjs"() {
     init_resource();
     init_pagination();
-    init_path();
+    init_path2();
     Permissions = class extends APIResource {
       /**
        * **NOTE:** Calling this endpoint requires an [admin API key](../admin-api-keys).
@@ -35669,7 +35771,7 @@ var init_permissions = __esm({
        * ```
        */
       create(fineTunedModelCheckpoint, body2, options) {
-        return this._client.getAPIList(path12`/fine_tuning/checkpoints/${fineTunedModelCheckpoint}/permissions`, Page, { body: body2, method: "post", ...options });
+        return this._client.getAPIList(path13`/fine_tuning/checkpoints/${fineTunedModelCheckpoint}/permissions`, Page, { body: body2, method: "post", ...options });
       }
       /**
        * **NOTE:** This endpoint requires an [admin API key](../admin-api-keys).
@@ -35686,7 +35788,7 @@ var init_permissions = __esm({
        * ```
        */
       retrieve(fineTunedModelCheckpoint, query = {}, options) {
-        return this._client.get(path12`/fine_tuning/checkpoints/${fineTunedModelCheckpoint}/permissions`, {
+        return this._client.get(path13`/fine_tuning/checkpoints/${fineTunedModelCheckpoint}/permissions`, {
           query,
           ...options
         });
@@ -35711,7 +35813,7 @@ var init_permissions = __esm({
        */
       delete(permissionID, params, options) {
         const { fine_tuned_model_checkpoint } = params;
-        return this._client.delete(path12`/fine_tuning/checkpoints/${fine_tuned_model_checkpoint}/permissions/${permissionID}`, options);
+        return this._client.delete(path13`/fine_tuning/checkpoints/${fine_tuned_model_checkpoint}/permissions/${permissionID}`, options);
       }
     };
   }
@@ -35740,7 +35842,7 @@ var init_checkpoints2 = __esm({
   "node_modules/openai/resources/fine-tuning/jobs/checkpoints.mjs"() {
     init_resource();
     init_pagination();
-    init_path();
+    init_path2();
     Checkpoints2 = class extends APIResource {
       /**
        * List checkpoints for a fine-tuning job.
@@ -35756,7 +35858,7 @@ var init_checkpoints2 = __esm({
        * ```
        */
       list(fineTuningJobID, query = {}, options) {
-        return this._client.getAPIList(path12`/fine_tuning/jobs/${fineTuningJobID}/checkpoints`, CursorPage, { query, ...options });
+        return this._client.getAPIList(path13`/fine_tuning/jobs/${fineTuningJobID}/checkpoints`, CursorPage, { query, ...options });
       }
     };
   }
@@ -35770,7 +35872,7 @@ var init_jobs = __esm({
     init_checkpoints2();
     init_checkpoints2();
     init_pagination();
-    init_path();
+    init_path2();
     Jobs = class extends APIResource {
       constructor() {
         super(...arguments);
@@ -35809,7 +35911,7 @@ var init_jobs = __esm({
        * ```
        */
       retrieve(fineTuningJobID, options) {
-        return this._client.get(path12`/fine_tuning/jobs/${fineTuningJobID}`, options);
+        return this._client.get(path13`/fine_tuning/jobs/${fineTuningJobID}`, options);
       }
       /**
        * List your organization's fine-tuning jobs
@@ -35836,7 +35938,7 @@ var init_jobs = __esm({
        * ```
        */
       cancel(fineTuningJobID, options) {
-        return this._client.post(path12`/fine_tuning/jobs/${fineTuningJobID}/cancel`, options);
+        return this._client.post(path13`/fine_tuning/jobs/${fineTuningJobID}/cancel`, options);
       }
       /**
        * Get status updates for a fine-tuning job.
@@ -35852,7 +35954,7 @@ var init_jobs = __esm({
        * ```
        */
       listEvents(fineTuningJobID, query = {}, options) {
-        return this._client.getAPIList(path12`/fine_tuning/jobs/${fineTuningJobID}/events`, CursorPage, { query, ...options });
+        return this._client.getAPIList(path13`/fine_tuning/jobs/${fineTuningJobID}/events`, CursorPage, { query, ...options });
       }
       /**
        * Pause a fine-tune job.
@@ -35865,7 +35967,7 @@ var init_jobs = __esm({
        * ```
        */
       pause(fineTuningJobID, options) {
-        return this._client.post(path12`/fine_tuning/jobs/${fineTuningJobID}/pause`, options);
+        return this._client.post(path13`/fine_tuning/jobs/${fineTuningJobID}/pause`, options);
       }
       /**
        * Resume a fine-tune job.
@@ -35878,7 +35980,7 @@ var init_jobs = __esm({
        * ```
        */
       resume(fineTuningJobID, options) {
-        return this._client.post(path12`/fine_tuning/jobs/${fineTuningJobID}/resume`, options);
+        return this._client.post(path13`/fine_tuning/jobs/${fineTuningJobID}/resume`, options);
       }
     };
     Jobs.Checkpoints = Checkpoints2;
@@ -35977,14 +36079,14 @@ var init_models2 = __esm({
   "node_modules/openai/resources/models.mjs"() {
     init_resource();
     init_pagination();
-    init_path();
+    init_path2();
     Models = class extends APIResource {
       /**
        * Retrieves a model instance, providing basic information about the model such as
        * the owner and permissioning.
        */
       retrieve(model, options) {
-        return this._client.get(path12`/models/${model}`, options);
+        return this._client.get(path13`/models/${model}`, options);
       }
       /**
        * Lists the currently available models, and provides basic information about each
@@ -35998,7 +36100,7 @@ var init_models2 = __esm({
        * delete a model.
        */
       delete(model, options) {
-        return this._client.delete(path12`/models/${model}`, options);
+        return this._client.delete(path13`/models/${model}`, options);
       }
     };
   }
@@ -36027,7 +36129,7 @@ var init_calls = __esm({
   "node_modules/openai/resources/realtime/calls.mjs"() {
     init_resource();
     init_headers();
-    init_path();
+    init_path2();
     Calls = class extends APIResource {
       /**
        * Accept an incoming SIP call and configure the realtime session that will handle
@@ -36041,7 +36143,7 @@ var init_calls = __esm({
        * ```
        */
       accept(callID, body2, options) {
-        return this._client.post(path12`/realtime/calls/${callID}/accept`, {
+        return this._client.post(path13`/realtime/calls/${callID}/accept`, {
           body: body2,
           ...options,
           headers: buildHeaders([{ Accept: "*/*" }, options?.headers])
@@ -36056,7 +36158,7 @@ var init_calls = __esm({
        * ```
        */
       hangup(callID, options) {
-        return this._client.post(path12`/realtime/calls/${callID}/hangup`, {
+        return this._client.post(path13`/realtime/calls/${callID}/hangup`, {
           ...options,
           headers: buildHeaders([{ Accept: "*/*" }, options?.headers])
         });
@@ -36072,7 +36174,7 @@ var init_calls = __esm({
        * ```
        */
       refer(callID, body2, options) {
-        return this._client.post(path12`/realtime/calls/${callID}/refer`, {
+        return this._client.post(path13`/realtime/calls/${callID}/refer`, {
           body: body2,
           ...options,
           headers: buildHeaders([{ Accept: "*/*" }, options?.headers])
@@ -36087,7 +36189,7 @@ var init_calls = __esm({
        * ```
        */
       reject(callID, body2 = {}, options) {
-        return this._client.post(path12`/realtime/calls/${callID}/reject`, {
+        return this._client.post(path13`/realtime/calls/${callID}/reject`, {
           body: body2,
           ...options,
           headers: buildHeaders([{ Accept: "*/*" }, options?.headers])
@@ -36536,7 +36638,7 @@ var init_input_items = __esm({
   "node_modules/openai/resources/responses/input-items.mjs"() {
     init_resource();
     init_pagination();
-    init_path();
+    init_path2();
     InputItems = class extends APIResource {
       /**
        * Returns a list of input items for a given response.
@@ -36552,7 +36654,7 @@ var init_input_items = __esm({
        * ```
        */
       list(responseID, query = {}, options) {
-        return this._client.getAPIList(path12`/responses/${responseID}/input_items`, CursorPage, { query, ...options });
+        return this._client.getAPIList(path13`/responses/${responseID}/input_items`, CursorPage, { query, ...options });
       }
     };
   }
@@ -36591,7 +36693,7 @@ var init_responses = __esm({
     init_input_tokens();
     init_input_tokens();
     init_headers();
-    init_path();
+    init_path2();
     Responses = class extends APIResource {
       constructor() {
         super(...arguments);
@@ -36607,7 +36709,7 @@ var init_responses = __esm({
         });
       }
       retrieve(responseID, query = {}, options) {
-        return this._client.get(path12`/responses/${responseID}`, {
+        return this._client.get(path13`/responses/${responseID}`, {
           query,
           ...options,
           stream: query?.stream ?? false
@@ -36629,7 +36731,7 @@ var init_responses = __esm({
        * ```
        */
       delete(responseID, options) {
-        return this._client.delete(path12`/responses/${responseID}`, {
+        return this._client.delete(path13`/responses/${responseID}`, {
           ...options,
           headers: buildHeaders([{ Accept: "*/*" }, options?.headers])
         });
@@ -36656,7 +36758,7 @@ var init_responses = __esm({
        * ```
        */
       cancel(responseID, options) {
-        return this._client.post(path12`/responses/${responseID}/cancel`, options);
+        return this._client.post(path13`/responses/${responseID}/cancel`, options);
       }
       /**
        * Compact conversation
@@ -36683,13 +36785,13 @@ var init_content2 = __esm({
   "node_modules/openai/resources/skills/content.mjs"() {
     init_resource();
     init_headers();
-    init_path();
+    init_path2();
     Content2 = class extends APIResource {
       /**
        * Get Skill Content
        */
       retrieve(skillID, options) {
-        return this._client.get(path12`/skills/${skillID}/content`, {
+        return this._client.get(path13`/skills/${skillID}/content`, {
           ...options,
           headers: buildHeaders([{ Accept: "application/binary" }, options?.headers]),
           __binaryResponse: true
@@ -36705,14 +36807,14 @@ var init_content3 = __esm({
   "node_modules/openai/resources/skills/versions/content.mjs"() {
     init_resource();
     init_headers();
-    init_path();
+    init_path2();
     Content3 = class extends APIResource {
       /**
        * Get Skill Version Content
        */
       retrieve(version11, params, options) {
         const { skill_id } = params;
-        return this._client.get(path12`/skills/${skill_id}/versions/${version11}/content`, {
+        return this._client.get(path13`/skills/${skill_id}/versions/${version11}/content`, {
           ...options,
           headers: buildHeaders([{ Accept: "application/binary" }, options?.headers]),
           __binaryResponse: true
@@ -36731,7 +36833,7 @@ var init_versions = __esm({
     init_content3();
     init_pagination();
     init_uploads();
-    init_path();
+    init_path2();
     Versions = class extends APIResource {
       constructor() {
         super(...arguments);
@@ -36741,20 +36843,20 @@ var init_versions = __esm({
        * Create Skill Version
        */
       create(skillID, body2 = {}, options) {
-        return this._client.post(path12`/skills/${skillID}/versions`, maybeMultipartFormRequestOptions({ body: body2, ...options }, this._client));
+        return this._client.post(path13`/skills/${skillID}/versions`, maybeMultipartFormRequestOptions({ body: body2, ...options }, this._client));
       }
       /**
        * Get Skill Version
        */
       retrieve(version11, params, options) {
         const { skill_id } = params;
-        return this._client.get(path12`/skills/${skill_id}/versions/${version11}`, options);
+        return this._client.get(path13`/skills/${skill_id}/versions/${version11}`, options);
       }
       /**
        * List Skill Versions
        */
       list(skillID, query = {}, options) {
-        return this._client.getAPIList(path12`/skills/${skillID}/versions`, CursorPage, {
+        return this._client.getAPIList(path13`/skills/${skillID}/versions`, CursorPage, {
           query,
           ...options
         });
@@ -36764,7 +36866,7 @@ var init_versions = __esm({
        */
       delete(version11, params, options) {
         const { skill_id } = params;
-        return this._client.delete(path12`/skills/${skill_id}/versions/${version11}`, options);
+        return this._client.delete(path13`/skills/${skill_id}/versions/${version11}`, options);
       }
     };
     Versions.Content = Content3;
@@ -36782,7 +36884,7 @@ var init_skills = __esm({
     init_versions();
     init_pagination();
     init_uploads();
-    init_path();
+    init_path2();
     Skills = class extends APIResource {
       constructor() {
         super(...arguments);
@@ -36799,13 +36901,13 @@ var init_skills = __esm({
        * Get Skill
        */
       retrieve(skillID, options) {
-        return this._client.get(path12`/skills/${skillID}`, options);
+        return this._client.get(path13`/skills/${skillID}`, options);
       }
       /**
        * Update Skill Default Version
        */
       update(skillID, body2, options) {
-        return this._client.post(path12`/skills/${skillID}`, { body: body2, ...options });
+        return this._client.post(path13`/skills/${skillID}`, { body: body2, ...options });
       }
       /**
        * List Skills
@@ -36817,7 +36919,7 @@ var init_skills = __esm({
        * Delete Skill
        */
       delete(skillID, options) {
-        return this._client.delete(path12`/skills/${skillID}`, options);
+        return this._client.delete(path13`/skills/${skillID}`, options);
       }
     };
     Skills.Content = Content2;
@@ -36831,7 +36933,7 @@ var init_parts = __esm({
   "node_modules/openai/resources/uploads/parts.mjs"() {
     init_resource();
     init_uploads();
-    init_path();
+    init_path2();
     Parts = class extends APIResource {
       /**
        * Adds a
@@ -36847,7 +36949,7 @@ var init_parts = __esm({
        * [complete the Upload](https://platform.openai.com/docs/api-reference/uploads/complete).
        */
       create(uploadID, body2, options) {
-        return this._client.post(path12`/uploads/${uploadID}/parts`, multipartFormRequestOptions({ body: body2, ...options }, this._client));
+        return this._client.post(path13`/uploads/${uploadID}/parts`, multipartFormRequestOptions({ body: body2, ...options }, this._client));
       }
     };
   }
@@ -36860,7 +36962,7 @@ var init_uploads3 = __esm({
     init_resource();
     init_parts();
     init_parts();
-    init_path();
+    init_path2();
     Uploads = class extends APIResource {
       constructor() {
         super(...arguments);
@@ -36894,7 +36996,7 @@ var init_uploads3 = __esm({
        * Cancels the Upload. No Parts may be added after an Upload is cancelled.
        */
       cancel(uploadID, options) {
-        return this._client.post(path12`/uploads/${uploadID}/cancel`, options);
+        return this._client.post(path13`/uploads/${uploadID}/cancel`, options);
       }
       /**
        * Completes the
@@ -36912,7 +37014,7 @@ var init_uploads3 = __esm({
        * an Upload is completed.
        */
       complete(uploadID, body2, options) {
-        return this._client.post(path12`/uploads/${uploadID}/complete`, { body: body2, ...options });
+        return this._client.post(path13`/uploads/${uploadID}/complete`, { body: body2, ...options });
       }
     };
     Uploads.Parts = Parts;
@@ -36952,13 +37054,13 @@ var init_file_batches = __esm({
     init_headers();
     init_sleep();
     init_Util();
-    init_path();
+    init_path2();
     FileBatches = class extends APIResource {
       /**
        * Create a vector store file batch.
        */
       create(vectorStoreID, body2, options) {
-        return this._client.post(path12`/vector_stores/${vectorStoreID}/file_batches`, {
+        return this._client.post(path13`/vector_stores/${vectorStoreID}/file_batches`, {
           body: body2,
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
@@ -36969,7 +37071,7 @@ var init_file_batches = __esm({
        */
       retrieve(batchID, params, options) {
         const { vector_store_id } = params;
-        return this._client.get(path12`/vector_stores/${vector_store_id}/file_batches/${batchID}`, {
+        return this._client.get(path13`/vector_stores/${vector_store_id}/file_batches/${batchID}`, {
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
         });
@@ -36980,7 +37082,7 @@ var init_file_batches = __esm({
        */
       cancel(batchID, params, options) {
         const { vector_store_id } = params;
-        return this._client.post(path12`/vector_stores/${vector_store_id}/file_batches/${batchID}/cancel`, {
+        return this._client.post(path13`/vector_stores/${vector_store_id}/file_batches/${batchID}/cancel`, {
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
         });
@@ -36997,7 +37099,7 @@ var init_file_batches = __esm({
        */
       listFiles(batchID, params, options) {
         const { vector_store_id, ...query } = params;
-        return this._client.getAPIList(path12`/vector_stores/${vector_store_id}/file_batches/${batchID}/files`, CursorPage, { query, ...options, headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers]) });
+        return this._client.getAPIList(path13`/vector_stores/${vector_store_id}/file_batches/${batchID}/files`, CursorPage, { query, ...options, headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers]) });
       }
       /**
        * Wait for the given file batch to be processed.
@@ -37079,7 +37181,7 @@ var init_files3 = __esm({
     init_pagination();
     init_headers();
     init_utils6();
-    init_path();
+    init_path2();
     Files3 = class extends APIResource {
       /**
        * Create a vector store file by attaching a
@@ -37087,7 +37189,7 @@ var init_files3 = __esm({
        * [vector store](https://platform.openai.com/docs/api-reference/vector-stores/object).
        */
       create(vectorStoreID, body2, options) {
-        return this._client.post(path12`/vector_stores/${vectorStoreID}/files`, {
+        return this._client.post(path13`/vector_stores/${vectorStoreID}/files`, {
           body: body2,
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
@@ -37098,7 +37200,7 @@ var init_files3 = __esm({
        */
       retrieve(fileID, params, options) {
         const { vector_store_id } = params;
-        return this._client.get(path12`/vector_stores/${vector_store_id}/files/${fileID}`, {
+        return this._client.get(path13`/vector_stores/${vector_store_id}/files/${fileID}`, {
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
         });
@@ -37108,7 +37210,7 @@ var init_files3 = __esm({
        */
       update(fileID, params, options) {
         const { vector_store_id, ...body2 } = params;
-        return this._client.post(path12`/vector_stores/${vector_store_id}/files/${fileID}`, {
+        return this._client.post(path13`/vector_stores/${vector_store_id}/files/${fileID}`, {
           body: body2,
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
@@ -37118,7 +37220,7 @@ var init_files3 = __esm({
        * Returns a list of vector store files.
        */
       list(vectorStoreID, query = {}, options) {
-        return this._client.getAPIList(path12`/vector_stores/${vectorStoreID}/files`, CursorPage, {
+        return this._client.getAPIList(path13`/vector_stores/${vectorStoreID}/files`, CursorPage, {
           query,
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
@@ -37132,7 +37234,7 @@ var init_files3 = __esm({
        */
       delete(fileID, params, options) {
         const { vector_store_id } = params;
-        return this._client.delete(path12`/vector_stores/${vector_store_id}/files/${fileID}`, {
+        return this._client.delete(path13`/vector_stores/${vector_store_id}/files/${fileID}`, {
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
         });
@@ -37207,7 +37309,7 @@ var init_files3 = __esm({
        */
       content(fileID, params, options) {
         const { vector_store_id } = params;
-        return this._client.getAPIList(path12`/vector_stores/${vector_store_id}/files/${fileID}/content`, Page, { ...options, headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers]) });
+        return this._client.getAPIList(path13`/vector_stores/${vector_store_id}/files/${fileID}/content`, Page, { ...options, headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers]) });
       }
     };
   }
@@ -37224,7 +37326,7 @@ var init_vector_stores = __esm({
     init_files3();
     init_pagination();
     init_headers();
-    init_path();
+    init_path2();
     VectorStores = class extends APIResource {
       constructor() {
         super(...arguments);
@@ -37245,7 +37347,7 @@ var init_vector_stores = __esm({
        * Retrieves a vector store.
        */
       retrieve(vectorStoreID, options) {
-        return this._client.get(path12`/vector_stores/${vectorStoreID}`, {
+        return this._client.get(path13`/vector_stores/${vectorStoreID}`, {
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
         });
@@ -37254,7 +37356,7 @@ var init_vector_stores = __esm({
        * Modifies a vector store.
        */
       update(vectorStoreID, body2, options) {
-        return this._client.post(path12`/vector_stores/${vectorStoreID}`, {
+        return this._client.post(path13`/vector_stores/${vectorStoreID}`, {
           body: body2,
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
@@ -37274,7 +37376,7 @@ var init_vector_stores = __esm({
        * Delete a vector store.
        */
       delete(vectorStoreID, options) {
-        return this._client.delete(path12`/vector_stores/${vectorStoreID}`, {
+        return this._client.delete(path13`/vector_stores/${vectorStoreID}`, {
           ...options,
           headers: buildHeaders([{ "OpenAI-Beta": "assistants=v2" }, options?.headers])
         });
@@ -37284,7 +37386,7 @@ var init_vector_stores = __esm({
        * filter.
        */
       search(vectorStoreID, body2, options) {
-        return this._client.getAPIList(path12`/vector_stores/${vectorStoreID}/search`, Page, {
+        return this._client.getAPIList(path13`/vector_stores/${vectorStoreID}/search`, Page, {
           body: body2,
           method: "post",
           ...options,
@@ -37305,7 +37407,7 @@ var init_videos = __esm({
     init_pagination();
     init_headers();
     init_uploads();
-    init_path();
+    init_path2();
     Videos = class extends APIResource {
       /**
        * Create a video
@@ -37317,7 +37419,7 @@ var init_videos = __esm({
        * Retrieve a video
        */
       retrieve(videoID, options) {
-        return this._client.get(path12`/videos/${videoID}`, options);
+        return this._client.get(path13`/videos/${videoID}`, options);
       }
       /**
        * List videos
@@ -37329,13 +37431,13 @@ var init_videos = __esm({
        * Delete a video
        */
       delete(videoID, options) {
-        return this._client.delete(path12`/videos/${videoID}`, options);
+        return this._client.delete(path13`/videos/${videoID}`, options);
       }
       /**
        * Download video content
        */
       downloadContent(videoID, query = {}, options) {
-        return this._client.get(path12`/videos/${videoID}/content`, {
+        return this._client.get(path13`/videos/${videoID}/content`, {
           query,
           ...options,
           headers: buildHeaders([{ Accept: "application/binary" }, options?.headers]),
@@ -37346,7 +37448,7 @@ var init_videos = __esm({
        * Create a video remix
        */
       remix(videoID, body2, options) {
-        return this._client.post(path12`/videos/${videoID}/remix`, maybeMultipartFormRequestOptions({ body: body2, ...options }, this._client));
+        return this._client.post(path13`/videos/${videoID}/remix`, maybeMultipartFormRequestOptions({ body: body2, ...options }, this._client));
       }
     };
   }
@@ -146388,13 +146490,13 @@ var init_TelemetryProviderFactory = __esm({
 });
 
 // src/services/telemetry/TelemetryService.ts
-var os3, MAX_ERROR_MESSAGE_LENGTH, _TelemetryService, TelemetryService;
+var os4, MAX_ERROR_MESSAGE_LENGTH, _TelemetryService, TelemetryService;
 var init_TelemetryService = __esm({
   "src/services/telemetry/TelemetryService.ts"() {
     init_host_provider_standalone();
     init_models();
     init_window();
-    os3 = __toESM(require("os"));
+    os4 = __toESM(require("os"));
     init_index_host();
     init_Logger();
     init_package();
@@ -146439,8 +146541,8 @@ var init_TelemetryService = __esm({
           platform: hostVersion.platform || "unknown",
           platform_version: hostVersion.version || "unknown",
           cline_type: hostVersion.clineType || "unknown",
-          os_type: os3.platform(),
-          os_version: os3.version(),
+          os_type: os4.platform(),
+          os_version: os4.version(),
           is_dev: process.env.IS_DEV
         };
         return new _TelemetryService(providers, metadata2);
@@ -149218,11 +149320,11 @@ var init_worker = __esm({
 });
 
 // src/shared/services/worker/queue.ts
-var fs6, path13, _SyncQueue, SyncQueue;
+var fs6, path14, _SyncQueue, SyncQueue;
 var init_queue = __esm({
   "src/shared/services/worker/queue.ts"() {
     fs6 = __toESM(require("node:fs"));
-    path13 = __toESM(require("node:path"));
+    path14 = __toESM(require("node:path"));
     init_Logger();
     init_worker();
     _SyncQueue = class _SyncQueue {
@@ -149231,7 +149333,7 @@ var init_queue = __esm({
         this.writeTimeout = null;
         this.isDirty = false;
         this.queuePath = queuePath;
-        const dir = path13.dirname(queuePath);
+        const dir = path14.dirname(queuePath);
         if (!fs6.existsSync(dir)) {
           fs6.mkdirSync(dir, { recursive: true });
         }
@@ -149563,7 +149665,7 @@ var init_queue = __esm({
 
 // src/shared/services/worker/sync.ts
 function getSyncQueuePath() {
-  return path14.join(HostProvider.get().globalStorageFsPath, "cache", "sync-queue.json");
+  return path15.join(HostProvider.get().globalStorageFsPath, "cache", "sync-queue.json");
 }
 function getSyncQueue() {
   if (!blobStorage.isReady()) {
@@ -149620,10 +149722,10 @@ function syncWorker() {
     enqueue
   };
 }
-var path14, syncQueueInstance;
+var path15, syncQueueInstance;
 var init_sync = __esm({
   "src/shared/services/worker/sync.ts"() {
-    path14 = __toESM(require("node:path"));
+    path15 = __toESM(require("node:path"));
     init_host_provider_standalone();
     init_Logger();
     init_ClineBlobStorage();
@@ -149866,7 +149968,7 @@ async function performTaskHistoryReconstruction() {
     errors: []
   };
   await backupExistingTaskHistory();
-  const tasksDir = path15.join(HostProvider.get().globalStorageFsPath, "tasks");
+  const tasksDir = path16.join(HostProvider.get().globalStorageFsPath, "tasks");
   if (!await fileExistsAtPath(tasksDir)) {
     throw new Error("No tasks directory found. Nothing to reconstruct.");
   }
@@ -149899,9 +150001,9 @@ async function backupExistingTaskHistory() {
   try {
     const existingHistory = await readTaskHistoryFromState();
     if (existingHistory.length > 0) {
-      const backupPath = path15.join(HostProvider.get().globalStorageFsPath, "state", `taskHistory.backup.${Date.now()}.json`);
+      const backupPath = path16.join(HostProvider.get().globalStorageFsPath, "state", `taskHistory.backup.${Date.now()}.json`);
       const fs56 = await import("fs/promises");
-      await fs56.mkdir(path15.dirname(backupPath), { recursive: true });
+      await fs56.mkdir(path16.dirname(backupPath), { recursive: true });
       await fs56.writeFile(backupPath, JSON.stringify(existingHistory, null, 2));
     }
   } catch (error4) {
@@ -150013,14 +150115,14 @@ function extractTaskInformation(clineMessages, metadata2) {
     size: size2
   };
 }
-var path15, import_ulid;
+var path16, import_ulid;
 var init_reconstructTaskHistory = __esm({
   "src/core/commands/reconstructTaskHistory.ts"() {
     init_disk();
     init_host_provider_standalone();
     init_window();
     init_fs();
-    path15 = __toESM(require("path"));
+    path16 = __toESM(require("path"));
     import_ulid = __toESM(require_index_umd());
     init_Logger();
   }
@@ -150108,62 +150210,62 @@ async function getDocumentsPath() {
       Logger.error("Failed to retrieve XDG Documents path. Falling back to homedir/Documents.");
     }
   }
-  return path16.join(import_os3.default.homedir(), "Documents");
+  return path17.join(import_os4.default.homedir(), "Documents");
 }
 function getClineHomePath() {
-  return path16.join(import_os3.default.homedir(), ".cline");
+  return path17.join(import_os4.default.homedir(), ".cline");
 }
 async function ensureTaskDirectoryExists(taskId) {
   return getGlobalStorageDir("tasks", taskId);
 }
 async function ensureRulesDirectoryExists() {
   const userDocumentsPath = await getDocumentsPath();
-  const clineRulesDir = path16.join(userDocumentsPath, "Cline", "Rules");
+  const clineRulesDir = path17.join(userDocumentsPath, "Cline", "Rules");
   try {
     await import_promises17.default.mkdir(clineRulesDir, { recursive: true });
   } catch (_error) {
-    return path16.join(import_os3.default.homedir(), "Documents", "Cline", "Rules");
+    return path17.join(import_os4.default.homedir(), "Documents", "Cline", "Rules");
   }
   return clineRulesDir;
 }
 async function ensureWorkflowsDirectoryExists() {
   const userDocumentsPath = await getDocumentsPath();
-  const clineWorkflowsDir = path16.join(userDocumentsPath, "Cline", "Workflows");
+  const clineWorkflowsDir = path17.join(userDocumentsPath, "Cline", "Workflows");
   try {
     await import_promises17.default.mkdir(clineWorkflowsDir, { recursive: true });
   } catch (_error) {
-    return path16.join(import_os3.default.homedir(), "Documents", "Cline", "Workflows");
+    return path17.join(import_os4.default.homedir(), "Documents", "Cline", "Workflows");
   }
   return clineWorkflowsDir;
 }
 async function ensureMcpServersDirectoryExists() {
   const userDocumentsPath = await getDocumentsPath();
-  const mcpServersDir = path16.join(userDocumentsPath, "Cline", "MCP");
+  const mcpServersDir = path17.join(userDocumentsPath, "Cline", "MCP");
   try {
     await import_promises17.default.mkdir(mcpServersDir, { recursive: true });
   } catch (_error) {
-    return path16.join(import_os3.default.homedir(), "Documents", "Cline", "MCP");
+    return path17.join(import_os4.default.homedir(), "Documents", "Cline", "MCP");
   }
   return mcpServersDir;
 }
 async function ensureHooksDirectoryExists() {
   const userDocumentsPath = await getDocumentsPath();
-  const clineHooksDir = path16.join(userDocumentsPath, "Cline", "Hooks");
+  const clineHooksDir = path17.join(userDocumentsPath, "Cline", "Hooks");
   try {
     await import_promises17.default.mkdir(clineHooksDir, { recursive: true });
   } catch (_error) {
-    return path16.join(import_os3.default.homedir(), "Documents", "Cline", "Hooks");
+    return path17.join(import_os4.default.homedir(), "Documents", "Cline", "Hooks");
   }
   return clineHooksDir;
 }
 function getClineSkillsDirectoryPath() {
-  return path16.join(getClineHomePath(), "skills");
+  return path17.join(getClineHomePath(), "skills");
 }
 function getAgentSkillsDirectoryPath() {
-  return path16.join(import_os3.default.homedir(), ".agents", "skills");
+  return path17.join(import_os4.default.homedir(), ".agents", "skills");
 }
 async function ensureAgentSkillsDirectoryExists(options) {
-  const agentSkillsDir = options.isGlobal ? getAgentSkillsDirectoryPath() : path16.join(options.workspacePath ?? "", GlobalFileNames.agentsSkillsDir);
+  const agentSkillsDir = options.isGlobal ? getAgentSkillsDirectoryPath() : path17.join(options.workspacePath ?? "", GlobalFileNames.agentsSkillsDir);
   try {
     await import_promises17.default.mkdir(agentSkillsDir, { recursive: true });
   } catch (_error) {
@@ -150173,10 +150275,10 @@ async function ensureAgentSkillsDirectoryExists(options) {
 }
 function getSkillsDirectoriesForScan(cwd) {
   return [
-    { path: path16.join(cwd, GlobalFileNames.clineruleSkillsDir), source: "project" },
-    { path: path16.join(cwd, GlobalFileNames.clineSkillsDir), source: "project" },
-    { path: path16.join(cwd, GlobalFileNames.claudeSkillsDir), source: "project" },
-    { path: path16.join(cwd, GlobalFileNames.agentsSkillsDir), source: "project" },
+    { path: path17.join(cwd, GlobalFileNames.clineruleSkillsDir), source: "project" },
+    { path: path17.join(cwd, GlobalFileNames.clineSkillsDir), source: "project" },
+    { path: path17.join(cwd, GlobalFileNames.claudeSkillsDir), source: "project" },
+    { path: path17.join(cwd, GlobalFileNames.agentsSkillsDir), source: "project" },
     { path: getClineSkillsDirectoryPath(), source: "global" },
     { path: getAgentSkillsDirectoryPath(), source: "global" }
   ];
@@ -150185,7 +150287,7 @@ async function ensureSettingsDirectoryExists() {
   return getGlobalStorageDir("settings");
 }
 async function getMcpSettingsFilePath(settingsDirectoryPath) {
-  const mcpSettingsFilePath = path16.join(settingsDirectoryPath, GlobalFileNames.mcpSettings);
+  const mcpSettingsFilePath = path17.join(settingsDirectoryPath, GlobalFileNames.mcpSettings);
   const fileExists = await fileExistsAtPath(mcpSettingsFilePath);
   if (!fileExists) {
     await import_promises17.default.writeFile(mcpSettingsFilePath, JSON.stringify({ mcpServers: {} }, null, 2));
@@ -150193,7 +150295,7 @@ async function getMcpSettingsFilePath(settingsDirectoryPath) {
   return mcpSettingsFilePath;
 }
 async function getSavedApiConversationHistory(taskId) {
-  const filePath = path16.join(await ensureTaskDirectoryExists(taskId), GlobalFileNames.apiConversationHistory);
+  const filePath = path17.join(await ensureTaskDirectoryExists(taskId), GlobalFileNames.apiConversationHistory);
   const fileExists = await fileExistsAtPath(filePath);
   if (fileExists) {
     return JSON.parse(await import_promises17.default.readFile(filePath, "utf8"));
@@ -150206,7 +150308,7 @@ async function saveApiConversationHistory(taskId, apiConversationHistory) {
       const fileName = GlobalFileNames.apiConversationHistory;
       const data3 = JSON.stringify(apiConversationHistory);
       syncWorker().enqueue(taskId, fileName, data3);
-      const filePath = path16.join(await ensureTaskDirectoryExists(taskId), fileName);
+      const filePath = path17.join(await ensureTaskDirectoryExists(taskId), fileName);
       await atomicWriteFile(filePath, data3);
     }
   } catch (error4) {
@@ -150214,11 +150316,11 @@ async function saveApiConversationHistory(taskId, apiConversationHistory) {
   }
 }
 async function getSavedClineMessages(taskId) {
-  const filePath = path16.join(await ensureTaskDirectoryExists(taskId), GlobalFileNames.uiMessages);
+  const filePath = path17.join(await ensureTaskDirectoryExists(taskId), GlobalFileNames.uiMessages);
   if (await fileExistsAtPath(filePath)) {
     return JSON.parse(await import_promises17.default.readFile(filePath, "utf8"));
   }
-  const oldPath = path16.join(await ensureTaskDirectoryExists(taskId), "claude_messages.json");
+  const oldPath = path17.join(await ensureTaskDirectoryExists(taskId), "claude_messages.json");
   if (await fileExistsAtPath(oldPath)) {
     const data3 = JSON.parse(await import_promises17.default.readFile(oldPath, "utf8"));
     await import_promises17.default.unlink(oldPath);
@@ -150229,7 +150331,7 @@ async function getSavedClineMessages(taskId) {
 async function saveClineMessages(taskId, uiMessages) {
   try {
     const taskDir = await ensureTaskDirectoryExists(taskId);
-    const filePath = path16.join(taskDir, GlobalFileNames.uiMessages);
+    const filePath = path17.join(taskDir, GlobalFileNames.uiMessages);
     await atomicWriteFile(filePath, JSON.stringify(uiMessages));
   } catch (error4) {
     Logger.error("Failed to save ui messages:", error4);
@@ -150239,9 +150341,9 @@ async function collectEnvironmentMetadata() {
   try {
     const hostVersion = await HostProvider.env.getHostVersion({});
     return {
-      os_name: import_os3.default.platform(),
-      os_version: import_os3.default.release(),
-      os_arch: import_os3.default.arch(),
+      os_name: import_os4.default.platform(),
+      os_version: import_os4.default.release(),
+      os_arch: import_os4.default.arch(),
       host_name: hostVersion.platform || "Unknown",
       host_version: hostVersion.version || "Unknown",
       cline_version: ExtensionRegistryInfo.version
@@ -150249,9 +150351,9 @@ async function collectEnvironmentMetadata() {
   } catch (error4) {
     Logger.error("Failed to collect environment metadata:", error4);
     return {
-      os_name: import_os3.default.platform(),
-      os_version: import_os3.default.release(),
-      os_arch: import_os3.default.arch(),
+      os_name: import_os4.default.platform(),
+      os_version: import_os4.default.release(),
+      os_arch: import_os4.default.arch(),
       host_name: "Unknown",
       host_version: "Unknown",
       cline_version: "Unknown"
@@ -150259,7 +150361,7 @@ async function collectEnvironmentMetadata() {
   }
 }
 async function getTaskMetadata(taskId) {
-  const filePath = path16.join(await ensureTaskDirectoryExists(taskId), GlobalFileNames.taskMetadata);
+  const filePath = path17.join(await ensureTaskDirectoryExists(taskId), GlobalFileNames.taskMetadata);
   try {
     if (await fileExistsAtPath(filePath)) {
       return JSON.parse(await import_promises17.default.readFile(filePath, "utf8"));
@@ -150272,7 +150374,7 @@ async function getTaskMetadata(taskId) {
 async function saveTaskMetadata(taskId, metadata2) {
   try {
     const taskDir = await ensureTaskDirectoryExists(taskId);
-    const filePath = path16.join(taskDir, GlobalFileNames.taskMetadata);
+    const filePath = path17.join(taskDir, GlobalFileNames.taskMetadata);
     await import_promises17.default.writeFile(filePath, JSON.stringify(metadata2, null, 2));
   } catch (error4) {
     Logger.error("Failed to save task metadata:", error4);
@@ -150286,7 +150388,7 @@ async function ensureCacheDirectoryExists() {
 }
 async function readMcpMarketplaceCatalogFromCache() {
   try {
-    const mcpMarketplaceCatalogFilePath = path16.join(await ensureCacheDirectoryExists(), GlobalFileNames.mcpMarketplaceCatalog);
+    const mcpMarketplaceCatalogFilePath = path17.join(await ensureCacheDirectoryExists(), GlobalFileNames.mcpMarketplaceCatalog);
     const fileExists = await fileExistsAtPath(mcpMarketplaceCatalogFilePath);
     if (fileExists) {
       const fileContents = await import_promises17.default.readFile(mcpMarketplaceCatalogFilePath, "utf8");
@@ -150300,19 +150402,19 @@ async function readMcpMarketplaceCatalogFromCache() {
 }
 async function writeMcpMarketplaceCatalogToCache(catalog) {
   try {
-    const mcpMarketplaceCatalogFilePath = path16.join(await ensureCacheDirectoryExists(), GlobalFileNames.mcpMarketplaceCatalog);
+    const mcpMarketplaceCatalogFilePath = path17.join(await ensureCacheDirectoryExists(), GlobalFileNames.mcpMarketplaceCatalog);
     await import_promises17.default.writeFile(mcpMarketplaceCatalogFilePath, JSON.stringify(catalog));
   } catch (error4) {
     Logger.error("Failed to write MCP marketplace catalog to cache:", error4);
   }
 }
 async function getGlobalStorageDir(...subdirs) {
-  const fullPath = path16.resolve(HostProvider.get().globalStorageFsPath, ...subdirs);
+  const fullPath = path17.resolve(HostProvider.get().globalStorageFsPath, ...subdirs);
   await import_promises17.default.mkdir(fullPath, { recursive: true });
   return fullPath;
 }
 async function getTaskHistoryStateFilePath() {
-  return path16.join(await ensureStateDirectoryExists(), "taskHistory.json");
+  return path17.join(await ensureStateDirectoryExists(), "taskHistory.json");
 }
 async function taskHistoryStateFileExists() {
   const filePath = await getTaskHistoryStateFilePath();
@@ -150353,7 +150455,7 @@ async function writeTaskHistoryToState(items) {
 async function readTaskSettingsFromStorage(taskId) {
   try {
     const taskDirectoryFilePath = await ensureTaskDirectoryExists(taskId);
-    const settingsFilePath = path16.join(taskDirectoryFilePath, "settings.json");
+    const settingsFilePath = path17.join(taskDirectoryFilePath, "settings.json");
     if (await fileExistsAtPath(settingsFilePath)) {
       const settingsContent = await import_promises17.default.readFile(settingsFilePath, "utf8");
       return JSON.parse(settingsContent);
@@ -150367,7 +150469,7 @@ async function readTaskSettingsFromStorage(taskId) {
 async function writeTaskSettingsToStorage(taskId, settings) {
   try {
     const taskDirectoryFilePath = await ensureTaskDirectoryExists(taskId);
-    const settingsFilePath = path16.join(taskDirectoryFilePath, "settings.json");
+    const settingsFilePath = path17.join(taskDirectoryFilePath, "settings.json");
     let existingSettings = {};
     if (await fileExistsAtPath(settingsFilePath)) {
       const existingSettingsContent = await import_promises17.default.readFile(settingsFilePath, "utf8");
@@ -150382,7 +150484,7 @@ async function writeTaskSettingsToStorage(taskId, settings) {
 }
 async function readRemoteConfigFromCache(organizationId) {
   try {
-    const remoteConfigFilePath = path16.join(await ensureCacheDirectoryExists(), GlobalFileNames.remoteConfig(organizationId));
+    const remoteConfigFilePath = path17.join(await ensureCacheDirectoryExists(), GlobalFileNames.remoteConfig(organizationId));
     const fileExists = await fileExistsAtPath(remoteConfigFilePath);
     if (fileExists) {
       const fileContents = await import_promises17.default.readFile(remoteConfigFilePath, "utf8");
@@ -150396,7 +150498,7 @@ async function readRemoteConfigFromCache(organizationId) {
 }
 async function writeRemoteConfigToCache(organizationId, config16) {
   try {
-    const remoteConfigFilePath = path16.join(await ensureCacheDirectoryExists(), GlobalFileNames.remoteConfig(organizationId));
+    const remoteConfigFilePath = path17.join(await ensureCacheDirectoryExists(), GlobalFileNames.remoteConfig(organizationId));
     await import_promises17.default.writeFile(remoteConfigFilePath, JSON.stringify(config16));
   } catch (error4) {
     Logger.error("Failed to write remote config to cache:", error4);
@@ -150404,7 +150506,7 @@ async function writeRemoteConfigToCache(organizationId, config16) {
 }
 async function deleteRemoteConfigFromCache(organizationId) {
   try {
-    const remoteConfigFilePath = path16.join(await ensureCacheDirectoryExists(), GlobalFileNames.remoteConfig(organizationId));
+    const remoteConfigFilePath = path17.join(await ensureCacheDirectoryExists(), GlobalFileNames.remoteConfig(organizationId));
     const fileExists = await fileExistsAtPath(remoteConfigFilePath);
     if (fileExists) {
       await import_promises17.default.unlink(remoteConfigFilePath);
@@ -150437,7 +150539,7 @@ async function getWorkspaceHooksDirs() {
   const workspaceRootPaths = StateManager.get().getGlobalStateKey("workspaceRoots")?.map((root3) => root3.path) || [];
   return (await Promise.all(
     workspaceRootPaths.map(async (workspaceRootPath) => {
-      const candidate = path16.join(workspaceRootPath, GlobalFileNames.hooksDir);
+      const candidate = path17.join(workspaceRootPath, GlobalFileNames.hooksDir);
       return await isDirectory(candidate) ? candidate : void 0;
     })
   )).filter((path77) => Boolean(path77));
@@ -150446,7 +150548,7 @@ async function writeConversationHistoryJson(taskId, apiConversationHistory, time
   const taskDir = await ensureTaskDirectoryExists(taskId);
   const fileTimestamp = timestamp2 ?? Date.now();
   const tempFileName = `conversation_history_${fileTimestamp}.json`;
-  const tempFilePath = path16.join(taskDir, tempFileName);
+  const tempFilePath = path17.join(taskDir, tempFileName);
   try {
     await atomicWriteFile(tempFilePath, JSON.stringify(apiConversationHistory, null, 2));
     return tempFilePath;
@@ -150468,7 +150570,7 @@ async function writeConversationHistoryText(taskId, conversationHistory, timesta
   const taskDir = await ensureTaskDirectoryExists(taskId);
   const fileTimestamp = timestamp2 ?? Date.now();
   const tempFileName = `conversation_history_${fileTimestamp}.txt`;
-  const tempFilePath = path16.join(taskDir, tempFileName);
+  const tempFilePath = path17.join(taskDir, tempFileName);
   try {
     let fullContext = "=== CONVERSATION HISTORY ===\n\n";
     for (let i10 = 0; i10 < conversationHistory.length; i10++) {
@@ -150515,14 +150617,14 @@ async function writeConversationHistoryText(taskId, conversationHistory, timesta
     throw error4;
   }
 }
-var import_promises17, import_os3, path16, GlobalFileNames, runtimeHooksDir;
+var import_promises17, import_os4, path17, GlobalFileNames, runtimeHooksDir;
 var init_disk = __esm({
   "src/core/storage/disk.ts"() {
     init_execa2();
     init_fs();
     import_promises17 = __toESM(require("fs/promises"));
-    import_os3 = __toESM(require("os"));
-    path16 = __toESM(require("path"));
+    import_os4 = __toESM(require("os"));
+    path17 = __toESM(require("path"));
     init_host_provider_standalone();
     init_registry();
     init_telemetry();
@@ -152139,14 +152241,14 @@ function extractPathLikeStrings(text3) {
   return result2;
 }
 function toWorkspaceRelativePosixPath(absPath, workspaceRoot) {
-  const rel = path17.relative(workspaceRoot, absPath);
-  if (rel.startsWith("..") || path17.isAbsolute(rel)) return void 0;
+  const rel = path18.relative(workspaceRoot, absPath);
+  if (rel.startsWith("..") || path18.isAbsolute(rel)) return void 0;
   return toPosix(rel);
 }
-var path17, import_picomatch, evaluatePathsConditional, conditionalEvaluators;
+var path18, import_picomatch, evaluatePathsConditional, conditionalEvaluators;
 var init_rule_conditionals = __esm({
   "src/core/context/instructions/user-instructions/rule-conditionals.ts"() {
-    path17 = __toESM(require("path"));
+    path18 = __toESM(require("path"));
     import_picomatch = __toESM(require_picomatch2());
     evaluatePathsConditional = (frontmatterValue, context5) => {
       if (!isNonEmptyStringArray(frontmatterValue)) {
@@ -152182,7 +152284,7 @@ async function readDirectoryRecursive(directoryPath, allowedFileExtension, exclu
     const results = [];
     for (const entry of entries) {
       if (allowedFileExtension !== "") {
-        const fileExtension = path18.extname(entry);
+        const fileExtension = path19.extname(entry);
         if (fileExtension !== allowedFileExtension) {
           continue;
         }
@@ -152205,7 +152307,7 @@ async function synchronizeRuleToggles(rulesDirectoryPath, currentToggles, allowe
         const filePaths = await readDirectoryRecursive(rulesDirectoryPath, allowedFileExtension, excludedPaths);
         const existingRulePaths = /* @__PURE__ */ new Set();
         for (const filePath of filePaths) {
-          const ruleFilePath = path18.resolve(rulesDirectoryPath, filePath);
+          const ruleFilePath = path19.resolve(rulesDirectoryPath, filePath);
           existingRulePaths.add(ruleFilePath);
           const pathHasToggle = ruleFilePath in updatedToggles;
           if (!pathHasToggle) {
@@ -152293,7 +152395,7 @@ async function ensureLocalClineDirExists(clinerulePath, defaultRuleFilename) {
       await import_promises18.default.rename(clinerulePath, tempPath);
       try {
         await import_promises18.default.mkdir(clinerulePath, { recursive: true });
-        await import_promises18.default.writeFile(path18.join(clinerulePath, defaultRuleFilename), content, "utf8");
+        await import_promises18.default.writeFile(path19.join(clinerulePath, defaultRuleFilename), content, "utf8");
         await import_promises18.default.unlink(tempPath).catch(() => {
         });
         return false;
@@ -152312,13 +152414,13 @@ async function ensureLocalClineDirExists(clinerulePath, defaultRuleFilename) {
     return true;
   }
 }
-var import_promises18, path18, getRuleFilesTotalContent, RULE_SOURCE_PREFIX, getRuleFilesTotalContentWithMetadata;
+var import_promises18, path19, getRuleFilesTotalContent, RULE_SOURCE_PREFIX, getRuleFilesTotalContentWithMetadata;
 var init_rule_helpers = __esm({
   "src/core/context/instructions/user-instructions/rule-helpers.ts"() {
     init_disk();
     init_fs();
     import_promises18 = __toESM(require("fs/promises"));
-    path18 = __toESM(require("path"));
+    path19 = __toESM(require("path"));
     init_Logger();
     init_frontmatter();
     init_rule_conditionals();
@@ -152335,8 +152437,8 @@ var init_rule_helpers = __esm({
       const prefix2 = RULE_SOURCE_PREFIX[opts?.ruleNamePrefix ?? "global"];
       const parts2 = await Promise.all(
         rulesFilePaths.map(async (filePath) => {
-          const ruleFilePath = path18.resolve(basePath, filePath);
-          const ruleFilePathRelative = path18.relative(basePath, ruleFilePath);
+          const ruleFilePath = path19.resolve(basePath, filePath);
+          const ruleFilePathRelative = path19.relative(basePath, ruleFilePath);
           if (ruleFilePath in toggles && toggles[ruleFilePath] === false) {
             return { contentPart: null, activatedRule: null };
           }
@@ -163121,12 +163223,12 @@ var require_form_data = __commonJS({
         if (value.end != void 0 && value.end != Infinity && value.start != void 0) {
           callback(null, value.end + 1 - (value.start ? value.start : 0));
         } else {
-          fs56.stat(value.path, function(err2, stat7) {
+          fs56.stat(value.path, function(err2, stat8) {
             if (err2) {
               callback(err2);
               return;
             }
-            var fileSize = stat7.size - (value.start ? value.start : 0);
+            var fileSize = stat8.size - (value.start ? value.start : 0);
             callback(null, fileSize);
           });
         }
@@ -169997,7 +170099,7 @@ function darwin() {
       }
     });
   });
-  const home = (0, import_escape_string_regexp.default)(process.env.HOME || (0, import_os4.homedir)());
+  const home = (0, import_escape_string_regexp.default)(process.env.HOME || (0, import_os5.homedir)());
   const priorities = [
     { regex: new RegExp(`^${home}/Applications/.*Chrome\\.app`), weight: 50 },
     { regex: new RegExp(`^${home}/Applications/.*Chrome Canary\\.app`), weight: 51 },
@@ -170031,7 +170133,7 @@ function linux() {
     installations.push(customChromePath);
   }
   const desktopInstallationFolders = [
-    import_path39.default.join((0, import_os4.homedir)(), ".local/share/applications/"),
+    import_path39.default.join((0, import_os5.homedir)(), ".local/share/applications/"),
     "/usr/share/applications/"
   ];
   desktopInstallationFolders.forEach((folder5) => {
@@ -170140,13 +170242,13 @@ function findChromeExecutables(folder5) {
   }
   return installations;
 }
-var import_fs7, import_path39, import_os4, import_child_process3, import_escape_string_regexp, newLineRegex;
+var import_fs7, import_path39, import_os5, import_child_process3, import_escape_string_regexp, newLineRegex;
 var init_chrome_finder = __esm({
   "node_modules/chrome-launcher/dist/chrome-finder.js"() {
     "use strict";
     import_fs7 = __toESM(require("fs"), 1);
     import_path39 = __toESM(require("path"), 1);
-    import_os4 = require("os");
+    import_os5 = require("os");
     import_child_process3 = require("child_process");
     import_escape_string_regexp = __toESM(require_escape_string_regexp(), 1);
     init_lighthouse_logger();
@@ -218410,8 +218512,8 @@ var require_file = __commonJS({
         debug9("Normalized pathname: %o", filepath);
         const fdHandle = await fs_1.promises.open(filepath, flags2, mode);
         const fd = fdHandle.fd;
-        const stat7 = await fdHandle.stat();
-        if (cache7 && cache7.stat && stat7 && isNotModified(cache7.stat, stat7)) {
+        const stat8 = await fdHandle.stat();
+        if (cache7 && cache7.stat && stat8 && isNotModified(cache7.stat, stat8)) {
           await fdHandle.close();
           throw new notmodified_1.default();
         }
@@ -218420,7 +218522,7 @@ var require_file = __commonJS({
           ...opts,
           fd
         });
-        rs.stat = stat7;
+        rs.stat = stat8;
         return rs;
       } catch (err2) {
         if (err2.code === "ENOENT") {
@@ -240450,15 +240552,15 @@ var init_browser_data = __esm({
 
 // node_modules/puppeteer-core/node_modules/@puppeteer/browsers/lib/esm/detectPlatform.js
 function detectBrowserPlatform() {
-  const platform7 = import_os5.default.platform();
+  const platform7 = import_os6.default.platform();
   switch (platform7) {
     case "darwin":
-      return import_os5.default.arch() === "arm64" ? BrowserPlatform.MAC_ARM : BrowserPlatform.MAC;
+      return import_os6.default.arch() === "arm64" ? BrowserPlatform.MAC_ARM : BrowserPlatform.MAC;
     case "linux":
       return BrowserPlatform.LINUX;
     case "win32":
-      return import_os5.default.arch() === "x64" || // Windows 11 for ARM supports x64 emulation
-      import_os5.default.arch() === "arm64" && isWindows11(import_os5.default.release()) ? BrowserPlatform.WIN64 : BrowserPlatform.WIN32;
+      return import_os6.default.arch() === "x64" || // Windows 11 for ARM supports x64 emulation
+      import_os6.default.arch() === "arm64" && isWindows11(import_os6.default.release()) ? BrowserPlatform.WIN64 : BrowserPlatform.WIN32;
     default:
       return void 0;
   }
@@ -240473,10 +240575,10 @@ function isWindows11(version11) {
   }
   return false;
 }
-var import_os5;
+var import_os6;
 var init_detectPlatform = __esm({
   "node_modules/puppeteer-core/node_modules/@puppeteer/browsers/lib/esm/detectPlatform.js"() {
-    import_os5 = __toESM(require("os"), 1);
+    import_os6 = __toESM(require("os"), 1);
     init_browser_data();
   }
 });
@@ -240494,11 +240596,11 @@ function parseFolderPath(folderPath) {
   }
   return { platform: platform7, buildId };
 }
-var import_fs9, import_os6, import_path45, import_debug2, debugCache, InstalledBrowser, Cache;
+var import_fs9, import_os7, import_path45, import_debug2, debugCache, InstalledBrowser, Cache;
 var init_Cache = __esm({
   "node_modules/puppeteer-core/node_modules/@puppeteer/browsers/lib/esm/Cache.js"() {
     import_fs9 = __toESM(require("fs"), 1);
-    import_os6 = __toESM(require("os"), 1);
+    import_os7 = __toESM(require("os"), 1);
     import_path45 = __toESM(require("path"), 1);
     import_debug2 = __toESM(require_src29(), 1);
     init_browser_data();
@@ -240627,7 +240729,7 @@ var init_Cache = __esm({
       computeExecutablePath(options) {
         options.platform ??= detectBrowserPlatform();
         if (!options.platform) {
-          throw new Error(`Cannot download a binary for the provided platform: ${import_os6.default.platform()} (${import_os6.default.arch()})`);
+          throw new Error(`Cannot download a binary for the provided platform: ${import_os7.default.platform()} (${import_os7.default.arch()})`);
         }
         try {
           options.buildId = this.resolveAlias(options.browser, options.buildId) ?? options.buildId;
@@ -240656,7 +240758,7 @@ function computeExecutablePath(options) {
 function computeSystemExecutablePath(options) {
   options.platform ??= detectBrowserPlatform();
   if (!options.platform) {
-    throw new Error(`Cannot download a binary for the provided platform: ${import_os7.default.platform()} (${import_os7.default.arch()})`);
+    throw new Error(`Cannot download a binary for the provided platform: ${import_os8.default.platform()} (${import_os8.default.arch()})`);
   }
   const path77 = resolveSystemExecutablePath2(options.browser, options.platform, options.channel);
   try {
@@ -240707,12 +240809,12 @@ function isErrorLike3(obj2) {
 function isErrnoException(obj2) {
   return isErrorLike3(obj2) && ("errno" in obj2 || "code" in obj2 || "path" in obj2 || "syscall" in obj2);
 }
-var import_child_process5, import_fs10, import_os7, import_readline, debugLaunch, CDP_WEBSOCKET_ENDPOINT_REGEX, WEBDRIVER_BIDI_WEBSOCKET_ENDPOINT_REGEX, processListeners, dispatchers, Process, PROCESS_ERROR_EXPLANATION, TimeoutError3;
+var import_child_process5, import_fs10, import_os8, import_readline, debugLaunch, CDP_WEBSOCKET_ENDPOINT_REGEX, WEBDRIVER_BIDI_WEBSOCKET_ENDPOINT_REGEX, processListeners, dispatchers, Process, PROCESS_ERROR_EXPLANATION, TimeoutError3;
 var init_launch = __esm({
   "node_modules/puppeteer-core/node_modules/@puppeteer/browsers/lib/esm/launch.js"() {
     import_child_process5 = __toESM(require("child_process"), 1);
     import_fs10 = require("fs");
-    import_os7 = __toESM(require("os"), 1);
+    import_os8 = __toESM(require("os"), 1);
     import_readline = __toESM(require("readline"), 1);
     init_browser_data();
     init_Cache();
@@ -244954,37 +245056,37 @@ var require_tar_fs = __commonJS({
           pack2.entry(header, onnextentry);
         });
       }
-      function onstat(err2, filename, stat7) {
+      function onstat(err2, filename, stat8) {
         if (pack2.destroyed) return;
         if (err2) return pack2.destroy(err2);
         if (!filename) {
           if (opts.finalize !== false) pack2.finalize();
           return finish(pack2);
         }
-        if (stat7.isSocket()) return onnextentry();
+        if (stat8.isSocket()) return onnextentry();
         let header = {
           name: normalize7(filename),
-          mode: (stat7.mode | (stat7.isDirectory() ? dmode : fmode)) & umask,
-          mtime: stat7.mtime,
-          size: stat7.size,
+          mode: (stat8.mode | (stat8.isDirectory() ? dmode : fmode)) & umask,
+          mtime: stat8.mtime,
+          size: stat8.size,
           type: "file",
-          uid: stat7.uid,
-          gid: stat7.gid
+          uid: stat8.uid,
+          gid: stat8.gid
         };
-        if (stat7.isDirectory()) {
+        if (stat8.isDirectory()) {
           header.size = 0;
           header.type = "directory";
           header = map7(header) || header;
           return pack2.entry(header, onnextentry);
         }
-        if (stat7.isSymbolicLink()) {
+        if (stat8.isSymbolicLink()) {
           header.size = 0;
           header.type = "symlink";
           header = map7(header) || header;
           return onsymlink(filename, header);
         }
         header = map7(header) || header;
-        if (!stat7.isFile()) {
+        if (!stat8.isFile()) {
           if (strict) return pack2.destroy(new Error("unsupported type for " + filename));
           return onnextentry();
         }
@@ -245059,7 +245161,7 @@ var require_tar_fs = __commonJS({
               uid: header.uid,
               gid: header.gid,
               mode: header.mode
-            }, stat7);
+            }, stat8);
           }
           mkdirfix(dir, {
             fs: xfs,
@@ -245085,7 +245187,7 @@ var require_tar_fs = __commonJS({
             next2();
           });
         });
-        function stat7(err2) {
+        function stat8(err2) {
           if (err2) return next2(err2);
           utimes(name5, header, function(err3) {
             if (err3) return next2(err3);
@@ -245098,7 +245200,7 @@ var require_tar_fs = __commonJS({
           xfs.unlink(name5, function() {
             const dst = path77.resolve(path77.dirname(name5), header.linkname);
             if (!inCwd(dst) && validateSymLinks) return next2(new Error(name5 + " is not a valid symlink"));
-            xfs.symlink(header.linkname, name5, stat7);
+            xfs.symlink(header.linkname, name5, stat8);
           });
         }
         function onlink() {
@@ -245112,7 +245214,7 @@ var require_tar_fs = __commonJS({
                   stream4 = xfs.createReadStream(dst);
                   return onfile();
                 }
-                stat7(err3);
+                stat8(err3);
               });
             });
           });
@@ -245128,7 +245230,7 @@ var require_tar_fs = __commonJS({
           });
           pump2(rs, ws, function(err2) {
             if (err2) return next2(err2);
-            ws.on("close", stat7);
+            ws.on("close", stat8);
           });
         }
       }
@@ -245188,23 +245290,23 @@ var require_tar_fs = __commonJS({
     function normalize7(name5) {
       return win322 ? name5.replace(/\\/g, "/").replace(/[:?<>|]/g, "_") : name5;
     }
-    function statAll(fs57, stat7, cwd, ignore3, entries, sort2) {
+    function statAll(fs57, stat8, cwd, ignore3, entries, sort2) {
       if (!entries) entries = ["."];
       const queue = entries.slice(0);
       return function loop(callback) {
         if (!queue.length) return callback(null);
         const next2 = queue.shift();
         const nextAbs = path77.join(cwd, next2);
-        stat7.call(fs57, nextAbs, function(err2, stat8) {
+        stat8.call(fs57, nextAbs, function(err2, stat9) {
           if (err2) return callback(entries.indexOf(next2) === -1 && err2.code === "ENOENT" ? null : err2);
-          if (!stat8.isDirectory()) return callback(null, next2, stat8);
+          if (!stat9.isDirectory()) return callback(null, next2, stat9);
           fs57.readdir(nextAbs, function(err3, files) {
             if (err3) return callback(err3);
             if (sort2) files.sort();
             for (let i10 = 0; i10 < files.length; i10++) {
               if (!ignore3(path77.join(cwd, next2, files[i10]))) queue.push(path77.join(next2, files[i10]));
             }
-            callback(null, next2, stat8);
+            callback(null, next2, stat9);
           });
         });
       };
@@ -245957,17 +246059,17 @@ var init_fileUtil = __esm({
 async function uninstall(options) {
   options.platform ??= detectBrowserPlatform();
   if (!options.platform) {
-    throw new Error(`Cannot detect the browser platform for: ${import_os8.default.platform()} (${import_os8.default.arch()})`);
+    throw new Error(`Cannot detect the browser platform for: ${import_os9.default.platform()} (${import_os9.default.arch()})`);
   }
   new Cache(options.cacheDir).uninstall(options.browser, options.platform, options.buildId);
 }
 async function getInstalledBrowsers(options) {
   return new Cache(options.cacheDir).getInstalledBrowsers();
 }
-var import_os8, debugInstall;
+var import_os9, debugInstall;
 var init_install = __esm({
   "node_modules/puppeteer-core/node_modules/@puppeteer/browsers/lib/esm/install.js"() {
-    import_os8 = __toESM(require("os"), 1);
+    import_os9 = __toESM(require("os"), 1);
     init_browser_data();
     init_Cache();
     init_debug();
@@ -251230,11 +251332,11 @@ var init_PipeTransport = __esm({
 });
 
 // node_modules/puppeteer-core/lib/esm/puppeteer/node/BrowserLauncher.js
-var import_fs15, import_os9, import_path50, BrowserLauncher;
+var import_fs15, import_os10, import_path50, BrowserLauncher;
 var init_BrowserLauncher = __esm({
   "node_modules/puppeteer-core/lib/esm/puppeteer/node/BrowserLauncher.js"() {
     import_fs15 = require("fs");
-    import_os9 = require("os");
+    import_os10 = require("os");
     import_path50 = require("path");
     init_main2();
     init_rxjs();
@@ -251432,7 +251534,7 @@ var init_BrowserLauncher = __esm({
        * @internal
        */
       getProfilePath() {
-        return (0, import_path50.join)(this.puppeteer.configuration.temporaryDirectory ?? (0, import_os9.tmpdir)(), `puppeteer_dev_${this.browser}_profile-`);
+        return (0, import_path50.join)(this.puppeteer.configuration.temporaryDirectory ?? (0, import_os10.tmpdir)(), `puppeteer_dev_${this.browser}_profile-`);
       }
       /**
        * @internal
@@ -251537,11 +251639,11 @@ function removeMatchingFlags(array3, flag) {
   }
   return array3;
 }
-var import_promises19, import_os10, import_path51, ChromeLauncher;
+var import_promises19, import_os11, import_path51, ChromeLauncher;
 var init_ChromeLauncher = __esm({
   "node_modules/puppeteer-core/lib/esm/puppeteer/node/ChromeLauncher.js"() {
     import_promises19 = require("fs/promises");
-    import_os10 = __toESM(require("os"), 1);
+    import_os11 = __toESM(require("os"), 1);
     import_path51 = __toESM(require("path"), 1);
     init_main2();
     init_util3();
@@ -251554,7 +251656,7 @@ var init_ChromeLauncher = __esm({
       }
       launch(options = {}) {
         if (this.puppeteer.configuration.logLevel === "warn" && process.platform === "darwin" && process.arch === "x64") {
-          const cpus = import_os10.default.cpus();
+          const cpus = import_os11.default.cpus();
           if (cpus[0]?.model.includes("Apple")) {
             console.warn([
               "\x1B[1m\x1B[43m\x1B[30m",
@@ -251729,12 +251831,12 @@ var init_ChromeLauncher = __esm({
 });
 
 // node_modules/puppeteer-core/lib/esm/puppeteer/node/FirefoxLauncher.js
-var import_fs18, import_promises20, import_os11, import_path52, FirefoxLauncher;
+var import_fs18, import_promises20, import_os12, import_path52, FirefoxLauncher;
 var init_FirefoxLauncher = __esm({
   "node_modules/puppeteer-core/lib/esm/puppeteer/node/FirefoxLauncher.js"() {
     import_fs18 = __toESM(require("fs"), 1);
     import_promises20 = require("fs/promises");
-    import_os11 = __toESM(require("os"), 1);
+    import_os12 = __toESM(require("os"), 1);
     import_path52 = __toESM(require("path"), 1);
     init_main2();
     init_util3();
@@ -251870,7 +251972,7 @@ var init_FirefoxLauncher = __esm({
       defaultArgs(options = {}) {
         const { devtools = false, headless = !devtools, args: args2 = [], userDataDir = null } = options;
         const firefoxArguments = [];
-        switch (import_os11.default.platform()) {
+        switch (import_os12.default.platform()) {
           case "darwin":
             firefoxArguments.push("--foreground");
             break;
@@ -300973,7 +301075,7 @@ var require_lib3 = __commonJS({
 
 // src/services/browser/utils.ts
 async function ensureChromiumExists() {
-  const puppeteerDir = path29.join(HostProvider.get().globalStorageFsPath, "puppeteer");
+  const puppeteerDir = path30.join(HostProvider.get().globalStorageFsPath, "puppeteer");
   const dirExists = await fileExistsAtPath(puppeteerDir);
   if (!dirExists) {
     await fs16.mkdir(puppeteerDir, { recursive: true });
@@ -300983,12 +301085,12 @@ async function ensureChromiumExists() {
   });
   return stats;
 }
-var fs16, path29, import_puppeteer_chromium_resolver;
+var fs16, path30, import_puppeteer_chromium_resolver;
 var init_utils22 = __esm({
   "src/services/browser/utils.ts"() {
     init_fs();
     fs16 = __toESM(require("fs/promises"));
-    path29 = __toESM(require("path"));
+    path30 = __toESM(require("path"));
     import_puppeteer_chromium_resolver = __toESM(require_lib3());
     init_host_provider_standalone();
   }
@@ -301001,7 +301103,7 @@ function splitArgs(str3) {
   }
   return (str3.match(/"[^"]+"|\S+/g) || []).map((s8) => s8.replace(/^"(.*)"$/, "$1"));
 }
-var import_promises21, import_child_process7, import_os12, path30, DEBUG_PORT, BrowserSession;
+var import_promises21, import_child_process7, import_os13, path31, DEBUG_PORT, BrowserSession;
 var init_BrowserSession = __esm({
   "src/services/browser/BrowserSession.ts"() {
     import_promises21 = require("node:timers/promises");
@@ -301009,9 +301111,9 @@ var init_BrowserSession = __esm({
     init_axios2();
     import_child_process7 = require("child_process");
     init_dist2();
-    import_os12 = __toESM(require("os"));
+    import_os13 = __toESM(require("os"));
     init_p_wait_for();
-    path30 = __toESM(require("path"));
+    path31 = __toESM(require("path"));
     init_puppeteer_core();
     init_telemetry();
     init_Logger();
@@ -301063,7 +301165,7 @@ var init_BrowserSession = __esm({
       }
       async relaunchChromeDebugMode(_controller2) {
         try {
-          const userDataDir = path30.join(import_os12.default.tmpdir(), "chrome-debug-profile");
+          const userDataDir = path31.join(import_os13.default.tmpdir(), "chrome-debug-profile");
           const installation = Launcher.getFirstInstallation();
           if (!installation) {
             throw new Error("Could not find Chrome installation on this system");
@@ -301575,108 +301677,6 @@ var init_subscribeToCheckpoints = __esm({
   }
 });
 
-// src/utils/path.ts
-function toPosixPath(p7) {
-  const isExtendedLengthPath = p7.startsWith("\\\\?\\");
-  if (isExtendedLengthPath) {
-    return p7;
-  }
-  return p7.replace(/\\/g, "/");
-}
-function arePathsEqual(path1, path210) {
-  if (!path1 && !path210) {
-    return true;
-  }
-  if (!path1 || !path210) {
-    return false;
-  }
-  path1 = normalizePath2(path1);
-  path210 = normalizePath2(path210);
-  if (process.platform === "win32") {
-    return path1.toLowerCase() === path210.toLowerCase();
-  }
-  return path1 === path210;
-}
-function normalizePath2(p7) {
-  let normalized = path31.normalize(p7);
-  if (normalized.length > 1 && (normalized.endsWith("/") || normalized.endsWith("\\"))) {
-    normalized = normalized.slice(0, -1);
-  }
-  return normalized;
-}
-function getReadablePath(cwd, relPath) {
-  relPath = relPath || "";
-  const absolutePathResult = workspaceResolver.resolveWorkspacePath(cwd, relPath, "Utils.path.getReadablePath");
-  const absolutePath = typeof absolutePathResult === "string" ? absolutePathResult : absolutePathResult.absolutePath;
-  if (arePathsEqual(cwd, getDesktopDir())) {
-    return absolutePath.toPosix();
-  }
-  if (arePathsEqual(path31.normalize(absolutePath), path31.normalize(cwd))) {
-    const basenameResult = workspaceResolver.getBasename(absolutePath, "Utils.path.getReadablePath");
-    return basenameResult.toPosix();
-  }
-  const normalizedRelPath = path31.relative(cwd, absolutePath);
-  if (isLocatedInPath(cwd, absolutePath)) {
-    return normalizedRelPath.toPosix();
-  }
-  return absolutePath.toPosix();
-}
-async function getCwd(defaultCwd = "") {
-  const workspacePaths = await HostProvider.workspace.getWorkspacePaths({});
-  return workspacePaths.paths[0] || defaultCwd;
-}
-function getDesktopDir() {
-  const desktopResult = workspaceResolver.resolveWorkspacePath(import_os13.default.homedir(), "Desktop", "Utils.path.getDesktopDir");
-  return typeof desktopResult === "string" ? desktopResult : desktopResult.absolutePath;
-}
-async function isLocatedInWorkspace(pathToCheck = "") {
-  const workspacePaths = (await HostProvider.workspace.getWorkspacePaths({})).paths;
-  for (const workspacePath of workspacePaths) {
-    const resolvedPathResult = workspaceResolver.resolveWorkspacePath(
-      workspacePath,
-      pathToCheck,
-      "Utils.path.isLocatedInWorkspace"
-    );
-    const resolvedPath2 = typeof resolvedPathResult === "string" ? resolvedPathResult : resolvedPathResult.absolutePath;
-    if (isLocatedInPath(workspacePath, resolvedPath2)) {
-      return true;
-    }
-  }
-  return false;
-}
-function isLocatedInPath(dirPath, pathToCheck) {
-  if (!dirPath || !pathToCheck) {
-    return false;
-  }
-  if (dirPath.startsWith("\\\\?\\") || pathToCheck.startsWith("\\\\?\\")) {
-    return pathToCheck.startsWith(dirPath);
-  }
-  const resolvedDirResult = workspaceResolver.resolveWorkspacePath(dirPath, "", "Utils.path.isLocatedInPath");
-  const resolvedDir = typeof resolvedDirResult === "string" ? resolvedDirResult : resolvedDirResult.absolutePath;
-  const resolvedCheckResult = workspaceResolver.resolveWorkspacePath(pathToCheck, "", "Utils.path.isLocatedInPath");
-  const resolvedCheck = typeof resolvedCheckResult === "string" ? resolvedCheckResult : resolvedCheckResult.absolutePath;
-  const relativePath = path31.relative(resolvedDir, resolvedCheck);
-  if (relativePath.startsWith("..")) {
-    return false;
-  }
-  if (path31.isAbsolute(relativePath)) {
-    return false;
-  }
-  return true;
-}
-var import_os13, path31;
-var init_path2 = __esm({
-  "src/utils/path.ts"() {
-    init_workspace();
-    import_os13 = __toESM(require("os"));
-    path31 = __toESM(require("path"));
-    init_host_provider_standalone();
-    String.prototype.toPosix = function() {
-      return toPosixPath(this);
-    };
-  }
-});
-
 // src/integrations/checkpoints/CheckpointUtils.ts
 var CheckpointUtils_exports = {};
 __export(CheckpointUtils_exports, {
@@ -301741,7 +301741,7 @@ var init_CheckpointUtils = __esm({
     import_os14 = __toESM(require("os"));
     path32 = __toESM(require("path"));
     init_host_provider_standalone();
-    init_path2();
+    init_path();
   }
 });
 
@@ -304064,7 +304064,7 @@ var init_diagnostics = __esm({
     path33 = __toESM(require("path"));
     init_index_cline();
     init_Logger();
-    init_path2();
+    init_path();
   }
 });
 
@@ -338538,7 +338538,7 @@ var require_readdir_glob = __commonJS({
         });
       });
     }
-    function stat7(file2, followSymlinks) {
+    function stat8(file2, followSymlinks) {
       return new Promise((resolve18, reject2) => {
         const statFunc = followSymlinks ? fs56.stat : fs56.lstat;
         statFunc(file2, (err2, stats) => {
@@ -338546,7 +338546,7 @@ var require_readdir_glob = __commonJS({
             switch (err2.code) {
               case "ENOENT":
                 if (followSymlinks) {
-                  resolve18(stat7(file2, false));
+                  resolve18(stat8(file2, false));
                 } else {
                   resolve18(null);
                 }
@@ -338574,7 +338574,7 @@ var require_readdir_glob = __commonJS({
         const absolute = path77 + "/" + relative15;
         let stats = null;
         if (useStat || followSymlinks) {
-          stats = await stat7(absolute, followSymlinks);
+          stats = await stat8(absolute, followSymlinks);
         }
         if (!stats && file2.name !== void 0) {
           stats = file2;
@@ -345945,15 +345945,15 @@ var require_old = __commonJS({
         if (cache7 && Object.prototype.hasOwnProperty.call(cache7, base)) {
           resolvedLink = cache7[base];
         } else {
-          var stat7 = fs56.lstatSync(base);
-          if (!stat7.isSymbolicLink()) {
+          var stat8 = fs56.lstatSync(base);
+          if (!stat8.isSymbolicLink()) {
             knownHard[base] = true;
             if (cache7) cache7[base] = base;
             continue;
           }
           var linkTarget = null;
           if (!isWindows5) {
-            var id16 = stat7.dev.toString(32) + ":" + stat7.ino.toString(32);
+            var id16 = stat8.dev.toString(32) + ":" + stat8.ino.toString(32);
             if (seenLinks.hasOwnProperty(id16)) {
               linkTarget = seenLinks[id16];
             }
@@ -346022,15 +346022,15 @@ var require_old = __commonJS({
         }
         return fs56.lstat(base, gotStat);
       }
-      function gotStat(err2, stat7) {
+      function gotStat(err2, stat8) {
         if (err2) return cb2(err2);
-        if (!stat7.isSymbolicLink()) {
+        if (!stat8.isSymbolicLink()) {
           knownHard[base] = true;
           if (cache7) cache7[base] = base;
           return process.nextTick(LOOP);
         }
         if (!isWindows5) {
-          var id16 = stat7.dev.toString(32) + ":" + stat7.ino.toString(32);
+          var id16 = stat8.dev.toString(32) + ":" + stat8.ino.toString(32);
           if (seenLinks.hasOwnProperty(id16)) {
             return gotTarget(null, seenLinks[id16], base);
           }
@@ -347246,7 +347246,7 @@ var require_sync2 = __commonJS({
         return this._readdir(abs, false);
       var entries;
       var lstat3;
-      var stat7;
+      var stat8;
       try {
         lstat3 = this.fs.lstatSync(abs);
       } catch (er2) {
@@ -347381,8 +347381,8 @@ var require_sync2 = __commonJS({
           return false;
       }
       var exists2;
-      var stat7 = this.statCache[abs];
-      if (!stat7) {
+      var stat8 = this.statCache[abs];
+      if (!stat8) {
         var lstat3;
         try {
           lstat3 = this.fs.lstatSync(abs);
@@ -347394,18 +347394,18 @@ var require_sync2 = __commonJS({
         }
         if (lstat3 && lstat3.isSymbolicLink()) {
           try {
-            stat7 = this.fs.statSync(abs);
+            stat8 = this.fs.statSync(abs);
           } catch (er2) {
-            stat7 = lstat3;
+            stat8 = lstat3;
           }
         } else {
-          stat7 = lstat3;
+          stat8 = lstat3;
         }
       }
-      this.statCache[abs] = stat7;
+      this.statCache[abs] = stat8;
       var c9 = true;
-      if (stat7)
-        c9 = stat7.isDirectory() ? "DIR" : "FILE";
+      if (stat8)
+        c9 = stat8.isDirectory() ? "DIR" : "FILE";
       this.cache[abs] = this.cache[abs] || c9;
       if (needDir && c9 === "FILE")
         return false;
@@ -347973,16 +347973,16 @@ var require_glob = __commonJS({
           return cb2();
       }
       var exists2;
-      var stat7 = this.statCache[abs];
-      if (stat7 !== void 0) {
-        if (stat7 === false)
-          return cb2(null, stat7);
+      var stat8 = this.statCache[abs];
+      if (stat8 !== void 0) {
+        if (stat8 === false)
+          return cb2(null, stat8);
         else {
-          var type2 = stat7.isDirectory() ? "DIR" : "FILE";
+          var type2 = stat8.isDirectory() ? "DIR" : "FILE";
           if (needDir && type2 === "FILE")
             return cb2();
           else
-            return cb2(null, type2, stat7);
+            return cb2(null, type2, stat8);
         }
       }
       var self2 = this;
@@ -347991,33 +347991,33 @@ var require_glob = __commonJS({
         self2.fs.lstat(abs, statcb2);
       function lstatcb_(er2, lstat3) {
         if (lstat3 && lstat3.isSymbolicLink()) {
-          return self2.fs.stat(abs, function(er3, stat8) {
+          return self2.fs.stat(abs, function(er3, stat9) {
             if (er3)
               self2._stat2(f9, abs, null, lstat3, cb2);
             else
-              self2._stat2(f9, abs, er3, stat8, cb2);
+              self2._stat2(f9, abs, er3, stat9, cb2);
           });
         } else {
           self2._stat2(f9, abs, er2, lstat3, cb2);
         }
       }
     };
-    Glob.prototype._stat2 = function(f9, abs, er2, stat7, cb2) {
+    Glob.prototype._stat2 = function(f9, abs, er2, stat8, cb2) {
       if (er2 && (er2.code === "ENOENT" || er2.code === "ENOTDIR")) {
         this.statCache[abs] = false;
         return cb2();
       }
       var needDir = f9.slice(-1) === "/";
-      this.statCache[abs] = stat7;
-      if (abs.slice(-1) === "/" && stat7 && !stat7.isDirectory())
-        return cb2(null, false, stat7);
+      this.statCache[abs] = stat8;
+      if (abs.slice(-1) === "/" && stat8 && !stat8.isDirectory())
+        return cb2(null, false, stat8);
       var c9 = true;
-      if (stat7)
-        c9 = stat7.isDirectory() ? "DIR" : "FILE";
+      if (stat8)
+        c9 = stat8.isDirectory() ? "DIR" : "FILE";
       this.cache[abs] = this.cache[abs] || c9;
       if (needDir && c9 === "FILE")
         return cb2();
-      return cb2(null, c9, stat7);
+      return cb2(null, c9, stat8);
     };
   }
 });
@@ -366082,17 +366082,17 @@ var require_dir_reader = __commonJS({
       assert5(p7 !== self2._path);
       assert5(self2.entries[self2._index]);
       self2._currentEntry = p7;
-      fs56[self2.props.follow ? "stat" : "lstat"](p7, function(er2, stat7) {
+      fs56[self2.props.follow ? "stat" : "lstat"](p7, function(er2, stat8) {
         if (er2) return self2.error(er2);
         var who = self2._proxy || self2;
-        stat7.path = p7;
-        stat7.basename = path77.basename(p7);
-        stat7.dirname = path77.dirname(p7);
-        var childProps = self2.getChildProps.call(who, stat7);
+        stat8.path = p7;
+        stat8.basename = path77.basename(p7);
+        stat8.dirname = path77.dirname(p7);
+        var childProps = self2.getChildProps.call(who, stat8);
         childProps.path = p7;
         childProps.basename = path77.basename(p7);
         childProps.dirname = path77.dirname(p7);
-        var entry = Reader(childProps, stat7);
+        var entry = Reader(childProps, stat8);
         self2._currentEntry = entry;
         entry.on("pause", function(who2) {
           if (!self2._paused && !entry._disowned) {
@@ -366365,8 +366365,8 @@ var require_proxy_reader = __commonJS({
     ProxyReader.prototype._stat = function() {
       var self2 = this;
       var props = self2.props;
-      var stat7 = props.follow ? "stat" : "lstat";
-      fs56[stat7](props.path, function(er2, current) {
+      var stat8 = props.follow ? "stat" : "lstat";
+      fs56[stat8](props.path, function(er2, current) {
         var type2;
         if (er2 || !current) {
           type2 = "File";
@@ -366515,9 +366515,9 @@ var require_reader2 = __commonJS({
     Reader.prototype._stat = function(currentStat) {
       var self2 = this;
       var props = self2.props;
-      var stat7 = props.follow ? "stat" : "lstat";
+      var stat8 = props.follow ? "stat" : "lstat";
       if (currentStat) process.nextTick(statCb.bind(null, null, currentStat));
-      else fs56[stat7](self2._path, statCb);
+      else fs56[stat8](self2._path, statCb);
       function statCb(er2, props_) {
         if (er2) return self2.error(er2);
         Object.keys(props_).forEach(function(k8) {
@@ -366981,7 +366981,7 @@ var require_sync3 = __commonJS({
         return this._readdir(abs, false);
       var entries;
       var lstat3;
-      var stat7;
+      var stat8;
       try {
         lstat3 = this.fs.lstatSync(abs);
       } catch (er2) {
@@ -367116,8 +367116,8 @@ var require_sync3 = __commonJS({
           return false;
       }
       var exists2;
-      var stat7 = this.statCache[abs];
-      if (!stat7) {
+      var stat8 = this.statCache[abs];
+      if (!stat8) {
         var lstat3;
         try {
           lstat3 = this.fs.lstatSync(abs);
@@ -367129,18 +367129,18 @@ var require_sync3 = __commonJS({
         }
         if (lstat3 && lstat3.isSymbolicLink()) {
           try {
-            stat7 = this.fs.statSync(abs);
+            stat8 = this.fs.statSync(abs);
           } catch (er2) {
-            stat7 = lstat3;
+            stat8 = lstat3;
           }
         } else {
-          stat7 = lstat3;
+          stat8 = lstat3;
         }
       }
-      this.statCache[abs] = stat7;
+      this.statCache[abs] = stat8;
       var c9 = true;
-      if (stat7)
-        c9 = stat7.isDirectory() ? "DIR" : "FILE";
+      if (stat8)
+        c9 = stat8.isDirectory() ? "DIR" : "FILE";
       this.cache[abs] = this.cache[abs] || c9;
       if (needDir && c9 === "FILE")
         return false;
@@ -367662,16 +367662,16 @@ var require_glob2 = __commonJS({
           return cb2();
       }
       var exists2;
-      var stat7 = this.statCache[abs];
-      if (stat7 !== void 0) {
-        if (stat7 === false)
-          return cb2(null, stat7);
+      var stat8 = this.statCache[abs];
+      if (stat8 !== void 0) {
+        if (stat8 === false)
+          return cb2(null, stat8);
         else {
-          var type2 = stat7.isDirectory() ? "DIR" : "FILE";
+          var type2 = stat8.isDirectory() ? "DIR" : "FILE";
           if (needDir && type2 === "FILE")
             return cb2();
           else
-            return cb2(null, type2, stat7);
+            return cb2(null, type2, stat8);
         }
       }
       var self2 = this;
@@ -367680,33 +367680,33 @@ var require_glob2 = __commonJS({
         self2.fs.lstat(abs, statcb2);
       function lstatcb_(er2, lstat3) {
         if (lstat3 && lstat3.isSymbolicLink()) {
-          return self2.fs.stat(abs, function(er3, stat8) {
+          return self2.fs.stat(abs, function(er3, stat9) {
             if (er3)
               self2._stat2(f9, abs, null, lstat3, cb2);
             else
-              self2._stat2(f9, abs, er3, stat8, cb2);
+              self2._stat2(f9, abs, er3, stat9, cb2);
           });
         } else {
           self2._stat2(f9, abs, er2, lstat3, cb2);
         }
       }
     };
-    Glob.prototype._stat2 = function(f9, abs, er2, stat7, cb2) {
+    Glob.prototype._stat2 = function(f9, abs, er2, stat8, cb2) {
       if (er2 && (er2.code === "ENOENT" || er2.code === "ENOTDIR")) {
         this.statCache[abs] = false;
         return cb2();
       }
       var needDir = f9.slice(-1) === "/";
-      this.statCache[abs] = stat7;
-      if (abs.slice(-1) === "/" && stat7 && !stat7.isDirectory())
-        return cb2(null, false, stat7);
+      this.statCache[abs] = stat8;
+      if (abs.slice(-1) === "/" && stat8 && !stat8.isDirectory())
+        return cb2(null, false, stat8);
       var c9 = true;
-      if (stat7)
-        c9 = stat7.isDirectory() ? "DIR" : "FILE";
+      if (stat8)
+        c9 = stat8.isDirectory() ? "DIR" : "FILE";
       this.cache[abs] = this.cache[abs] || c9;
       if (needDir && c9 === "FILE")
         return cb2();
-      return cb2(null, c9, stat7);
+      return cb2(null, c9, stat8);
     };
   }
 });
@@ -367772,7 +367772,7 @@ var require_rimraf = __commonJS({
       var n8 = 0;
       if (options.disableGlob || !glob.hasMagic(p7))
         return afterGlob(null, [p7]);
-      options.lstat(p7, function(er2, stat7) {
+      options.lstat(p7, function(er2, stat8) {
         if (!er2)
           return afterGlob(null, [p7]);
         glob(p7, options.glob, afterGlob);
@@ -368045,8 +368045,8 @@ var require_mkdirp = __commonJS({
           // there already.  If so, then hooray!  If not, then something
           // is borked.
           default:
-            xfs.stat(p7, function(er22, stat7) {
-              if (er22 || !stat7.isDirectory()) cb2(er2, made);
+            xfs.stat(p7, function(er22, stat8) {
+              if (er22 || !stat8.isDirectory()) cb2(er2, made);
               else cb2(null, made);
             });
             break;
@@ -368077,13 +368077,13 @@ var require_mkdirp = __commonJS({
           // there already.  If so, then hooray!  If not, then something
           // is borked.
           default:
-            var stat7;
+            var stat8;
             try {
-              stat7 = xfs.statSync(p7);
+              stat8 = xfs.statSync(p7);
             } catch (err1) {
               throw err0;
             }
-            if (!stat7.isDirectory()) throw err0;
+            if (!stat8.isDirectory()) throw err0;
             break;
         }
       }
@@ -368443,8 +368443,8 @@ var require_proxy_writer = __commonJS({
     ProxyWriter.prototype._stat = function() {
       var self2 = this;
       var props = self2.props;
-      var stat7 = props.follow ? "stat" : "lstat";
-      fs56[stat7](props.path, function(er2, current) {
+      var stat8 = props.follow ? "stat" : "lstat";
+      fs56[stat8](props.path, function(er2, current) {
         var type2;
         if (er2 || !current) {
           type2 = "File";
@@ -368594,10 +368594,10 @@ var require_writer2 = __commonJS({
     Writer.prototype._stat = function(current) {
       var self2 = this;
       var props = self2.props;
-      var stat7 = props.follow ? "stat" : "lstat";
+      var stat8 = props.follow ? "stat" : "lstat";
       var who = self2._proxy || self2;
       if (current) statCb(null, current);
-      else fs56[stat7](self2._path, statCb);
+      else fs56[stat8](self2._path, statCb);
       function statCb(er2, current2) {
         if (self2.filter && !self2.filter.call(who, who, current2)) {
           self2._aborted = true;
@@ -368678,8 +368678,8 @@ var require_writer2 = __commonJS({
         self2._old.mtime = /* @__PURE__ */ new Date(0);
         setProps(self2._old);
       } else {
-        var stat7 = self2.props.follow ? "stat" : "lstat";
-        fs56[stat7](self2._path, function(er2, current) {
+        var stat8 = self2.props.follow ? "stat" : "lstat";
+        fs56[stat8](self2._path, function(er2, current) {
           if (er2) {
             if (er2.code === "ENOENT" && (self2.type === "Link" || self2.type === "SymbolicLink") && process.platform === "win32") {
               self2.ready = true;
@@ -375389,8 +375389,8 @@ var require_lib9 = __commonJS({
     }
     async function isBinaryFile5(file2, size2) {
       if (isString4(file2)) {
-        const stat7 = await statAsync(file2);
-        isStatFile(stat7);
+        const stat8 = await statAsync(file2);
+        isStatFile(stat8);
         const fileDescriptor = await openAsync(file2, "r");
         const allocBuffer = Buffer.alloc(MAX_BYTES + UTF8_BOUNDARY_RESERVE);
         return new Promise((fulfill, reject2) => {
@@ -375417,8 +375417,8 @@ var require_lib9 = __commonJS({
     exports2.isBinaryFile = isBinaryFile5;
     function isBinaryFileSync(file2, size2) {
       if (isString4(file2)) {
-        const stat7 = fs56.statSync(file2);
-        isStatFile(stat7);
+        const stat8 = fs56.statSync(file2);
+        isStatFile(stat8);
         const fileDescriptor = fs56.openSync(file2, "r");
         const allocBuffer = Buffer.alloc(MAX_BYTES + UTF8_BOUNDARY_RESERVE);
         const bytesRead = fs56.readSync(fileDescriptor, allocBuffer, 0, MAX_BYTES + UTF8_BOUNDARY_RESERVE, 0);
@@ -375499,8 +375499,8 @@ var require_lib9 = __commonJS({
     function isString4(x8) {
       return typeof x8 === "string";
     }
-    function isStatFile(stat7) {
-      if (!stat7.isFile()) {
+    function isStatFile(stat8) {
+      if (!stat8.isFile()) {
         throw new Error(`Path provided was not a file!`);
       }
     }
@@ -474741,8 +474741,8 @@ var require_pdf_worker = __commonJS({
             var def = __w_pdfjs_require__(15).f;
             var has5 = __w_pdfjs_require__(12);
             var TAG = __w_pdfjs_require__(4)("toStringTag");
-            module3.exports = function(it2, tag3, stat7) {
-              if (it2 && !has5(it2 = stat7 ? it2 : it2.prototype, TAG)) def(it2, TAG, {
+            module3.exports = function(it2, tag3, stat8) {
+              if (it2 && !has5(it2 = stat8 ? it2 : it2.prototype, TAG)) def(it2, TAG, {
                 configurable: true,
                 value: tag3
               });
@@ -518088,8 +518088,8 @@ var require_pdf = __commonJS({
             var def = __w_pdfjs_require__(13).f;
             var has5 = __w_pdfjs_require__(10);
             var TAG = __w_pdfjs_require__(3)("toStringTag");
-            module3.exports = function(it2, tag3, stat7) {
-              if (it2 && !has5(it2 = stat7 ? it2 : it2.prototype, TAG)) def(it2, TAG, {
+            module3.exports = function(it2, tag3, stat8) {
+              if (it2 && !has5(it2 = stat8 ? it2 : it2.prototype, TAG)) def(it2, TAG, {
                 configurable: true,
                 value: tag3
               });
@@ -533093,14 +533093,14 @@ var require_pdf = __commonJS({
                 _classCallCheck(this, PDFNodeStreamFsFullReader2);
                 var _this7 = _possibleConstructorReturn(this, (PDFNodeStreamFsFullReader2.__proto__ || Object.getPrototypeOf(PDFNodeStreamFsFullReader2)).call(this, stream4));
                 var path77 = decodeURI(_this7._url.path);
-                fs56.lstat(path77, function(error4, stat7) {
+                fs56.lstat(path77, function(error4, stat8) {
                   if (error4) {
                     _this7._errored = true;
                     _this7._reason = error4;
                     _this7._headersCapability.reject(error4);
                     return;
                   }
-                  _this7._contentLength = stat7.size;
+                  _this7._contentLength = stat8.size;
                   _this7._setReadableStream(fs56.createReadStream(path77));
                   _this7._headersCapability.resolve();
                 });
@@ -536943,8 +536943,8 @@ var require_pdf_worker2 = __commonJS({
             var def = __w_pdfjs_require__(15).f;
             var has5 = __w_pdfjs_require__(10);
             var TAG = __w_pdfjs_require__(4)("toStringTag");
-            module3.exports = function(it2, tag3, stat7) {
-              if (it2 && !has5(it2 = stat7 ? it2 : it2.prototype, TAG)) def(it2, TAG, {
+            module3.exports = function(it2, tag3, stat8) {
+              if (it2 && !has5(it2 = stat8 ? it2 : it2.prototype, TAG)) def(it2, TAG, {
                 configurable: true,
                 value: tag3
               });
@@ -580407,8 +580407,8 @@ var require_pdf2 = __commonJS({
             var def = __w_pdfjs_require__(14).f;
             var has5 = __w_pdfjs_require__(8);
             var TAG = __w_pdfjs_require__(3)("toStringTag");
-            module3.exports = function(it2, tag3, stat7) {
-              if (it2 && !has5(it2 = stat7 ? it2 : it2.prototype, TAG)) def(it2, TAG, {
+            module3.exports = function(it2, tag3, stat8) {
+              if (it2 && !has5(it2 = stat8 ? it2 : it2.prototype, TAG)) def(it2, TAG, {
                 configurable: true,
                 value: tag3
               });
@@ -594929,14 +594929,14 @@ var require_pdf2 = __commonJS({
                 _classCallCheck(this, PDFNodeStreamFsFullReader2);
                 var _this7 = _possibleConstructorReturn(this, (PDFNodeStreamFsFullReader2.__proto__ || Object.getPrototypeOf(PDFNodeStreamFsFullReader2)).call(this, stream4));
                 var path77 = decodeURI(_this7._url.path);
-                fs56.lstat(path77, function(error4, stat7) {
+                fs56.lstat(path77, function(error4, stat8) {
                   if (error4) {
                     _this7._errored = true;
                     _this7._reason = error4;
                     _this7._headersCapability.reject(error4);
                     return;
                   }
-                  _this7._contentLength = stat7.size;
+                  _this7._contentLength = stat8.size;
                   _this7._setReadableStream(fs56.createReadStream(path77));
                   _this7._headersCapability.resolve();
                 });
@@ -653253,8 +653253,8 @@ var require_pdf_worker4 = __commonJS({
             var def = __w_pdfjs_require__(12).f;
             var has5 = __w_pdfjs_require__(22);
             var TAG = __w_pdfjs_require__(29)("toStringTag");
-            module3.exports = function(it2, tag3, stat7) {
-              if (it2 && !has5(it2 = stat7 ? it2 : it2.prototype, TAG)) def(it2, TAG, {
+            module3.exports = function(it2, tag3, stat8) {
+              if (it2 && !has5(it2 = stat8 ? it2 : it2.prototype, TAG)) def(it2, TAG, {
                 configurable: true,
                 value: tag3
               });
@@ -696635,8 +696635,8 @@ var require_pdf4 = __commonJS({
             var def = __w_pdfjs_require__(11).f;
             var has5 = __w_pdfjs_require__(21);
             var TAG = __w_pdfjs_require__(28)("toStringTag");
-            module3.exports = function(it2, tag3, stat7) {
-              if (it2 && !has5(it2 = stat7 ? it2 : it2.prototype, TAG)) def(it2, TAG, {
+            module3.exports = function(it2, tag3, stat8) {
+              if (it2 && !has5(it2 = stat8 ? it2 : it2.prototype, TAG)) def(it2, TAG, {
                 configurable: true,
                 value: tag3
               });
@@ -709963,14 +709963,14 @@ var require_pdf4 = __commonJS({
                 if (fileUriRegex.test(_this7._url.href)) {
                   path77 = path77.replace(/^\//, "");
                 }
-                fs56.lstat(path77, function(error4, stat7) {
+                fs56.lstat(path77, function(error4, stat8) {
                   if (error4) {
                     _this7._errored = true;
                     _this7._reason = error4;
                     _this7._headersCapability.reject(error4);
                     return;
                   }
-                  _this7._contentLength = stat7.size;
+                  _this7._contentLength = stat8.size;
                   _this7._setReadableStream(fs56.createReadStream(path77));
                   _this7._headersCapability.resolve();
                 });
@@ -711921,7 +711921,7 @@ var init_mentions = __esm({
     init_index_cline();
     init_Logger();
     init_fs();
-    init_path2();
+    init_path();
   }
 });
 
@@ -713892,7 +713892,7 @@ var init_createRuleFile = __esm({
     init_host_provider_standalone();
     init_window();
     init_Logger();
-    init_path2();
+    init_path();
     init_openFile();
   }
 });
@@ -713902,7 +713902,7 @@ var init_searchCommits = __esm({
   "src/core/controller/file/searchCommits.ts"() {
     init_file();
     init_git();
-    init_path2();
+    init_path();
     init_Logger();
   }
 });
@@ -714891,7 +714891,7 @@ var init_getRelativePaths = __esm({
     init_file();
     init_Logger();
     init_fs();
-    init_path2();
+    init_path();
   }
 });
 
@@ -714918,7 +714918,7 @@ var init_searchFiles = __esm({
     init_telemetry();
     init_file();
     init_search_result_conversion();
-    init_path2();
+    init_path();
     init_Logger();
   }
 });
@@ -718646,7 +718646,7 @@ var require_async4 = __commonJS({
           callSuccessCallback(callback, lstat3);
           return;
         }
-        settings.fs.stat(path77, (statError, stat7) => {
+        settings.fs.stat(path77, (statError, stat8) => {
           if (statError !== null) {
             if (settings.throwErrorOnBrokenSymbolicLink) {
               callFailureCallback(callback, statError);
@@ -718656,9 +718656,9 @@ var require_async4 = __commonJS({
             return;
           }
           if (settings.markSymbolicLink) {
-            stat7.isSymbolicLink = () => true;
+            stat8.isSymbolicLink = () => true;
           }
-          callSuccessCallback(callback, stat7);
+          callSuccessCallback(callback, stat8);
         });
       });
     }
@@ -718684,11 +718684,11 @@ var require_sync4 = __commonJS({
         return lstat3;
       }
       try {
-        const stat7 = settings.fs.statSync(path77);
+        const stat8 = settings.fs.statSync(path77);
         if (settings.markSymbolicLink) {
-          stat7.isSymbolicLink = () => true;
+          stat8.isSymbolicLink = () => true;
         }
-        return stat7;
+        return stat8;
       } catch (error4) {
         if (!settings.throwErrorOnBrokenSymbolicLink) {
           return lstat3;
@@ -718755,14 +718755,14 @@ var require_out = __commonJS({
     var sync = require_sync4();
     var settings_1 = require_settings();
     exports2.Settings = settings_1.default;
-    function stat7(path77, optionsOrSettingsOrCallback, callback) {
+    function stat8(path77, optionsOrSettingsOrCallback, callback) {
       if (typeof optionsOrSettingsOrCallback === "function") {
         async2.read(path77, getSettings(), optionsOrSettingsOrCallback);
         return;
       }
       async2.read(path77, getSettings(optionsOrSettingsOrCallback), callback);
     }
-    exports2.stat = stat7;
+    exports2.stat = stat8;
     function statSync7(path77, optionsOrSettings) {
       const settings = getSettings(optionsOrSettings);
       return sync.read(path77, settings);
@@ -720853,13 +720853,13 @@ var init_globby = __esm({
       if (!cwd) {
         return;
       }
-      let stat7;
+      let stat8;
       try {
-        stat7 = import_node_fs9.default.statSync(cwd);
+        stat8 = import_node_fs9.default.statSync(cwd);
       } catch {
         return;
       }
-      if (!stat7.isDirectory()) {
+      if (!stat8.isDirectory()) {
         throw new Error("The `cwd` option must be a path to a directory");
       }
     };
@@ -721094,7 +721094,7 @@ var init_list_files = __esm({
   "src/services/glob/list-files.ts"() {
     init_workspace();
     init_fs();
-    init_path2();
+    init_path();
     init_globby();
     os15 = __toESM(require("os"));
     path42 = __toESM(require("path"));
@@ -721269,7 +721269,7 @@ var init_refreshRules = __esm({
     init_workflows();
     init_file();
     init_Logger();
-    init_path2();
+    init_path();
   }
 });
 
@@ -721295,7 +721295,7 @@ var init_ifFileExistsRelativePath = __esm({
   "src/core/controller/file/ifFileExistsRelativePath.ts"() {
     init_workspace();
     init_common();
-    init_path2();
+    init_path();
   }
 });
 
@@ -721305,7 +721305,7 @@ var init_openFileRelativePath = __esm({
     init_workspace();
     init_open_file();
     init_common();
-    init_path2();
+    init_path();
     init_Logger();
   }
 });
@@ -721370,7 +721370,7 @@ var init_openFocusChainFile = __esm({
 var init_utils23 = __esm({
   "src/core/hooks/utils.ts"() {
     init_host_provider_standalone();
-    init_path2();
+    init_path();
   }
 });
 
@@ -722704,8 +722704,8 @@ var init_hook_factory = __esm({
       }
       static async isHookFile(candidate, hookName) {
         try {
-          const stat7 = await import_promises31.default.stat(candidate);
-          return stat7.isFile();
+          const stat8 = await import_promises31.default.stat(candidate);
+          return stat8.isFile();
         } catch (error4) {
           _HookFactory.handleHookDiscoveryError(error4, hookName, candidate);
           return false;
@@ -722727,8 +722727,8 @@ var init_hook_factory = __esm({
       static async findUnixHook(hookName, hooksDir) {
         const candidate = import_path70.default.join(hooksDir, hookName);
         try {
-          const [stat7, _5] = await Promise.all([import_promises31.default.stat(candidate), import_promises31.default.access(candidate, import_promises31.default.constants.X_OK)]);
-          return stat7.isFile() ? candidate : void 0;
+          const [stat8, _5] = await Promise.all([import_promises31.default.stat(candidate), import_promises31.default.access(candidate, import_promises31.default.constants.X_OK)]);
+          return stat8.isFile() ? candidate : void 0;
         } catch (error4) {
           _HookFactory.handleHookDiscoveryError(error4, hookName, candidate);
           return void 0;
@@ -740710,21 +740710,21 @@ var init_from = __esm({
     init_fetch_blob();
     ({ stat: stat4 } = import_node_fs11.promises);
     blobFromSync = (path77, type2) => fromBlob((0, import_node_fs11.statSync)(path77), path77, type2);
-    blobFrom = (path77, type2) => stat4(path77).then((stat7) => fromBlob(stat7, path77, type2));
-    fileFrom = (path77, type2) => stat4(path77).then((stat7) => fromFile(stat7, path77, type2));
+    blobFrom = (path77, type2) => stat4(path77).then((stat8) => fromBlob(stat8, path77, type2));
+    fileFrom = (path77, type2) => stat4(path77).then((stat8) => fromFile(stat8, path77, type2));
     fileFromSync = (path77, type2) => fromFile((0, import_node_fs11.statSync)(path77), path77, type2);
-    fromBlob = (stat7, path77, type2 = "") => new fetch_blob_default([new BlobDataItem({
+    fromBlob = (stat8, path77, type2 = "") => new fetch_blob_default([new BlobDataItem({
       path: path77,
-      size: stat7.size,
-      lastModified: stat7.mtimeMs,
+      size: stat8.size,
+      lastModified: stat8.mtimeMs,
       start: 0
     })], { type: type2 });
-    fromFile = (stat7, path77, type2 = "") => new file_default([new BlobDataItem({
+    fromFile = (stat8, path77, type2 = "") => new file_default([new BlobDataItem({
       path: path77,
-      size: stat7.size,
-      lastModified: stat7.mtimeMs,
+      size: stat8.size,
+      lastModified: stat8.mtimeMs,
       start: 0
-    })], (0, import_node_path9.basename)(path77), { type: type2, lastModified: stat7.mtimeMs });
+    })], (0, import_node_path9.basename)(path77), { type: type2, lastModified: stat8.mtimeMs });
     BlobDataItem = class _BlobDataItem {
       #path;
       #start;
@@ -804851,7 +804851,7 @@ var init_run = __esm({
     init_execa();
     import_readline2 = __toESM(require("readline"));
     init_Logger();
-    init_path2();
+    init_path();
     MAX_SYSTEM_PROMPT_LENGTH = 65536;
     claudeCodeTools = [
       "Task",
@@ -845768,11 +845768,11 @@ async function detectWorkspaceRoots() {
 var path49;
 var init_detection = __esm({
   "src/core/workspace/detection.ts"() {
-    init_types2();
+    init_types();
     path49 = __toESM(require("path"));
     init_host_provider_standalone();
     init_git();
-    init_path2();
+    init_path();
   }
 });
 
@@ -845843,7 +845843,7 @@ var init_setup3 = __esm({
     init_telemetry();
     init_window();
     init_Logger();
-    init_path2();
+    init_path();
     init_multi_root_utils();
     init_WorkspaceRootManager();
   }
@@ -896219,7 +896219,7 @@ var init_FileContextTracker = __esm({
     init_esm2();
     path55 = __toESM(require("path"));
     init_Logger();
-    init_path2();
+    init_path();
     FileContextTracker = class {
       constructor(controller, taskId) {
         // File tracking and watching
@@ -899527,12 +899527,12 @@ var require_src39 = __commonJS({
     function check3(path77, isFile4, isDirectory3) {
       log2(`checking %s`, path77);
       try {
-        const stat7 = fs_1.statSync(path77);
-        if (stat7.isFile() && isFile4) {
+        const stat8 = fs_1.statSync(path77);
+        if (stat8.isFile() && isFile4) {
           log2(`[OK] path represents a file`);
           return true;
         }
-        if (stat7.isDirectory() && isDirectory3) {
+        if (stat8.isDirectory() && isDirectory3) {
           log2(`[OK] path represents a directory`);
           return true;
         }
@@ -940228,7 +940228,7 @@ var init_DiffViewProvider = __esm({
     init_responses2();
     init_workspace();
     init_fs();
-    init_path2();
+    init_path();
     init_lib4();
     fs38 = __toESM(require("fs/promises"));
     iconv3 = __toESM(require_lib8());
@@ -940414,7 +940414,10 @@ var init_DiffViewProvider = __esm({
             finalContent: void 0
           };
         }
-        await this.saveDocument();
+        const saveResult = await this.saveDocument();
+        if (saveResult === false) {
+          throw new Error(`Failed to save changes to ${this.absolutePath}: saveDocument() returned false`);
+        }
         const postSaveContent = await this.getDocumentText() || "";
         await this.showFile(this.absolutePath);
         await this.closeAllDiffViews();
@@ -940598,16 +940601,19 @@ var init_FileEditProvider = __esm({
         return this.getDocumentText();
       }
       async saveDocument() {
-        if (!this.absolutePath || !this.documentContent) {
-          return false;
+        if (!this.absolutePath) {
+          throw new Error("[FileEditProvider] Cannot save: absolutePath is not set");
         }
-        try {
-          await fs39.writeFile(this.absolutePath, this.documentContent, { encoding: "utf8" });
-          return true;
-        } catch (error4) {
-          Logger.error(`Failed to save document to ${this.absolutePath}:`, error4);
-          return false;
+        if (this.documentContent === void 0) {
+          throw new Error(`[FileEditProvider] Cannot save: documentContent is undefined for ${this.absolutePath}`);
         }
+        Logger.info(
+          `[FileEditProvider] Saving document to disk: ${this.absolutePath} (chars=${this.documentContent.length})`
+        );
+        await fs39.writeFile(this.absolutePath, this.documentContent, { encoding: "utf8" });
+        const stat8 = await fs39.stat(this.absolutePath);
+        Logger.info(`[FileEditProvider] Save complete: ${this.absolutePath} (bytes=${stat8.size})`);
+        return true;
       }
       async closeAllDiffViews() {
       }
@@ -943254,7 +943260,7 @@ var init_message_state = __esm({
     init_combineCommandSequences();
     init_getApiMetrics();
     init_Logger();
-    init_path2();
+    init_path();
     init_disk();
     MessageStateHandler = class extends import_events6.EventEmitter {
       constructor(params) {
@@ -945142,7 +945148,7 @@ var init_autoApprove = __esm({
     init_multi_root_utils();
     init_tools();
     init_host_provider_standalone();
-    init_path2();
+    init_path();
     AutoApprove = class {
       constructor(stateManager) {
         // Cache for workspace paths - populated on first access and reused for the task lifetime
@@ -946446,7 +946452,7 @@ var init_ApplyPatchHandler = __esm({
     init_workspace();
     init_extract_text();
     init_fs();
-    init_path2();
+    init_path();
     init_lib4();
     init_telemetry();
     init_Patch();
@@ -947971,7 +947977,7 @@ var init_ExecuteCommandToolHandler = __esm({
     init_WorkspacePathAdapter();
     init_notifications();
     init_combineCommandSequences();
-    init_path2();
+    init_path();
     init_telemetry();
     init_tools();
     init_ModelContentProcessor();
@@ -950809,7 +950815,7 @@ var init_ListCodeDefinitionNamesToolHandler = __esm({
   "src/core/task/tools/handlers/ListCodeDefinitionNamesToolHandler.ts"() {
     init_workspace();
     init_tree_sitter();
-    init_path2();
+    init_path();
     init_responses2();
     init_telemetry();
     init_tools();
@@ -950949,7 +950955,7 @@ var init_ListFilesToolHandler = __esm({
     init_responses2();
     init_workspace();
     init_list_files();
-    init_path2();
+    init_path();
     init_telemetry();
     init_tools();
     init_utils32();
@@ -951759,7 +951765,7 @@ var init_ReadFileToolHandler = __esm({
     init_responses2();
     init_workspace();
     init_extract_file_content();
-    init_path2();
+    init_path();
     init_telemetry();
     init_tools();
     init_utils32();
@@ -951887,8 +951893,8 @@ var init_ReadFileToolHandler = __esm({
         const cached4 = config16.taskState.fileReadCache.get(cacheKey);
         if (cached4) {
           try {
-            const stat7 = await import("node:fs/promises").then((fs56) => fs56.stat(absolutePath));
-            if (stat7.mtimeMs !== cached4.mtime) {
+            const stat8 = await import("node:fs/promises").then((fs56) => fs56.stat(absolutePath));
+            if (stat8.mtimeMs !== cached4.mtime) {
               config16.taskState.fileReadCache.delete(cacheKey);
             }
           } catch {
@@ -951933,8 +951939,8 @@ ${fileContent2.text}`;
         await config16.services.fileContextTracker.trackFileContext(relPath, "read_tool");
         let mtime = 0;
         try {
-          const stat7 = await import("node:fs/promises").then((fs56) => fs56.stat(absolutePath));
-          mtime = stat7.mtimeMs;
+          const stat8 = await import("node:fs/promises").then((fs56) => fs56.stat(absolutePath));
+          mtime = stat8.mtimeMs;
         } catch {
         }
         config16.taskState.fileReadCache.set(cacheKey, {
@@ -952365,7 +952371,7 @@ var path67, SearchFilesToolHandler;
 var init_SearchFilesToolHandler = __esm({
   "src/core/task/tools/handlers/SearchFilesToolHandler.ts"() {
     init_ripgrep();
-    init_path2();
+    init_path();
     path67 = __toESM(require("path"));
     init_responses2();
     init_parseWorkspaceInlinePath();
@@ -955036,13 +955042,14 @@ var init_WriteToFileToolHandler = __esm({
   "src/core/task/tools/handlers/WriteToFileToolHandler.ts"() {
     import_node_path18 = __toESM(require("node:path"));
     import_promises53 = require("node:timers/promises");
+    init_Logger();
     init_diff3();
     init_responses2();
     init_workspace();
     init_extract_text();
     init_getApiMetrics();
     init_fs();
-    init_path2();
+    init_path();
     init_lib4();
     init_telemetry();
     init_tools();
@@ -955297,6 +955304,14 @@ var init_WriteToFileToolHandler = __esm({
           }
           config16.services.fileContextTracker.markFileAsEditedByCline(relPath);
           const { newProblemsMessage, userEdits, autoFormattingEdits, finalContent } = await config16.services.diffViewProvider.saveChanges();
+          if (finalContent === void 0) {
+            throw new Error(
+              `File save did not persist for ${relPath}: saveChanges() returned undefined finalContent. This usually means the diff view provider is misconfigured.`
+            );
+          }
+          Logger.info(
+            `[WriteToFileTool] \u2713 Saved ${block.name} for ${relPath} (bytes=${finalContent.length})`
+          );
           config16.taskState.consecutiveMistakeCount = 0;
           config16.taskState.didEditFile = true;
           config16.taskState.fileReadCache.delete(absolutePath.toLowerCase());
@@ -955332,6 +955347,7 @@ var init_WriteToFileToolHandler = __esm({
           }
           return formatResponse.fileEditWithoutUserChanges(relPath, autoFormattingEdits, finalContent, newProblemsMessage);
         } catch (error4) {
+          Logger.error(`[WriteToFileTool] CATCH \u2014 reverting due to: ${error4 instanceof Error ? error4.message : String(error4)}`);
           await config16.services.diffViewProvider.revertChanges();
           await config16.services.diffViewProvider.reset();
           throw error4;
@@ -956223,7 +956239,7 @@ var init_task3 = __esm({
     init_cline_message();
     init_tools();
     init_model_utils();
-    init_path2();
+    init_path();
     init_tabFiltering();
     import_clone_deep4 = __toESM(require_clone_deep());
     import_promises55 = __toESM(require("fs/promises"));
@@ -957282,7 +957298,9 @@ ${userPromptHookResult.contextModification}
           await this.browserSession.dispose();
           this.clineIgnoreController.dispose();
           this.fileContextTracker.dispose();
-          await this.diffViewProvider.revertChanges();
+          if (!this.taskState.didEditFile) {
+            await this.diffViewProvider.revertChanges();
+          }
           this.mcpHub.clearNotificationCallback();
           if (this.FocusChainManager) {
             this.FocusChainManager.dispose();
@@ -958037,7 +958055,7 @@ Speak in ${preferredLanguage}.` : "";
           };
           const abortStream3 = async (cancelReason, streamingFailedMessage) => {
             Session3.get().finalizeRequest();
-            if (this.diffViewProvider.isEditing) {
+            if (this.diffViewProvider.isEditing && !this.taskState.didEditFile) {
               await this.diffViewProvider.revertChanges();
             }
             const lastMessage = this.messageStateHandler.getClineMessages().at(-1);
@@ -958941,7 +958959,7 @@ var init_controller = __esm({
     init_Logger();
     init_Session2();
     init_announcements();
-    init_path2();
+    init_path();
     init_system_prompt();
     init_disk();
     init_fetch2();
@@ -959073,7 +959091,7 @@ var init_controller = __esm({
       async setUserInfo(info2) {
         this.stateManager.setGlobalState("userInfo", info2);
       }
-      async initTask(task, images, files, historyItem, taskSettings) {
+      async initTask(task, images, files, historyItem, taskSettings, cwdOverride) {
         fetchRemoteConfig(this);
         await this.clearTask();
         const autoApprovalSettings = this.stateManager.getGlobalSettingsKey("autoApprovalSettings");
@@ -959096,11 +959114,14 @@ var init_controller = __esm({
           };
           this.stateManager.setGlobalState("autoApprovalSettings", updatedAutoApprovalSettings);
         }
+        if (cwdOverride) {
+          HostProvider.overrideWorkspacePaths([cwdOverride]);
+        }
         this.workspaceManager = await setupWorkspaceManager({
           stateManager: this.stateManager,
-          detectRoots: detectWorkspaceRoots
+          detectRoots: cwdOverride ? async () => [{ path: cwdOverride, vcs: "none", isPrimary: true }] : detectWorkspaceRoots
         });
-        const cwd = this.workspaceManager?.getPrimaryRoot()?.path || await getCwd(getDesktopDir());
+        const cwd = cwdOverride || this.workspaceManager?.getPrimaryRoot()?.path || await getCwd(getDesktopDir());
         const taskId = historyItem?.id || Date.now().toString();
         let taskLockAcquired = false;
         const lockResult = await tryAcquireTaskLockWithRetry(taskId);
@@ -976899,7 +976920,7 @@ var require_file5 = __commonJS({
       stat(callback) {
         const target = this._getFile();
         const fullpath = path77.join(this.dirname, target);
-        fs56.stat(fullpath, (err2, stat7) => {
+        fs56.stat(fullpath, (err2, stat8) => {
           if (err2 && err2.code === "ENOENT") {
             debug9("ENOENT\xA0ok", fullpath);
             this.filename = target;
@@ -976909,11 +976930,11 @@ var require_file5 = __commonJS({
             debug9(`err ${err2.code} ${fullpath}`);
             return callback(err2);
           }
-          if (!stat7 || this._needsNewFile(stat7.size)) {
+          if (!stat8 || this._needsNewFile(stat8.size)) {
             return this._incFile(() => this.stat(callback));
           }
           this.filename = target;
-          callback(null, stat7.size);
+          callback(null, stat8.size);
         });
       }
       /**
@@ -1051838,7 +1051859,7 @@ var init_getTaskHistory = __esm({
   "src/core/controller/task/getTaskHistory.ts"() {
     init_task();
     init_Logger();
-    init_path2();
+    init_path();
   }
 });
 
@@ -1080675,7 +1080696,7 @@ var init_listWorktrees = __esm({
   "src/core/controller/worktree/listWorktrees.ts"() {
     init_worktree();
     init_git_worktree();
-    init_path2();
+    init_path();
     init_host_provider_standalone();
     init_Logger();
   }
@@ -1080686,7 +1080707,7 @@ var init_createWorktree = __esm({
   "src/core/controller/worktree/createWorktree.ts"() {
     init_worktree();
     init_git_worktree();
-    init_path2();
+    init_path();
     init_telemetry();
     init_Logger();
   }
@@ -1080697,7 +1080718,7 @@ var init_deleteWorktree = __esm({
   "src/core/controller/worktree/deleteWorktree.ts"() {
     init_worktree();
     init_git_worktree();
-    init_path2();
+    init_path();
     init_esm26();
     init_host_provider_standalone();
     init_CheckpointUtils();
@@ -1080719,7 +1080740,7 @@ var init_getAvailableBranches = __esm({
   "src/core/controller/worktree/getAvailableBranches.ts"() {
     init_worktree();
     init_git_worktree();
-    init_path2();
+    init_path();
     init_Logger();
   }
 });
@@ -1080728,7 +1080749,7 @@ var init_getAvailableBranches = __esm({
 var init_getWorktreeDefaults = __esm({
   "src/core/controller/worktree/getWorktreeDefaults.ts"() {
     init_worktree();
-    init_path2();
+    init_path();
     init_disk();
   }
 });
@@ -1080737,7 +1080758,7 @@ var init_getWorktreeDefaults = __esm({
 var init_getWorktreeIncludeStatus = __esm({
   "src/core/controller/worktree/getWorktreeIncludeStatus.ts"() {
     init_worktree();
-    init_path2();
+    init_path();
   }
 });
 
@@ -1080745,7 +1080766,7 @@ var init_getWorktreeIncludeStatus = __esm({
 var init_createWorktreeInclude = __esm({
   "src/core/controller/worktree/createWorktreeInclude.ts"() {
     init_worktree();
-    init_path2();
+    init_path();
   }
 });
 
@@ -1080753,7 +1080774,7 @@ var init_createWorktreeInclude = __esm({
 var init_checkoutBranch = __esm({
   "src/core/controller/worktree/checkoutBranch.ts"() {
     init_worktree();
-    init_path2();
+    init_path();
     init_esm26();
   }
 });
@@ -1080763,7 +1080784,7 @@ var init_mergeWorktree = __esm({
   "src/core/controller/worktree/mergeWorktree.ts"() {
     init_worktree();
     init_git_worktree();
-    init_path2();
+    init_path();
     init_esm26();
     init_telemetry();
   }
@@ -1082937,6 +1082958,7 @@ __export(autofix_entry_exports, {
   createStorageContext: () => createStorageContext
 });
 module.exports = __toCommonJS(autofix_entry_exports);
+init_path();
 init_host_provider_standalone();
 init_StateManager();
 init_controller();

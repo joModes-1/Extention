@@ -1,0 +1,31 @@
+{
+  "files_in_context": [
+    {
+      "path": "C:\\Users\\USER\\Downloads\\New folder\\Extention-master\\apps\\cli\\src\\client\\ValidationClient.ts",
+      "record_state": "active",
+      "record_source": "cline_edited",
+      "cline_read_date": 1781442290543,
+      "cline_edit_date": 1781442290543,
+      "user_edit_date": null
+    }
+  ],
+  "model_usage": [
+    {
+      "ts": 1781442185152,
+      "model_id": "deepseek/deepseek-chat",
+      "model_provider_id": "openrouter",
+      "mode": "act"
+    }
+  ],
+  "environment_history": [
+    {
+      "ts": 1781442185129,
+      "os_name": "win32",
+      "os_version": "10.0.19045",
+      "os_arch": "x64",
+      "host_name": "node",
+      "host_version": "1.0.0",
+      "cline_version": "3.74.0"
+    }
+  ]
+}

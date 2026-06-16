@@ -10,7 +10,7 @@
  *   POST   /autofix/:taskId/reject         — restore original file
  */
 
-import { Router, Request, Response } from 'express'
+import { Router, Request, Response, IRouter } from 'express'
 import * as fs from 'fs'
 import * as path from 'path'
 import { authenticate, AuthRequest } from '../../middleware/auth'
@@ -25,7 +25,7 @@ import {
 } from './snapshot-store'
 import type { AutofixIssue } from './types'
 
-const router = Router()
+const router: IRouter = Router()
 
 function normalizePath(p: string): string {
   // Strip backslashes, then resolve any ../.. sequences so a crafted path like
@@ -147,19 +147,27 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response): Promise<
       },
     }
 
-    // Build the prompt
-    const preferWholeRewrite = fileContent.length > 0 && fileContent.length <= 6000
-    const toolGuidance = preferWholeRewrite
-      ? `**You MUST use the \`write_to_file\` tool** to apply the fix. Pass the COMPLETE updated file content. Do NOT use replace_in_file — full rewrite is more reliable for files this size.`
-      : `Use the \`replace_in_file\` tool with EXACT SEARCH/REPLACE blocks. The SEARCH text must match the file byte-for-byte including whitespace, indentation, and line endings.`
+    // Build the prompt.
+    // We do NOT force write_to_file anymore. Cline's own system prompt instructs it
+    // to DEFAULT to replace_in_file (surgical SEARCH/REPLACE) and reserve write_to_file
+    // for new/empty files or full restructures. Forcing a whole-file rewrite made weak
+    // models regenerate — and drop — the entire file. We describe the fix and let Cline
+    // pick its edit tool, while telling it to preserve everything else.
+    const isNewOrEmpty = fileContent.trim().length === 0
+    const editGuidance = isNewOrEmpty
+      ? `The file is empty or new — use the \`write_to_file\` tool to create it.`
+      : `Use the \`replace_in_file\` tool with a focused SEARCH/REPLACE block that changes ONLY ` +
+        `the lines needed for this fix. Do NOT rewrite the whole file. Preserve every other line ` +
+        `exactly — do not refactor, reformat, reorder, remove comments, or touch unrelated code.`
 
     const prompt =
-      `CRITICAL: You MUST call \`write_to_file\` with the fixed file content. Do NOT call \`attempt_completion\` without first calling \`write_to_file\`. This is the ONLY correct workflow.\n\n` +
-      `You are an AI code fixer. Apply exactly ONE minimal fix for the issue below.\n\n` +
+      `You are an AI code fixer working inside an existing repository. Apply exactly ONE minimal, ` +
+      `targeted fix for the issue below, then call \`attempt_completion\`.\n\n` +
+      `${editGuidance}\n\n` +
       `Issue (JSON):\n${JSON.stringify(issue, null, 2)}\n\n` +
       `File path (relative to workspace root): ${issueFilePath}\n\n` +
       `Current file content:\n\n\`\`\`\n${fileContent}\n\`\`\`\n\n` +
-      `Now call \`write_to_file\` with the complete fixed file content.`
+      `Make the minimal edit now using the appropriate tool, preserving all unrelated code.`
 
     const taskId = await controller.initTask(prompt, undefined, undefined, undefined, autofixSettings, resolvedRoot)
 

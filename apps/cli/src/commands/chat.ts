@@ -5,6 +5,7 @@ import chalk from 'chalk';
 import ora from 'ora';
 import { ValidationClient } from '../client/ValidationClient.js';
 import { LocalAIClient } from '../client/LocalAIClient.js';
+import { AutofixClient, AutofixIssueInput } from '../client/AutofixClient.js';
 import { ChatAgent } from '../agent/ChatAgent.js';
 import { authManager } from '../auth/AuthManager.js';
 import { loadConfig, saveConfig, listConfig } from '../utils/config.js';
@@ -71,7 +72,7 @@ export async function chatCommand() {
 
     try {
       if (input.startsWith('/')) {
-        const keepGoing = await handleSlash(input, session);
+        const keepGoing = await handleSlash(input, session, root);
         if (!keepGoing) break;
       } else {
         await handleMessage(input, agent, client, root, session);
@@ -119,6 +120,11 @@ function isSummaryIntent(message: string): boolean {
   return /\b(summary|summar(ize|ise)|recap|overview|sum up|wrap up)\b/i.test(message);
 }
 
+function isFixIntent(message: string): boolean {
+  // "fix it", "fix the issues", "apply fixes", "autofix", "fix src/auth.ts"
+  return /\b(fix|autofix|auto-fix|apply (the )?fix(es)?|resolve (the )?issues?)\b/i.test(message);
+}
+
 async function handleMessage(
   message: string,
   agent: ChatAgent,
@@ -128,6 +134,13 @@ async function handleMessage(
 ) {
   if (isSummaryIntent(message)) {
     printSummary(session);
+    return;
+  }
+
+  if (isFixIntent(message)) {
+    // Natural-language fix: "fix it", "fix src/auth.ts", "apply the fixes".
+    const target = extractFixTarget(message);
+    await runFix(session, root, target);
     return;
   }
 
@@ -218,6 +231,206 @@ function printSummary(session: ChatSession) {
   console.log(chalk.bold('\n  Total · ') + renderSummary(totals));
 }
 
+// ── Autofix ─────────────────────────────────────────────────────────────────
+
+/** Pull a file path out of a "fix <file>" message, if present. */
+function extractFixTarget(message: string): string | undefined {
+  const tokens = message
+    .split(/[\s,]+/)
+    .map((t) => t.replace(/^["'`]|["'`:]$/g, '').trim())
+    .filter(Boolean);
+  const pathLike = tokens.find((t) => /\.[a-z]{1,5}$/i.test(t) || t.includes('/') || t.includes('\\'));
+  return pathLike;
+}
+
+/** Map a reviewed Issue to the autofix API's issue shape. */
+function toAutofixIssue(file: string, issue: Issue): AutofixIssueInput {
+  return {
+    id: issue.id,
+    file,
+    line: issue.range?.startLine ?? issue.line,
+    severity: issue.severity,
+    type: issue.ruleId ?? issue.source,
+    message: issue.message,
+    suggestedFix: issue.suggestedFix
+      ? {
+          description: issue.suggestedFix.description ?? '',
+          replacement: issue.suggestedFix.replacement,
+        }
+      : undefined,
+  };
+}
+
+const MAX_FIXES_PER_RUN = 10;
+const FIX_TIMEOUT_MS = 150000; // deepseek full-file rewrites can take 1–2 min
+
+/** Read a file, returning null on any error (missing/locked). */
+function safeRead(p: string): string | null {
+  try {
+    return fs.readFileSync(p, 'utf-8');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Wait for an autofix task by watching the FILE ON DISK (the reliable signal),
+ * not the API's didEditFile/didFinishStream flags which are cosmetically wrong
+ * due to polling timing. Returns as soon as the file content changes.
+ *
+ * - 'changed'  : file content differs from `before` → fix landed
+ * - 'nochange' : task finished but file is unchanged
+ * - 'timeout'  : deadline hit and file never changed
+ */
+async function waitForFileFix(
+  autofix: AutofixClient,
+  taskId: string,
+  absFile: string,
+  before: string | null,
+): Promise<'changed' | 'nochange' | 'timeout'> {
+  const deadline = Date.now() + FIX_TIMEOUT_MS;
+  // Cline's fs.writeFile lands AFTER didFinishStream flips (confirmed by the
+  // autofix author: status said finished, file changed moments later). So after
+  // the task reports finished we keep watching the file for a grace window
+  // instead of concluding "nochange" immediately.
+  const GRACE_AFTER_FINISH_MS = 15000;
+  let finishedAt = 0;
+
+  while (Date.now() < deadline) {
+    await sleep(2000);
+
+    // 1. Reliable signal: did the file on disk actually change?
+    const now = safeRead(absFile);
+    if (now !== null && before !== null && now !== before) return 'changed';
+
+    // 2. Track task completion, but give the write a grace window to land.
+    try {
+      const s = await autofix.status(taskId);
+      if (s.didFinishStream && !s.isStreaming) {
+        if (!finishedAt) finishedAt = Date.now();
+        if (Date.now() - finishedAt >= GRACE_AFTER_FINISH_MS) {
+          const after = safeRead(absFile);
+          return after !== null && before !== null && after !== before ? 'changed' : 'nochange';
+        }
+      }
+    } catch {
+      // status poll failed (server busy running Cline) — keep watching the file
+    }
+  }
+
+  // Deadline hit. The author noted autofix often "times out but works" — so do a
+  // final disk check: if the file changed, it's a success regardless of timeout.
+  const after = safeRead(absFile);
+  return after !== null && before !== null && after !== before ? 'changed' : 'timeout';
+}
+
+/**
+ * Fix issues found in the last review using the backend autofix (Cline) pipeline.
+ * @param target optional relative file path to limit fixing to one file.
+ */
+async function runFix(session: ChatSession, root: string, target?: string) {
+  if (!authManager.hasCredential()) {
+    console.log(chalk.yellow('  Log in first (/login) — autofix runs through your account.'));
+    return;
+  }
+  if (session.lastReview.size === 0) {
+    console.log(chalk.yellow('  Nothing to fix yet — ask me to review a file or the project first.'));
+    return;
+  }
+
+  // Build the work list: [file, issue] pairs, optionally filtered to one file.
+  const work: Array<{ file: string; issue: Issue }> = [];
+  for (const [file, issues] of session.lastReview) {
+    if (target && !file.endsWith(target) && file !== target) continue;
+    for (const issue of issues) work.push({ file, issue });
+  }
+
+  if (work.length === 0) {
+    console.log(
+      chalk.yellow(
+        target
+          ? `  No reviewed issues found for "${target}". Review it first, then fix.`
+          : '  No issues to fix in the last review.',
+      ),
+    );
+    return;
+  }
+
+  let queue = work;
+  if (work.length > MAX_FIXES_PER_RUN) {
+    console.log(
+      chalk.yellow(
+        `  ${work.length} issues found — fixing the first ${MAX_FIXES_PER_RUN}. Re-run /fix after to continue.`,
+      ),
+    );
+    queue = work.slice(0, MAX_FIXES_PER_RUN);
+  }
+
+  const autofix = new AutofixClient();
+  console.log(chalk.cyan(`\n  Applying ${queue.length} fix${queue.length > 1 ? 'es' : ''} via Cline…\n`));
+
+  let fixed = 0;
+  let resolved = 0;
+  let failed = 0;
+  const touchedFiles = new Set<string>();
+
+  for (let i = 0; i < queue.length; i++) {
+    const { file, issue } = queue[i];
+    const abs = path.resolve(root, file);
+    const ln = issue.range?.startLine ?? issue.line ?? '?';
+    const label = `${file}:${ln} ${(issue.message || '').slice(0, 60)}`;
+    const spinner = ora({ text: `fixing (${i + 1}/${queue.length}) ${label}`, color: 'cyan' }).start();
+
+    try {
+      // Read the file BEFORE fixing. The CLI runs locally on these files, so
+      // comparing file content before/after is the ONLY reliable success signal —
+      // the API's didEditFile/didFinishStream flags are cosmetically wrong due to
+      // polling timing (confirmed by the autofix author), and the diff endpoint has
+      // the same race. The file on disk is the source of truth.
+      const before = safeRead(abs);
+
+      const started = await autofix.start(root, toAutofixIssue(file, issue));
+      if (started.alreadyResolved || !started.taskId) {
+        spinner.info(chalk.gray(`already resolved — ${label}`));
+        resolved++;
+        continue;
+      }
+
+      const outcome = await waitForFileFix(autofix, started.taskId, abs, before);
+      if (outcome === 'changed') {
+        spinner.succeed(chalk.green(`fixed ${label}`));
+        fixed++;
+        touchedFiles.add(file);
+      } else if (outcome === 'nochange') {
+        spinner.warn(chalk.yellow(`no change applied — ${label}`));
+        failed++;
+      } else {
+        spinner.warn(chalk.yellow(`timed out — ${label}`));
+        failed++;
+      }
+    } catch (err: any) {
+      const msg = err?.response?.data?.error || err?.message || String(err);
+      spinner.fail(chalk.red(`failed ${label} — ${msg}`));
+      failed++;
+    }
+
+    if (i < queue.length - 1) await sleep(INTER_FILE_DELAY_MS);
+  }
+
+  console.log(
+    '\n  ' +
+      chalk.green(`${fixed} fixed`) +
+      chalk.gray(' · ') +
+      chalk.gray(`${resolved} already-ok`) +
+      chalk.gray(' · ') +
+      chalk.red(`${failed} failed`),
+  );
+  if (touchedFiles.size > 0) {
+    console.log(chalk.gray(`  Changed files: ${[...touchedFiles].join(', ')}`));
+    console.log(chalk.gray('  Review with `git diff`. Re-run a review to confirm the issues are gone.'));
+  }
+}
+
 function resolveTargets(plan: ChatPlan, root: string, known: string[]): string[] {
   switch (plan.scope) {
     case 'none':
@@ -283,13 +496,18 @@ async function handleModels(filter: string) {
 }
 
 // ── Slash commands ────────────────────────────────────────────────────────
-async function handleSlash(input: string, _session: ChatSession): Promise<boolean> {
+async function handleSlash(input: string, session: ChatSession, root: string): Promise<boolean> {
   const [cmd, ...rest] = input.slice(1).split(/\s+/);
   const arg = rest.join(' ').trim();
 
   switch (cmd.toLowerCase()) {
     case 'help':
       printHelp();
+      return true;
+    case 'fix':
+      // /fix            → fix all issues from the last review
+      // /fix <file>     → fix issues for one file
+      await runFix(session, root, arg || undefined);
       return true;
     case 'exit':
     case 'quit':
@@ -358,9 +576,12 @@ function printHelp() {
     check src/a.ts, src/b.ts
     review the whole project
     review my changed files
+    fix it            (apply fixes for the last review)
+    fix src/auth.ts   (fix one file)
     summary
 
   ${chalk.bold('Commands:')}
+    /fix [file]       auto-fix issues from the last review (all, or one file)
     /login            log in with email + password
     /logout           clear credentials
     /whoami           show current user / plan

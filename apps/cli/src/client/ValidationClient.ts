@@ -61,7 +61,7 @@ export function formatTable(result: ValidationResult): string {
 }
 
 export function formatIssue(fileName: string, issue: Issue): string {
-  return `${fileName}:${issueLine(issue)}:${issueCol(issue)} - ${displaySeverity(issue.severity)} - ${issue.message} (${issue.ruleId || 'unknown'})`;
+  return `${fileName}:${issueLine(issue)}:${issueCol(issue)} - ${displaySeverity(issue.severity)} - ${issue.message || 'No message'} (${issue.ruleId || 'unknown'})`;
 }
 
 export class ValidationClient {

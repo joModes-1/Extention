@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//c/Users/USER/Downloads/kodus-ai-main/kodus-ai-main/libs/**)",
+      "Read(//c/Users/USER/Downloads/ClineMainCopyV2/tmp-villa-web-push/**)",
+      "Read(//c/Users/USER/Downloads/system-validation/**)"
+    ]
+  }
+}

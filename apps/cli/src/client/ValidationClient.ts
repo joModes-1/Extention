@@ -140,14 +140,47 @@ export class ValidationClient {
             ...(privacyMode ? { privacyMode } : {}),
           },
         },
-        { headers, timeout: 180000 },
+        // Accept 202 (job queued) as a valid response, not an axios error.
+        { headers, timeout: 180000, validateStatus: (s) => s >= 200 && s < 300 },
       );
 
-      // Response shape: { success, data: <envelope> }
-      // The worker wraps the ValidationResult as { success, result, creditsUsed }
-      // (apps/worker/src/worker.ts), so unwrap one more level when present.
-      const envelope = response.data?.data ?? response.data;
-      const vr = envelope?.result ?? envelope;
+      // GUARD: make sure we actually reached the validator API and not some
+      // OTHER server squatting on the same port (e.g. a different app's dev
+      // server). An HTML page must NOT silently look like a clean file.
+      const data = response.data;
+      const looksLikeHtml =
+        typeof data === 'string' && /<!doctype html|<html/i.test(data.slice(0, 200));
+      if (looksLikeHtml || typeof data !== 'object' || data === null) {
+        throw new Error(
+          `Got a non-API response from ${this.apiUrl} (looks like a different server is running on that port, not the Villa API). ` +
+            `Check the API is running and that apiUrl points to it (/url <correct-url>).`,
+        );
+      }
+
+      // The /sync endpoint runs the validation through the worker queue. It
+      // tries to return the result inline, but if the job is still processing
+      // it returns HTTP 202 with { data: { jobId } } and asks the client to
+      // poll GET /validate/result/:jobId. AI validation takes 40-90s, so the
+      // 202-poll path is the common case — we MUST follow it, not give up.
+      let envelope = data?.data ?? data;
+      let vr = envelope?.result ?? envelope;
+      let hasIssuesShape = Array.isArray(vr?.issues) || Array.isArray(envelope?.issues);
+
+      if (!hasIssuesShape) {
+        const jobId = data?.data?.jobId ?? data?.jobId;
+        if (response.status === 202 && jobId) {
+          vr = await this.pollForResult(jobId, headers);
+          envelope = vr;
+          hasIssuesShape = Array.isArray(vr?.issues);
+        }
+      }
+
+      if (!hasIssuesShape) {
+        throw new Error(
+          `Unexpected response from ${this.apiUrl}/api/v1/validate/sync — no validation result returned. ` +
+            `The API may be misconfigured, or another server is answering on this port.`,
+        );
+      }
       return {
         issues: (vr?.issues ?? []) as Issue[],
         fileName,
@@ -159,6 +192,43 @@ export class ValidationClient {
     } catch (error) {
       throw normalizeAxiosError(error, 'Validation');
     }
+  }
+
+  /**
+   * Poll GET /validate/result/:jobId until the async validation job completes.
+   * The endpoint returns { data: { status, result } } where status is
+   * 'completed' | 'failed' | 'queued' | 'running'. Returns the validation
+   * result envelope (with .issues) on completion.
+   */
+  private async pollForResult(jobId: string, headers: Record<string, string>): Promise<any> {
+    const DEADLINE_MS = 180_000; // AI validation can take 1-2 min per file
+    const INTERVAL_MS = 2_000;
+    const start = Date.now();
+
+    while (Date.now() - start < DEADLINE_MS) {
+      await new Promise((r) => setTimeout(r, INTERVAL_MS));
+      let resp;
+      try {
+        resp = await axios.get(`${this.apiUrl}/api/v1/validate/result/${jobId}`, {
+          headers,
+          timeout: 30_000,
+          validateStatus: (s) => s >= 200 && s < 300,
+        });
+      } catch {
+        continue; // transient — keep polling until the deadline
+      }
+      const d = resp.data?.data ?? resp.data;
+      const status = d?.status;
+      if (status === 'completed') {
+        const result = d?.result ?? {};
+        return result?.result ?? result; // unwrap worker envelope if present
+      }
+      if (status === 'failed') {
+        throw new Error(`Validation job ${jobId} failed on the server.`);
+      }
+      // queued / running / null → keep polling
+    }
+    throw new Error(`Validation timed out after ${Math.round(DEADLINE_MS / 1000)}s waiting for job ${jobId}.`);
   }
 
   /** Build auth headers: prefer a (refreshed) JWT, else fall back to X-API-Key. */

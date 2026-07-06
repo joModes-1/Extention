@@ -17,6 +17,31 @@ import { UserPlan } from '@ai-validator/shared/types';
 
 const mongoUri = process.env.MONGODB_URI || config.database.mongoUri;
 
+// Transient DNS/network errors (querySrv ETIMEOUT, ENOTFOUND, EAI_AGAIN) hit the
+// mongodb+srv:// SRV lookup on flaky home/ISP DNS. They are momentary — a retry
+// almost always succeeds. Wrap an operation so a blip doesn't fail the whole job.
+function isTransientDnsError(err: any): boolean {
+  const msg = String(err?.message || err);
+  return /querySrv|ETIMEOUT|ENOTFOUND|EAI_AGAIN|ServerSelectionTimeout|getaddrinfo|ECONNRESET|topology was destroyed/i.test(msg);
+}
+
+async function withDnsRetry<T>(label: string, fn: () => Promise<T>): Promise<T> {
+  const MAX = 4;
+  let lastErr: any;
+  for (let attempt = 1; attempt <= MAX; attempt++) {
+    try {
+      return await fn();
+    } catch (err: any) {
+      lastErr = err;
+      if (!isTransientDnsError(err) || attempt === MAX) throw err;
+      const delay = Math.min(1000 * 2 ** (attempt - 1), 8000); // 1s,2s,4s
+      logger.warn(`[Worker] ${label} hit transient DNS/network error (attempt ${attempt}/${MAX}): ${err?.message}. Retrying in ${delay}ms...`);
+      await new Promise((r) => setTimeout(r, delay));
+    }
+  }
+  throw lastErr;
+}
+
 const agenda = new Agenda({
   db: { address: mongoUri, collection: 'agendaJobs' },
   processEvery: process.env.AGENDA_POLL_INTERVAL || '5 seconds',
@@ -57,7 +82,7 @@ agenda.define('ai-validation', { lockLifetime: 1000 * 60 * 2 }, async (job: any)
     // DiskCache is checked inside orchestrateValidation() — no pre-check needed here.
     const preferences = data.preferences ?? data.options;
 
-    const result = await orchestrateValidation({
+    const result = await withDnsRetry('orchestrateValidation', () => orchestrateValidation({
       content: data.content || '',
       fileName: data.fileName,
       language: data.language,
@@ -65,25 +90,45 @@ agenda.define('ai-validation', { lockLifetime: 1000 * 60 * 2 }, async (job: any)
       mode: 'async',
       validatorType: undefined,
       userId,
-      userPlan: (data.userPlan as UserPlan) || UserPlan.PRO
-    });
+      userPlan: (data.userPlan as UserPlan) || UserPlan.PRO,
+      // Multi-file jobs (Validate Custom Files / batch) carry the real files in
+      // `fileList` with multiFileMode=true; `content` is just a "BATCH_MODE"
+      // placeholder to satisfy the request schema. The orchestrator already
+      // supports per-file validation, but ONLY if these two fields reach it.
+      // Forwarding them was missing here — so multi-file jobs fell into
+      // single-file mode and validated the "BATCH_MODE" string, spending tokens
+      // and returning zero issues. Forward them so the real files are reviewed.
+      multiFileMode: data.multiFileMode,
+      fileList: data.fileList
+    } as any));
 
     // Deduct credits using the actual token count the orchestrator reports.
     // BYOK users pay their own provider directly, so we skip them. Failures here
     // must NOT fail the job — billing is best-effort; the validation result still
     // belongs to the user.
+    //
+    // CACHE HIT: when orchestrateValidation returns a DiskCache hit it preserves
+    // the original run's stats.totalTokensUsed but sets stats.cacheHit = true. No
+    // AI call was made on this run, so deducting again would double-charge the
+    // user for a single real validation. Skip deduction entirely on cache hits.
+    const fromCache = !!(result as any)?.stats?.cacheHit;
     const tokensUsed = (result as any)?.stats?.totalTokensUsed ?? 0;
-    if (!isByok && tokensUsed > 0 && userId && userId !== 'anonymous') {
+    if (!isByok && !fromCache && tokensUsed > 0 && userId && userId !== 'anonymous') {
       try {
         await CreditService.deductActual(userId, tokensUsed);
         logger.info(`[Worker] Deducted ${tokensUsed} tokens for user ${userId}`);
       } catch (creditErr) {
         logger.error(`[Worker] Credit deduction failed for ${userId}:`, creditErr);
       }
+    } else if (fromCache) {
+      logger.info(`[Worker] Cache hit — no token deduction for user ${userId} (would have been ${tokensUsed})`);
     }
+    // creditsUsed reported to the client reflects what was actually charged.
+    const creditsCharged = fromCache ? 0 : tokensUsed;
 
-    // Write result onto job so the API polling endpoint can read it
-    job.attrs.data.result = { success: true, result, creditsUsed: tokensUsed };
+    // Write result onto job so the API polling endpoint can read it.
+    // creditsUsed = what was actually charged (0 on cache hits).
+    job.attrs.data.result = { success: true, result, creditsUsed: creditsCharged };
     await job.save();
   } finally {
     clearInterval(renewInterval);

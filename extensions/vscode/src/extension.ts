@@ -199,11 +199,16 @@ async function runSingleFlight(task: () => Promise<void>): Promise<void> {
 
     validationInProgress = true;
 
-    // Safety valve: never stay stuck longer than 2 minutes
+    // Safety valve: never stay stuck indefinitely. MUST be longer than the
+    // ValidationClient wait timeout (TIMEOUT_MS = 10 min) — otherwise this fires
+    // mid-validation, flips validationInProgress back to false, and a second
+    // request for the SAME file slips through while the first is still running
+    // (the duplicate validation + double token charge we saw in the logs). The
+    // real `finally` block below normally clears the flag well before this.
     const stuckTimer = setTimeout(() => {
         validationInProgress = false;
         queuedValidations = [];
-    }, 120000);
+    }, 11 * 60 * 1000);
 
     try {
 
@@ -603,30 +608,29 @@ async function validateCustomFiles(filePaths: string) {
 
     try {
         sb.update(`Validating ${filesToValidate.length} files...`, true);
-        const result = await vc.validateMultiFile(filesToValidate);
-        
-        validatedCount = filesToValidate.length;
-        const issues = (result?.issues || []).map((i: any) => ({ 
-            ...i, 
-            fileName: i?.fileName || (filesToValidate.find(f => i.message?.includes(path.basename(f.fileName)))?.fileName || filesToValidate[0].fileName)
-        }));
 
-        aggregatedIssues.push(...(issues as any));
-
-        // Group diagnostics by file
-        const fileDiagnostics = new Map<string, any[]>();
-        for (const issue of issues) {
-            const fName = issue.fileName;
-            if (!fileDiagnostics.has(fName)) fileDiagnostics.set(fName, []);
-            fileDiagnostics.get(fName)!.push(issue);
-        }
-
-        for (const [fName, diagnostics] of fileDiagnostics) {
-            dm.setDiagnostics(vscode.Uri.file(fName), diagnostics);
-        }
-
-        sb.update(`Validating files... ${validatedCount}/${total}`, true);
-        progress.report({ message: `Validated ${validatedCount} / ${total}`, increment: 100 });
+        // Stream results per file: as each file finishes, set its diagnostics and
+        // push it into the sidebar immediately — so you see findings appear file
+        // by file instead of waiting for the whole batch to complete.
+        await vc.validateMultiFile(filesToValidate, {
+            onFileComplete: ({ fileName, issues, error, completed, total: t }) => {
+                if (error) {
+                    console.warn(`[AI Validator] ${fileName} failed: ${error}`);
+                } else if (issues.length > 0) {
+                    const tagged = issues.map((i: any) => ({ ...i, fileName: i?.fileName || fileName }));
+                    aggregatedIssues.push(...(tagged as any));
+                    dm.setDiagnostics(vscode.Uri.file(fileName), tagged as any);
+                    // Push the running aggregate to the sidebar so it updates live.
+                    sidebarProvider?.update(
+                        { issues: aggregatedIssues, rawIssues: [], metadata: { validatorVersion: '1.0', executionTime: 0, validatorsUsed: ['ai-validator'] } },
+                        { appendToHistory: true }
+                    );
+                }
+                validatedCount = completed;
+                sb.update(`Validating files... ${completed}/${t}`, true);
+                progress.report({ message: `Validated ${completed} / ${t}` });
+            }
+        });
     } catch (err) {
         console.error('[AI Validator] Batch validation failed', err);
         vscode.window.showErrorMessage('Batch validation failed. Please try again.');
@@ -1012,6 +1016,22 @@ export async function activate(context: vscode.ExtensionContext) {
                 await ensureInitialized(context);
 
                 return validateWorkspace();
+
+            }),
+
+            // Review a specific document WITHOUT requiring an active editor. This is the
+            // CLI-faithful path the Chat panel uses: it picks/opens a file itself and
+            // submits its contents to the API directly. No "open a file first" warning.
+            vscode.commands.registerCommand('aiValidator.validateDocument', async (document: vscode.TextDocument) => {
+
+                if (!document) {
+                    vscode.window.showWarningMessage('No document provided to validate');
+                    return;
+                }
+
+                await ensureInitialized(context);
+
+                return validateFile(document, { appendToHistory: true });
 
             }),
 

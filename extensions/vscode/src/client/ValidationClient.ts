@@ -8,7 +8,7 @@ import * as fs from 'fs';
 
 import * as path from 'path';
 
-import { ValidationRequest, ValidationResult, AsyncValidationResponse, ValidationOptions, WebSocketEvent } from '../types/shared';
+import { ValidationRequest, ValidationResult, AsyncValidationResponse, ValidationOptions, WebSocketEvent, Issue } from '../types/shared';
 
 import { ConfigurationManager } from '../config/ConfigurationManager';
 
@@ -751,11 +751,23 @@ export class ValidationClient {
 
 
 
-    async validateMultiFile(files: Array<{ content: string; fileName: string; language: string }>): Promise<ValidationResult> {
+    async validateMultiFile(
+        files: Array<{ content: string; fileName: string; language: string }>,
+        options: {
+            onFileComplete?: (info: {
+                fileName: string;
+                issues: Issue[];
+                error?: string;
+                completed: number;
+                total: number;
+            }) => void;
+        } = {}
+    ): Promise<ValidationResult> {
         this.throwIfRateLimited();
         const maxIssues = this.config.get('maxIssues');
+        const onFileComplete = options.onFileComplete;
 
-        console.log(`[ValidationClient] validateMultiFile (Async) called for ${files.length} files`);
+        console.log(`[ValidationClient] validateMultiFile called for ${files.length} files`);
 
         // BYOK: same gate as validateSync — if the user has their own provider key configured,
         // run the entire multi-file scan against their AI provider directly. No backend hit.
@@ -767,55 +779,70 @@ export class ValidationClient {
             console.log(`[ValidationClient] BYOK active (${localProvider}). Multi-file local scan for ${files.length} files, no backend hit.`);
             const { LocalAIClient } = require('./LocalAIClient');
             const localClient = new LocalAIClient(localProvider, localApiKey, localModel);
-            const result = await localClient.validateMultipleLocally(files);
+            const result = await localClient.validateMultipleLocally(files, {
+                onFileComplete: onFileComplete
+                    ? (info: any) => onFileComplete({
+                          fileName: info.file?.fileName ?? info.fileName,
+                          issues: info.issues ?? [],
+                          error: info.error,
+                          completed: info.completed,
+                          total: info.total,
+                      })
+                    : undefined,
+            });
             console.log(`[ValidationClient] BYOK multi-file complete: ${result.issues?.length || 0} issues across ${files.length} files`);
             return result;
         }
 
+        // Platform/async path: validate ONE FILE PER JOB so each result streams
+        // back as soon as that file finishes (incremental), instead of waiting
+        // for the whole batch. The old single-job batch returned only when ALL
+        // files were done — that's the "waits till all files finish" behavior.
         const startedAt = Date.now();
-        let resp;
-        try {
-            // Use /async with multi-file payload
-            resp = await this.axios.post('/validate/async', {
-                multiFileMode: true,
-                content: "BATCH_MODE", // Bypass Zod 'content' requirement
-                fileList: files.map(f => ({
-                    path: f.fileName,
-                    name: path.basename(f.fileName),
+        const allIssues: Issue[] = [];
+        const failed: string[] = [];
+        let completed = 0;
+        const total = files.length;
+
+        for (const f of files) {
+            try {
+                const result = await this.validateSync({
                     content: f.content,
-                    language: f.language
-                })),
-                preferences: {
-                    maxIssues: maxIssues === -1 ? undefined : maxIssues
-                }
-            });
-        } catch (postErr: any) {
-            // Fallback to sync if needed
-            if (postErr?.response?.status === 404) {
-                console.log('[ValidationClient] /async not found for multi-file, falling back to /sync');
-                resp = await this.axios.post('/validate/sync', { multiFileMode: true, fileList: files });
-            } else {
-                throw postErr;
+                    fileName: f.fileName,
+                    language: f.language,
+                    source: 'manual',
+                    preferences: { maxIssues: maxIssues === -1 ? undefined : maxIssues },
+                } as ValidationRequest);
+                const issues = (result?.issues ?? []).map((i: any) => ({
+                    ...i,
+                    fileName: i?.fileName || f.fileName,
+                }));
+                allIssues.push(...issues);
+                completed++;
+                onFileComplete?.({ fileName: f.fileName, issues, completed, total });
+            } catch (err: any) {
+                failed.push(f.fileName);
+                completed++;
+                const msg = err?.message || String(err);
+                console.error(`[ValidationClient] Multi-file: ${f.fileName} failed: ${msg}`);
+                onFileComplete?.({ fileName: f.fileName, issues: [], error: msg, completed, total });
             }
         }
 
-        if (resp.status === 429) return this.handle429AndThrow(resp);
-
-        // Wait for the job result via the Hook (Point 2)
-        if (resp.data?.data?.jobId) {
-            const jobId = resp.data.data.jobId;
-            console.log(`[ValidationClient] Multi-file Job enqueued: ${jobId}. Waiting for Hook...`);
-            return this.waitForJobResult(jobId);
+        if (failed.length > 0) {
+            console.warn(`[ValidationClient] Multi-file: ${failed.length}/${files.length} files failed`);
         }
+        console.log(`[ValidationClient] Multi-file validation complete: ${allIssues.length} issues across ${files.length} files`);
 
-        const payload = (resp as any)?.data;
-        if (payload && payload.success === false) {
-            throw new Error(payload?.error?.message || 'Multi-file validation failed');
-        }
-
-        const result = payload?.data ?? payload;
-        console.log(`[ValidationClient] Multi-file validation complete: ${result.issues?.length || 0} issues found`);
-        return result;
+        return {
+            issues: allIssues,
+            rawIssues: [],
+            metadata: {
+                validatorVersion: '1.0',
+                executionTime: Date.now() - startedAt,
+                validatorsUsed: ['ai-validator'],
+            },
+        };
     }
 
     /**
@@ -828,7 +855,12 @@ export class ValidationClient {
      * because the catch block used to swallow every error.
      */
     private async waitForJobResult(jobId: string): Promise<ValidationResult> {
-        const TIMEOUT_MS = 3 * 60 * 1000;
+        // 10 min. Server-side timeouts are disabled and large files are validated
+        // in sequential AI slices (~100s each), so a multi-slice file can take
+        // 3–5 min. The old 3-min cap rejected with "Validation timed out" while
+        // the worker was still running — and the job actually COMPLETED moments
+        // later — which is why a finished review showed up as a timeout error.
+        const TIMEOUT_MS = 10 * 60 * 1000;
         // 3s was the original; lowered to 1s so users see the completion
         // status within ~1s of the worker finishing instead of up to 3s later.
         // The /validate/result endpoint is a single indexed Mongo lookup, so
@@ -898,7 +930,7 @@ export class ValidationClient {
             const pollingInterval = setInterval(async () => {
                 try {
                     const resp = await this.axios.get(`/validate/result/${jobId}`);
-                    const { status, result } = resp.data?.data || {};
+                    const { status, result, error: jobError } = resp.data?.data || {};
                     if (status && status !== lastSeenStatus) {
                         console.log(`[ValidationClient] Job ${jobId} status: ${status}`);
                         lastSeenStatus = status;
@@ -911,7 +943,7 @@ export class ValidationClient {
                         console.log(`[ValidationClient] Received result via Polling for ${jobId}`);
                         safeResolve(unwrapJobResult(result));
                     } else if (status === 'failed') {
-                        safeReject(new Error('Job failed during polling'));
+                        safeReject(new Error(jobError ? `Job failed: ${jobError}` : 'Job failed during polling'));
                     }
                 } catch (err: any) {
                     const status = err?.response?.status;
@@ -950,6 +982,37 @@ export class ValidationClient {
                 ));
             }, TIMEOUT_MS);
         });
+    }
+
+    /**
+     * Ask the backend planner how to fulfil a chat request — same endpoint the
+     * CLI chatbot uses (apps/cli ChatAgent.planViaBackend → POST /agent/plan).
+     * Returns null if the backend declines (so the caller falls back to the
+     * deterministic heuristic planner). Never throws — chat must keep working.
+     */
+    async plan(
+        message: string,
+        candidateFiles: string[],
+    ): Promise<{ scope: string; paths?: string[]; patterns?: string[]; reply: string } | null> {
+        try {
+            const resp = await this.axios.post('/agent/plan', {
+                message,
+                candidateFiles: candidateFiles.slice(0, 300),
+            });
+            const data = resp.data?.data ?? resp.data;
+            if (!data || data.fallback) return null;
+            const scope = ['file', 'files', 'project', 'git-changed', 'none'].includes(data.scope)
+                ? data.scope
+                : 'none';
+            return {
+                scope,
+                paths: Array.isArray(data.paths) ? data.paths.map(String) : undefined,
+                patterns: Array.isArray(data.patterns) ? data.patterns.map(String) : undefined,
+                reply: typeof data.reply === 'string' && data.reply.trim() ? data.reply.trim() : 'On it.',
+            };
+        } catch {
+            return null;
+        }
     }
 
     async validateSync(request: ValidationRequest): Promise<ValidationResult> {

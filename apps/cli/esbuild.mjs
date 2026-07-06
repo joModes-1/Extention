@@ -19,9 +19,9 @@ const buildOptions = {
   external: ['@ai-validator/shared'],
   sourcemap: !production,
   minify: production,
-  banner: {
-    js: '#!/usr/bin/env node',
-  },
+  // NOTE: no shebang banner here — src/index.ts already starts with
+  // `#!/usr/bin/env node`. Adding a banner too produced a DUPLICATE shebang on
+  // line 2, which is a Node syntax error ("Invalid or unexpected token").
   define: {
     'process.env.NODE_ENV': production ? '"production"' : '"development"',
   },
@@ -33,20 +33,13 @@ if (watch) {
   console.log('Watching for changes...');
 } else {
   await esbuild.build(buildOptions);
-  
-  // Fix duplicate shebang in output
-  const outputPath = buildOptions.outfile;
-  let content = fs.readFileSync(outputPath, 'utf8');
-  // Remove duplicate shebang lines
-  content = content.replace(/^(#!\/usr\/bin\/env node\n)+/, '#!/usr/bin/env node\n');
-  fs.writeFileSync(outputPath, content);
-  
-  // Make executable on Unix systems
+
+  // Make executable on Unix systems (single shebang comes from src/index.ts).
   try {
-    fs.chmodSync(outputPath, 0o755);
+    fs.chmodSync(buildOptions.outfile, 0o755);
   } catch {
     // Ignore on Windows
   }
-  
+
   console.log('Build complete!');
 }

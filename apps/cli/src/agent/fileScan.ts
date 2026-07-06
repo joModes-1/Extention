@@ -9,6 +9,10 @@ const SOURCE_EXTS = new Set([
 
 const SKIP_DIRS = new Set([
   'node_modules', 'dist', 'build', '.git', 'coverage', '.next', 'out', '.turbo', 'vendor',
+  // Cloned/generated trees that are NOT the user's code to review. Without
+  // these, the 400-file cap fills up with the Cline clone (~200 files) and
+  // generated docs, crowding out the user's actual project files.
+  'cline-main', 'scan-results', 'dist-autofix', 'logs',
 ]);
 
 /**
@@ -86,6 +90,22 @@ export function resolvePaths(root: string, tokens: string[], known: string[]): {
     const abs = path.resolve(root, token);
     if (fs.existsSync(abs) && fs.statSync(abs).isFile()) {
       resolved.push(path.relative(root, abs).split(path.sep).join('/'));
+      continue;
+    }
+    // A DIRECTORY token (e.g. "temp-test" or a full path to a folder) → expand
+    // to the source files directly inside it. Lets "review the temp-test folder"
+    // work without the user naming each file.
+    if (fs.existsSync(abs) && fs.statSync(abs).isDirectory()) {
+      for (const f of scanSourceFiles(abs, 50)) {
+        resolved.push(path.relative(root, path.resolve(abs, f)).split(path.sep).join('/'));
+      }
+      continue;
+    }
+    // A folder named only by its basename (not a real path from root): match it
+    // against known dirs and expand.
+    const asDir = known.filter((k) => k.split('/').includes(token));
+    if (asDir.length > 0) {
+      resolved.push(...asDir);
       continue;
     }
     const norm = token.split(path.sep).join('/').toLowerCase();

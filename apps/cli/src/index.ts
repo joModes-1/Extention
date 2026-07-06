@@ -34,7 +34,8 @@ program
   .command('chat')
   .alias('ask')
   .description('Start the interactive Villa AI assistant (default)')
-  .action(chatCommand);
+  .option('-r, --root <path>', 'Workspace root to operate in (review, fix, validate-full). Defaults to auto-detected project root.')
+  .action((opts) => chatCommand({ root: opts.root }));
 
 // ── Auth ──
 program

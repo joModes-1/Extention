@@ -11,16 +11,18 @@ export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost
 // The 'dashboard-key' fallback was removed — it was a committed known credential (S-28 / CF-05).
 export const API_KEY = process.env.NEXT_PUBLIC_API_KEY || '';
 
-// API Endpoints
+// API Endpoints — the backend mounts ALL routes under /api/v1 (see apps/api
+// setupRoutes: apiPrefix = `/api/${config.api.version}`). These MUST include the
+// /v1 segment or every call 404s with "Route POST /api/v1/... not found".
 export const API_ENDPOINTS = {
   validate: `${API_BASE_URL}/api/v1/validate/sync`,
-  usage: `${API_BASE_URL}/api/usage`,
-  usageHistory: `${API_BASE_URL}/api/usage/history`,
-  usageStats: `${API_BASE_URL}/api/usage/stats`,
+  usage: `${API_BASE_URL}/api/v1/usage`,
+  usageHistory: `${API_BASE_URL}/api/v1/usage/history`,
+  usageStats: `${API_BASE_URL}/api/v1/usage/stats`,
   auth: {
-    me: `${API_BASE_URL}/api/auth/me`,
-    login: `${API_BASE_URL}/api/auth/login`,
-    refresh: `${API_BASE_URL}/api/auth/refresh`,
+    me: `${API_BASE_URL}/api/v1/auth/me`,
+    login: `${API_BASE_URL}/api/v1/auth/login`,
+    refresh: `${API_BASE_URL}/api/v1/auth/refresh`,
   },
 } as const;
 

@@ -1,8 +1,50 @@
 import * as vscode from 'vscode';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { spawn } from 'child_process';
 import { ValidationClient } from '../client/ValidationClient';
 import { ValidationResult } from '../types/shared';
+import {
+    ChatPlan,
+    planHeuristic,
+    resolveTargets,
+    scanSourceFiles,
+    PROJECT_FILE_CAP,
+} from '../agent/ChatPlanner';
 import { AuthManager } from '../auth/AuthManager';
 import * as secretsManager from '../auth/SecretsManager';
+
+interface ChatTurn { role: 'User' | 'Assistant'; text: string; }
+const CHAT_MASTER_PROMPT =
+    'You are Villa AI, a concise coding assistant in a VS Code panel. Keep replies short. ' +
+    'Explain, reason, and answer. Use prior conversation context when the user refers back.';
+const CHAT_MAX_TURNS = 16;
+const CHAT_MAX_INLINE_PROMPT = 7000;
+
+/**
+ * Strip ANSI/VT control sequences from terminal output.
+ *
+ * Cline colours its plain-mode output for a TTY (\x1b[36m, \x1b[0m, cursor
+ * moves, etc.). In a webview those bytes render as literal garbage — "[36m",
+ * "[0m", stray "m"s, box artifacts. We remove:
+ *  - CSI sequences:   ESC [ ... <final-byte>      (colours, cursor, erase)
+ *  - OSC sequences:   ESC ] ... (BEL | ESC \)     (window titles, hyperlinks)
+ *  - lone ESC + next byte, and other C0 controls except \n \r \t
+ */
+function stripAnsi(input: string): string {
+    if (!input) return '';
+    return input
+        // CSI: ESC [ params... final
+        .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
+        // OSC: ESC ] ... terminated by BEL or ESC backslash
+        .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+        // Any other ESC-prefixed two-byte sequence
+        .replace(/\x1b[@-Z\\-_]/g, '')
+        // Stray C0 control chars except tab/newline/carriage-return
+        // eslint-disable-next-line no-control-regex
+        .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
+}
 
 // XSS sanitization helper
 function sanitizeString(input: string | undefined): string {
@@ -43,6 +85,15 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     // sendAuthStatus (which fires often) doesn't hammer the endpoint.
     private lastDashboardSyncAt = 0;
     private static readonly DASHBOARD_SYNC_THROTTLE_MS = 60_000;
+    // ── Chat tab (real Cline agent) state ──
+    private chatTranscript: ChatTurn[] = [];
+    private chatChild?: ReturnType<typeof spawn>;
+    private chatBusy = false;
+    // When the chat triggers a review, update() renders the results INTO the chat
+    // (like the CLI shows results inline) instead of only the Panel tab.
+    private chatAwaitingReview = false;
+    // Findings from the last chat-triggered review, so "fix" can use them (CLI way).
+    private chatLastReview: Array<{ fileName: string; issues: any[] }> = [];
 
     constructor(
         private readonly _extensionUri: vscode.Uri,
@@ -65,6 +116,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             this.balancePollingInterval = undefined;
         }
         this.messageDisposable?.dispose();
+        this.killChatChild();
         this.view = undefined;
     }
 
@@ -154,6 +206,20 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 case 'updateSetting':
                     await this.updateSetting(message.key, message.value);
                     break;
+                case 'chatReady':
+                    this.view?.webview.postMessage({ command: 'chatStatus', text: this.chatStatusLine() });
+                    break;
+                case 'chatSend':
+                    await this.handleChatMessage(String(message.text || ''));
+                    break;
+                case 'chatStop':
+                    this.killChatChild();
+                    this.view?.webview.postMessage({ command: 'chatStreamEnd', aborted: true });
+                    break;
+                case 'chatClear':
+                    this.chatTranscript = [];
+                    this.view?.webview.postMessage({ command: 'chatCleared' });
+                    break;
             }
         });
 
@@ -216,6 +282,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         this.appendToHistory = options?.appendToHistory ?? false;
         this.show();
         this.flush();
+        // If the chat tab kicked off this review, mirror the results into the chat
+        // (CLI-style inline results) in addition to the Panel tab.
+        if (this.chatAwaitingReview) {
+            this.chatAwaitingReview = false;
+            this.renderReviewToChat(result);
+        }
     }
 
     updateDiscoveryInfo(info: {
@@ -672,6 +744,498 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
     }
 
+    // ════════════════════════════════════════════════════════════════════
+    // CHAT TAB — drives the REAL Cline agent and streams it into the webview.
+    // A replica of the terminal CLI chatbot: chat/explain (plan mode), fix/edit
+    // (act mode, real file edits), review/validate (existing Villa commands).
+    // ════════════════════════════════════════════════════════════════════
+
+    private postChat(msg: unknown): void {
+        this.view?.webview.postMessage(msg);
+    }
+
+    private killChatChild(): void {
+        if (this.chatChild) {
+            try { this.chatChild.kill(); } catch { /* ignore */ }
+            this.chatChild = undefined;
+        }
+        this.chatBusy = false;
+    }
+
+    private chatWorkspaceRoot(): string {
+        return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || os.homedir();
+    }
+
+    private chatStatusLine(): string {
+        return `Cline agent · ${path.basename(this.chatWorkspaceRoot())}`;
+    }
+
+    private async handleChatMessage(text: string): Promise<void> {
+        const trimmed = text.trim();
+        if (!trimmed || this.chatBusy) return;
+        this.postChat({ command: 'chatUserMessage', text: trimmed });
+
+        // ── Slash commands — replica of the CLI's /commands ──
+        if (trimmed.startsWith('/')) {
+            const [cmd, ...rest] = trimmed.slice(1).split(/\s+/);
+            const arg = rest.join(' ').trim();
+            switch (cmd.toLowerCase()) {
+                case 'fix':
+                    await this.chatRunFix(arg); return;
+                case 'validate-full': case 'fullvalidate': case 'scan':
+                    await this.chatRunFullValidation(); return;
+                case 'review': case 'validate':
+                    await this.chatRunReview(arg || 'review the project'); return;
+                case 'summary':
+                    this.chatShowSummary(); return;
+                case 'clear':
+                    this.chatTranscript = []; this.chatLastReview = []; this.postChat({ command: 'chatCleared' }); return;
+                case 'help':
+                    this.postChat({ command: 'chatNote', text: 'Commands: /review [project] · /fix · /validate-full · /summary · /clear. Or just talk — I review, fix, explain, like the CLI.' });
+                    return;
+                default: break; // unknown slash → treat as chat
+            }
+        }
+
+        // ── Natural-language intents — SAME ORDER as the CLI handleMessage ──
+        // 1) summary
+        if (/\b(summary|summar(ize|ise)|recap|overview|sum up|wrap up)\b/i.test(trimmed)) {
+            this.chatShowSummary(); return;
+        }
+        // 2) full validation FIRST (it contains "validate"/"scan" which review also matches)
+        if (/\b(validate[\s-]?full|full[\s-]?validation|full[\s-]?scan|reverse[\s-]?scan|document(ation)?\s+(the|this|my)?\s*(project|repo|codebase|system))\b/i.test(trimmed)) {
+            await this.chatRunFullValidation(); return;
+        }
+        // 3) fix
+        if (/\b(fix|autofix|auto-fix|apply (the )?fix(es)?|resolve (the )?issues?)\b/i.test(trimmed)) {
+            await this.chatRunFix(trimmed); return;
+        }
+        // 4) review
+        if (/\b(review|validate|check|scan|analyz|audit|inspect|look (at|over)|go (over|through))\b/i.test(trimmed)) {
+            await this.chatRunReview(trimmed); return;
+        }
+        // 5) else → Cline chat (plan; act only if they explicitly ask to edit)
+        const isEdit = /\b(refactor|implement|edit|change|rename|add|create|write|generate)\b/i.test(trimmed);
+        await this.streamChatCline(trimmed, isEdit ? 'act' : 'plan');
+    }
+
+    /**
+     * Review — a faithful PORT of the CLI's review flow (apps/cli handleMessage):
+     *   1. scan workspace source files (candidates)
+     *   2. plan: backend /agent/plan (logged in) → deterministic heuristic fallback
+     *      (the heuristic chooses a file itself for "pick a file", just like the CLI)
+     *   3. resolveTargets → concrete relative paths
+     *   4. read each file off disk and submit its CONTENT to the API
+     *      (validationClient.validateSync — NO open editor required)
+     *   5. render the findings inline in the chat
+     */
+    private async chatRunReview(message: string): Promise<void> {
+        const root = this.chatWorkspaceRoot();
+        const known = scanSourceFiles(root);
+
+        // 2) plan — backend first (like the CLI when logged in), heuristic fallback.
+        this.postChat({ command: 'chatNote', text: 'thinking…' });
+        let plan: ChatPlan;
+        try {
+            const backend = await this.validationClient.plan(message, known);
+            plan = backend
+                ? {
+                      scope: backend.scope as ChatPlan['scope'],
+                      paths: backend.paths,
+                      patterns: backend.patterns,
+                      reply: backend.reply,
+                  }
+                : planHeuristic(message, known);
+        } catch {
+            plan = planHeuristic(message, known);
+        }
+
+        // 3) resolve which files to review.
+        const { targets, missing } = resolveTargets(plan, root, known);
+        if (missing.length) {
+            this.postChat({ command: 'chatNote', text: `Couldn't find: ${missing.join(', ')}` });
+        }
+
+        if (targets.length === 0) {
+            // Review intent but nothing resolved → ask which file (CLI behavior),
+            // don't leak to Cline-chat (which would hallucinate findings).
+            this.postChat({
+                command: 'chatNote',
+                text:
+                    plan.reply ||
+                    'Which file(s)? Name them — e.g. "review src/index.ts" — or say "review the whole project" or "pick a file".',
+            });
+            return;
+        }
+
+        // The planner's one-line conversational reply (e.g. "Picking X to review…").
+        this.postChat({ command: 'chatNote', text: plan.reply });
+        if (plan.scope === 'project' && targets.length >= PROJECT_FILE_CAP) {
+            this.postChat({
+                command: 'chatNote',
+                text: `Reviewing the first ${PROJECT_FILE_CAP} files (name files explicitly to review specific ones).`,
+            });
+        }
+
+        // 4) review each target by submitting its CONTENT to the API.
+        const perFile: Array<{ fileName: string; issues: any[] }> = [];
+        for (let i = 0; i < targets.length; i++) {
+            const rel = targets[i];
+            const abs = path.resolve(root, rel);
+            this.postChat({ command: 'chatNote', text: `⟶ reviewing ${rel} (${i + 1}/${targets.length})` });
+            try {
+                const content = fs.readFileSync(abs, 'utf-8');
+                const result = await this.validationClient.validateSync({
+                    content,
+                    fileName: rel,
+                    language: this.languageForFile(rel),
+                    source: 'manual',
+                });
+                perFile.push({ fileName: rel, issues: result.issues ?? [] });
+            } catch (err: any) {
+                this.postChat({ command: 'chatNote', text: `✖ ${rel} — ${err?.message || err}` });
+            }
+        }
+
+        // 5) render inline + remember for "fix" / "summary".
+        this.renderMultiReviewToChat(perFile);
+    }
+
+    /** Map a file extension to a language id for the validation request. */
+    private languageForFile(rel: string): string {
+        const ext = path.extname(rel).toLowerCase();
+        const map: Record<string, string> = {
+            '.ts': 'typescript', '.tsx': 'typescriptreact', '.js': 'javascript', '.jsx': 'javascriptreact',
+            '.mjs': 'javascript', '.cjs': 'javascript', '.py': 'python', '.java': 'java', '.go': 'go',
+            '.rs': 'rust', '.rb': 'ruby', '.php': 'php', '.cs': 'csharp', '.cpp': 'cpp', '.c': 'c', '.h': 'c',
+        };
+        return map[ext] || 'plaintext';
+    }
+
+    /**
+     * Render the results of a (possibly multi-file) chat review inline, and store
+     * them so "fix" / "summary" work — mirrors the CLI's per-file render + totals.
+     */
+    private renderMultiReviewToChat(perFile: Array<{ fileName: string; issues: any[] }>): void {
+        this.chatLastReview = perFile;
+        const totals = { critical: 0, major: 0, minor: 0, info: 0 } as Record<string, number>;
+        let totalIssues = 0;
+
+        // Number issues continuously across files so "explain issue 5" is unambiguous.
+        let n = 0;
+        for (const { fileName, issues } of perFile) {
+            if (issues.length === 0) {
+                this.postChat({ command: 'chatNote', text: `✓ ${fileName} — no issues found.` });
+                continue;
+            }
+            this.postChat({ command: 'chatNote', text: `📋 ${fileName} — ${issues.length} issue(s)` });
+
+            const contextLines: string[] = [];
+            issues.forEach((it) => {
+                const sev = String(it.severity || 'info').toLowerCase();
+                if (totals[sev] !== undefined) totals[sev]++;
+                totalIssues++;
+                n++;
+                // Type the FULL issue out so the user can read it and ask about it,
+                // before any "fix" prompt — title, location, explanation, suggestion.
+                const block = this.formatIssueBlock(n, it);
+                this.postChat({ command: 'chatAssistantText', text: block });
+                contextLines.push(block);
+            });
+
+            // Feed the full findings into the Cline chat context so "explain issue N"
+            // / "why is issue 3 a bug" works with real detail, not a truncated line.
+            this.rememberChat({ role: 'User', text: `(context) Review of ${fileName} found ${issues.length} issues:\n${contextLines.join('\n\n')}` });
+            this.rememberChat({ role: 'Assistant', text: 'Noted the review findings.' });
+        }
+
+        if (totalIssues === 0) {
+            this.postChat({ command: 'chatStreamEnd' });
+            return;
+        }
+        const summary = `Total: ${totalIssues} issue(s) — ${totals.critical} critical · ${totals.major} major · ${totals.minor} minor · ${totals.info} info`;
+        this.postChat({ command: 'chatNote', text: summary });
+        this.postChat({ command: 'chatAssistantText', text: 'Ask me about any issue (e.g. "explain issue 3", "why is issue 1 a bug"), or say "fix" to apply fixes.' });
+        this.postChat({ command: 'chatStreamEnd' });
+    }
+
+    /** Format one issue as a readable block for the chat (title, location, detail, fix). */
+    private formatIssueBlock(n: number, it: any): string {
+        const sev = String(it.severity || 'info').toUpperCase();
+        const startLn = it.range?.startLine ?? it.line ?? it.startLine ?? '?';
+        const endLn = it.range?.endLine ?? it.endLine;
+        const loc = endLn && endLn !== startLn ? `lines ${startLn}-${endLn}` : `line ${startLn}`;
+        const title = String(it.title || it.ruleId || '').trim();
+        const explanation = String(it.explanation || it.message || '').trim();
+        const fix = String(it.fix || it.suggestedFix?.description || it.suggestion || '').trim();
+
+        const parts: string[] = [];
+        parts.push(`${n}. [${sev}] ${title || explanation.slice(0, 80)} (${loc})`);
+        if (title && explanation && explanation !== title) parts.push(explanation);
+        else if (!title && explanation) parts.push(explanation);
+        if (fix) parts.push(`💡 Suggested fix: ${fix}`);
+        return parts.join('\n');
+    }
+
+    /** Show a summary of the last review (replica of the CLI's /summary). */
+    private chatShowSummary(): void {
+        const all = this.chatLastReview.flatMap((r) => r.issues);
+        if (all.length === 0) {
+            this.postChat({ command: 'chatNote', text: 'Nothing reviewed yet — try "review this file" first.' });
+            return;
+        }
+        const counts = { critical: 0, major: 0, minor: 0, info: 0 } as Record<string, number>;
+        for (const it of all) { const s = String(it.severity || 'info').toLowerCase(); if (counts[s] !== undefined) counts[s]++; }
+        this.postChat({ command: 'chatNote', text: `📋 Last review: ${all.length} issue(s) — ${counts.critical} critical · ${counts.major} major · ${counts.minor} minor · ${counts.info} info` });
+    }
+
+    /**
+     * Full system validation — replica of the CLI's /validate-full: feed Cline the
+     * master scan prompt + templates and let it produce the docs pack.
+     */
+    private async chatRunFullValidation(): Promise<void> {
+        const root = this.chatWorkspaceRoot();
+        const docsSystem = this.findChatDocsSystem(root);
+        if (!docsSystem) {
+            this.postChat({ command: 'chatNote', text: '✖ docs-system framework not found (system-validation/docs-system). Cannot run full validation.' });
+            return;
+        }
+        const masterFile = path.join(docsSystem, 'reverse-scan', '01-master-scan-prompt.md');
+        let scanPrompt = '';
+        try {
+            const raw = fs.readFileSync(masterFile, 'utf-8');
+            const b = raw.search(/^===\s*BEGIN PROMPT\s*===\s*$/m);
+            const e = raw.search(/^===\s*END PROMPT\s*===\s*$/m);
+            scanPrompt = (b !== -1 && e !== -1 && e > b) ? raw.slice(raw.indexOf('\n', b) + 1, e).trim() : raw.trim();
+        } catch {
+            this.postChat({ command: 'chatNote', text: '✖ Could not read the master scan prompt.' });
+            return;
+        }
+        const docsPath = docsSystem.replace(/\\/g, '/');
+        const wrapper = [
+            `You are running a FULL SYSTEM VALIDATION of the project at the current working directory (${root}).`,
+            '',
+            'PATH FACTS (use these exact locations):',
+            `- The docs-system framework (master prompt + templates) is at: ${docsPath}/`,
+            `- When the prompt says "docs-system/templates/...", read from "${docsPath}/templates/...".`,
+            `- Write ALL output under: scan-results/full-validation/ (inside the workspace).`,
+            '- Read the template files FIRST, then scan every source file.',
+            '',
+            'Follow the master scan prompt below exactly, all phases, then generate the docs pack.',
+            '',
+            '======================= MASTER SCAN PROMPT =======================',
+            '',
+            scanPrompt,
+        ].join('\n');
+
+        this.postChat({ command: 'chatNote', text: '⟶ Full system validation — Cline will read templates, scan files, and write the docs pack. This is a long run.' });
+        await this.streamChatCline(wrapper, 'act');
+    }
+
+    private findChatDocsSystem(root: string): string | null {
+        let dir = root;
+        for (let i = 0; i < 8; i++) {
+            for (const c of [path.join(dir, 'system-validation', 'docs-system'), path.join(dir, 'docs-system')]) {
+                if (fs.existsSync(path.join(c, 'reverse-scan', '01-master-scan-prompt.md'))) return c;
+            }
+            const parent = path.dirname(dir);
+            if (parent === dir) break;
+            dir = parent;
+        }
+        return null;
+    }
+
+    /**
+     * Render a Panel-button review into the chat. Delegates to the same rich
+     * renderer the chat-driven review uses, so issues are typed out in full
+     * (title, location, explanation, suggested fix) and you can ask about them
+     * before any "fix" — identical output whichever way the review was started.
+     */
+    private renderReviewToChat(result: ValidationResult): void {
+        const issues = (result?.issues ?? []) as any[];
+        const fileName = (result?.metadata?.fileName as string) || 'file';
+        if (issues.length === 0) {
+            this.chatLastReview = [{ fileName, issues }];
+            this.postChat({ command: 'chatNote', text: '✓ Review complete — no issues found.' });
+            this.postChat({ command: 'chatStreamEnd' });
+            return;
+        }
+        this.renderMultiReviewToChat([{ fileName, issues }]);
+    }
+
+    /** Build a fix prompt from the last review and run real Cline (act mode). */
+    private async chatRunFix(userText: string): Promise<void> {
+        const all = this.chatLastReview.flatMap((r) => r.issues.map((it) => ({ fileName: r.fileName, issue: it })));
+        if (all.length === 0) {
+            this.postChat({ command: 'chatNote', text: 'Nothing to fix yet — review a file first ("review this file").' });
+            return;
+        }
+        const byFile = new Map<string, any[]>();
+        for (const { fileName, issue } of all) {
+            if (!byFile.has(fileName)) byFile.set(fileName, []);
+            byFile.get(fileName)!.push(issue);
+        }
+        const lines: string[] = [
+            'A code review found the issues below. Fix each one with a MINIMAL, targeted edit ' +
+            '(replace_in_file / surgical edits — do NOT rewrite whole files). Read each file first, ' +
+            'preserve unrelated code, then fix. When done, call attempt_completion.',
+            '',
+        ];
+        for (const [file, issues] of byFile) {
+            lines.push(`File: ${file}`);
+            for (const it of issues) {
+                const ln = it.range?.startLine ?? it.line ?? '?';
+                lines.push(`  - line ${ln}: [${it.severity || 'info'}] ${String(it.message || '').trim()}`);
+            }
+            lines.push('');
+        }
+        this.postChat({ command: 'chatNote', text: `⟶ Fixing ${all.length} issue(s) with the Cline agent…` });
+        await this.streamChatCline(lines.join('\n'), 'act');
+    }
+
+    private buildChatPrompt(latest: string, includeTranscript: boolean): string {
+        const lines: string[] = [CHAT_MASTER_PROMPT, ''];
+        if (includeTranscript && this.chatTranscript.length > 0) {
+            lines.push('Conversation so far:');
+            for (const tr of this.chatTranscript) lines.push(`${tr.role}: ${tr.text}`);
+            lines.push('');
+            lines.push('Now reply to the latest user message below. Keep replies short.');
+        }
+        lines.push(`User: ${latest}`);
+        return lines.join('\n');
+    }
+
+    private rememberChat(turn: ChatTurn): void {
+        this.chatTranscript.push(turn);
+        if (this.chatTranscript.length > CHAT_MAX_TURNS) this.chatTranscript = this.chatTranscript.slice(-CHAT_MAX_TURNS);
+    }
+
+    private async streamChatCline(userText: string, mode: 'plan' | 'act'): Promise<void> {
+        const launcher = this.resolveChatClineLauncher();
+        if (!launcher) {
+            this.postChat({ command: 'chatNote', text: '✖ Cline not found. Install it: npm i -g cline' });
+            return;
+        }
+        const root = this.chatWorkspaceRoot();
+        const prompt = this.buildChatPrompt(userText, mode === 'plan');
+
+        let effectivePrompt = prompt;
+        let promptFileDir: string | undefined;
+        if (prompt.length > CHAT_MAX_INLINE_PROMPT) {
+            try {
+                promptFileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'villa-chat-'));
+                const f = path.join(promptFileDir, 'task.md');
+                fs.writeFileSync(f, prompt, 'utf-8');
+                effectivePrompt = `Read the file at the absolute path "${f.replace(/\\/g, '/')}" and follow its instructions exactly. Do not look in the workspace for it.`;
+            } catch { effectivePrompt = prompt; promptFileDir = undefined; }
+        }
+        const cleanup = () => { if (promptFileDir) { try { fs.rmSync(promptFileDir, { recursive: true, force: true }); } catch { /* ignore */ } } };
+
+        // Run Cline in PLAIN mode, exactly like the fast CLI path (runCline):
+        // NO --json. The JSON event firehose (content_start / content_block_delta /
+        // per-token events + accumulated buffers) is what made the chat dribble out
+        // in tiny chunks and feel stuck "re-reading files" — we were parsing and
+        // re-emitting every micro-event. Plain stdout still streams live (Cline
+        // prints as it works) but is far cheaper, so it runs at CLI speed.
+        const baseArgs = mode === 'act'
+            ? ['--act', '--yolo', '--cwd', root]
+            : ['--plan', '--cwd', root];
+        const args = [...launcher.prefixArgs, ...baseArgs, effectivePrompt];
+
+        this.chatBusy = true;
+        this.postChat({ command: 'chatStreamStart' });
+        await this.runChatWithRetry(launcher.command, args, root, (full) => {
+            this.rememberChat({ role: 'User', text: userText });
+            this.rememberChat({ role: 'Assistant', text: full });
+        });
+        cleanup();
+    }
+
+    private async runChatWithRetry(command: string, args: string[], cwd: string, onComplete: (full: string) => void): Promise<void> {
+        const MAX_ATTEMPTS = 3;
+        for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            const res = await this.runChatOnce(command, args, cwd);
+            if (res.ok) {
+                onComplete(res.text);
+                this.chatBusy = false;
+                this.postChat({ command: 'chatStreamEnd' });
+                return;
+            }
+            if (/EBUSY|ETXTBSY|EAGAIN|EPERM|being used by another process/i.test(res.error) && attempt < MAX_ATTEMPTS) {
+                await new Promise((r) => setTimeout(r, 1200 * attempt));
+                continue;
+            }
+            this.chatBusy = false;
+            this.postChat({ command: 'chatStreamError', text: res.error || 'Cline failed' });
+            return;
+        }
+    }
+
+    private runChatOnce(command: string, args: string[], cwd: string): Promise<{ ok: boolean; text: string; error: string }> {
+        return new Promise((resolve) => {
+            let full = '';
+            let settled = false;
+            const finish = (ok: boolean, error = '') => { if (settled) return; settled = true; resolve({ ok, text: full, error }); };
+
+            let child: ReturnType<typeof spawn>;
+            try {
+                // windowsHide prevents the cline.exe console window from popping up.
+                child = spawn(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+            } catch (err: any) {
+                finish(false, `${err?.code || ''} ${err?.message || err}`);
+                return;
+            }
+            this.chatChild = child;
+
+            // PLAIN-mode streaming — match the CLI. Cline prints its progress and
+            // reply as plain text; we forward each chunk straight to the webview as
+            // it arrives (live "writing…" feel) without any per-token event parsing.
+            // Cline colours its terminal output with ANSI escape codes (\x1b[36m,
+            // \x1b[0m, …). A terminal renders those as colour; a webview shows them
+            // as literal junk ("[36m", "[0m", stray "m"s). Strip them first.
+            child.stdout?.on('data', (d: Buffer) => {
+                const chunk = stripAnsi(d.toString());
+                full += chunk;
+                this.postChat({ command: 'chatStreamToken', token: chunk });
+            });
+            child.stderr?.on('data', () => { /* ignore */ });
+            child.on('error', (err: any) => finish(false, `${err?.code || ''} ${err?.message || err}`));
+            child.on('close', () => {
+                this.chatChild = undefined;
+                finish(full.trim().length > 0, full.trim().length > 0 ? '' : '(no reply from Cline)');
+            });
+        });
+    }
+
+    private resolveChatClineLauncher(): { command: string; prefixArgs: string[] } | null {
+        const npmRoots: string[] = [];
+        const appData = process.env.APPDATA;
+        if (appData) npmRoots.push(path.join(appData, 'npm', 'node_modules', 'cline'));
+        const npmPrefix = process.env.npm_config_prefix || process.env.PREFIX;
+        if (npmPrefix) {
+            npmRoots.push(path.join(npmPrefix, 'node_modules', 'cline'));
+            npmRoots.push(path.join(npmPrefix, 'lib', 'node_modules', 'cline'));
+        }
+        npmRoots.push('/usr/local/lib/node_modules/cline');
+        npmRoots.push('/usr/lib/node_modules/cline');
+
+        // 1) Prefer the platform binary directly — spawning IT with windowsHide
+        //    avoids the console window that pops up when the Node launcher runs it.
+        const plat = process.platform === 'win32' ? 'windows' : process.platform;
+        const arch = process.arch;
+        const ext = process.platform === 'win32' ? '.exe' : '';
+        for (const root of npmRoots) {
+            const exe = path.join(root, 'node_modules', '@cline', `cli-${plat}-${arch}`, 'bin', `cline${ext}`);
+            if (fs.existsSync(exe)) return { command: exe, prefixArgs: [] };
+        }
+        // 2) Fallback: the Node launcher (may flash a console window on Windows).
+        for (const root of npmRoots) {
+            const launcher = path.join(root, 'bin', 'cline');
+            if (fs.existsSync(launcher)) return { command: process.execPath, prefixArgs: [launcher] };
+        }
+        return null;
+    }
+
     private getWebviewContent(): string {
         return `<!DOCTYPE html>
 <html lang="en">
@@ -1102,9 +1666,62 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         .header {
             position: relative;
         }
+
+        /* ===== Tab switcher (Panel | Chat) ===== */
+        .villa-tabs { display: flex; border-bottom: 1px solid var(--vscode-panel-border); flex-shrink: 0; }
+        .villa-tab { flex: 1; background: transparent; border: none; color: var(--vscode-foreground);
+            opacity: 0.6; padding: 9px 8px; cursor: pointer; font-size: 12px; font-weight: 600;
+            border-bottom: 2px solid transparent; display: flex; align-items: center; justify-content: center; gap: 6px; }
+        .villa-tab.active { opacity: 1; border-bottom-color: var(--vscode-focusBorder); }
+        .villa-tab:hover { opacity: 0.95; background: var(--vscode-list-hoverBackground); }
+        .tab-view { display: none; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+        .tab-view.active { display: flex; }
+        #view-panel.tab-view.active { display: flex; }
+
+        /* ===== Chat tab ===== */
+        .chat-status { font-size: 10px; opacity: 0.6; padding: 4px 12px; flex-shrink: 0; }
+        .chat-messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+        .chat-msg { display: flex; flex-direction: column; gap: 3px; }
+        .chat-msg .who { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; opacity: 0.6; }
+        .chat-msg .body { white-space: pre-wrap; word-wrap: break-word; line-height: 1.5; font-size: 12.5px; padding: 8px 10px; border-radius: 8px; }
+        .chat-msg.user .who { color: var(--vscode-charts-blue); }
+        .chat-msg.user .body { background: var(--vscode-input-background); border: 1px solid var(--vscode-panel-border); }
+        .chat-msg.assistant .body { background: var(--vscode-editor-background); border: 1px solid var(--vscode-panel-border); }
+        .chat-msg.note .body { background: transparent; border: none; opacity: 0.75; font-style: italic; padding: 2px 4px; }
+        .chat-cursor::after { content: '▍'; opacity: 0.7; animation: chatblink 1s steps(2) infinite; }
+        @keyframes chatblink { 0%,100% { opacity: 0.7; } 50% { opacity: 0; } }
+        .chat-thinking { font-size: 11px; opacity: 0.6; padding: 0 12px 4px; flex-shrink: 0; display: none; }
+        .chat-thinking.active { display: block; }
+        .chat-composer { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--vscode-panel-border); flex-shrink: 0; }
+        .chat-composer textarea { flex: 1; resize: none; min-height: 34px; max-height: 120px;
+            background: var(--vscode-input-background); color: var(--vscode-input-foreground);
+            border: 1px solid var(--vscode-input-border); border-radius: 6px; padding: 8px 10px;
+            font-family: inherit; font-size: 12.5px; line-height: 1.4; }
+        .chat-composer textarea:focus { outline: none; border-color: var(--vscode-focusBorder); }
+        .chat-composer button { background: var(--vscode-button-background); color: var(--vscode-button-foreground);
+            border: none; border-radius: 6px; padding: 0 14px; cursor: pointer; font-size: 13px; font-weight: 600; flex: 0 0 auto; }
+        .chat-composer button:hover { background: var(--vscode-button-hoverBackground); }
+        .chat-composer button:disabled { opacity: 0.5; cursor: default; }
+        .chat-empty { text-align: center; opacity: 0.5; margin: auto; padding: 24px; }
+        .chat-empty .big { font-size: 30px; margin-bottom: 10px; }
+        .chat-hint { font-size: 11px; opacity: 0.7; margin-top: 6px; }
+        .chat-header { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px;
+            border-bottom: 1px solid var(--vscode-panel-border); flex-shrink: 0; }
+        .chat-header-title { font-size: 13px; font-weight: 600; }
+        .chat-header button { background: transparent; border: none; color: var(--vscode-foreground); opacity: 0.7;
+            cursor: pointer; font-size: 11px; padding: 4px 6px; border-radius: 4px; }
+        .chat-header button:hover { opacity: 1; background: var(--vscode-list-hoverBackground); }
     </style>
 </head>
 <body>
+    <!-- Top tab switcher: Panel | Chat -->
+    <div class="villa-tabs">
+        <button class="villa-tab active" data-tab="panel" onclick="switchTab('panel')">📊 Panel</button>
+        <button class="villa-tab" data-tab="chat" onclick="switchTab('chat')">💬 Chat</button>
+    </div>
+
+    <!-- ===================== PANEL TAB ===================== -->
+    <div id="view-panel" class="tab-view active">
     <!-- Header with title and icons -->
     <div class="header">
         <span class="header-title">🏛️ Villa Results</span>
@@ -1225,7 +1842,32 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             </div>
         </div>
     </div>
-    
+    </div><!-- /#view-panel -->
+
+    <!-- ===================== CHAT TAB ===================== -->
+    <div id="view-chat" class="tab-view">
+        <div class="chat-header">
+            <span class="chat-header-title">💬 Villa Chat</span>
+            <div>
+                <button onclick="chatStop()" title="Stop">⏹ Stop</button>
+                <button onclick="chatClear()" title="Clear">🗑 Clear</button>
+            </div>
+        </div>
+        <div class="chat-status" id="chat-status">…</div>
+        <div class="chat-messages" id="chat-messages">
+            <div class="chat-empty" id="chat-empty">
+                <div class="big">💬</div>
+                <div>Talk to the Villa agent — it can read, explain, and fix your code.</div>
+                <div class="chat-hint">Try: "fix the bug in this file" or "validate the project". Streams live, like the CLI.</div>
+            </div>
+        </div>
+        <div class="chat-thinking" id="chat-thinking">Villa is working…</div>
+        <div class="chat-composer">
+            <textarea id="chat-input" rows="1" placeholder="Message Villa…  (Enter to send, Shift+Enter for newline)"></textarea>
+            <button id="chat-send" onclick="chatSend()">➤</button>
+        </div>
+    </div>
+
     <!-- Settings Panel Overlay -->
     <div id="settings-panel" class="panel-overlay" onclick="closePanel(event, 'settings-panel')">
         <div class="panel" onclick="event.stopPropagation()">
@@ -1378,6 +2020,82 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         const vscode = acquireVsCodeApi();
         let currentResults = null;
         let runs = [];
+
+        // ===================== TAB SWITCHER (Panel | Chat) =====================
+        function switchTab(name) {
+            document.querySelectorAll('.villa-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+            document.getElementById('view-panel').classList.toggle('active', name === 'panel');
+            document.getElementById('view-chat').classList.toggle('active', name === 'chat');
+            if (name === 'chat') {
+                try { vscode.postMessage({ command: 'chatReady' }); } catch (e) {}
+                const ci = document.getElementById('chat-input');
+                if (ci) setTimeout(() => ci.focus(), 50);
+            }
+        }
+
+        // ===================== CHAT TAB LOGIC =====================
+        let chatStreamingBody = null, chatStreaming = false;
+        function chatScroll() { const m = document.getElementById('chat-messages'); m.scrollTop = m.scrollHeight; }
+        function chatRemoveEmpty() { const e = document.getElementById('chat-empty'); if (e) e.style.display = 'none'; }
+        function chatAddMessage(role, text, cls) {
+            chatRemoveEmpty();
+            const m = document.getElementById('chat-messages');
+            const wrap = document.createElement('div');
+            wrap.className = 'chat-msg ' + (cls || role);
+            const who = document.createElement('div'); who.className = 'who';
+            who.textContent = role === 'user' ? 'You' : (cls === 'note' ? '' : 'Villa');
+            const body = document.createElement('div'); body.className = 'body'; body.textContent = text;
+            if (who.textContent) wrap.appendChild(who);
+            wrap.appendChild(body); m.appendChild(wrap); chatScroll();
+            return body;
+        }
+        function chatSend() {
+            const input = document.getElementById('chat-input');
+            const text = input.value.trim();
+            if (!text || chatStreaming) return;
+            input.value = ''; input.style.height = 'auto';
+            vscode.postMessage({ command: 'chatSend', text });
+        }
+        function chatStop() { vscode.postMessage({ command: 'chatStop' }); }
+        function chatClear() { vscode.postMessage({ command: 'chatClear' }); }
+        (function initChatInput() {
+            const input = document.getElementById('chat-input');
+            if (!input) return;
+            input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); chatSend(); } });
+            input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 120) + 'px'; });
+        })();
+        // Dedicated listener for chat events (separate from the panel's handler).
+        window.addEventListener('message', (event) => {
+            const m = event.data;
+            if (!m || typeof m.command !== 'string' || m.command.indexOf('chat') !== 0) return;
+            const sendBtn = document.getElementById('chat-send');
+            const thinking = document.getElementById('chat-thinking');
+            switch (m.command) {
+                case 'chatStatus': document.getElementById('chat-status').textContent = m.text; break;
+                case 'chatUserMessage': chatAddMessage('user', m.text); break;
+                case 'chatNote': chatAddMessage('assistant', m.text, 'note'); break;
+                case 'chatAssistantText': chatAddMessage('assistant', m.text); break;
+                case 'chatStreamStart':
+                    chatStreaming = true; if (sendBtn) sendBtn.disabled = true; if (thinking) thinking.classList.add('active');
+                    chatStreamingBody = null; break;
+                case 'chatStreamToken':
+                    if (!chatStreamingBody) { chatStreamingBody = chatAddMessage('assistant', ''); chatStreamingBody.classList.add('chat-cursor'); }
+                    chatStreamingBody.textContent += m.token; chatScroll(); break;
+                case 'chatStreamEnd':
+                    chatStreaming = false; if (sendBtn) sendBtn.disabled = false; if (thinking) thinking.classList.remove('active');
+                    if (chatStreamingBody) chatStreamingBody.classList.remove('chat-cursor');
+                    if (m.aborted && chatStreamingBody) chatStreamingBody.textContent += ' …(stopped)';
+                    chatStreamingBody = null; break;
+                case 'chatStreamError':
+                    chatStreaming = false; if (sendBtn) sendBtn.disabled = false; if (thinking) thinking.classList.remove('active');
+                    if (chatStreamingBody) { chatStreamingBody.classList.remove('chat-cursor'); chatStreamingBody.textContent += '\\n✖ ' + m.text; }
+                    else chatAddMessage('assistant', '✖ ' + m.text, 'note');
+                    chatStreamingBody = null; break;
+                case 'chatCleared':
+                    const mm = document.getElementById('chat-messages'); mm.innerHTML = '';
+                    const e = document.getElementById('chat-empty'); if (e) { mm.appendChild(e); e.style.display = 'block'; } break;
+            }
+        });
         
         // Panel toggles
         function toggleSettings() {

@@ -403,8 +403,10 @@ router.post('/stream', authenticate, validateRateLimit, validateBurstLimit, abus
     } finally {
       // Deduct ALWAYS after AI completes — even if client disconnected or sendComplete throws.
       // result may be undefined if orchestration itself threw, so guard.
+      // Skip on cache hits: no AI call was made, so charging again double-bills.
       const streamTokensUsed = (result as any)?.stats?.totalTokensUsed ?? 0;
-      if (!(req as any).isByok && streamTokensUsed > 0 && (req as any).estimatedCost?.userId) {
+      const streamFromCache = !!(result as any)?.stats?.cacheHit;
+      if (!(req as any).isByok && !streamFromCache && streamTokensUsed > 0 && (req as any).estimatedCost?.userId) {
         CreditService.deductActual((req as any).estimatedCost.userId, streamTokensUsed).catch((err: unknown) =>
           logger.error('[Stream] Credit deduction failed:', err)
         );
@@ -663,7 +665,8 @@ router.post('/scoped-sync', authenticate, validateRateLimit, validateBurstLimit,
           mode: 'sync', preferences
         });
         const tokensUsed = result.stats?.totalTokensUsed ?? 0;
-        if (!req.isByok && tokensUsed > 0 && req.estimatedCost?.userId) {
+        const fromCache = !!result.stats?.cacheHit;
+        if (!req.isByok && !fromCache && tokensUsed > 0 && req.estimatedCost?.userId) {
           CreditService.deductActual(req.estimatedCost.userId, tokensUsed).catch((err: unknown) =>
             logger.error('[ScopedSync] Credit deduction failed:', err)
           );
@@ -761,12 +764,20 @@ router.get('/result/:jobId', authenticate, async (req: AuthRequest, res, next) =
     const state = await queueService.getJobStatus(jobId);
     const result = await queueService.getJobResult(jobId);
 
+    // On failure, surface the worker's real failReason so the client can show
+    // WHY the job failed instead of a generic "Job failed during polling".
+    const failError =
+      state === 'failed'
+        ? ((result as any)?.error || (meta as any)?.failReason || 'Job failed')
+        : undefined;
+
     res.json({
       success: true,
       data: {
         jobId,
         status: state,
         result: state === 'completed' ? result : null,
+        error: failError,
         progress: null
       }
     });
@@ -841,7 +852,11 @@ router.post('/batch', authenticate, validateRateLimit, validateBurstLimit, abuse
 // fail an otherwise-successful validation request — billing is best-effort.
 function deductCreditsForResult(req: AuthRequest, result: any, source: string): void {
   const tokensUsed = result?.stats?.totalTokensUsed ?? 0;
-  if (!req.isByok && tokensUsed > 0 && req.estimatedCost?.userId) {
+  // Skip deduction on cache hits — orchestrateValidation preserves the original
+  // run's totalTokensUsed but flags stats.cacheHit; no AI call happened on this
+  // request, so charging again double-bills for a single real validation.
+  const fromCache = !!result?.stats?.cacheHit;
+  if (!req.isByok && !fromCache && tokensUsed > 0 && req.estimatedCost?.userId) {
     CreditService.deductActual(req.estimatedCost.userId, tokensUsed).catch((err: unknown) =>
       logger.error(`[${source}] Credit deduction failed:`, err)
     );

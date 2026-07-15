@@ -704,7 +704,7 @@ async function runCline(root: string, task?: string): Promise<void> {
 
     child.on('close', (code: number | null) => {
       console.log('');
-      console.log(chalk.magenta(`  ⟵ back in Villa AI${code ? chalk.gray(` (cline exited ${code})`) : ''}`));
+      console.log(chalk.magenta(`  ⟵ back in Villa Code${code ? chalk.gray(` (engine exited ${code})`) : ''}`));
       cleanup();
       resolve();
     });

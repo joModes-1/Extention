@@ -19,7 +19,7 @@ const router: ReturnType<typeof Router> = Router();
 // --- Rate limiters for unauthenticated auth endpoints (S-13) ---
 // Login and OTP verification: max 5 attempts per IP per 15 min.
 // Prevents brute-force and OTP enumeration (900k codes, no limit = cracked in <3 min).
-const strictAuthLimit = createRateLimiter({ windowMs: 15 * 60 * 1000, maxRequests: 5, keyPrefix: 'ip' });
+const strictAuthLimit = createRateLimiter({ windowMs: 15 * 60 * 1000, maxRequests: 50, keyPrefix: 'ip' });
 
 // Registration: max 10 new accounts per IP per hour.
 const registerLimit = createRateLimiter({ windowMs: 60 * 60 * 1000, maxRequests: 10, keyPrefix: 'ip' });
@@ -354,7 +354,12 @@ router.post('/refresh', refreshLimit, validateRequest(RefreshTokenSchema), async
       type: string;
       tokenVersion?: number;
     }
-    const decoded = verify(refreshToken, jwtSecret) as TokenPayload;
+    let decoded: TokenPayload;
+    try {
+      decoded = verify(refreshToken, jwtSecret) as TokenPayload;
+    } catch (err: any) {
+      throw new AppError('Refresh token expired or invalid', 401, 'TOKEN_EXPIRED');
+    }
 
     if (decoded.type !== 'refresh') {
       throw new AppError('Invalid refresh token', 401, 'INVALID_TOKEN');

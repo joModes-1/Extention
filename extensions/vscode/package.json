@@ -2,9 +2,13 @@
   "name": "villa-code",
   "displayName": "Villa Code : AI Code Review",
   "description": "Villa Code is a code Reviewer is a VS Code extension that automatically reviews code to catch bugs early and ensure best practices are followed. It helps developers reduce review noise and maintain code quality across fast-moving projects. The extension allows developers to run self-reviews on local code changes and resolve issues before committing code.",
-  "version": "1.1.6",
+  "version": "1.1.7",
   "publisher": "ai-validator",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/joModes-1/villa-code"
+  },
   "icon": "images/villa-code-logo.png",
   "engines": {
     "vscode": "^1.75.0"
@@ -119,17 +123,17 @@
       "properties": {
         "aiValidator.apiUrl": {
           "type": "string",
-          "default": "http://localhost:3000",
+          "default": "https://api.villacode.site",
           "description": "API server URL"
         },
         "aiValidator.dashboardUrl": {
           "type": "string",
-          "default": "http://localhost:3002",
+          "default": "https://villacode.site",
           "description": "Dashboard/frontend URL for browser login"
         },
         "aiValidator.productionDashboardUrl": {
           "type": "string",
-          "default": "",
+          "default": "https://villacode.site",
           "description": "Production dashboard URL (used when API URL contains render.com or vercel.app)"
         },
         "aiValidator.privacyMode": {

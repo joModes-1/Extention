@@ -87,7 +87,10 @@ function LoginInner() {
         router.replace(successUrl);
         return;
       }
-      router.replace(nextPath);
+      const destination = (nextPath === '/admin' || nextPath.startsWith('/admin/'))
+        ? (user?.role === 'admin' ? '/admin' : '/dashboard')
+        : nextPath;
+      router.replace(destination);
     } finally {
       setLoading(false);
     }
@@ -116,7 +119,10 @@ function LoginInner() {
         router.replace(successUrl);
         return;
       }
-      router.replace(nextPath);
+      const destination = (nextPath === '/admin' || nextPath.startsWith('/admin/'))
+        ? (user?.role === 'admin' ? '/admin' : '/dashboard')
+        : nextPath;
+      router.replace(destination);
     } finally {
       setLoading(false);
     }

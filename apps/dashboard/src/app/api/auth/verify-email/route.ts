@@ -46,6 +46,17 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       });
     }
 
+    const userRole: string | undefined = data?.data?.user?.role;
+    if (userRole) {
+      res.cookies.set('userRole', userRole, {
+        httpOnly: false,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/',
+        maxAge: 60 * 60
+      });
+    }
+
     return res;
   } catch (err: any) {
     return NextResponse.json({ success: false, error: { message: err?.message || 'Verification failed' } }, { status: 500 });

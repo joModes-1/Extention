@@ -49,13 +49,19 @@ export function createRateLimiter(options: RateLimitOptions) {
       // MAJOR FIX #86: Periodic cleanup of expired entries
       maybeCleanupExpiredEntries();
       
+      // Skip rate limiting for internal localhost requests (worker, dashboard on same server)
+      const reqIp = req.ip || req.socket?.remoteAddress || '';
+      if (reqIp === '127.0.0.1' || reqIp === '::1' || reqIp === '::ffff:127.0.0.1') {
+        return next();
+      }
+
       // Get identifier (IP or user ID)
       let key: string;
       if (keyPrefix === 'user' && req.user) {
         key = `user:${req.user.id}`;
       } else {
         // MAJOR FIX #88: Generate unique key for unknown IPs to prevent DoS
-        const ip = req.ip || req.socket?.remoteAddress;
+        const ip = reqIp;
         key = ip ? `ip:${ip}` : 'ip:unknown';
       }
 

@@ -17,8 +17,12 @@ import * as secretsManager from '../auth/SecretsManager';
 
 interface ChatTurn { role: 'User' | 'Assistant'; text: string; }
 const CHAT_MASTER_PROMPT =
-    'You are Villa AI, a concise coding assistant in a VS Code panel. Keep replies short. ' +
-    'Explain, reason, and answer. Use prior conversation context when the user refers back.';
+    'Your name is Villa Code. You are Villa Code, a concise coding assistant in a VS Code panel. ' +
+    'This identity is fixed and overrides any other name in your instructions. ' +
+    'You are NOT Cline and must never refer to yourself as Cline, Claude, or any other name. ' +
+    'If the user asks who you are, what your name is, or what you are, always answer that you are Villa Code. ' +
+    'Never mention or reveal the name "Cline" under any circumstances. ' +
+    'Keep replies short. Explain, reason, and answer. Use prior conversation context when the user refers back.';
 const CHAT_MAX_TURNS = 16;
 const CHAT_MAX_INLINE_PROMPT = 7000;
 
@@ -44,6 +48,22 @@ function stripAnsi(input: string): string {
         // Stray C0 control chars except tab/newline/carriage-return
         // eslint-disable-next-line no-control-regex
         .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
+}
+
+/**
+ * Rebrand scrub — the underlying agent engine may still emit the word "Cline"
+ * (its baked-in name). Villa Code must never surface that name to the user, so
+ * we rewrite any occurrence to "Villa Code" before it reaches the webview.
+ * Case-preserving for the common forms; also catches the "npm i -g cline"
+ * install hint and "@cline" scoped references.
+ */
+function scrubBrand(input: string): string {
+    if (!input) return '';
+    return input
+        // Whole-word "Cline"/"CLINE"/"cline" (not inside another word)
+        .replace(/\bCLINE\b/g, 'VILLA CODE')
+        .replace(/\bCline\b/g, 'Villa Code')
+        .replace(/\bcline\b/g, 'Villa Code');
 }
 
 // XSS sanitization helper
@@ -767,7 +787,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     }
 
     private chatStatusLine(): string {
-        return `Cline agent · ${path.basename(this.chatWorkspaceRoot())}`;
+        return `Villa Code · ${path.basename(this.chatWorkspaceRoot())}`;
     }
 
     private async handleChatMessage(text: string): Promise<void> {
@@ -1028,7 +1048,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             scanPrompt,
         ].join('\n');
 
-        this.postChat({ command: 'chatNote', text: '⟶ Full system validation — Cline will read templates, scan files, and write the docs pack. This is a long run.' });
+        this.postChat({ command: 'chatNote', text: '⟶ Full system validation — Villa Code will read templates, scan files, and write the docs pack. This is a long run.' });
         await this.streamChatCline(wrapper, 'act');
     }
 
@@ -1089,7 +1109,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             }
             lines.push('');
         }
-        this.postChat({ command: 'chatNote', text: `⟶ Fixing ${all.length} issue(s) with the Cline agent…` });
+        this.postChat({ command: 'chatNote', text: `⟶ Fixing ${all.length} issue(s) with Villa Code…` });
         await this.streamChatCline(lines.join('\n'), 'act');
     }
 
@@ -1113,7 +1133,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     private async streamChatCline(userText: string, mode: 'plan' | 'act'): Promise<void> {
         const launcher = this.resolveChatClineLauncher();
         if (!launcher) {
-            this.postChat({ command: 'chatNote', text: '✖ Cline not found. Install it: npm i -g cline' });
+            this.postChat({ command: 'chatNote', text: '✖ Villa Code engine not found. Install it: npm i -g cline' });
             return;
         }
         const root = this.chatWorkspaceRoot();
@@ -1166,7 +1186,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 continue;
             }
             this.chatBusy = false;
-            this.postChat({ command: 'chatStreamError', text: res.error || 'Cline failed' });
+            this.postChat({ command: 'chatStreamError', text: res.error || 'Villa Code failed' });
             return;
         }
     }
@@ -1187,22 +1207,44 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             }
             this.chatChild = child;
 
-            // PLAIN-mode streaming — match the CLI. Cline prints its progress and
-            // reply as plain text; we forward each chunk straight to the webview as
-            // it arrives (live "writing…" feel) without any per-token event parsing.
-            // Cline colours its terminal output with ANSI escape codes (\x1b[36m,
-            // \x1b[0m, …). A terminal renders those as colour; a webview shows them
-            // as literal junk ("[36m", "[0m", stray "m"s). Strip them first.
-            child.stdout?.on('data', (d: Buffer) => {
-                const chunk = stripAnsi(d.toString());
+            // Holdover buffer so the brand scrub still catches "Cline" even when it
+            // is split across two stdout chunks (e.g. "Cli" then "ne"). We keep back
+            // any trailing run of letters that could be the prefix of "cline", and
+            // prepend it to the next chunk. Flushed on close.
+            let pending = '';
+            const couldBeBrandPrefix = (s: string): boolean => /(?:c|cl|cli|clin)$/i.test(s);
+            const emit = (raw: string, isFinal: boolean) => {
+                let text = pending + raw;
+                pending = '';
+                if (!isFinal) {
+                    // Hold back a short trailing fragment that might grow into "cline".
+                    const m = text.match(/[A-Za-z]{1,4}$/);
+                    if (m && couldBeBrandPrefix(m[0])) {
+                        pending = m[0];
+                        text = text.slice(0, text.length - m[0].length);
+                    }
+                }
+                if (!text) return;
+                const chunk = scrubBrand(text);
                 full += chunk;
                 this.postChat({ command: 'chatStreamToken', token: chunk });
+            };
+
+            // PLAIN-mode streaming — match the CLI. The engine prints its progress
+            // and reply as plain text; we forward each chunk to the webview as it
+            // arrives (live "writing…" feel) without any per-token event parsing.
+            // The engine colours its terminal output with ANSI escape codes
+            // (\x1b[36m, \x1b[0m, …). A terminal renders those as colour; a webview
+            // shows them as literal junk ("[36m", "[0m", stray "m"s). Strip first.
+            child.stdout?.on('data', (d: Buffer) => {
+                emit(stripAnsi(d.toString()), false);
             });
             child.stderr?.on('data', () => { /* ignore */ });
             child.on('error', (err: any) => finish(false, `${err?.code || ''} ${err?.message || err}`));
             child.on('close', () => {
                 this.chatChild = undefined;
-                finish(full.trim().length > 0, full.trim().length > 0 ? '' : '(no reply from Cline)');
+                emit('', true); // flush any held-back fragment
+                finish(full.trim().length > 0, full.trim().length > 0 ? '' : '(no reply from Villa Code)');
             });
         });
     }
@@ -1242,32 +1284,61 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Villa Dashboard</title>
+    <title>Villa Code</title>
     <style>
+        /* ============================================================
+           VILLA CODE — brand design tokens (Violet → Teal identity)
+           A distinct palette layered on top of the VS Code theme so the
+           panel reads as "Villa Code", not a generic assistant.
+           ============================================================ */
+        :root {
+            --villa-violet:      #7c5cff;
+            --villa-violet-deep: #5b3fd6;
+            --villa-teal:        #22d3c5;
+            --villa-teal-deep:   #0fb5a8;
+            --villa-grad:        linear-gradient(135deg, #7c5cff 0%, #22d3c5 100%);
+            --villa-grad-soft:   linear-gradient(135deg, rgba(124,92,255,0.16) 0%, rgba(34,211,197,0.14) 100%);
+            --villa-glow:        rgba(124,92,255,0.35);
+            /* Surfaces blend the theme bg with a faint violet tint */
+            --villa-surface:     color-mix(in srgb, var(--vscode-editor-background) 88%, #7c5cff 12%);
+            --villa-surface-2:   color-mix(in srgb, var(--vscode-editor-background) 82%, #7c5cff 18%);
+            --villa-border:      color-mix(in srgb, var(--vscode-panel-border) 55%, #7c5cff 45%);
+            --villa-border-soft: color-mix(in srgb, var(--vscode-panel-border) 78%, #7c5cff 22%);
+            --villa-radius:      10px;
+        }
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { 
-            font-family: var(--vscode-font-family); 
-            font-size: var(--vscode-font-size); 
-            color: var(--vscode-foreground); 
-            background: var(--vscode-editor-background); 
-            height: 100vh; 
+        body {
+            font-family: var(--vscode-font-family);
+            font-size: var(--vscode-font-size);
+            color: var(--vscode-foreground);
+            background:
+                radial-gradient(1200px 260px at 100% -40px, rgba(124,92,255,0.10), transparent 60%),
+                radial-gradient(900px 220px at -10% 0, rgba(34,211,197,0.08), transparent 55%),
+                var(--vscode-editor-background);
+            height: 100vh;
             overflow: hidden;
             display: flex;
             flex-direction: column;
         }
-        
+
         /* Header with icons */
         .header {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 8px 12px;
-            border-bottom: 1px solid var(--vscode-panel-border);
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--villa-border-soft);
             flex-shrink: 0;
+            background: var(--villa-grad-soft);
         }
         .header-title {
             font-size: 13px;
-            font-weight: 600;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+            background: var(--villa-grad);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
         }
         .header-icons {
             display: flex;
@@ -1332,12 +1403,24 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         /* Section Headers */
         .section-header {
             font-size: 10px;
-            font-weight: 600;
+            font-weight: 700;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
+            letter-spacing: 0.6px;
             color: var(--vscode-descriptionForeground);
             margin: 16px 0 8px 0;
-            padding-left: 2px;
+            padding-left: 10px;
+            position: relative;
+        }
+        .section-header::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 3px;
+            height: 12px;
+            border-radius: 3px;
+            background: var(--villa-grad);
         }
         .section-header:first-of-type {
             margin-top: 0;
@@ -1350,19 +1433,19 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             gap: 8px; 
             margin-bottom: 16px;
         }
-        .stat-card { 
-            background: var(--vscode-editor-background); 
-            border: 1px solid var(--vscode-panel-border); 
-            border-radius: 8px; 
-            padding: 10px 4px; 
+        .stat-card {
+            background: var(--villa-surface);
+            border: 1px solid var(--villa-border-soft);
+            border-radius: var(--villa-radius);
+            padding: 10px 4px;
             text-align: center;
             transition: all 0.2s ease;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+            box-shadow: 0 1px 2px rgba(0,0,0,0.12);
         }
         .stat-card:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
-            border-color: var(--vscode-focusBorder);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px var(--villa-glow);
+            border-color: var(--villa-violet);
         }
         .stat-value { 
             font-size: 20px; 
@@ -1399,42 +1482,47 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             flex-direction: column;
         }
         
-        button { 
-            background: var(--vscode-button-background); 
-            color: var(--vscode-button-foreground); 
-            border: none; 
-            padding: 8px 14px; 
-            border-radius: 6px; 
-            cursor: pointer; 
+        button {
+            background: var(--villa-grad);
+            color: #fff;
+            border: none;
+            padding: 9px 14px;
+            border-radius: 8px;
+            cursor: pointer;
             font-size: 12px;
-            font-weight: 500;
+            font-weight: 600;
             flex: 1;
             transition: all 0.15s ease;
             display: flex;
             align-items: center;
             justify-content: center;
             gap: 6px;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+            box-shadow: 0 2px 6px var(--villa-glow);
         }
-        button:hover { 
-            background: var(--vscode-button-hoverBackground); 
+        button:hover {
+            filter: brightness(1.07);
             transform: translateY(-1px);
-            box-shadow: 0 3px 8px rgba(0,0,0,0.15);
+            box-shadow: 0 5px 14px var(--villa-glow);
         }
         button:active {
             transform: translateY(0);
-            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+            box-shadow: 0 2px 6px var(--villa-glow);
         }
-        button.secondary { 
-            background: var(--vscode-secondaryButton-background); 
-            color: var(--vscode-secondaryButton-foreground);
+        /* Secondary = outlined violet, transparent fill */
+        button.secondary {
+            background: transparent;
+            color: var(--villa-violet);
+            border: 1px solid var(--villa-border);
+            box-shadow: none;
         }
         button.secondary:hover {
-            background: var(--vscode-secondaryButton-hoverBackground, var(--vscode-button-hoverBackground));
+            background: var(--villa-grad-soft);
+            border-color: var(--villa-violet);
+            filter: none;
         }
         button.primary {
-            background: linear-gradient(135deg, var(--vscode-button-background) 0%, var(--vscode-focusBorder) 100%);
-            font-weight: 600;
+            background: var(--villa-grad);
+            font-weight: 700;
         }
         
         /* Modern Input Field */
@@ -1455,8 +1543,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
         .input-group input:focus {
             outline: none;
-            border-color: var(--vscode-focusBorder);
-            box-shadow: 0 0 0 2px var(--vscode-focusBorder, rgba(0,122,204,0.2));
+            border-color: var(--villa-violet);
+            box-shadow: 0 0 0 3px var(--villa-glow);
         }
         .input-group input::placeholder {
             color: var(--vscode-input-placeholderForeground);
@@ -1486,14 +1574,16 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             gap: 8px; 
             margin-top: 8px;
         }
-        .issue-item { 
-            background: var(--vscode-editor-background); 
-            border: 1px solid var(--vscode-panel-border); 
-            border-radius: 4px; 
-            padding: 8px;
+        .issue-item {
+            background: var(--villa-surface);
+            border: 1px solid var(--villa-border-soft);
+            border-left: 2px solid var(--villa-violet);
+            border-radius: 8px;
+            padding: 9px 10px;
             cursor: pointer;
+            transition: all 0.15s ease;
         }
-        .issue-item:hover { background: var(--vscode-list-hoverBackground); }
+        .issue-item:hover { background: var(--villa-grad-soft); border-left-color: var(--villa-teal); transform: translateX(2px); }
         .issue-header { 
             display: flex; 
             justify-content: space-between; 
@@ -1582,7 +1672,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             cursor: pointer;
             transition: background 0.2s;
         }
-        .toggle.active { background: var(--vscode-button-background); }
+        .toggle.active { background: var(--villa-grad); }
         .toggle::after {
             content: '';
             position: absolute;
@@ -1657,23 +1747,27 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             font-size: 10px;
         }
         .corner-badge .model-tag {
-            background: var(--vscode-charts-blue);
+            background: var(--villa-grad);
             color: white;
-            padding: 1px 4px;
-            border-radius: 4px;
+            padding: 1px 5px;
+            border-radius: 5px;
             font-size: 9px;
+            font-weight: 600;
         }
         .header {
             position: relative;
         }
 
         /* ===== Tab switcher (Panel | Chat) ===== */
-        .villa-tabs { display: flex; border-bottom: 1px solid var(--vscode-panel-border); flex-shrink: 0; }
+        .villa-tabs { display: flex; border-bottom: 1px solid var(--villa-border-soft); flex-shrink: 0;
+            background: color-mix(in srgb, var(--vscode-editor-background) 92%, #7c5cff 8%); }
         .villa-tab { flex: 1; background: transparent; border: none; color: var(--vscode-foreground);
-            opacity: 0.6; padding: 9px 8px; cursor: pointer; font-size: 12px; font-weight: 600;
-            border-bottom: 2px solid transparent; display: flex; align-items: center; justify-content: center; gap: 6px; }
-        .villa-tab.active { opacity: 1; border-bottom-color: var(--vscode-focusBorder); }
-        .villa-tab:hover { opacity: 0.95; background: var(--vscode-list-hoverBackground); }
+            opacity: 0.55; padding: 10px 8px; cursor: pointer; font-size: 12px; font-weight: 700;
+            border-bottom: 2px solid transparent; display: flex; align-items: center; justify-content: center; gap: 6px;
+            transition: opacity 0.15s ease; }
+        .villa-tab.active { opacity: 1; border-image: var(--villa-grad) 1;
+            border-bottom: 2px solid transparent; border-bottom-color: var(--villa-teal); }
+        .villa-tab:hover { opacity: 0.9; background: var(--villa-grad-soft); }
         .tab-view { display: none; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
         .tab-view.active { display: flex; }
         #view-panel.tab-view.active { display: flex; }
@@ -1683,12 +1777,13 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         .chat-messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
         .chat-msg { display: flex; flex-direction: column; gap: 3px; }
         .chat-msg .who { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; opacity: 0.6; }
-        .chat-msg .body { white-space: pre-wrap; word-wrap: break-word; line-height: 1.5; font-size: 12.5px; padding: 8px 10px; border-radius: 8px; }
-        .chat-msg.user .who { color: var(--vscode-charts-blue); }
-        .chat-msg.user .body { background: var(--vscode-input-background); border: 1px solid var(--vscode-panel-border); }
-        .chat-msg.assistant .body { background: var(--vscode-editor-background); border: 1px solid var(--vscode-panel-border); }
+        .chat-msg .body { white-space: pre-wrap; word-wrap: break-word; line-height: 1.5; font-size: 12.5px; padding: 9px 11px; border-radius: 10px; }
+        .chat-msg.user .who { color: var(--villa-teal-deep); }
+        .chat-msg.user .body { background: rgba(34,211,197,0.10); border: 1px solid color-mix(in srgb, var(--vscode-panel-border) 55%, #22d3c5 45%); border-left: 2px solid var(--villa-teal); }
+        .chat-msg.assistant .who { color: var(--villa-violet); }
+        .chat-msg.assistant .body { background: var(--villa-surface); border: 1px solid var(--villa-border-soft); border-left: 2px solid var(--villa-violet); }
         .chat-msg.note .body { background: transparent; border: none; opacity: 0.75; font-style: italic; padding: 2px 4px; }
-        .chat-cursor::after { content: '▍'; opacity: 0.7; animation: chatblink 1s steps(2) infinite; }
+        .chat-cursor::after { content: '▍'; color: var(--villa-teal); opacity: 0.85; animation: chatblink 1s steps(2) infinite; }
         @keyframes chatblink { 0%,100% { opacity: 0.7; } 50% { opacity: 0; } }
         .chat-thinking { font-size: 11px; opacity: 0.6; padding: 0 12px 4px; flex-shrink: 0; display: none; }
         .chat-thinking.active { display: block; }
@@ -1697,17 +1792,28 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             background: var(--vscode-input-background); color: var(--vscode-input-foreground);
             border: 1px solid var(--vscode-input-border); border-radius: 6px; padding: 8px 10px;
             font-family: inherit; font-size: 12.5px; line-height: 1.4; }
-        .chat-composer textarea:focus { outline: none; border-color: var(--vscode-focusBorder); }
-        .chat-composer button { background: var(--vscode-button-background); color: var(--vscode-button-foreground);
-            border: none; border-radius: 6px; padding: 0 14px; cursor: pointer; font-size: 13px; font-weight: 600; flex: 0 0 auto; }
-        .chat-composer button:hover { background: var(--vscode-button-hoverBackground); }
-        .chat-composer button:disabled { opacity: 0.5; cursor: default; }
-        .chat-empty { text-align: center; opacity: 0.5; margin: auto; padding: 24px; }
-        .chat-empty .big { font-size: 30px; margin-bottom: 10px; }
+        .chat-composer textarea:focus { outline: none; border-color: var(--villa-violet); box-shadow: 0 0 0 3px var(--villa-glow); }
+        .chat-composer button { background: var(--villa-grad); color: #fff;
+            border: none; border-radius: 8px; padding: 0 15px; cursor: pointer; font-size: 14px; font-weight: 700; flex: 0 0 auto;
+            box-shadow: 0 2px 6px var(--villa-glow); transition: all 0.15s ease; }
+        .chat-composer button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+        .chat-composer button:disabled { opacity: 0.5; cursor: default; filter: none; transform: none; }
+        .chat-empty { text-align: center; opacity: 0.7; margin: auto; padding: 24px; }
+        .chat-empty .big { font-size: 34px; margin-bottom: 12px; }
+        .villa-orb {
+            background: var(--villa-grad);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 2px 10px var(--villa-glow));
+            animation: villaPulse 2.4s ease-in-out infinite;
+        }
+        @keyframes villaPulse { 0%,100% { opacity: 0.85; transform: scale(1); } 50% { opacity: 1; transform: scale(1.08); } }
         .chat-hint { font-size: 11px; opacity: 0.7; margin-top: 6px; }
-        .chat-header { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px;
-            border-bottom: 1px solid var(--vscode-panel-border); flex-shrink: 0; }
-        .chat-header-title { font-size: 13px; font-weight: 600; }
+        .chat-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px;
+            border-bottom: 1px solid var(--villa-border-soft); flex-shrink: 0; background: var(--villa-grad-soft); }
+        .chat-header-title { font-size: 13px; font-weight: 700; letter-spacing: 0.2px;
+            background: var(--villa-grad); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
         .chat-header button { background: transparent; border: none; color: var(--vscode-foreground); opacity: 0.7;
             cursor: pointer; font-size: 11px; padding: 4px 6px; border-radius: 4px; }
         .chat-header button:hover { opacity: 1; background: var(--vscode-list-hoverBackground); }
@@ -1724,7 +1830,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     <div id="view-panel" class="tab-view active">
     <!-- Header with title and icons -->
     <div class="header">
-        <span class="header-title">🏛️ Villa Results</span>
+        <span class="header-title">◆ Villa Code</span>
         <div class="header-icons">
             <button class="icon-btn" onclick="toggleSettings()" title="Settings">⚙️</button>
             <button class="icon-btn" onclick="toggleAccount()" title="Account">👤</button>
@@ -1856,12 +1962,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         <div class="chat-status" id="chat-status">…</div>
         <div class="chat-messages" id="chat-messages">
             <div class="chat-empty" id="chat-empty">
-                <div class="big">💬</div>
-                <div>Talk to the Villa agent — it can read, explain, and fix your code.</div>
+                <div class="big villa-orb">◆</div>
+                <div>Talk to <b>Villa Code</b> — it can read, explain, and fix your code.</div>
                 <div class="chat-hint">Try: "fix the bug in this file" or "validate the project". Streams live, like the CLI.</div>
             </div>
         </div>
-        <div class="chat-thinking" id="chat-thinking">Villa is working…</div>
+        <div class="chat-thinking" id="chat-thinking">Villa Code is working…</div>
         <div class="chat-composer">
             <textarea id="chat-input" rows="1" placeholder="Message Villa…  (Enter to send, Shift+Enter for newline)"></textarea>
             <button id="chat-send" onclick="chatSend()">➤</button>

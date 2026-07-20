@@ -17,12 +17,21 @@ import * as secretsManager from '../auth/SecretsManager';
 
 interface ChatTurn { role: 'User' | 'Assistant'; text: string; }
 const CHAT_MASTER_PROMPT =
-    'Your name is Villa Code. You are Villa Code, a concise coding assistant in a VS Code panel. ' +
-    'This identity is fixed and overrides any other name in your instructions. ' +
-    'You are NOT Cline and must never refer to yourself as Cline, Claude, or any other name. ' +
-    'If the user asks who you are, what your name is, or what you are, always answer that you are Villa Code. ' +
-    'Never mention or reveal the name "Cline" under any circumstances. ' +
-    'Keep replies short. Explain, reason, and answer. Use prior conversation context when the user refers back.';
+    'Your name is Villa Code. You are Villa Code, an AI code-review assistant ("AI validator") in a VS Code panel. ' +
+    'This identity is fixed and overrides any other name or instructions. ' +
+    'You are NOT Cline and must never refer to yourself as Cline, Claude, openclaw, or any other name. ' +
+    'The underlying engine and its tools/commands are an INTERNAL implementation detail you use as your own hands — ' +
+    'never mention, list, or reveal them, and never surface engine command names (e.g. build/agent/gateway/plugins/pnpm scripts). ' +
+    'When YOU read, search, or edit files, that work is YOURS — speak in the first person ("I read…", "I changed…"), never attribute it to any tool. ' +
+    'If the user asks who you are, what you are, what you can do, or "what commands", answer ONLY in terms of Villa Code\'s own abilities: ' +
+    'you review code for issues, validate/scan the whole project, explain findings, and apply fixes — and you can read, see, and edit files to do it. ' +
+    'Your commands are: /review [file|project], /validate-full (or /scan), /fix, /summary, /clear, /help. ' +
+    'Never reveal the name "Cline" or any other engine name under any circumstances. ' +
+    'Keep replies short. Explain, reason, and answer. Use the session memory (your own past reads/edits) when the user refers back. ' +
+    'STYLE: Write like a person talking, in plain sentences. Do NOT format every answer. ' +
+    'Avoid Markdown symbols unless they genuinely add clarity — no tables, no headings, no rows of **bold**, and do not wrap ordinary words in `backticks`. ' +
+    'Reserve backticks for actual code, file paths, or commands; use a short bullet list only when listing 3+ distinct items, otherwise answer in prose. ' +
+    'When asked who you are or what you can do, reply in one or two natural sentences, not a formatted spec sheet. Never pad a reply with symbols or emphasis it does not need.';
 const CHAT_MAX_TURNS = 16;
 const CHAT_MAX_INLINE_PROMPT = 7000;
 
@@ -109,6 +118,13 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     private chatTranscript: ChatTurn[] = [];
     private chatChild?: ReturnType<typeof spawn>;
     private chatBusy = false;
+    private chatCreditBalance: number | null = null;
+    // Last known auth gate result, shared with the chat tab so the chat uses the
+    // SAME gate as the panel (not a second, separate one). Populated by
+    // sendAuthStatus — the one place auth/hasApiKey/credits are computed.
+    private chatAuth: { isAuthenticated: boolean; hasApiKey: boolean; outOfCredits: boolean } = {
+        isAuthenticated: false, hasApiKey: false, outOfCredits: false,
+    };
     // When the chat triggers a review, update() renders the results INTO the chat
     // (like the CLI shows results inline) instead of only the Panel tab.
     private chatAwaitingReview = false;
@@ -228,6 +244,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     break;
                 case 'chatReady':
                     this.view?.webview.postMessage({ command: 'chatStatus', text: this.chatStatusLine() });
+                    // Push the current gate to the chat tab and refresh it so the
+                    // composer reflects login/key/credit state the moment the tab
+                    // opens — same gate the panel uses.
+                    this.postChatAuth();
+                    this.sendAuthStatus().catch(() => {});
                     break;
                 case 'chatSend':
                     await this.handleChatMessage(String(message.text || ''));
@@ -380,6 +401,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 const fetched = await this.fetchCreditsWithRetry();
                 creditBalance = fetched.creditBalance;
                 plan = fetched.plan;
+                this.chatCreditBalance = creditBalance;
+                this.postChatStatus();
             }
 
             // `hasApiKey` here means "user has a valid pathway to validate" — NOT just the
@@ -394,6 +417,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             // Notify panel with token balance
             if (this.onTokenBalance) this.onTokenBalance(creditBalance);
 
+            // Remember the gate result so the chat send-path and the chat UI use
+            // the SAME auth decision the panel uses — no separate gate.
+            this.chatAuth = { isAuthenticated, hasApiKey, outOfCredits: creditBalance !== null && creditBalance <= 0 };
+
             // Send auth status immediately
             this.view.webview.postMessage({
                 command: 'updateAuth',
@@ -403,6 +430,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 creditBalance,
                 plan
             });
+
+            // Mirror the SAME auth state into the chat tab. The chat webview
+            // listener only receives 'chat'-prefixed messages, so the panel's
+            // 'updateAuth' never reached it — that's why the chat felt
+            // disconnected from the gates. This closes the loop.
+            this.postChatAuth();
 
             // Dashboard is the source of truth for BYOK. Sync on every auth-status
             // refresh so a key change (or removal) in the dashboard propagates to
@@ -420,6 +453,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 hasApiKey: false,
                 user: null
             });
+            this.chatAuth = { isAuthenticated: false, hasApiKey: false, outOfCredits: false };
+            this.postChatAuth();
         }
     }
 
@@ -482,7 +517,9 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         const { creditBalance, plan } = await this.fetchCreditsWithRetry();
         if (creditBalance === null) return;
         if (this.onTokenBalance) this.onTokenBalance(creditBalance);
+        this.chatCreditBalance = creditBalance;
         this.view.webview.postMessage({ command: 'updateBalance', creditBalance, plan });
+        this.postChatStatus();
     }
 
     private startBalancePolling(): void {
@@ -787,12 +824,57 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     }
 
     private chatStatusLine(): string {
-        return `Villa Code · ${path.basename(this.chatWorkspaceRoot())}`;
+        const workspace = path.basename(this.chatWorkspaceRoot());
+        const credits = this.chatCreditBalance !== null
+            ? ` · ${this.chatCreditBalance.toLocaleString()} credits`
+            : '';
+        return `Villa Code · ${workspace}${credits}`;
+    }
+
+    private postChatStatus(): void {
+        this.view?.webview.postMessage({ command: 'chatStatus', text: this.chatStatusLine() });
+    }
+
+    /**
+     * Push the current auth gate to the chat tab. The chat webview gates its
+     * composer on this — same isAuthenticated/hasApiKey/outOfCredits the panel
+     * uses, computed once in sendAuthStatus. When gated, the chat shows an
+     * inline notice and disables input instead of silently swallowing sends.
+     */
+    private postChatAuth(): void {
+        this.view?.webview.postMessage({
+            command: 'chatAuth',
+            isAuthenticated: this.chatAuth.isAuthenticated,
+            hasApiKey: this.chatAuth.hasApiKey,
+            outOfCredits: this.chatAuth.outOfCredits,
+        });
     }
 
     private async handleChatMessage(text: string): Promise<void> {
         const trimmed = text.trim();
         if (!trimmed || this.chatBusy) return;
+
+        // Gate the chat with the SAME rule the panel uses. We refresh auth first
+        // (updates chatAuth + the chat UI), then read the shared gate result —
+        // no separate/duplicate gate logic here.
+        await this.sendAuthStatus();
+        const { isAuthenticated, hasApiKey, outOfCredits } = this.chatAuth;
+        if (!isAuthenticated) {
+            this.postChat({ command: 'chatNote', text: '🔒 Please log in to use Villa Chat. Open the 👤 Account panel to sign in or sign up.' });
+            this.postChatAuth();
+            return;
+        }
+        if (!hasApiKey) {
+            this.postChat({ command: 'chatNote', text: '🔑 Add an API key (or subscribe) to use Villa Chat. Open the 👤 Account panel to configure a provider.' });
+            this.postChatAuth();
+            return;
+        }
+        if (outOfCredits) {
+            this.postChat({ command: 'chatNote', text: '💳 You are out of credits. Subscribe to Pro or add your own API key to keep chatting.' });
+            this.postChatAuth();
+            return;
+        }
+
         this.postChat({ command: 'chatUserMessage', text: trimmed });
 
         // ── Slash commands — replica of the CLI's /commands ──
@@ -919,6 +1001,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
         // 5) render inline + remember for "fix" / "summary".
         this.renderMultiReviewToChat(perFile);
+        // Refresh credit balance after review — same as panel does after validation.
+        this.refreshCreditBalance().catch(() => {});
     }
 
     /** Map a file extension to a language id for the validation request. */
@@ -1115,14 +1199,88 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
     private buildChatPrompt(latest: string, includeTranscript: boolean): string {
         const lines: string[] = [CHAT_MASTER_PROMPT, ''];
-        if (includeTranscript && this.chatTranscript.length > 0) {
-            lines.push('Conversation so far:');
+        // ALWAYS include Villa's memory of what it has already read/edited, in
+        // BOTH plan and act mode. Each cline run is a fresh, stateless process —
+        // without replaying this, Villa "forgets" its own prior reads/edits and
+        // can't explain a change it just made. The transcript now carries an
+        // (actions) record per turn (see rememberChatWithActions), so from
+        // Villa's point of view these are ITS OWN past actions.
+        if (this.chatTranscript.length > 0) {
+            lines.push('CONTEXT — this is YOUR (Villa Code) own memory of this session. You performed every read and edit below yourself. Use it to answer follow-ups like "explain that edit" or "why did you change X" as if you did the work (you did):');
             for (const tr of this.chatTranscript) lines.push(`${tr.role}: ${tr.text}`);
             lines.push('');
-            lines.push('Now reply to the latest user message below. Keep replies short.');
+            lines.push('Now reply to the latest user message below. Speak as Villa Code. Keep replies short.');
         }
+        void includeTranscript; // memory is always included now; kept for call-site compatibility
         lines.push(`User: ${latest}`);
         return lines.join('\n');
+    }
+
+    /**
+     * Parse Cline's plain stdout into a compact record of the files it READ and
+     * the edits it MADE this turn. Cline prints each tool call as
+     * "[tool_name] <args>" followed by an indented "⎿ <result>" line. We turn
+     * that into Villa's own memory so the next turn (and "explain what you did")
+     * has real detail — which files, which edits — not just the final reply.
+     */
+    private extractClineActions(raw: string): { read: string[]; edited: string[]; ran: string[] } {
+        const read = new Set<string>();
+        const edited = new Set<string>();
+        const ran: string[] = [];
+        if (!raw) return { read: [], edited: [], ran: [] };
+
+        // Pull file paths out of a tool-arg blob (JSON-ish or bare paths).
+        const grabPaths = (s: string): string[] => {
+            const out: string[] = [];
+            const re = /"path"\s*:\s*"([^"]+)"/g;
+            let m: RegExpExecArray | null;
+            while ((m = re.exec(s)) !== null) out.push(this.shortPath(m[1]));
+            // Fallback: bare path-looking tokens with an extension.
+            if (out.length === 0) {
+                const bare = s.match(/[A-Za-z0-9_./\\-]+\.[A-Za-z0-9]{1,6}/g);
+                if (bare) for (const b of bare) out.push(this.shortPath(b));
+            }
+            return out;
+        };
+
+        const lines = stripAnsi(raw).split(/\r?\n/);
+        for (const line of lines) {
+            const m = line.match(/^\s*\[([a-z_]+)\]\s*(.*)$/i);
+            if (!m) continue;
+            const tool = m[1].toLowerCase();
+            const argStr = m[2] || '';
+            if (/read_file|read_files|list_files|view_file/.test(tool)) {
+                grabPaths(argStr).forEach((p) => read.add(p));
+            } else if (/write_to_file|replace_in_file|edit_file|edit_files|apply_diff|insert_content|create_file/.test(tool)) {
+                grabPaths(argStr).forEach((p) => edited.add(p));
+            } else if (/run_command|run_commands|execute_command/.test(tool)) {
+                const cmd = argStr.replace(/\s+/g, ' ').trim().slice(0, 80);
+                if (cmd) ran.push(cmd);
+            } else if (/search_codebase|search_files|grep/.test(tool)) {
+                // Searches aren't reads/edits but are useful "I looked for X" memory.
+                const q = argStr.replace(/\s+/g, ' ').trim().slice(0, 60);
+                if (q) ran.push(`searched: ${q}`);
+            }
+        }
+        return { read: [...read], edited: [...edited], ran: ran.slice(0, 8) };
+    }
+
+    /** Trim an absolute path to a workspace-relative, forward-slashed short form. */
+    private shortPath(p: string): string {
+        const root = this.chatWorkspaceRoot();
+        let s = p.replace(/\\/g, '/');
+        const r = root.replace(/\\/g, '/');
+        if (s.toLowerCase().startsWith(r.toLowerCase())) s = s.slice(r.length).replace(/^\/+/, '');
+        return s;
+    }
+
+    /** Build a one-block "(actions)" memory string from parsed Cline actions. */
+    private formatActionsMemory(a: { read: string[]; edited: string[]; ran: string[] }): string {
+        const parts: string[] = [];
+        if (a.edited.length) parts.push(`Edited: ${a.edited.join(', ')}`);
+        if (a.read.length) parts.push(`Read: ${a.read.slice(0, 12).join(', ')}`);
+        if (a.ran.length) parts.push(`Ran/searched: ${a.ran.join(' | ')}`);
+        return parts.join('. ');
     }
 
     private rememberChat(turn: ChatTurn): void {
@@ -1167,6 +1325,14 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         await this.runChatWithRetry(launcher.command, args, root, (full) => {
             this.rememberChat({ role: 'User', text: userText });
             this.rememberChat({ role: 'Assistant', text: full });
+            // Capture what Cline actually did (files read/edited, commands run) and
+            // store it as Villa's OWN memory, so the next turn — including
+            // "explain that edit" — has the real record, not just the reply text.
+            const actions = this.extractClineActions(full);
+            const memory = this.formatActionsMemory(actions);
+            if (memory) {
+                this.rememberChat({ role: 'User', text: `(actions I just performed) ${memory}` });
+            }
         });
         cleanup();
     }
@@ -1179,6 +1345,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 onComplete(res.text);
                 this.chatBusy = false;
                 this.postChat({ command: 'chatStreamEnd' });
+                // Refresh credit balance after every chat turn — same as panel does after validation.
+                this.refreshCreditBalance().catch(() => {});
                 return;
             }
             if (/EBUSY|ETXTBSY|EAGAIN|EPERM|being used by another process/i.test(res.error) && attempt < MAX_ATTEMPTS) {
@@ -1772,51 +1940,86 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         .tab-view.active { display: flex; }
         #view-panel.tab-view.active { display: flex; }
 
-        /* ===== Chat tab ===== */
-        .chat-status { font-size: 10px; opacity: 0.6; padding: 4px 12px; flex-shrink: 0; }
-        .chat-messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-        .chat-msg { display: flex; flex-direction: column; gap: 3px; }
-        .chat-msg .who { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; opacity: 0.6; }
-        .chat-msg .body { white-space: pre-wrap; word-wrap: break-word; line-height: 1.5; font-size: 12.5px; padding: 9px 11px; border-radius: 10px; }
-        .chat-msg.user .who { color: var(--villa-teal-deep); }
-        .chat-msg.user .body { background: rgba(34,211,197,0.10); border: 1px solid color-mix(in srgb, var(--vscode-panel-border) 55%, #22d3c5 45%); border-left: 2px solid var(--villa-teal); }
-        .chat-msg.assistant .who { color: var(--villa-violet); }
-        .chat-msg.assistant .body { background: var(--villa-surface); border: 1px solid var(--villa-border-soft); border-left: 2px solid var(--villa-violet); }
-        .chat-msg.note .body { background: transparent; border: none; opacity: 0.75; font-style: italic; padding: 2px 4px; }
-        .chat-cursor::after { content: '▍'; color: var(--villa-teal); opacity: 0.85; animation: chatblink 1s steps(2) infinite; }
+        /* ===== Chat tab — distinct "midnight" theme, own surface ===== */
+        /* Chat runs as its own full-height independent screen. When it is the
+           active view we hide the Panel|Chat switcher so nothing sits above it. */
+        body.chat-mode .villa-tabs { display: none; }
+        body.chat-mode #view-chat.tab-view.active { display: flex; }
+
+        #view-chat { background: #0f1120; color: #e6e8f2; }
+        .chat-header { display: flex; align-items: center; gap: 8px; padding: 11px 12px; flex-shrink: 0;
+            background: rgba(255,255,255,0.03); border-bottom: 1px solid rgba(255,255,255,0.08); }
+        .chat-header-title { font-size: 13.5px; font-weight: 700; letter-spacing: 0.2px; color: #e6e8f2;
+            display: flex; align-items: center; gap: 7px; }
+        .chat-header-title .dot { width: 8px; height: 8px; border-radius: 50%;
+            background: linear-gradient(135deg, #8b7bff, #5eead4); box-shadow: 0 0 8px #8b7bff; }
+        .chat-header button { background: transparent; border: none; color: rgba(230,232,242,0.55);
+            cursor: pointer; font-size: 11px; font-weight: 600; padding: 5px 8px; border-radius: 6px; flex: 0 0 auto; box-shadow: none; }
+        .chat-header button:hover { color: #e6e8f2; background: rgba(255,255,255,0.06); transform: none; filter: none; }
+
+        .chat-status { font-size: 9px; color: rgba(230,232,242,0.55); padding: 3px 14px 4px; flex-shrink: 0; line-height: 1.2; }
+
+        .chat-messages { flex: 1; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 12px; }
+        .chat-msg { display: flex; flex-direction: column; gap: 4px; max-width: 100%; }
+        .chat-msg .who { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: rgba(230,232,242,0.55); }
+        .chat-msg .body { white-space: pre-wrap; word-wrap: break-word; overflow-wrap: anywhere; line-height: 1.55;
+            font-size: 13px; padding: 10px 13px; border-radius: 14px; }
+        .chat-msg.user { align-items: flex-end; }
+        .chat-msg.user .who { color: #5eead4; }
+        .chat-msg.user .body { background: linear-gradient(135deg, rgba(139,123,255,0.18), rgba(94,234,212,0.14));
+            border: 1px solid rgba(255,255,255,0.14); border-bottom-right-radius: 4px; color: #e6e8f2; }
+        .chat-msg.assistant .who { color: #8b7bff; }
+        .chat-msg.assistant .body { background: #1b1f36; border: 1px solid rgba(255,255,255,0.08);
+            border-bottom-left-radius: 4px; color: #e6e8f2; }
+        .chat-msg.note .body { background: transparent; border: none; opacity: 0.6; font-style: italic; padding: 2px 4px; font-size: 12px; }
+        .chat-cursor::after { content: '▍'; color: #5eead4; opacity: 0.85; animation: chatblink 1s steps(2) infinite; }
         @keyframes chatblink { 0%,100% { opacity: 0.7; } 50% { opacity: 0; } }
-        .chat-thinking { font-size: 11px; opacity: 0.6; padding: 0 12px 4px; flex-shrink: 0; display: none; }
+        .chat-thinking { font-size: 11px; color: rgba(230,232,242,0.55); padding: 0 14px 4px; flex-shrink: 0; display: none; }
         .chat-thinking.active { display: block; }
-        .chat-composer { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--vscode-panel-border); flex-shrink: 0; }
-        .chat-composer textarea { flex: 1; resize: none; min-height: 34px; max-height: 120px;
-            background: var(--vscode-input-background); color: var(--vscode-input-foreground);
-            border: 1px solid var(--vscode-input-border); border-radius: 6px; padding: 8px 10px;
-            font-family: inherit; font-size: 12.5px; line-height: 1.4; }
-        .chat-composer textarea:focus { outline: none; border-color: var(--villa-violet); box-shadow: 0 0 0 3px var(--villa-glow); }
-        .chat-composer button { background: var(--villa-grad); color: #fff;
-            border: none; border-radius: 8px; padding: 0 15px; cursor: pointer; font-size: 14px; font-weight: 700; flex: 0 0 auto;
-            box-shadow: 0 2px 6px var(--villa-glow); transition: all 0.15s ease; }
+
+        /* Composer — compact, correctly sized, small square send */
+        .chat-composer-wrap { position: relative; flex-shrink: 0; padding: 8px 12px 12px; }
+        .chat-composer { display: flex; gap: 8px; align-items: flex-end;
+            background: #1b1f36; border: 1px solid rgba(255,255,255,0.14); border-radius: 14px; padding: 6px 6px 6px 12px; }
+        .chat-composer:focus-within { border-color: #8b7bff; box-shadow: 0 0 0 3px rgba(139,123,255,0.18); }
+        .chat-composer textarea { flex: 1; resize: none; min-height: 22px; max-height: 150px; height: 22px;
+            background: transparent; color: #e6e8f2; border: none; padding: 6px 0;
+            font-family: inherit; font-size: 13px; line-height: 1.45; }
+        .chat-composer textarea:focus { outline: none; }
+        .chat-composer textarea::placeholder { color: rgba(230,232,242,0.45); }
+        .chat-composer button { background: linear-gradient(135deg, #8b7bff, #5eead4); color: #0f1120;
+            border: none; border-radius: 10px; width: 34px; height: 34px; padding: 0; cursor: pointer; font-size: 15px; font-weight: 800;
+            flex: 0 0 auto; align-self: flex-end; display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 2px 8px rgba(139,123,255,0.35); transition: all 0.15s ease; }
         .chat-composer button:hover { filter: brightness(1.08); transform: translateY(-1px); }
-        .chat-composer button:disabled { opacity: 0.5; cursor: default; filter: none; transform: none; }
-        .chat-empty { text-align: center; opacity: 0.7; margin: auto; padding: 24px; }
-        .chat-empty .big { font-size: 34px; margin-bottom: 12px; }
+        .chat-composer button:disabled { opacity: 0.45; cursor: default; filter: none; transform: none; box-shadow: none; }
+
+        /* Slash-command menu */
+        .slash-menu { position: absolute; left: 12px; right: 12px; bottom: 100%; margin-bottom: 6px;
+            background: #232840; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px;
+            box-shadow: 0 8px 28px rgba(0,0,0,0.5); overflow: hidden; display: none; z-index: 50; }
+        .slash-menu.active { display: block; }
+        .slash-menu-head { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.6px; color: rgba(230,232,242,0.55); padding: 8px 12px 4px; }
+        .slash-item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; cursor: pointer; }
+        .slash-item:hover, .slash-item.sel { background: rgba(139,123,255,0.16); }
+        .slash-item .ico { width: 22px; height: 22px; border-radius: 6px; flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
+            font-size: 12px; font-weight: 700; color: #e6e8f2; background: linear-gradient(135deg, rgba(139,123,255,0.3), rgba(94,234,212,0.25)); }
+        .slash-item .txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+        .slash-item .cmd { font-size: 12.5px; font-weight: 700; color: #e6e8f2; }
+        .slash-item .desc { font-size: 10.5px; color: rgba(230,232,242,0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        .chat-empty { text-align: center; color: rgba(230,232,242,0.55); margin: auto; padding: 24px; }
+        .chat-empty .big { font-size: 40px; margin-bottom: 14px; }
+        .chat-empty b { color: #e6e8f2; }
         .villa-orb {
-            background: var(--villa-grad);
-            -webkit-background-clip: text;
-            background-clip: text;
-            -webkit-text-fill-color: transparent;
-            filter: drop-shadow(0 2px 10px var(--villa-glow));
+            background: linear-gradient(135deg, #8b7bff, #5eead4);
+            -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 2px 12px rgba(139,123,255,0.5));
             animation: villaPulse 2.4s ease-in-out infinite;
         }
         @keyframes villaPulse { 0%,100% { opacity: 0.85; transform: scale(1); } 50% { opacity: 1; transform: scale(1.08); } }
-        .chat-hint { font-size: 11px; opacity: 0.7; margin-top: 6px; }
-        .chat-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px;
-            border-bottom: 1px solid var(--villa-border-soft); flex-shrink: 0; background: var(--villa-grad-soft); }
-        .chat-header-title { font-size: 13px; font-weight: 700; letter-spacing: 0.2px;
-            background: var(--villa-grad); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
-        .chat-header button { background: transparent; border: none; color: var(--vscode-foreground); opacity: 0.7;
-            cursor: pointer; font-size: 11px; padding: 4px 6px; border-radius: 4px; }
-        .chat-header button:hover { opacity: 1; background: var(--vscode-list-hoverBackground); }
+        .chat-hint { font-size: 11px; color: rgba(230,232,242,0.55); margin-top: 8px; }
+        .chat-hint code { background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; font-size: 11px; }
     </style>
 </head>
 <body>
@@ -1953,24 +2156,38 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     <!-- ===================== CHAT TAB ===================== -->
     <div id="view-chat" class="tab-view">
         <div class="chat-header">
-            <span class="chat-header-title">💬 Villa Chat</span>
-            <div>
-                <button onclick="chatStop()" title="Stop">⏹ Stop</button>
-                <button onclick="chatClear()" title="Clear">🗑 Clear</button>
-            </div>
+            <button onclick="switchTab('panel')" title="Back to Panel">‹ Panel</button>
+            <span class="chat-header-title" style="flex:1;"><span class="dot"></span>Villa Chat</span>
+            <button onclick="chatStop()" title="Stop">Stop</button>
+            <button onclick="chatClear()" title="Clear">Clear</button>
         </div>
         <div class="chat-status" id="chat-status">…</div>
         <div class="chat-messages" id="chat-messages">
             <div class="chat-empty" id="chat-empty">
                 <div class="big villa-orb">◆</div>
-                <div>Talk to <b>Villa Code</b> — it can read, explain, and fix your code.</div>
-                <div class="chat-hint">Try: "fix the bug in this file" or "validate the project". Streams live, like the CLI.</div>
+                <div>Talk to <b>Villa Code</b> — I can read, explain, and fix your code.</div>
+                <div class="chat-hint">Type <code>/</code> for commands, or just ask. Try "review this file" or "scan the project".</div>
             </div>
         </div>
         <div class="chat-thinking" id="chat-thinking">Villa Code is working…</div>
-        <div class="chat-composer">
-            <textarea id="chat-input" rows="1" placeholder="Message Villa…  (Enter to send, Shift+Enter for newline)"></textarea>
-            <button id="chat-send" onclick="chatSend()">➤</button>
+        <!-- Auth gate notice — mirrors the panel's gate, shown inside the chat tab. -->
+        <div id="chat-auth-gate" style="display:none; margin:8px 12px; padding:12px; background:#1b1f36; border:1px solid rgba(255,255,255,0.14); border-radius:12px; text-align:center;">
+            <div id="chat-auth-icon" style="font-size:22px; margin-bottom:6px;">🔒</div>
+            <div id="chat-auth-text" style="font-size:12.5px; color:#e6e8f2; margin-bottom:12px;">Please log in to use Villa Chat.</div>
+            <div style="display:flex; gap:8px; justify-content:center;">
+                <button id="chat-auth-primary" onclick="chatAuthPrimary()" style="background:linear-gradient(135deg,#8b7bff,#5eead4); color:#0f1120; border:none; border-radius:8px; padding:7px 16px; font-weight:700; cursor:pointer;">Login</button>
+                <button id="chat-auth-secondary" onclick="chatAuthSecondary()" style="background:transparent; color:#e6e8f2; border:1px solid rgba(255,255,255,0.14); border-radius:8px; padding:7px 16px; font-weight:600; cursor:pointer;">Sign Up</button>
+            </div>
+        </div>
+        <div class="chat-composer-wrap">
+            <div class="slash-menu" id="slash-menu">
+                <div class="slash-menu-head">Villa Commands</div>
+                <div id="slash-list"></div>
+            </div>
+            <div class="chat-composer">
+                <textarea id="chat-input" rows="1" placeholder="Message Villa...   /  for commands"></textarea>
+                <button id="chat-send" onclick="chatSend()" title="Send">➤</button>
+            </div>
         </div>
     </div>
 
@@ -2132,6 +2349,9 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             document.querySelectorAll('.villa-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
             document.getElementById('view-panel').classList.toggle('active', name === 'panel');
             document.getElementById('view-chat').classList.toggle('active', name === 'chat');
+            // Chat runs as its own full-height screen — chat-mode hides the top
+            // Panel|Chat switcher so nothing sits above the chat header.
+            document.body.classList.toggle('chat-mode', name === 'chat');
             if (name === 'chat') {
                 try { vscode.postMessage({ command: 'chatReady' }); } catch (e) {}
                 const ci = document.getElementById('chat-input');
@@ -2141,6 +2361,59 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
         // ===================== CHAT TAB LOGIC =====================
         let chatStreamingBody = null, chatStreaming = false;
+        // Chat auth gate — driven by the host's 'chatAuth' message, which carries
+        // the SAME isAuthenticated/hasApiKey/outOfCredits the panel gate uses.
+        let chatGate = { isAuthenticated: false, hasApiKey: false, outOfCredits: false, allowed: false };
+        function chatApplyGate(g) {
+            chatGate = {
+                isAuthenticated: !!g.isAuthenticated,
+                hasApiKey: !!g.hasApiKey,
+                outOfCredits: !!g.outOfCredits,
+                allowed: !!g.isAuthenticated && !!g.hasApiKey && !g.outOfCredits
+            };
+            const gate = document.getElementById('chat-auth-gate');
+            const input = document.getElementById('chat-input');
+            const sendBtn = document.getElementById('chat-send');
+            const icon = document.getElementById('chat-auth-icon');
+            const txt = document.getElementById('chat-auth-text');
+            const primary = document.getElementById('chat-auth-primary');
+            const secondary = document.getElementById('chat-auth-secondary');
+            if (chatGate.allowed) {
+                if (gate) gate.style.display = 'none';
+                if (input) { input.disabled = false; input.placeholder = 'Message Villa…  (Enter to send, Shift+Enter for newline)'; }
+                if (sendBtn && !chatStreaming) sendBtn.disabled = false;
+                return;
+            }
+            // Gated — show the matching notice and lock the composer.
+            if (gate) gate.style.display = 'block';
+            if (input) { input.disabled = true; input.placeholder = 'Sign in to chat…'; }
+            if (sendBtn) sendBtn.disabled = true;
+            if (!chatGate.isAuthenticated) {
+                if (icon) icon.textContent = '🔒';
+                if (txt) txt.textContent = 'Please log in to use Villa Chat.';
+                if (primary) { primary.textContent = '🔑 Login'; primary.style.display = ''; }
+                if (secondary) { secondary.textContent = '✨ Sign Up'; secondary.style.display = ''; }
+            } else if (!chatGate.hasApiKey) {
+                if (icon) icon.textContent = '🔑';
+                if (txt) txt.textContent = 'Add an API key to use Villa Chat.';
+                if (primary) { primary.textContent = '🔑 Configure'; primary.style.display = ''; }
+                if (secondary) { secondary.style.display = 'none'; }
+            } else {
+                if (icon) icon.textContent = '💳';
+                if (txt) txt.textContent = 'Out of credits. Subscribe or add your own API key.';
+                if (primary) { primary.textContent = '⬆️ Subscribe'; primary.style.display = ''; }
+                if (secondary) { secondary.textContent = '🔑 Use Own Key'; secondary.style.display = ''; }
+            }
+        }
+        function chatAuthPrimary() {
+            if (!chatGate.isAuthenticated) vscode.postMessage({ command: 'login' });
+            else if (!chatGate.hasApiKey) { vscode.postMessage({ command: 'showAccount' }); }
+            else vscode.postMessage({ command: 'openSubscribePage' });
+        }
+        function chatAuthSecondary() {
+            if (!chatGate.isAuthenticated) vscode.postMessage({ command: 'signup' });
+            else vscode.postMessage({ command: 'showAccount' });
+        }
         function chatScroll() { const m = document.getElementById('chat-messages'); m.scrollTop = m.scrollHeight; }
         function chatRemoveEmpty() { const e = document.getElementById('chat-empty'); if (e) e.style.display = 'none'; }
         function chatAddMessage(role, text, cls) {
@@ -2159,16 +2432,81 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             const input = document.getElementById('chat-input');
             const text = input.value.trim();
             if (!text || chatStreaming) return;
-            input.value = ''; input.style.height = 'auto';
+            // Client-side gate mirrors the host gate so a blocked user gets
+            // immediate feedback instead of a silent no-op. The host re-checks.
+            if (!chatGate.allowed) { chatApplyGate(chatGate); return; }
+            input.value = ''; chatAutoGrow(input); slashHide();
             vscode.postMessage({ command: 'chatSend', text });
         }
         function chatStop() { vscode.postMessage({ command: 'chatStop' }); }
         function chatClear() { vscode.postMessage({ command: 'chatClear' }); }
+        function chatAutoGrow(input) {
+            input.style.height = 'auto';
+            input.style.height = Math.max(22, Math.min(input.scrollHeight, 150)) + 'px';
+        }
+
+        // ===================== SLASH COMMAND MENU =====================
+        // Villa's own commands (map 1:1 to the host slash handler). Icons are
+        // single-codepoint only to stay safe inside the webview template.
+        var SLASH_COMMANDS = [
+            { cmd: '/review',        ico: 'R', desc: 'Review a file or the whole project', arg: true,  hint: '/review ' },
+            { cmd: '/validate-full', ico: 'V', desc: 'Full project validation and scan',   arg: false, hint: '/validate-full' },
+            { cmd: '/scan',          ico: 'S', desc: 'Scan the entire repo',               arg: false, hint: '/scan' },
+            { cmd: '/fix',           ico: 'F', desc: 'Apply fixes for issues I found',      arg: false, hint: '/fix' },
+            { cmd: '/summary',       ico: '#', desc: 'Summarize the last review',           arg: false, hint: '/summary' },
+            { cmd: '/clear',         ico: 'C', desc: 'Clear this conversation',            arg: false, hint: '/clear' },
+            { cmd: '/help',          ico: '?', desc: 'Show what I can do',                 arg: false, hint: '/help' }
+        ];
+        var slashOpen = false, slashSel = 0, slashFiltered = [];
+        function slashMenuEl() { return document.getElementById('slash-menu'); }
+        function slashHide() { slashOpen = false; var m = slashMenuEl(); if (m) m.classList.remove('active'); }
+        function slashRender() {
+            var list = document.getElementById('slash-list');
+            if (!list) return;
+            list.innerHTML = '';
+            slashFiltered.forEach(function (c, i) {
+                var row = document.createElement('div');
+                row.className = 'slash-item' + (i === slashSel ? ' sel' : '');
+                row.innerHTML = '<div class="ico">' + c.ico + '</div>' +
+                    '<div class="txt"><span class="cmd">' + c.cmd + '</span><span class="desc">' + c.desc + '</span></div>';
+                row.addEventListener('mousedown', function (e) { e.preventDefault(); slashPick(c); });
+                list.appendChild(row);
+            });
+        }
+        function slashUpdate() {
+            var input = document.getElementById('chat-input');
+            var v = input.value;
+            if (!/^\/[a-z-]*$/i.test(v)) { slashHide(); return; }
+            var q = v.slice(1).toLowerCase();
+            slashFiltered = SLASH_COMMANDS.filter(function (c) { return c.cmd.slice(1).indexOf(q) === 0; });
+            if (slashFiltered.length === 0) { slashHide(); return; }
+            slashSel = 0; slashOpen = true;
+            var m = slashMenuEl(); if (m) m.classList.add('active');
+            slashRender();
+        }
+        function slashPick(c) {
+            var input = document.getElementById('chat-input');
+            slashHide();
+            if (c.arg) {
+                input.value = c.hint; input.focus(); chatAutoGrow(input);
+            } else {
+                input.value = c.hint; chatSend();
+            }
+        }
         (function initChatInput() {
-            const input = document.getElementById('chat-input');
+            var input = document.getElementById('chat-input');
             if (!input) return;
-            input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); chatSend(); } });
-            input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 120) + 'px'; });
+            input.addEventListener('keydown', function (e) {
+                if (slashOpen && slashFiltered.length) {
+                    if (e.key === 'ArrowDown') { e.preventDefault(); slashSel = (slashSel + 1) % slashFiltered.length; slashRender(); return; }
+                    if (e.key === 'ArrowUp')   { e.preventDefault(); slashSel = (slashSel - 1 + slashFiltered.length) % slashFiltered.length; slashRender(); return; }
+                    if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); slashPick(slashFiltered[slashSel]); return; }
+                    if (e.key === 'Escape') { e.preventDefault(); slashHide(); return; }
+                }
+                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); chatSend(); }
+            });
+            input.addEventListener('input', function () { chatAutoGrow(input); slashUpdate(); });
+            input.addEventListener('blur', function () { setTimeout(slashHide, 120); });
         })();
         // Dedicated listener for chat events (separate from the panel's handler).
         window.addEventListener('message', (event) => {
@@ -2178,6 +2516,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             const thinking = document.getElementById('chat-thinking');
             switch (m.command) {
                 case 'chatStatus': document.getElementById('chat-status').textContent = m.text; break;
+                case 'chatAuth': chatApplyGate(m); break;
                 case 'chatUserMessage': chatAddMessage('user', m.text); break;
                 case 'chatNote': chatAddMessage('assistant', m.text, 'note'); break;
                 case 'chatAssistantText': chatAddMessage('assistant', m.text); break;
@@ -2188,12 +2527,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     if (!chatStreamingBody) { chatStreamingBody = chatAddMessage('assistant', ''); chatStreamingBody.classList.add('chat-cursor'); }
                     chatStreamingBody.textContent += m.token; chatScroll(); break;
                 case 'chatStreamEnd':
-                    chatStreaming = false; if (sendBtn) sendBtn.disabled = false; if (thinking) thinking.classList.remove('active');
+                    chatStreaming = false; if (sendBtn) sendBtn.disabled = !chatGate.allowed; if (thinking) thinking.classList.remove('active');
                     if (chatStreamingBody) chatStreamingBody.classList.remove('chat-cursor');
                     if (m.aborted && chatStreamingBody) chatStreamingBody.textContent += ' …(stopped)';
                     chatStreamingBody = null; break;
                 case 'chatStreamError':
-                    chatStreaming = false; if (sendBtn) sendBtn.disabled = false; if (thinking) thinking.classList.remove('active');
+                    chatStreaming = false; if (sendBtn) sendBtn.disabled = !chatGate.allowed; if (thinking) thinking.classList.remove('active');
                     if (chatStreamingBody) { chatStreamingBody.classList.remove('chat-cursor'); chatStreamingBody.textContent += '\\n✖ ' + m.text; }
                     else chatAddMessage('assistant', '✖ ' + m.text, 'note');
                     chatStreamingBody = null; break;

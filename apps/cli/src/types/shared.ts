@@ -95,4 +95,6 @@ export interface ChatPlan {
   patterns?: string[];
   /** Conversational reply shown above the findings. */
   reply: string;
+  /** Remaining credit balance after this call (display credits). Platform users only. */
+  creditBalance?: number;
 }

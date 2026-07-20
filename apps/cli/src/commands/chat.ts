@@ -20,6 +20,20 @@ import { loginCommand, logoutCommand, whoamiCommand } from './login.js';
 const PROJECT_FILE_CAP = 30;
 const INTER_FILE_DELAY_MS = 350; // gentle pacing to avoid provider rate limits
 
+async function fetchCreditBalance(): Promise<number | null> {
+  try {
+    const cfg = loadConfig();
+    const headers = await authManager.authHeaders();
+    const res = await fetch(`${cfg.apiUrl}/api/v1/usage/credits`, { headers: headers as Record<string, string> });
+    if (!res.ok) return null;
+    const data: any = await res.json();
+    const bal = data?.data?.creditBalance ?? data?.data?.remaining;
+    return typeof bal === 'number' ? Math.floor(bal) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** In-memory state for the running chat session. */
 interface ChatSession {
   /** file → issues from the most recent reviews, so "summary" can recap them. */
@@ -86,14 +100,6 @@ export async function chatCommand(opts: { root?: string } = {}) {
 
   printBanner(root);
 
-  if (!authManager.hasCredential()) {
-    console.log(
-      chalk.yellow(
-        '\n  You are not logged in. Run /login (or set BYOK with /provider + /key), then ask me to review code.',
-      ),
-    );
-  }
-
   // Sequential inquirer loop — one prompt at a time. This (vs. an event-driven
   // readline) is what lets slash commands open their OWN prompts (e.g. /login,
   // /models) without two readers fighting over stdin.
@@ -117,6 +123,18 @@ export async function chatCommand(opts: { root?: string } = {}) {
         const keepGoing = await handleSlash(input, session, root);
         if (!keepGoing) break;
       } else {
+        // Block message sending if not authenticated (no platform login and no BYOK key).
+        if (!authManager.hasCredential()) {
+          const w = termWidth();
+          console.log('');
+          console.log(chalk.red('  ╭' + '─'.repeat(w - 3)));
+          console.log(chalk.red('  │') + chalk.red.bold('  Not logged in'));
+          console.log(chalk.red('  │') + chalk.gray('  Messages cannot be sent without an account.'));
+          console.log(chalk.red('  │') + chalk.gray('  Run  /login  to sign in to your Villa Code account.'));
+          console.log(chalk.red('  │') + chalk.gray('  Or set a BYOK key:  /provider openrouter  then  /key <key>'));
+          console.log(chalk.red('  ╰' + '─'.repeat(w - 3)));
+          continue;
+        }
         await handleMessage(input, agent, client, root, session);
       }
     } catch (err: any) {
@@ -137,6 +155,12 @@ function printBanner(root: string) {
   if (isPlatformUser()) {
     // Logged in → platform pipeline; the account/backend assigns the model.
     console.log(chalk.blue('│ ') + chalk.gray(`logged in as ${cfg.email ?? 'your account'} · platform model`));
+    // Fetch and show credit balance from the API (non-blocking).
+    fetchCreditBalance().then((bal) => {
+      if (bal !== null) {
+        console.log(chalk.blue('│ ') + chalk.gray(`credits: ${bal} remaining`));
+      }
+    }).catch(() => {/* ignore */});
   } else if (cfg.byokApiKey && cfg.provider) {
     console.log(
       chalk.blue('│ ') +
@@ -235,6 +259,10 @@ async function handleMessage(
     plan = await agent.plan(message, known);
   } finally {
     planSpinner.stop();
+  }
+
+  if (typeof plan.creditBalance === 'number') {
+    console.log(chalk.gray(`  ◈ credits remaining: ${plan.creditBalance}`));
   }
 
   let targets = resolveTargets(plan, root, known);

@@ -65,6 +65,7 @@ export class ChatAgent {
       paths: Array.isArray(data.paths) ? data.paths.map(String) : undefined,
       patterns: Array.isArray(data.patterns) ? data.patterns.map(String) : undefined,
       reply: typeof data.reply === 'string' && data.reply.trim() ? data.reply.trim() : 'On it.',
+      creditBalance: typeof data.creditBalance === 'number' ? data.creditBalance : undefined,
     };
   }
 

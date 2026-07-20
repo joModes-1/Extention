@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { logger } from '../config/logger';
+import { CreditService } from '../services/CreditService';
 
 /**
  * Agent router — turns a natural-language request from the CLI chatbot into a
@@ -79,6 +80,8 @@ router.post('/plan', authenticate, async (req: AuthRequest, res, next) => {
     const system = buildSystemPrompt(candidateFiles);
 
     let text = '';
+    let actualInputTokens = 0;
+    let actualOutputTokens = 0;
     // A-19: all AI fetches had no timeout — a hung provider held the Node worker.
     const AI_TIMEOUT_MS = 30_000;
     if (provider === 'anthropic') {
@@ -96,6 +99,8 @@ router.post('/plan', authenticate, async (req: AuthRequest, res, next) => {
       }
       const data: any = await response.json();
       text = data?.content?.[0]?.text ?? '';
+      actualInputTokens = data?.usage?.input_tokens ?? 0;
+      actualOutputTokens = data?.usage?.output_tokens ?? 0;
     } else {
       // OpenAI-compatible (OpenRouter / OpenAI / custom)
       const response = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
@@ -124,10 +129,31 @@ router.post('/plan', authenticate, async (req: AuthRequest, res, next) => {
       }
       const data: any = await response.json();
       text = data?.choices?.[0]?.message?.content ?? '';
+      actualInputTokens = data?.usage?.prompt_tokens ?? 0;
+      actualOutputTokens = data?.usage?.completion_tokens ?? 0;
     }
 
     const plan = parsePlan(text);
-    res.json({ success: true, data: plan });
+
+    // Deduct credits based on actual tokens used by the AI call.
+    // Falls back to a conservative estimate if the provider didn't return usage.
+    const inputTokens = actualInputTokens > 0 ? actualInputTokens : 300;
+    const outputTokens = actualOutputTokens > 0 ? actualOutputTokens : 100;
+    let creditBalance: number | undefined;
+    try {
+      const userId = req.user?.id;
+      if (userId) {
+        const result = await CreditService.reserveAndDeduct(userId, inputTokens, outputTokens);
+        creditBalance = CreditService.tokensToCredits(result.newBalance);
+        if (!result.success) {
+          logger.warn(`[agent/plan] insufficient credits for user ${userId}: needed ${inputTokens + outputTokens}`);
+        }
+      }
+    } catch (err) {
+      logger.error('[agent/plan] credit deduction failed', err);
+    }
+
+    res.json({ success: true, data: { ...plan, creditBalance } });
   } catch (error) {
     next(error);
   }

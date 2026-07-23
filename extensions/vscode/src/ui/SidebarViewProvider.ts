@@ -886,6 +886,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     await this.chatRunFix(arg); return;
                 case 'validate-full': case 'fullvalidate': case 'scan':
                     await this.chatRunFullValidation(); return;
+                case 'review-file': case 'reviewfile':
+                    await this.chatReviewActiveFile(); return;
+                case 'review-full-project': case 'review-project': case 'reviewproject':
+                    await this.chatReviewFullProject(); return;
                 case 'review': case 'validate':
                     await this.chatRunReview(arg || 'review the project'); return;
                 case 'summary':
@@ -893,7 +897,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 case 'clear':
                     this.chatTranscript = []; this.chatLastReview = []; this.postChat({ command: 'chatCleared' }); return;
                 case 'help':
-                    this.postChat({ command: 'chatNote', text: 'Commands: /review [project] · /fix · /validate-full · /summary · /clear. Or just talk — I review, fix, explain, like the CLI.' });
+                    this.postChat({ command: 'chatNote', text: 'Commands: /review-file (the open file) · /review-full-project · /validate-full (deep repo scan + docs) · /fix · /summary · /clear. Or just talk — I review, fix, and explain.' });
                     return;
                 default: break; // unknown slash → treat as chat
             }
@@ -993,7 +997,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     language: this.languageForFile(rel),
                     source: 'manual',
                 });
-                perFile.push({ fileName: rel, issues: result.issues ?? [] });
+                perFile.push({ fileName: rel, issues: this.filterReviewIssues(result.issues ?? []) });
             } catch (err: any) {
                 this.postChat({ command: 'chatNote', text: `✖ ${rel} — ${err?.message || err}` });
             }
@@ -1003,6 +1007,65 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         this.renderMultiReviewToChat(perFile);
         // Refresh credit balance after review — same as panel does after validation.
         this.refreshCreditBalance().catch(() => {});
+    }
+
+    /**
+     * /review-file — review the file currently open in the editor. When no file
+     * is open, explain what the command does and say there's no open file
+     * (instead of silently doing nothing). Uses visibleTextEditors as a fallback
+     * because activeTextEditor is undefined while focus is in the chat sidebar.
+     */
+    private async chatReviewActiveFile(): Promise<void> {
+        const editor = vscode.window.activeTextEditor
+            || vscode.window.visibleTextEditors.find((e) => e.document && e.document.uri.scheme === 'file');
+        if (!editor || !editor.document || editor.document.uri.scheme !== 'file') {
+            this.postChat({ command: 'chatNote', text: 'You have no opened file.' });
+            this.postChat({
+                command: 'chatAssistantText',
+                text:
+                    '/review-file reviews the single file you currently have open in the editor — I check that one file for bugs, ' +
+                    'security issues, performance problems, and style. Open a file (click it so it shows in the editor), then run ' +
+                    '/review-file again. To check everything at once, use /review-full-project.',
+            });
+            this.postChat({ command: 'chatStreamEnd' });
+            return;
+        }
+
+        const root = this.chatWorkspaceRoot();
+        const abs = editor.document.uri.fsPath;
+        const rel = (path.relative(root, abs) || path.basename(abs)).replace(/\\/g, '/');
+        this.postChat({ command: 'chatNote', text: `⟶ reviewing ${rel}` });
+        try {
+            const content = editor.document.getText();
+            const result = await this.validationClient.validateSync({
+                content,
+                fileName: rel,
+                language: this.languageForFile(rel),
+                source: 'manual',
+            });
+            this.renderMultiReviewToChat([{ fileName: rel, issues: this.filterReviewIssues(result.issues ?? []) }]);
+        } catch (err: any) {
+            this.postChat({ command: 'chatNote', text: `✖ ${rel} — ${err?.message || err}` });
+            this.postChat({ command: 'chatStreamEnd' });
+        }
+        this.refreshCreditBalance().catch(() => {});
+    }
+
+    /** /review-full-project — review every source file in the project (project scope). */
+    private async chatReviewFullProject(): Promise<void> {
+        await this.chatRunReview('review the whole project');
+    }
+
+    /**
+     * Keep only the AI validator's SEMANTIC findings for the chat review.
+     * The backend also returns linter (ESLint) issues tagged 'error'/'warning'
+     * (unused var, nested ternary, console statement, …) — that's noise for a
+     * Villa Code review, which speaks in critical/major/minor/info. Drop the
+     * lint severities so the chat shows only the real review issues.
+     */
+    private filterReviewIssues(issues: any[]): any[] {
+        const keep = new Set(['critical', 'major', 'minor', 'info']);
+        return (issues || []).filter((it) => keep.has(String(it?.severity ?? 'info').toLowerCase()));
     }
 
     /** Map a file extension to a language id for the validation request. */
@@ -1022,7 +1085,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
      */
     private renderMultiReviewToChat(perFile: Array<{ fileName: string; issues: any[] }>): void {
         this.chatLastReview = perFile;
-        const totals = { critical: 0, major: 0, minor: 0, info: 0 } as Record<string, number>;
+        // Mark the start of a review block so the webview stops auto-scrolling and
+        // lands at the TOP of these results instead of jumping to the last message.
+        this.postChat({ command: 'chatBlockStart' });
+        // Count by WHATEVER severities the validator returns (warning, error, etc.),
+        // not a fixed 4-bucket list — otherwise real issues show as 0 everywhere.
+        const totals: Record<string, number> = {};
         let totalIssues = 0;
 
         // Number issues continuously across files so "explain issue 5" is unambiguous.
@@ -1037,7 +1105,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             const contextLines: string[] = [];
             issues.forEach((it) => {
                 const sev = String(it.severity || 'info').toLowerCase();
-                if (totals[sev] !== undefined) totals[sev]++;
+                totals[sev] = (totals[sev] || 0) + 1;
                 totalIssues++;
                 n++;
                 // Type the FULL issue out so the user can read it and ask about it,
@@ -1055,30 +1123,42 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
         if (totalIssues === 0) {
             this.postChat({ command: 'chatStreamEnd' });
+            this.postChat({ command: 'chatBlockEnd' });
             return;
         }
-        const summary = `Total: ${totalIssues} issue(s) — ${totals.critical} critical · ${totals.major} major · ${totals.minor} minor · ${totals.info} info`;
+        const sevOrder = ['critical', 'error', 'major', 'warning', 'minor', 'info'];
+        const summaryParts = Object.keys(totals)
+            .sort((a, b) => {
+                const ia = sevOrder.indexOf(a), ib = sevOrder.indexOf(b);
+                return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+            })
+            .map((k) => `${totals[k]} ${k}`);
+        const summary = `Total: ${totalIssues} issue(s) — ${summaryParts.join(' · ')}`;
         this.postChat({ command: 'chatNote', text: summary });
         this.postChat({ command: 'chatAssistantText', text: 'Ask me about any issue (e.g. "explain issue 3", "why is issue 1 a bug"), or say "fix" to apply fixes.' });
         this.postChat({ command: 'chatStreamEnd' });
+        this.postChat({ command: 'chatBlockEnd' });
     }
 
-    /** Format one issue as a readable block for the chat (title, location, detail, fix). */
+    /**
+     * Format one issue exactly like the AI response the user expects:
+     *   N. [severity] (source) Line N: <full message>
+     * The FULL explanation is shown (never truncated), plus a suggested fix if
+     * the validator returned one.
+     */
     private formatIssueBlock(n: number, it: any): string {
-        const sev = String(it.severity || 'info').toUpperCase();
+        const sev = String(it.severity || 'info').toLowerCase();
+        const source = String(it.source || it.ruleId || 'validator').trim() || 'validator';
         const startLn = it.range?.startLine ?? it.line ?? it.startLine ?? '?';
         const endLn = it.range?.endLine ?? it.endLine;
-        const loc = endLn && endLn !== startLn ? `lines ${startLn}-${endLn}` : `line ${startLn}`;
-        const title = String(it.title || it.ruleId || '').trim();
-        const explanation = String(it.explanation || it.message || '').trim();
+        const loc = endLn && endLn !== startLn ? `Lines ${startLn}-${endLn}` : `Line ${startLn}`;
+        // Prefer the rich explanation; fall back to message/title. Never truncate.
+        const message = String(it.explanation || it.message || it.title || '').trim() || 'Unknown issue';
         const fix = String(it.fix || it.suggestedFix?.description || it.suggestion || '').trim();
 
-        const parts: string[] = [];
-        parts.push(`${n}. [${sev}] ${title || explanation.slice(0, 80)} (${loc})`);
-        if (title && explanation && explanation !== title) parts.push(explanation);
-        else if (!title && explanation) parts.push(explanation);
-        if (fix) parts.push(`💡 Suggested fix: ${fix}`);
-        return parts.join('\n');
+        let out = `${n}. [${sev}] (${source}) ${loc}: ${message}`;
+        if (fix) out += `\n   💡 Suggested fix: ${fix}`;
+        return out;
     }
 
     /** Show a summary of the last review (replica of the CLI's /summary). */
@@ -1974,25 +2054,41 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         .chat-msg.note .body { background: transparent; border: none; opacity: 0.6; font-style: italic; padding: 2px 4px; font-size: 12px; }
         .chat-cursor::after { content: '▍'; color: #5eead4; opacity: 0.85; animation: chatblink 1s steps(2) infinite; }
         @keyframes chatblink { 0%,100% { opacity: 0.7; } 50% { opacity: 0; } }
-        .chat-thinking { font-size: 11px; color: rgba(230,232,242,0.55); padding: 0 14px 4px; flex-shrink: 0; display: none; }
-        .chat-thinking.active { display: block; }
+        /* Typing / "reply coming" indicator — animated dots in an assistant bubble. */
+        .chat-typing { display: inline-flex; gap: 5px; align-items: center; }
+        .chat-typing span { width: 6px; height: 6px; border-radius: 50%;
+            background: linear-gradient(135deg, #8b7bff, #5eead4); opacity: 0.4; animation: chatDot 1.2s infinite ease-in-out; }
+        .chat-typing span:nth-child(2) { animation-delay: 0.18s; }
+        .chat-typing span:nth-child(3) { animation-delay: 0.36s; }
+        @keyframes chatDot { 0%, 70%, 100% { opacity: 0.3; transform: translateY(0); } 35% { opacity: 1; transform: translateY(-4px); } }
+        /* Keep the loading bubble compact — hug the dots instead of stretching full width. */
+        #chat-typing-msg { align-items: flex-start; }
+        #chat-typing-msg .body { width: auto; padding: 9px 12px; }
 
         /* Composer — compact, correctly sized, small square send */
         .chat-composer-wrap { position: relative; flex-shrink: 0; padding: 8px 12px 12px; }
-        .chat-composer { display: flex; gap: 8px; align-items: flex-end;
-            background: #1b1f36; border: 1px solid rgba(255,255,255,0.14); border-radius: 14px; padding: 6px 6px 6px 12px; }
+        /* Copilot-style box: textarea on top, a bottom toolbar with two buttons. */
+        .chat-composer { display: flex; flex-direction: column; gap: 4px;
+            background: #1b1f36; border: 1px solid rgba(255,255,255,0.14); border-radius: 14px; padding: 7px 9px 6px; }
         .chat-composer:focus-within { border-color: #8b7bff; box-shadow: 0 0 0 3px rgba(139,123,255,0.18); }
-        .chat-composer textarea { flex: 1; resize: none; min-height: 22px; max-height: 150px; height: 22px;
-            background: transparent; color: #e6e8f2; border: none; padding: 6px 0;
-            font-family: inherit; font-size: 13px; line-height: 1.45; }
+        .chat-composer textarea { width: 100%; resize: none; min-height: 40px; max-height: 160px; height: 40px;
+            background: transparent; color: #e6e8f2; border: none; padding: 0; box-sizing: border-box; overflow-y: hidden;
+            font-family: inherit; font-size: 13px; line-height: 1.5; }
         .chat-composer textarea:focus { outline: none; }
         .chat-composer textarea::placeholder { color: rgba(230,232,242,0.45); }
-        .chat-composer button { background: linear-gradient(135deg, #8b7bff, #5eead4); color: #0f1120;
-            border: none; border-radius: 10px; width: 34px; height: 34px; padding: 0; cursor: pointer; font-size: 15px; font-weight: 800;
-            flex: 0 0 auto; align-self: flex-end; display: flex; align-items: center; justify-content: center;
+        /* Bottom toolbar: slash button (left) + send button (right) — nothing else.
+           flex:0 0 auto stops the global "button { flex:1 }" rule from stretching them. */
+        .chat-toolbar { display: flex; align-items: center; justify-content: space-between; }
+        .chat-tool-btn { flex: 0 0 auto; background: transparent; color: rgba(230,232,242,0.7); border: 1px solid rgba(255,255,255,0.16);
+            border-radius: 8px; width: 28px; height: 28px; padding: 0; cursor: pointer; font-size: 15px; font-weight: 800;
+            display: flex; align-items: center; justify-content: center; box-shadow: none; transition: all 0.15s ease; }
+        .chat-tool-btn:hover { color: #e6e8f2; border-color: #8b7bff; background: rgba(139,123,255,0.15); transform: none; filter: none; }
+        .chat-send-btn { flex: 0 0 auto; background: linear-gradient(135deg, #8b7bff, #5eead4); color: #0f1120;
+            border: none; border-radius: 8px; width: 34px; height: 28px; padding: 0; cursor: pointer; font-size: 14px; font-weight: 800;
+            display: flex; align-items: center; justify-content: center;
             box-shadow: 0 2px 8px rgba(139,123,255,0.35); transition: all 0.15s ease; }
-        .chat-composer button:hover { filter: brightness(1.08); transform: translateY(-1px); }
-        .chat-composer button:disabled { opacity: 0.45; cursor: default; filter: none; transform: none; box-shadow: none; }
+        .chat-send-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+        .chat-send-btn:disabled { opacity: 0.45; cursor: default; filter: none; transform: none; box-shadow: none; }
 
         /* Slash-command menu */
         .slash-menu { position: absolute; left: 12px; right: 12px; bottom: 100%; margin-bottom: 6px;
@@ -2169,7 +2265,6 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 <div class="chat-hint">Type <code>/</code> for commands, or just ask. Try "review this file" or "scan the project".</div>
             </div>
         </div>
-        <div class="chat-thinking" id="chat-thinking">Villa Code is working…</div>
         <!-- Auth gate notice — mirrors the panel's gate, shown inside the chat tab. -->
         <div id="chat-auth-gate" style="display:none; margin:8px 12px; padding:12px; background:#1b1f36; border:1px solid rgba(255,255,255,0.14); border-radius:12px; text-align:center;">
             <div id="chat-auth-icon" style="font-size:22px; margin-bottom:6px;">🔒</div>
@@ -2185,8 +2280,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 <div id="slash-list"></div>
             </div>
             <div class="chat-composer">
-                <textarea id="chat-input" rows="1" placeholder="Message Villa...   /  for commands"></textarea>
-                <button id="chat-send" onclick="chatSend()" title="Send">➤</button>
+                <textarea id="chat-input" rows="1" placeholder="Message Villa..."></textarea>
+                <div class="chat-toolbar">
+                    <button id="chat-slash" class="chat-tool-btn" onclick="slashToggle()" title="Commands">/</button>
+                    <button id="chat-send" class="chat-send-btn" onclick="chatSend()" title="Send">➤</button>
+                </div>
             </div>
         </div>
     </div>
@@ -2380,7 +2478,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             const secondary = document.getElementById('chat-auth-secondary');
             if (chatGate.allowed) {
                 if (gate) gate.style.display = 'none';
-                if (input) { input.disabled = false; input.placeholder = 'Message Villa…  (Enter to send, Shift+Enter for newline)'; }
+                if (input) { input.disabled = false; input.placeholder = 'Message Villa...'; }
                 if (sendBtn && !chatStreaming) sendBtn.disabled = false;
                 return;
             }
@@ -2414,8 +2512,33 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             if (!chatGate.isAuthenticated) vscode.postMessage({ command: 'signup' });
             else vscode.postMessage({ command: 'showAccount' });
         }
-        function chatScroll() { const m = document.getElementById('chat-messages'); m.scrollTop = m.scrollHeight; }
+        // Auto-scroll control. During a review (a "block") we suppress the
+        // force-scroll-to-bottom so the results don't yank the view down; when the
+        // block ends we jump to the START of the block so you can read top-to-bottom.
+        var chatSuppressScroll = false, chatBlockAnchor = null;
+        function chatScroll() {
+            if (chatSuppressScroll) return;
+            const m = document.getElementById('chat-messages');
+            if (m) m.scrollTop = m.scrollHeight;
+        }
         function chatRemoveEmpty() { const e = document.getElementById('chat-empty'); if (e) e.style.display = 'none'; }
+        // Animated "reply is coming" indicator — an assistant bubble with three dots.
+        function chatShowTyping() {
+            chatRemoveTyping();
+            chatRemoveEmpty();
+            var m = document.getElementById('chat-messages');
+            if (!m) return;
+            var wrap = document.createElement('div');
+            wrap.className = 'chat-msg assistant';
+            wrap.id = 'chat-typing-msg';
+            wrap.innerHTML = '<div class="who">Villa</div><div class="body"><span class="chat-typing"><span></span><span></span><span></span></span></div>';
+            m.appendChild(wrap);
+            chatScroll();
+        }
+        function chatRemoveTyping() {
+            var t = document.getElementById('chat-typing-msg');
+            if (t && t.parentNode) t.parentNode.removeChild(t);
+        }
         function chatAddMessage(role, text, cls) {
             chatRemoveEmpty();
             const m = document.getElementById('chat-messages');
@@ -2441,98 +2564,118 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         function chatStop() { vscode.postMessage({ command: 'chatStop' }); }
         function chatClear() { vscode.postMessage({ command: 'chatClear' }); }
         function chatAutoGrow(input) {
+            var min = 40, max = 160;
             input.style.height = 'auto';
-            input.style.height = Math.max(22, Math.min(input.scrollHeight, 150)) + 'px';
+            input.style.height = Math.max(min, Math.min(input.scrollHeight, max)) + 'px';
+            // Scrollbar only once the text grows past the Copilot-like max height.
+            input.style.overflowY = input.scrollHeight > max ? 'auto' : 'hidden';
         }
 
-        // ===================== SLASH COMMAND MENU =====================
-        // Villa's own commands (map 1:1 to the host slash handler). Icons are
-        // single-codepoint only to stay safe inside the webview template.
+        // ===================== SLASH COMMAND MENU (minimal, click-based) =====================
+        // Re-implemented defensively — the previous version froze the webview.
+        // Removed the fragile constructs: keydown interception/re-dispatch,
+        // per-row mousedown listeners rebuilt on every keystroke, and the blur
+        // timer. Now: build markup once with data-attrs, one delegated click
+        // listener, and every DOM lookup guarded.
         var SLASH_COMMANDS = [
-            { cmd: '/review',        ico: 'R', desc: 'Review a file or the whole project', arg: true,  hint: '/review ' },
-            { cmd: '/validate-full', ico: 'V', desc: 'Full project validation and scan',   arg: false, hint: '/validate-full' },
-            { cmd: '/scan',          ico: 'S', desc: 'Scan the entire repo',               arg: false, hint: '/scan' },
-            { cmd: '/fix',           ico: 'F', desc: 'Apply fixes for issues I found',      arg: false, hint: '/fix' },
-            { cmd: '/summary',       ico: '#', desc: 'Summarize the last review',           arg: false, hint: '/summary' },
-            { cmd: '/clear',         ico: 'C', desc: 'Clear this conversation',            arg: false, hint: '/clear' },
-            { cmd: '/help',          ico: '?', desc: 'Show what I can do',                 arg: false, hint: '/help' }
+            { cmd: '/review-file',         ico: 'R', desc: 'Review the file currently open',  arg: false, hint: '/review-file' },
+            { cmd: '/review-full-project', ico: 'P', desc: 'Review the whole project',        arg: false, hint: '/review-full-project' },
+            { cmd: '/validate-full',       ico: 'V', desc: 'Deep repo scan + docs pack',      arg: false, hint: '/validate-full' },
+            { cmd: '/fix',                 ico: 'F', desc: 'Apply fixes for issues I found',   arg: false, hint: '/fix' },
+            { cmd: '/summary',             ico: '#', desc: 'Summarize the last review',        arg: false, hint: '/summary' },
+            { cmd: '/clear',               ico: 'C', desc: 'Clear this conversation',          arg: false, hint: '/clear' },
+            { cmd: '/help',                ico: '?', desc: 'Show what I can do',               arg: false, hint: '/help' }
         ];
-        var slashOpen = false, slashSel = 0, slashFiltered = [];
-        function slashMenuEl() { return document.getElementById('slash-menu'); }
-        function slashHide() { slashOpen = false; var m = slashMenuEl(); if (m) m.classList.remove('active'); }
-        function slashRender() {
+        function slashHide() {
+            var menu = document.getElementById('slash-menu');
+            if (menu) menu.classList.remove('active');
+        }
+        function slashShow(filter) {
+            var menu = document.getElementById('slash-menu');
             var list = document.getElementById('slash-list');
-            if (!list) return;
-            list.innerHTML = '';
-            slashFiltered.forEach(function (c, i) {
-                var row = document.createElement('div');
-                row.className = 'slash-item' + (i === slashSel ? ' sel' : '');
-                row.innerHTML = '<div class="ico">' + c.ico + '</div>' +
-                    '<div class="txt"><span class="cmd">' + c.cmd + '</span><span class="desc">' + c.desc + '</span></div>';
-                row.addEventListener('mousedown', function (e) { e.preventDefault(); slashPick(c); });
-                list.appendChild(row);
-            });
+            if (!menu || !list) return;
+            var matches = SLASH_COMMANDS.filter(function (c) { return c.cmd.indexOf(filter) === 0; });
+            if (matches.length === 0) { slashHide(); return; }
+            list.innerHTML = matches.map(function (c) {
+                return '<div class="slash-item" data-hint="' + c.hint + '" data-arg="' + (c.arg ? '1' : '') + '">' +
+                    '<div class="ico">' + c.ico + '</div>' +
+                    '<div class="txt"><span class="cmd">' + c.cmd + '</span><span class="desc">' + c.desc + '</span></div>' +
+                    '</div>';
+            }).join('');
+            menu.classList.add('active');
         }
-        function slashUpdate() {
+        function slashPickEl(el) {
             var input = document.getElementById('chat-input');
-            var v = input.value;
-            if (!/^\/[a-z-]*$/i.test(v)) { slashHide(); return; }
-            var q = v.slice(1).toLowerCase();
-            slashFiltered = SLASH_COMMANDS.filter(function (c) { return c.cmd.slice(1).indexOf(q) === 0; });
-            if (slashFiltered.length === 0) { slashHide(); return; }
-            slashSel = 0; slashOpen = true;
-            var m = slashMenuEl(); if (m) m.classList.add('active');
-            slashRender();
-        }
-        function slashPick(c) {
-            var input = document.getElementById('chat-input');
+            if (!input) return;
+            var hint = el.getAttribute('data-hint') || '';
+            var needsArg = el.getAttribute('data-arg') === '1';
             slashHide();
-            if (c.arg) {
-                input.value = c.hint; input.focus(); chatAutoGrow(input);
-            } else {
-                input.value = c.hint; chatSend();
-            }
+            input.value = hint;
+            if (needsArg) { input.focus(); chatAutoGrow(input); }
+            else { chatSend(); }
+        }
+        // The "/" toolbar button — pop the full command list open/closed.
+        function slashToggle() {
+            var menu = document.getElementById('slash-menu');
+            if (!menu) return;
+            if (menu.classList.contains('active')) slashHide();
+            else slashShow('/');
         }
         (function initChatInput() {
             var input = document.getElementById('chat-input');
             if (!input) return;
             input.addEventListener('keydown', function (e) {
-                if (slashOpen && slashFiltered.length) {
-                    if (e.key === 'ArrowDown') { e.preventDefault(); slashSel = (slashSel + 1) % slashFiltered.length; slashRender(); return; }
-                    if (e.key === 'ArrowUp')   { e.preventDefault(); slashSel = (slashSel - 1 + slashFiltered.length) % slashFiltered.length; slashRender(); return; }
-                    if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); slashPick(slashFiltered[slashSel]); return; }
-                    if (e.key === 'Escape') { e.preventDefault(); slashHide(); return; }
-                }
                 if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); chatSend(); }
             });
-            input.addEventListener('input', function () { chatAutoGrow(input); slashUpdate(); });
-            input.addEventListener('blur', function () { setTimeout(slashHide, 120); });
+            input.addEventListener('input', function () {
+                chatAutoGrow(input);
+                var v = input.value;
+                if (v.length > 0 && v.charAt(0) === '/' && v.indexOf(' ') === -1) slashShow(v.toLowerCase());
+                else slashHide();
+            });
+            var list = document.getElementById('slash-list');
+            if (list) list.addEventListener('mousedown', function (e) {
+                var item = (e.target && e.target.closest) ? e.target.closest('.slash-item') : null;
+                if (item) { e.preventDefault(); slashPickEl(item); }
+            });
         })();
         // Dedicated listener for chat events (separate from the panel's handler).
         window.addEventListener('message', (event) => {
             const m = event.data;
             if (!m || typeof m.command !== 'string' || m.command.indexOf('chat') !== 0) return;
             const sendBtn = document.getElementById('chat-send');
-            const thinking = document.getElementById('chat-thinking');
             switch (m.command) {
                 case 'chatStatus': document.getElementById('chat-status').textContent = m.text; break;
                 case 'chatAuth': chatApplyGate(m); break;
+                case 'chatBlockStart': {
+                    // Remember where the block begins, then stop auto-scrolling.
+                    var mb = document.getElementById('chat-messages');
+                    chatBlockAnchor = mb ? mb.scrollHeight : 0;
+                    chatSuppressScroll = true; break;
+                }
+                case 'chatBlockEnd': {
+                    // Re-enable scrolling and land at the TOP of the block's results.
+                    chatSuppressScroll = false;
+                    var me = document.getElementById('chat-messages');
+                    if (me && chatBlockAnchor != null) me.scrollTop = chatBlockAnchor;
+                    chatBlockAnchor = null; break;
+                }
                 case 'chatUserMessage': chatAddMessage('user', m.text); break;
                 case 'chatNote': chatAddMessage('assistant', m.text, 'note'); break;
                 case 'chatAssistantText': chatAddMessage('assistant', m.text); break;
                 case 'chatStreamStart':
-                    chatStreaming = true; if (sendBtn) sendBtn.disabled = true; if (thinking) thinking.classList.add('active');
-                    chatStreamingBody = null; break;
+                    chatStreaming = true; if (sendBtn) sendBtn.disabled = true;
+                    chatShowTyping(); chatStreamingBody = null; break;
                 case 'chatStreamToken':
-                    if (!chatStreamingBody) { chatStreamingBody = chatAddMessage('assistant', ''); chatStreamingBody.classList.add('chat-cursor'); }
+                    if (!chatStreamingBody) { chatRemoveTyping(); chatStreamingBody = chatAddMessage('assistant', ''); chatStreamingBody.classList.add('chat-cursor'); }
                     chatStreamingBody.textContent += m.token; chatScroll(); break;
                 case 'chatStreamEnd':
-                    chatStreaming = false; if (sendBtn) sendBtn.disabled = !chatGate.allowed; if (thinking) thinking.classList.remove('active');
+                    chatStreaming = false; if (sendBtn) sendBtn.disabled = !chatGate.allowed; chatRemoveTyping();
                     if (chatStreamingBody) chatStreamingBody.classList.remove('chat-cursor');
                     if (m.aborted && chatStreamingBody) chatStreamingBody.textContent += ' …(stopped)';
                     chatStreamingBody = null; break;
                 case 'chatStreamError':
-                    chatStreaming = false; if (sendBtn) sendBtn.disabled = !chatGate.allowed; if (thinking) thinking.classList.remove('active');
+                    chatStreaming = false; if (sendBtn) sendBtn.disabled = !chatGate.allowed; chatRemoveTyping();
                     if (chatStreamingBody) { chatStreamingBody.classList.remove('chat-cursor'); chatStreamingBody.textContent += '\\n✖ ' + m.text; }
                     else chatAddMessage('assistant', '✖ ' + m.text, 'note');
                     chatStreamingBody = null; break;

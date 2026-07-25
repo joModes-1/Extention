@@ -71,6 +71,8 @@ export interface ValidationStats {
     creditsUsed?: number;
     tokensUsed?: number;
     totalTokensUsed?: number;
+    totalInputTokens?: number;
+    totalOutputTokens?: number;
     validatorId?: string;
     validatorName?: string;
     executionTime?: number;

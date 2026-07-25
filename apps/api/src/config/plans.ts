@@ -27,14 +27,14 @@ export const PLAN_CONFIG: Record<UserPlan, PlanInfo> = {
     priceLabel: 'Free',
     description: 'Try the validator on your own code and see what it can do.',
     features: [
-      '50 credits included',
+      '500 credits included',
       'Standard AI models',
       'Disk caching',
       'Community support'
     ],
     limits: {
       validationsPerMonth: 100,
-      initialCredits: 100_000,
+      initialCredits: 1_000_000,
       rpm: 10,
       burst: 20,
       queuePriority: 10,
@@ -48,7 +48,7 @@ export const PLAN_CONFIG: Record<UserPlan, PlanInfo> = {
     priceLabel: '$8 / month',
     description: 'For developers who want full validator power on real projects.',
     features: [
-      '750 credits included',
+      '2,000 credits included',
       'High-end AI reasoning models',
       'Priority queue',
       'Higher rate limits',
@@ -56,7 +56,7 @@ export const PLAN_CONFIG: Record<UserPlan, PlanInfo> = {
     ],
     limits: {
       validationsPerMonth: 2_000,
-      initialCredits: 1_500_000,
+      initialCredits: 4_000_000,
       rpm: 60,
       burst: 120,
       queuePriority: 3,

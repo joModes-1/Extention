@@ -557,11 +557,14 @@ export class ValidationStreamManager {
       // the AI has been called and the tokens have been consumed at the provider,
       // regardless of whether the user clicked cancel a moment later.
       const tokensUsed = (result as any)?.stats?.totalTokensUsed ?? 0;
+      const smInTok = (result as any)?.stats?.totalInputTokens ?? 0;
+      const smOutTok = (result as any)?.stats?.totalOutputTokens ?? 0;
       if (!session.isByok && tokensUsed > 0 && session.userId) {
         // Await the deduction — fire-and-forget means a MongoDB outage gives free validations
         // even though AI tokens were already consumed at the provider (DI-P1-10).
         try {
-          await CreditService.deductActual(session.userId, tokensUsed);
+          if (smInTok + smOutTok > 0) await CreditService.deductActual(session.userId, smInTok, smOutTok);
+          else await CreditService.deductActual(session.userId, tokensUsed, 0);
         } catch (err: unknown) {
           logger.error('[StreamManager] Credit deduction failed:', err);
           // Non-fatal: log and continue — the AI work is already done.

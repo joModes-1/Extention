@@ -10,6 +10,10 @@ interface AdminStats {
   cacheHitRate: number;
   avgLatency: number;
   errorRate: number;
+  totalInputTokens: number;
+  totalOutputTokens: number;
+  totalTokens: number;
+  totalPriceUsd: number;
 }
 
 interface RecentValidation {
@@ -33,6 +37,10 @@ interface AdminUser {
   validationsThisMonth: number;
   createdAt: string;
   hasByok: boolean;
+  totalInputTokens: number;
+  totalOutputTokens: number;
+  totalTokens: number;
+  priceUsd: number;
 }
 
 function StatCard({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
@@ -195,6 +203,9 @@ export default function AdminPage() {
           <StatCard label="Cache Hit Rate" value={`${(stats.cacheHitRate * 100).toFixed(1)}%`} sub="last 24 hours" />
           <StatCard label="Avg Latency" value={`${stats.avgLatency}ms`} sub="last 100 validations" />
           <StatCard label="Error Rate" value={`${(stats.errorRate * 100).toFixed(1)}%`} sub="last 24 hours" />
+          <StatCard label="Total Input Tokens" value={(stats.totalInputTokens ?? 0).toLocaleString()} sub="all users, lifetime" />
+          <StatCard label="Total Output Tokens" value={(stats.totalOutputTokens ?? 0).toLocaleString()} sub="all users, lifetime" />
+          <StatCard label="Total Cost (OpenRouter)" value={`$${(stats.totalPriceUsd ?? 0).toFixed(4)}`} sub={`${(stats.totalTokens ?? 0).toLocaleString()} tokens total`} />
         </div>
       )}
 
@@ -263,6 +274,9 @@ export default function AdminPage() {
                 <th className="px-4 py-3">Plan</th>
                 <th className="px-4 py-3">Role</th>
                 <th className="px-4 py-3">Credits</th>
+                <th className="px-4 py-3">In Tokens</th>
+                <th className="px-4 py-3">Out Tokens</th>
+                <th className="px-4 py-3">Cost</th>
                 <th className="px-4 py-3">Val/Mo</th>
                 <th className="px-4 py-3">Key</th>
                 <th className="px-4 py-3">Actions</th>
@@ -292,6 +306,9 @@ export default function AdminPage() {
                   </td>
                   <td className="px-4 py-2 text-muted-foreground">{u.role}</td>
                   <td className="px-4 py-2 text-muted-foreground">{u.creditBalance.toLocaleString()}</td>
+                  <td className="px-4 py-2 text-muted-foreground">{(u.totalInputTokens ?? 0).toLocaleString()}</td>
+                  <td className="px-4 py-2 text-muted-foreground">{(u.totalOutputTokens ?? 0).toLocaleString()}</td>
+                  <td className="px-4 py-2 text-foreground">${(u.priceUsd ?? 0).toFixed(4)}</td>
                   <td className="px-4 py-2 text-muted-foreground">{u.validationsThisMonth}</td>
                   <td className="px-4 py-2">
                     {u.hasByok ? (

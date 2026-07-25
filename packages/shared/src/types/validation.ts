@@ -106,6 +106,10 @@ export interface ValidationStats {
   creditsUsed?: number;       // tokens / 2000, floor-display in UI
   tokensUsed?: number;
   totalTokensUsed?: number;
+  // Real provider input/output token split (summed across AI validators),
+  // used for per-user tracking and OpenRouter cost calculation.
+  totalInputTokens?: number;
+  totalOutputTokens?: number;
   // Additional fields used by runner
   validatorId?: string;
   validatorName?: string;

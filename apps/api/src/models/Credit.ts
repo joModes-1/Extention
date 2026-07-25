@@ -8,6 +8,10 @@ export interface ICredit extends Document {
   creditBalance: number;
   planType: PlanType;
   totalUsed: number;
+  // Lifetime real input/output token counts (from provider usage), for admin
+  // per-user tracking and OpenRouter cost calculation.
+  totalInputTokens: number;
+  totalOutputTokens: number;
   validationsThisMonth: number;
   monthAnchor: Date;
   createdAt: Date;
@@ -21,6 +25,8 @@ const CreditSchema: Schema = new Schema({
   creditBalance: { type: Number, required: true, default: 100000 },
   planType: { type: String, enum: PLAN_VALUES, default: UserPlan.FREE },
   totalUsed: { type: Number, default: 0 },
+  totalInputTokens: { type: Number, default: 0 },
+  totalOutputTokens: { type: Number, default: 0 },
   validationsThisMonth: { type: Number, default: 0 },
   monthAnchor: { type: Date, default: () => new Date() }
 }, {

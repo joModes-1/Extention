@@ -1423,7 +1423,9 @@ export async function orchestrateValidation(
       validatorsRun: instancesToRun.map(v => v.manifest?.name || 'unknown'),
       aiCalls: validatorResults.filter(r => r.metadata?.tokensUsed).length,
       creditsUsed: calculateCreditsUsed(validatorResults),
-      totalTokensUsed: calculateTokensUsed(validatorResults)
+      totalTokensUsed: calculateTokensUsed(validatorResults),
+      totalInputTokens: calculateSplitTokens(validatorResults).input,
+      totalOutputTokens: calculateSplitTokens(validatorResults).output
     };
 
     const result: ValidationResult = {
@@ -1566,6 +1568,20 @@ function calculateTokensUsed(results: any[]): number {
     tokens += Number.isFinite(asNumber) ? asNumber : 0;
   }
   return tokens;
+}
+
+/** Sum the REAL provider input/output token counts each AI validator reported
+ *  (metadata.inputTokens / metadata.outputTokens). Used for per-user tracking
+ *  and OpenRouter cost calculation. */
+function calculateSplitTokens(results: any[]): { input: number; output: number } {
+  let input = 0, output = 0;
+  for (const result of results) {
+    const i = Number(result.metadata?.inputTokens);
+    const o = Number(result.metadata?.outputTokens);
+    if (Number.isFinite(i)) input += i;
+    if (Number.isFinite(o)) output += o;
+  }
+  return { input, output };
 }
 
 async function logValidation(

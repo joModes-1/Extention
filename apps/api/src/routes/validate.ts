@@ -405,11 +405,15 @@ router.post('/stream', authenticate, validateRateLimit, validateBurstLimit, abus
       // result may be undefined if orchestration itself threw, so guard.
       // Skip on cache hits: no AI call was made, so charging again double-bills.
       const streamTokensUsed = (result as any)?.stats?.totalTokensUsed ?? 0;
+      const streamInTok = (result as any)?.stats?.totalInputTokens ?? 0;
+      const streamOutTok = (result as any)?.stats?.totalOutputTokens ?? 0;
       const streamFromCache = !!(result as any)?.stats?.cacheHit;
       if (!(req as any).isByok && !streamFromCache && streamTokensUsed > 0 && (req as any).estimatedCost?.userId) {
-        CreditService.deductActual((req as any).estimatedCost.userId, streamTokensUsed).catch((err: unknown) =>
-          logger.error('[Stream] Credit deduction failed:', err)
-        );
+        const uid = (req as any).estimatedCost.userId;
+        const p = (streamInTok + streamOutTok > 0)
+          ? CreditService.deductActual(uid, streamInTok, streamOutTok)
+          : CreditService.deductActual(uid, streamTokensUsed, 0);
+        p.catch((err: unknown) => logger.error('[Stream] Credit deduction failed:', err));
       }
     }
 
@@ -665,11 +669,15 @@ router.post('/scoped-sync', authenticate, validateRateLimit, validateBurstLimit,
           mode: 'sync', preferences
         });
         const tokensUsed = result.stats?.totalTokensUsed ?? 0;
+        const inTok = result.stats?.totalInputTokens ?? 0;
+        const outTok = result.stats?.totalOutputTokens ?? 0;
         const fromCache = !!result.stats?.cacheHit;
         if (!req.isByok && !fromCache && tokensUsed > 0 && req.estimatedCost?.userId) {
-          CreditService.deductActual(req.estimatedCost.userId, tokensUsed).catch((err: unknown) =>
-            logger.error('[ScopedSync] Credit deduction failed:', err)
-          );
+          const uid = req.estimatedCost.userId;
+          const p = (inTok + outTok > 0)
+            ? CreditService.deductActual(uid, inTok, outTok)
+            : CreditService.deductActual(uid, tokensUsed, 0);
+          p.catch((err: unknown) => logger.error('[ScopedSync] Credit deduction failed:', err));
         }
         resultMap.set(absFile, { fileName: relFile, result });
       }
@@ -852,12 +860,18 @@ router.post('/batch', authenticate, validateRateLimit, validateBurstLimit, abuse
 // fail an otherwise-successful validation request — billing is best-effort.
 function deductCreditsForResult(req: AuthRequest, result: any, source: string): void {
   const tokensUsed = result?.stats?.totalTokensUsed ?? 0;
+  const inTok = result?.stats?.totalInputTokens ?? 0;
+  const outTok = result?.stats?.totalOutputTokens ?? 0;
   // Skip deduction on cache hits — orchestrateValidation preserves the original
   // run's totalTokensUsed but flags stats.cacheHit; no AI call happened on this
   // request, so charging again double-bills for a single real validation.
   const fromCache = !!result?.stats?.cacheHit;
   if (!req.isByok && !fromCache && tokensUsed > 0 && req.estimatedCost?.userId) {
-    CreditService.deductActual(req.estimatedCost.userId, tokensUsed).catch((err: unknown) =>
+    const uid = req.estimatedCost.userId;
+    const _p = (inTok + outTok > 0)
+      ? CreditService.deductActual(uid, inTok, outTok)
+      : CreditService.deductActual(uid, tokensUsed, 0);
+    _p.catch((err: unknown) =>
       logger.error(`[${source}] Credit deduction failed:`, err)
     );
   }

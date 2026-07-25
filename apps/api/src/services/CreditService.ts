@@ -28,9 +28,60 @@ export interface UsageLog {
 export class CreditService {
   static readonly TOKENS_PER_CREDIT = 2000;
 
+  /**
+   * OpenRouter pricing — USD per 1,000,000 tokens (input, output), from
+   * openrouter.ai/models. Costs are computed from REAL provider token counts,
+   * not a flat rate. Keyed by model id; falls back to the platform default
+   * (claude-3.5-sonnet) for unknown models.
+   */
+  static readonly OPENROUTER_PRICING: Record<string, { input: number; output: number }> = {
+    'anthropic/claude-3.5-sonnet': { input: 3, output: 15 },
+    'anthropic/claude-3-5-sonnet': { input: 3, output: 15 },
+    'claude-3-5-sonnet-latest': { input: 3, output: 15 },
+    'anthropic/claude-3-opus': { input: 15, output: 75 },
+    'anthropic/claude-3-haiku': { input: 0.25, output: 1.25 },
+    'openai/gpt-4o': { input: 2.5, output: 10 },
+    'openai/gpt-4o-mini': { input: 0.15, output: 0.6 },
+    'openai/gpt-4-turbo': { input: 10, output: 30 },
+    'default': { input: 3, output: 15 },
+  };
+
+  /** USD cost for a request, from real input/output token counts at OpenRouter rates. */
+  static priceUsd(inputTokens: number, outputTokens: number, model?: string): number {
+    const key = (model || 'default').toLowerCase();
+    const rate = CreditService.OPENROUTER_PRICING[key] || CreditService.OPENROUTER_PRICING['default'];
+    const inCost = (Math.max(0, inputTokens) / 1_000_000) * rate.input;
+    const outCost = (Math.max(0, outputTokens) / 1_000_000) * rate.output;
+    return inCost + outCost;
+  }
+
   /** Convert raw token count to display credits (floor so balance never goes up). */
   static tokensToCredits(tokens: number): number {
     return Math.floor(tokens / CreditService.TOKENS_PER_CREDIT);
+  }
+
+  /**
+   * Aggregate lifetime token usage + OpenRouter cost across ALL users, for the
+   * admin dashboard grand totals.
+   */
+  static async getGlobalTokenTotals(): Promise<{ totalInputTokens: number; totalOutputTokens: number; totalTokens: number; totalPriceUsd: number }> {
+    const [agg] = await Credit.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalInputTokens: { $sum: { $ifNull: ['$totalInputTokens', 0] } },
+          totalOutputTokens: { $sum: { $ifNull: ['$totalOutputTokens', 0] } },
+        },
+      },
+    ]);
+    const totalInputTokens = agg?.totalInputTokens ?? 0;
+    const totalOutputTokens = agg?.totalOutputTokens ?? 0;
+    return {
+      totalInputTokens,
+      totalOutputTokens,
+      totalTokens: totalInputTokens + totalOutputTokens,
+      totalPriceUsd: CreditService.priceUsd(totalInputTokens, totalOutputTokens),
+    };
   }
 
   private static async getUserPlan(userId: string): Promise<PlanType> {
@@ -250,10 +301,12 @@ export class CreditService {
     // Atomic operation: check balance >= cost AND deduct in one operation
     let credit = await Credit.findOneAndUpdate(
       { userId, creditBalance: { $gte: cost } },
-      { 
-        $inc: { 
+      {
+        $inc: {
           creditBalance: -cost,
-          totalUsed: cost
+          totalUsed: cost,
+          totalInputTokens: inputTokens,
+          totalOutputTokens: outputTokens
         }
       },
       { new: true }
@@ -299,7 +352,9 @@ export class CreditService {
             userId,
             creditBalance: initBalance - cost,
             planType: userPlan,
-            totalUsed: cost
+            totalUsed: cost,
+            totalInputTokens: inputTokens,
+            totalOutputTokens: outputTokens
           });
           
           return {
@@ -362,15 +417,18 @@ export class CreditService {
    * Stores raw tokens — display layer divides by TOKENS_PER_CREDIT (2000).
    * Floor display creates a natural "bank": use 2.7 credits → shows −3, the 0.3 carried forward.
    */
-  static async deductActual(userId: string, tokensUsed: number): Promise<void> {
-    if (!tokensUsed || tokensUsed <= 0) return;
+  static async deductActual(userId: string, inputTokens: number, outputTokens: number = 0): Promise<void> {
+    const inTok = Math.max(0, Math.floor(Number(inputTokens) || 0));
+    const outTok = Math.max(0, Math.floor(Number(outputTokens) || 0));
+    const total = inTok + outTok;
+    if (total <= 0) return;
 
+    // Track the real input/output split alongside the total, for admin per-user
+    // reporting and OpenRouter cost calculation.
     // Floor guard: only deduct if balance won't go negative (DI-P0-02).
-    // If the user has less remaining than tokensUsed (e.g. concurrent validations
-    // drained the balance), zero out rather than going negative.
     const result = await Credit.findOneAndUpdate(
-      { userId, creditBalance: { $gte: tokensUsed } },
-      { $inc: { creditBalance: -tokensUsed, totalUsed: tokensUsed } },
+      { userId, creditBalance: { $gte: total } },
+      { $inc: { creditBalance: -total, totalUsed: total, totalInputTokens: inTok, totalOutputTokens: outTok } },
       { new: true }
     );
 
@@ -378,7 +436,7 @@ export class CreditService {
       // Balance was insufficient — zero it out and still record the usage.
       await Credit.findOneAndUpdate(
         { userId },
-        { $set: { creditBalance: 0 }, $inc: { totalUsed: tokensUsed } }
+        { $set: { creditBalance: 0 }, $inc: { totalUsed: total, totalInputTokens: inTok, totalOutputTokens: outTok } }
       );
     }
   }

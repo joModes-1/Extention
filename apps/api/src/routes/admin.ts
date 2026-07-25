@@ -32,6 +32,9 @@ router.get('/stats', async (_req, res) => {
     const cacheHits = recentValidations.filter(v => v.cacheHit).length;
     const failedValidations = recentValidations.filter(v => v.status === 'failed').length;
 
+    // Grand totals across ALL users: real input/output tokens + OpenRouter cost.
+    const tokenTotals = await CreditService.getGlobalTokenTotals();
+
     res.json({
       success: true,
       data: {
@@ -42,7 +45,11 @@ router.get('/stats', async (_req, res) => {
         avgLatency: recentLatencies.length > 0
           ? Math.round(recentLatencies.reduce((s, v) => s + (v.latencyMs || 0), 0) / recentLatencies.length)
           : 0,
-        errorRate: recentValidations.length > 0 ? failedValidations / recentValidations.length : 0
+        errorRate: recentValidations.length > 0 ? failedValidations / recentValidations.length : 0,
+        totalInputTokens: tokenTotals.totalInputTokens,
+        totalOutputTokens: tokenTotals.totalOutputTokens,
+        totalTokens: tokenTotals.totalTokens,
+        totalPriceUsd: tokenTotals.totalPriceUsd
       }
     });
   } catch (error) {
@@ -145,8 +152,9 @@ router.get('/users', async (req, res) => {
 
     const userIds = users.map(u => u.id);
 
-    // Attach credit balances
-    const credits = await Credit.find({ userId: { $in: userIds } }).select('userId creditBalance validationsThisMonth');
+    // Attach credit balances + lifetime token usage
+    const credits = await Credit.find({ userId: { $in: userIds } })
+      .select('userId creditBalance validationsThisMonth totalUsed totalInputTokens totalOutputTokens');
     const creditMap = new Map(credits.map(c => [String(c.userId), c]));
 
     // Attach BYOK flag (has at least one model provider)
@@ -155,12 +163,22 @@ router.get('/users', async (req, res) => {
 
     res.json({
       success: true,
-      data: users.map(u => ({
-        ...u.toJSON(),
-        creditBalance: CreditService.tokensToCredits(creditMap.get(u.id)?.creditBalance ?? 0),
-        validationsThisMonth: creditMap.get(u.id)?.validationsThisMonth ?? 0,
-        hasByok: byokSet.has(u.id)
-      })),
+      data: users.map(u => {
+        const c = creditMap.get(u.id);
+        const inTok = c?.totalInputTokens ?? 0;
+        const outTok = c?.totalOutputTokens ?? 0;
+        return {
+          ...u.toJSON(),
+          creditBalance: CreditService.tokensToCredits(c?.creditBalance ?? 0),
+          validationsThisMonth: c?.validationsThisMonth ?? 0,
+          hasByok: byokSet.has(u.id),
+          // Real lifetime token usage + OpenRouter cost for this user.
+          totalInputTokens: inTok,
+          totalOutputTokens: outTok,
+          totalTokens: inTok + outTok,
+          priceUsd: CreditService.priceUsd(inTok, outTok),
+        };
+      }),
       pagination: { offset, limit, total }
     });
   } catch (error) {

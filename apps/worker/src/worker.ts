@@ -112,11 +112,17 @@ agenda.define('ai-validation', { lockLifetime: 1000 * 60 * 2 }, async (job: any)
     // AI call was made on this run, so deducting again would double-charge the
     // user for a single real validation. Skip deduction entirely on cache hits.
     const fromCache = !!(result as any)?.stats?.cacheHit;
-    const tokensUsed = (result as any)?.stats?.totalTokensUsed ?? 0;
+    const stats = (result as any)?.stats ?? {};
+    const tokensUsed = stats.totalTokensUsed ?? 0;
+    // Real provider input/output split (falls back to charging the combined
+    // total as input if a validator didn't report the split).
+    const inTok = stats.totalInputTokens ?? 0;
+    const outTok = stats.totalOutputTokens ?? 0;
     if (!isByok && !fromCache && tokensUsed > 0 && userId && userId !== 'anonymous') {
       try {
-        await CreditService.deductActual(userId, tokensUsed);
-        logger.info(`[Worker] Deducted ${tokensUsed} tokens for user ${userId}`);
+        if (inTok + outTok > 0) await CreditService.deductActual(userId, inTok, outTok);
+        else await CreditService.deductActual(userId, tokensUsed, 0);
+        logger.info(`[Worker] Deducted ${tokensUsed} tokens (in=${inTok}, out=${outTok}) for user ${userId}`);
       } catch (creditErr) {
         logger.error(`[Worker] Credit deduction failed for ${userId}:`, creditErr);
       }

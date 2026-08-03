@@ -7,6 +7,7 @@ import healthRoutes from './health';
 import adminRoutes from './admin';
 import modelProvidersRoutes from './modelProviders';
 import planRoutes from './plan';
+import validationWalletRoutes from './validationWallet';
 import agentRoutes from './agent';
 import { config } from '../config';
 import { createGitHubPRReviewer } from '../integrations/github-pr-review';
@@ -52,6 +53,8 @@ export function setupRoutes(app: Express): void {
 
   // Plan routes
   app.use(`${apiPrefix}/plan`, planRoutes);
+
+  app.use(`${apiPrefix}/validation-wallet`, validationWalletRoutes);
 
   // Agent routes (CLI chatbot request routing)
   app.use(`${apiPrefix}/agent`, agentRoutes);

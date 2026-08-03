@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { spawn } from 'child_process';
+import { spawn, execFile } from 'child_process';
 import { ValidationClient } from '../client/ValidationClient';
 import { ValidationResult } from '../types/shared';
 import {
@@ -34,6 +34,16 @@ const CHAT_MASTER_PROMPT =
     'When asked who you are or what you can do, reply in one or two natural sentences, not a formatted spec sheet. Never pad a reply with symbols or emphasis it does not need.';
 const CHAT_MAX_TURNS = 16;
 const CHAT_MAX_INLINE_PROMPT = 7000;
+// Deep full-validation runs many single-agent Cline processes in parallel — one per
+// service/app/package. This caps how many run at once. Cost scales with concurrency
+// but total spend is the same (we trade money for wall-clock, not for extra work);
+// the only real ceiling is the AI provider's rate limit. Raise if you have headroom.
+const SCAN_CONCURRENCY = 4;
+// Max MAP passes for one oversized unit before we accept it as incomplete. A unit
+// finishes by writing UNIT-COMPLETE.md; big units (e.g. a 600-file frontend) checkpoint
+// via REMAINING.md and resume next pass, so this bounds "loop until done" so a broken
+// unit can't loop forever. ~15 passes × ~60 files/pass covers ~900 files per unit.
+const MAX_UNIT_PASSES = 15;
 
 /**
  * Strip ANSI/VT control sequences from terminal output.
@@ -118,6 +128,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     private chatTranscript: ChatTurn[] = [];
     private chatChild?: ReturnType<typeof spawn>;
     private chatBusy = false;
+    // Deep full-validation pool: every in-flight per-unit Cline process, so a Stop can
+    // kill the whole fleet, plus a cancel flag the pool loop checks between units.
+    private scanChildren = new Set<ReturnType<typeof spawn>>();
+    private scanCancelled = false;
     private chatCreditBalance: number | null = null;
     // Last known auth gate result, shared with the chat tab so the chat uses the
     // SAME gate as the panel (not a second, separate one). Populated by
@@ -816,6 +830,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             try { this.chatChild.kill(); } catch { /* ignore */ }
             this.chatChild = undefined;
         }
+        // Also stop any running deep-validation fleet.
+        this.scanCancelled = true;
+        for (const c of this.scanChildren) { try { c.kill(); } catch { /* ignore */ } }
+        this.scanChildren.clear();
         this.chatBusy = false;
     }
 
@@ -885,7 +903,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 case 'fix':
                     await this.chatRunFix(arg); return;
                 case 'validate-full': case 'fullvalidate': case 'scan':
-                    await this.chatRunFullValidation(); return;
+                    await this.chatRunFullValidation({ fresh: /\b(fresh|full|rescan|scratch|zero)\b/i.test(arg) }); return;
+                case 'rescan': case 'revalidate':
+                    await this.chatRunFullValidation({ fresh: true }); return;
+                case 'topup': case 'pay': case 'addcredit':
+                    await this.promptAndTopUp(); return;
                 case 'review-file': case 'reviewfile':
                     await this.chatReviewActiveFile(); return;
                 case 'review-full-project': case 'review-project': case 'reviewproject':
@@ -1177,54 +1199,507 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
      * Full system validation — replica of the CLI's /validate-full: feed Cline the
      * master scan prompt + templates and let it produce the docs pack.
      */
-    private async chatRunFullValidation(): Promise<void> {
+    /**
+     * Deep full-validation as MAP/REDUCE, not one shot.
+     *
+     * The old flow handed the ENTIRE repo to ONE Cline task in ONE context window —
+     * on a multi-service app that forces a shallow "surface scan" because nothing fits.
+     * Now we behave like a validator, not an agent that decides how deep to go:
+     *   1. enumerate the repo into units (one service/app/package each)
+     *   2. run a POOL of per-unit deep scans — each its own Cline process, fresh context,
+     *      driven by the MAP prompt (04-map-prompt-per-service.md) that forbids skimming
+     *   3. re-run any unit that came back without a UNIT-COMPLETE marker (thin/checkpointed)
+     *   4. run ONE REDUCE pass (05-reduce-prompt-synthesis.md) to build the cross-service
+     *      docs, master bug register, and a depth-aware manifest
+     * Depth is now structural (the loop guarantees it), not left to the model's judgment.
+     */
+    private async chatRunFullValidation(opts?: { fresh?: boolean }): Promise<void> {
         const root = this.chatWorkspaceRoot();
         const docsSystem = this.findChatDocsSystem(root);
         if (!docsSystem) {
             this.postChat({ command: 'chatNote', text: '✖ docs-system framework not found (system-validation/docs-system). Cannot run full validation.' });
             return;
         }
-        const masterFile = path.join(docsSystem, 'reverse-scan', '01-master-scan-prompt.md');
-        let scanPrompt = '';
-        try {
-            const raw = fs.readFileSync(masterFile, 'utf-8');
-            const b = raw.search(/^===\s*BEGIN PROMPT\s*===\s*$/m);
-            const e = raw.search(/^===\s*END PROMPT\s*===\s*$/m);
-            scanPrompt = (b !== -1 && e !== -1 && e > b) ? raw.slice(raw.indexOf('\n', b) + 1, e).trim() : raw.trim();
-        } catch {
-            this.postChat({ command: 'chatNote', text: '✖ Could not read the master scan prompt.' });
+
+        const reverseDir = path.join(docsSystem, 'reverse-scan');
+        const mapBody = this.loadPromptBody(path.join(reverseDir, '04-map-prompt-per-service.md'));
+        const reduceBody = this.loadPromptBody(path.join(reverseDir, '05-reduce-prompt-synthesis.md'));
+        if (!mapBody || !reduceBody) {
+            this.postChat({ command: 'chatNote', text: '✖ MAP/REDUCE prompts not found (reverse-scan/04-*, 05-*). Cannot run deep validation.' });
             return;
         }
-        const docsPath = docsSystem.replace(/\\/g, '/');
-        const wrapper = [
-            `You are running a FULL SYSTEM VALIDATION of the project at the current working directory (${root}).`,
-            '',
-            'PATH FACTS (use these exact locations):',
-            `- The docs-system framework (master prompt + templates) is at: ${docsPath}/`,
-            `- When the prompt says "docs-system/templates/...", read from "${docsPath}/templates/...".`,
-            `- Write ALL output under: scan-results/full-validation/ (inside the workspace).`,
-            '- Read the template files FIRST, then scan every source file.',
-            '',
-            'Follow the master scan prompt below exactly, all phases, then generate the docs pack.',
-            '',
-            '======================= MASTER SCAN PROMPT =======================',
-            '',
-            scanPrompt,
-        ].join('\n');
 
-        this.postChat({ command: 'chatNote', text: '⟶ Full system validation — Villa Code will read templates, scan files, and write the docs pack. This is a long run.' });
-        await this.streamChatCline(wrapper, 'act');
+        const scanRoot = path.join(root, 'scan-results', 'full-validation');
+        try { fs.mkdirSync(scanRoot, { recursive: true }); } catch { /* ignore */ }
+        const units = this.enumerateScanUnits(root);
+        if (units.length === 0) {
+            this.postChat({ command: 'chatNote', text: '✖ No scan units found in this workspace.' });
+            return;
+        }
+
+        // ── Billing gate: deep validation draws down the dollar validation wallet.
+        // If the balance is empty, offer the pay form ($2–$8) and wait for payment.
+        const bal = await this.getValidationBalance();
+        if (bal && !bal.hasBalance) {
+            this.postChat({ command: 'chatNote', text: `💳 Validate Full runs on validation credit. Your balance is $${bal.displayBalanceUsd.toFixed(2)}. Add credit to start.` });
+            const funded = await this.promptAndTopUp();
+            if (!funded) {
+                this.postChat({ command: 'chatNote', text: 'No validation credit — scan cancelled. Add credit anytime with /topup, then run /validate-full.' });
+                return;
+            }
+        } else if (bal) {
+            this.postChat({ command: 'chatNote', text: `💳 Validation balance: $${bal.displayBalanceUsd.toFixed(2)}.` });
+        }
+
+        this.scanCancelled = false;
+        this.chatBusy = true;
+        this.postChat({ command: 'chatStreamStart' });
+
+        // ── Incremental mode: after the first full scan we record the validated commit
+        // as a baseline. On later runs we diff baseline..HEAD (+ working-tree changes)
+        // and re-scan ONLY the units whose files changed, merging into the existing
+        // ledgers instead of starting from zero. `fresh` forces a full re-scan.
+        const head = await this.gitHead(root);
+        const prevState = this.readScanState(scanRoot);
+        const incrementalByUnit = new Map<string, { changed: string[]; deleted: string[] }>();
+        let unitsToRun = units;
+        let incremental = false;
+
+        if (!opts?.fresh && prevState.commit && head) {
+            const diff = await this.gitChangedFiles(root, prevState.commit);
+            if (diff) {
+                incremental = true;
+                const affected = new Set<string>();
+                for (const u of units) {
+                    const rel = path.relative(root, u.path).replace(/\\/g, '/');
+                    const inUnit = (f: string) => f === rel || f.startsWith(rel + '/');
+                    const strip = (f: string) => f.slice(rel.length).replace(/^\/+/, '');
+                    const changed = diff.changed.filter(inUnit).map(strip);
+                    const deleted = diff.deleted.filter(inUnit).map(strip);
+                    if (changed.length || deleted.length) {
+                        incrementalByUnit.set(u.name, { changed, deleted });
+                        affected.add(u.name);
+                    }
+                }
+                unitsToRun = units.filter((u) => affected.has(u.name));
+                const shortPrev = prevState.commit.slice(0, 7);
+                const shortHead = head.slice(0, 7);
+                if (unitsToRun.length === 0) {
+                    this.postChat({ command: 'chatNote', text: `✓ No source changes since last validation (${shortPrev} → ${shortHead}). Nothing to re-scan.` });
+                    this.writeScanState(scanRoot, { commit: head, timestamp: new Date().toISOString() });
+                    this.postChat({ command: 'chatStreamEnd' });
+                    this.chatBusy = false;
+                    return;
+                }
+                this.postChat({ command: 'chatNote', text: `⟲ Incremental validation (${shortPrev} → ${shortHead}) — ${diff.changed.length + diff.deleted.length} changed file(s) in ${unitsToRun.length} unit(s). Adding to your last scan, not starting over.` });
+            }
+        }
+        if (!incremental) {
+            const why = opts?.fresh ? 'fresh full re-scan' : (prevState.commit ? 'full re-scan' : (head ? 'first full validation — baseline' : 'full validation (not a git repo)'));
+            this.postChat({ command: 'chatNote', text: `⟶ Deep validation — ${why}: ${units.length} unit(s), up to ${SCAN_CONCURRENCY} at a time. Thorough, not fast; this runs long.` });
+        }
+
+        // ── MAP: per-unit deep scan, pooled. Each unit LOOPS until it writes
+        // UNIT-COMPLETE.md, resuming surgically from its own REMAINING.md between
+        // passes — so a 600-file unit reaches 100% instead of stopping at one
+        // checkpoint. Small units finish in a single pass. A stall guard bails if
+        // resume stops advancing, and MAX_UNIT_PASSES bounds the loop.
+        const runUnitToCompletion = async (u: { name: string; path: string }) => {
+            const outDir = path.join(scanRoot, 'services', u.name);
+            try { fs.mkdirSync(path.join(outDir, 'file-ledger'), { recursive: true }); } catch { /* ignore */ }
+            const completePath = path.join(outDir, 'UNIT-COMPLETE.md');
+            const remainingPath = path.join(outDir, 'REMAINING.md');
+            let lastRemaining = '';
+            let stall = 0;
+            // Incremental note: only the changed/deleted files for this unit, so the
+            // agent UPDATES those ledger entries instead of re-scanning the whole unit.
+            const inc = incrementalByUnit.get(u.name);
+            const incNote = inc
+                ? `\n\n===== INCREMENTAL MODE =====\n` +
+                  `This unit was already fully documented in a previous validation. Only the files ` +
+                  `below changed since then (git). UPDATE ONLY these in the existing ledger — add new ` +
+                  `entries, revise changed ones, remove entries for deleted files — and do NOT re-scan ` +
+                  `or rewrite unchanged files. Then rewrite UNIT-COMPLETE.md.\n\n` +
+                  `CHANGED (${inc.changed.length}):\n${inc.changed.map((f) => `- ${f}`).join('\n') || '- (none)'}\n\n` +
+                  `DELETED (${inc.deleted.length}):\n${inc.deleted.map((f) => `- ${f}`).join('\n') || '- (none)'}\n`
+                : '';
+
+            for (let pass = 1; pass <= MAX_UNIT_PASSES && !this.scanCancelled; pass++) {
+                // Surgical resume: after pass 1, feed the prior checkpoint back so the
+                // agent CONTINUES with the files still remaining instead of redoing the
+                // ones already in the ledger.
+                let resumeNote = '';
+                if (pass > 1) {
+                    let rem = '';
+                    try { rem = fs.readFileSync(remainingPath, 'utf-8'); } catch { /* ignore */ }
+                    resumeNote =
+                        `\n\n===== RESUME MODE (pass ${pass}) =====\n` +
+                        `A previous pass already documented some files and left the checkpoint below. ` +
+                        `Do NOT re-scan files already captured in the ledger — continue ONLY with the files ` +
+                        `still listed as remaining, then update REMAINING.md, or write UNIT-COMPLETE.md when ` +
+                        `nothing remains.\n\n----- PREVIOUS CHECKPOINT -----\n${rem}\n`;
+                }
+                const prompt = mapBody
+                    .replace(/\{\{UNIT_NAME\}\}/g, u.name)
+                    .replace(/\{\{UNIT_PATH\}\}/g, u.path.replace(/\\/g, '/'))
+                    .replace(/\{\{OUTPUT_DIR\}\}/g, outDir.replace(/\\/g, '/')) + incNote + resumeNote;
+                this.postChat({ command: 'chatNote', text: `  ▸ ${u.name}${pass > 1 ? ` (pass ${pass})` : ''}…` });
+                await this.runClineHeadless(prompt, root);
+
+                if (fs.existsSync(completePath)) {
+                    this.postChat({ command: 'chatNote', text: `  ✓ ${u.name} complete${pass > 1 ? ` (${pass} passes)` : ''}` });
+                    return { u, done: true };
+                }
+                // No completion marker — we need a checkpoint to resume from.
+                let rem = '';
+                try { rem = fs.readFileSync(remainingPath, 'utf-8'); } catch { /* ignore */ }
+                if (!rem) {
+                    this.postChat({ command: 'chatNote', text: `  ⚠ ${u.name} — no progress marker; stopping unit` });
+                    return { u, done: false };
+                }
+                // Stall guard: if the checkpoint didn't change, resume isn't advancing.
+                if (rem === lastRemaining) {
+                    if (++stall >= 2) {
+                        this.postChat({ command: 'chatNote', text: `  ⚠ ${u.name} — not advancing; stopping unit` });
+                        return { u, done: false };
+                    }
+                } else {
+                    stall = 0;
+                    lastRemaining = rem;
+                }
+                this.postChat({ command: 'chatNote', text: `  … ${u.name} checkpointed, resuming` });
+            }
+            this.postChat({ command: 'chatNote', text: `  ⚠ ${u.name} — hit max passes (${MAX_UNIT_PASSES}), still incomplete` });
+            return { u, done: false };
+        };
+
+        await this.runScanPool(unitsToRun, SCAN_CONCURRENCY, runUnitToCompletion);
+
+        if (this.scanCancelled) {
+            this.postChat({ command: 'chatNote', text: '■ Deep validation stopped.' });
+            this.postChat({ command: 'chatStreamEnd', aborted: true });
+            this.chatBusy = false;
+            return;
+        }
+
+        // ── REDUCE: one synthesis pass over the per-unit evidence ──
+        const reducePrompt = reduceBody
+            .replace(/\{\{SCAN_ROOT\}\}/g, scanRoot.replace(/\\/g, '/'))
+            .replace(/\{\{UNIT_LIST\}\}/g, units.map((u) => u.name).join(', '))
+            .replace(/\{\{TEMPLATES\}\}/g, path.join(docsSystem, 'templates').replace(/\\/g, '/'));
+        this.postChat({ command: 'chatNote', text: '⟶ Synthesizing cross-service docs, master bug register, and manifest…' });
+        await this.runClineHeadless(reducePrompt, root);
+
+        // Advance the baseline to the commit we just validated, so the NEXT run is
+        // incremental (diff from here) instead of starting over.
+        if (head) this.writeScanState(scanRoot, { commit: head, timestamp: new Date().toISOString() });
+        this.postChat({ command: 'chatNote', text: `✓ Deep validation complete → ${path.relative(root, scanRoot).replace(/\\/g, '/')}${head ? ` · baseline @ ${head.slice(0, 7)}` : ''}` });
+        this.postChat({ command: 'chatStreamEnd' });
+        this.chatBusy = false;
+        this.refreshCreditBalance().catch(() => {});
+    }
+
+    /** Slice the body of a prompt file between its BEGIN/END PROMPT markers. */
+    private loadPromptBody(file: string): string | null {
+        try {
+            const raw = fs.readFileSync(file, 'utf-8');
+            const b = raw.search(/BEGIN PROMPT/);
+            const e = raw.search(/END PROMPT/);
+            if (b === -1 || e === -1 || e <= b) return raw.trim();
+            return raw.slice(raw.indexOf('\n', b) + 1, e).replace(/=+\s*$/, '').trim();
+        } catch {
+            return null;
+        }
+    }
+
+    /** Run a git command in `cwd`, returning stdout (or null on any failure). */
+    private runGit(args: string[], cwd: string): Promise<string | null> {
+        return new Promise((resolve) => {
+            try {
+                execFile('git', args, { cwd, windowsHide: true, maxBuffer: 32 * 1024 * 1024 }, (err, stdout) => {
+                    resolve(err ? null : String(stdout));
+                });
+            } catch { resolve(null); }
+        });
+    }
+
+    /** Current HEAD commit SHA, or null if not a git repo. */
+    private async gitHead(root: string): Promise<string | null> {
+        const out = await this.runGit(['rev-parse', 'HEAD'], root);
+        return out ? out.trim() : null;
+    }
+
+    /**
+     * Files changed since `baseline`: committed diff (baseline..HEAD) PLUS uncommitted
+     * working-tree changes, so a validation also covers work not yet committed. Returns
+     * repo-relative forward-slashed paths split into changed vs deleted, or null if git
+     * failed (caller then treats the run as non-incremental).
+     */
+    private async gitChangedFiles(root: string, baseline: string): Promise<{ changed: string[]; deleted: string[] } | null> {
+        const diff = await this.runGit(['diff', '--name-status', baseline, 'HEAD'], root);
+        const status = await this.runGit(['status', '--porcelain'], root);
+        if (diff === null && status === null) return null;
+        const changed = new Set<string>();
+        const deleted = new Set<string>();
+        for (const line of (diff || '').split(/\r?\n/)) {
+            const m = line.match(/^([A-Z])\d*\t(.+)$/);
+            if (!m) continue;
+            const file = m[2].trim();
+            if (m[1] === 'D') deleted.add(file); else changed.add(file);
+        }
+        for (const line of (status || '').split(/\r?\n/)) {
+            if (!line.trim()) continue;
+            const code = line.slice(0, 2);
+            const file = line.slice(3).trim().replace(/^"|"$/g, '');
+            if (!file) continue;
+            if (code.includes('D')) deleted.add(file); else changed.add(file);
+        }
+        // A file both edited and (elsewhere) deleted counts as changed.
+        for (const f of changed) deleted.delete(f);
+        return { changed: [...changed], deleted: [...deleted] };
+    }
+
+    /** Read the persisted validation baseline (last validated commit). */
+    private readScanState(scanRoot: string): { commit?: string; timestamp?: string } {
+        try { return JSON.parse(fs.readFileSync(path.join(scanRoot, '.validation-state.json'), 'utf-8')); } catch { return {}; }
+    }
+
+    /** Persist the validated commit as the new baseline for the next incremental run. */
+    private writeScanState(scanRoot: string, state: { commit?: string; timestamp?: string }): void {
+        try { fs.writeFileSync(path.join(scanRoot, '.validation-state.json'), JSON.stringify(state, null, 2), 'utf-8'); } catch { /* ignore */ }
+    }
+
+    // ── Validation wallet (deep-scan billing, dollar-denominated) ──
+
+    /** Authenticated fetch against /api/v1/validation-wallet. Returns parsed JSON or null. */
+    private async walletFetch(pathSuffix: string, init?: { method?: string; body?: string }): Promise<any | null> {
+        if (!this.authManager) return null;
+        try {
+            const token = await this.authManager.ensureValidToken();
+            if (!token) return null;
+            let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'https://api.villacode.site';
+            apiUrl = apiUrl.replace(/\/$/, '');
+            const resp = await fetch(`${apiUrl}/api/v1/validation-wallet${pathSuffix}`, {
+                method: init?.method || 'GET',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: init?.body
+            });
+            return await resp.json().catch(() => null);
+        } catch {
+            return null;
+        }
+    }
+
+    /** Current validation-wallet balance (display dollars), or null if unreachable. */
+    private async getValidationBalance(): Promise<{ displayBalanceUsd: number; hasBalance: boolean } | null> {
+        const json = await this.walletFetch('');
+        if (!json?.success) return null;
+        return { displayBalanceUsd: Number(json.data?.displayBalanceUsd) || 0, hasBalance: !!json.data?.hasBalance };
+    }
+
+    /** Deduct the REAL OpenRouter dollars a scan run spent (markup applied server-side). */
+    private async deductValidationSpend(realUsd: number): Promise<{ displayBalanceUsd: number; exhausted: boolean } | null> {
+        if (!(realUsd > 0)) return null;
+        const json = await this.walletFetch('/deduct', { method: 'POST', body: JSON.stringify({ realUsd }) });
+        if (!json?.success) return null;
+        return { displayBalanceUsd: Number(json.data?.displayBalanceUsd) || 0, exhausted: !!json.data?.exhausted };
+    }
+
+    /**
+     * Prompt for a custom top-up ($2–$8), open the PesaPal page, then poll until the
+     * payment confirms. Returns true once the wallet has a positive balance.
+     */
+    private async promptAndTopUp(): Promise<boolean> {
+        const input = await vscode.window.showInputBox({
+            prompt: 'Add Villa validation credit — pay between $2 and $8 (USD)',
+            placeHolder: '8',
+            value: '8',
+            ignoreFocusOut: true,
+            validateInput: (v) => {
+                const n = Number(v);
+                return Number.isFinite(n) && n >= 2 && n <= 8 ? undefined : 'Enter an amount between 2 and 8';
+            }
+        });
+        if (!input) return false;
+        const amount = Number(input);
+        this.postChat({ command: 'chatNote', text: `💳 Starting payment for $${amount.toFixed(2)} validation credit…` });
+
+        const init = await this.walletFetch('/topup', { method: 'POST', body: JSON.stringify({ amount }) });
+        const paymentUrl = init?.data?.paymentUrl;
+        const orderTrackingId = init?.data?.orderTrackingId;
+        if (!init?.success || !paymentUrl || !orderTrackingId) {
+            this.postChat({ command: 'chatNote', text: `✖ Could not start payment${init?.error?.message ? `: ${init.error.message}` : ''}.` });
+            return false;
+        }
+
+        await vscode.env.openExternal(vscode.Uri.parse(paymentUrl));
+        this.postChat({ command: 'chatNote', text: "↗ Opened the payment page in your browser. Finish paying there — I'll confirm automatically." });
+
+        // Poll verify for up to ~3 minutes.
+        for (let i = 0; i < 36; i++) {
+            await new Promise((r) => setTimeout(r, 5000));
+            const v = await this.walletFetch(`/topup/verify/${encodeURIComponent(orderTrackingId)}`);
+            const status = String(v?.data?.status || '').toUpperCase();
+            if (v?.data?.hasBalance) {
+                this.postChat({ command: 'chatNote', text: `✓ Payment confirmed. Validation balance: $${(Number(v.data.displayBalanceUsd) || 0).toFixed(2)}.` });
+                return true;
+            }
+            if (status === 'FAILED' || status === 'INVALID' || status === 'REVERSED') {
+                this.postChat({ command: 'chatNote', text: '✖ Payment failed or was cancelled.' });
+                return false;
+            }
+        }
+        this.postChat({ command: 'chatNote', text: '⌛ Payment not confirmed yet. If you completed it, run /validate-full again and it will pick up your balance.' });
+        return false;
+    }
+
+    /**
+     * Split the repo into scan units — one per LEAF service, so no unit can hide
+     * behind another's "complete". Handles three layouts:
+     *  - root-level container: services|apps|packages/* → one unit each
+     *  - a top-level dir that itself holds a container (e.g. backend/services/* →
+     *    one unit PER microservice — this is what a false "backend COMPLETE" masked)
+     *  - a plain top-level source dir (e.g. frontend) → one unit
+     * Empty/non-source dirs (e.g. an "another" folder with no code) are dropped so
+     * junk never becomes a unit; scan-output dirs are excluded by name.
+     */
+    private enumerateScanUnits(root: string): Array<{ name: string; path: string }> {
+        const skip = new Set(['node_modules', 'vendor', 'dist', '.next', '.nuxt', '.git', '.turbo', 'scan-results', 'system-validation', 'logs', 'outputs', 'coverage', 'build', 'storage']);
+        const CONTAINERS = ['services', 'apps', 'packages'];
+        const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|vue|php|py|go|rb|java|cs|rs|kt|swift)$/i;
+
+        const listDirs = (dir: string): string[] => {
+            try {
+                return fs.readdirSync(dir, { withFileTypes: true })
+                    .filter((d) => d.isDirectory() && !skip.has(d.name) && !d.name.startsWith('.') && !/scan-result|reverse-scan/i.test(d.name))
+                    .map((d) => d.name);
+            } catch { return []; }
+        };
+        // Cheap bounded check: does this tree contain at least one source file?
+        const hasSource = (dir: string, depth = 0): boolean => {
+            if (depth > 4) return false;
+            let entries: fs.Dirent[];
+            try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return false; }
+            for (const e of entries) if (e.isFile() && CODE.test(e.name)) return true;
+            for (const e of entries) {
+                if (e.isDirectory() && !skip.has(e.name) && !e.name.startsWith('.')) {
+                    if (hasSource(path.join(dir, e.name), depth + 1)) return true;
+                }
+            }
+            return false;
+        };
+
+        const units: Array<{ name: string; path: string }> = [];
+        const seen = new Set<string>();
+        const add = (name: string, p: string) => {
+            if (seen.has(p) || !hasSource(p)) return;
+            seen.add(p);
+            units.push({ name, path: p });
+        };
+        const emitContainer = (containerDir: string, prefix: string) => {
+            for (const svc of listDirs(containerDir)) add(`${prefix}${svc}`, path.join(containerDir, svc));
+        };
+
+        for (const child of listDirs(root)) {
+            const childPath = path.join(root, child);
+            if (CONTAINERS.includes(child)) {
+                emitContainer(childPath, `${child}-`);                 // root/services/*
+                continue;
+            }
+            const nested = listDirs(childPath).filter((d) => CONTAINERS.includes(d));
+            if (nested.length > 0) {
+                for (const c of nested) emitContainer(path.join(childPath, c), `${child}-`); // backend/services/*
+                for (const d of listDirs(childPath)) {                 // non-container source (e.g. backend/gateway)
+                    if (!CONTAINERS.includes(d)) add(`${child}-${d}`, path.join(childPath, d));
+                }
+            } else {
+                add(child, childPath);                                 // plain top-level source dir (frontend)
+            }
+        }
+
+        if (units.length === 0 && hasSource(root)) units.push({ name: path.basename(root) || 'root', path: root });
+        return units;
+    }
+
+    /** Run worker(item) over all items, at most `limit` in flight. Never rejects. */
+    private async runScanPool<T, R>(items: T[], limit: number, worker: (item: T, index: number) => Promise<R>): Promise<R[]> {
+        const out: R[] = new Array(items.length);
+        let next = 0;
+        const runners = Array.from({ length: Math.min(Math.max(1, limit), items.length) }, async () => {
+            while (next < items.length && !this.scanCancelled) {
+                const i = next++;
+                try { out[i] = await worker(items[i], i); }
+                catch (err: any) { out[i] = undefined as unknown as R; }
+            }
+        });
+        await Promise.all(runners);
+        return out;
+    }
+
+    /**
+     * Run ONE headless Cline pass to completion. Pool-safe: tracked in scanChildren
+     * (not the single chatChild), does not stream tokens to the webview — the agent
+     * writes its output to files, we just await the process. Large scan prompts are
+     * always passed via a temp file (same trick as streamChatCline).
+     */
+    private runClineHeadless(prompt: string, cwd: string): Promise<{ ok: boolean; text: string; error: string }> {
+        const launcher = this.resolveChatClineLauncher();
+        if (!launcher) return Promise.resolve({ ok: false, text: '', error: 'engine not found' });
+
+        let dir: string | undefined;
+        let promptArg = prompt;
+        try {
+            dir = fs.mkdtempSync(path.join(os.tmpdir(), 'villa-scan-'));
+            const f = path.join(dir, 'task.md');
+            fs.writeFileSync(f, prompt, 'utf-8');
+            promptArg = `Read the file at the absolute path "${f.replace(/\\/g, '/')}" and follow its instructions exactly. Do not look in the workspace for it.`;
+        } catch { dir = undefined; promptArg = prompt; }
+
+        const args = [...launcher.prefixArgs, '--act', '--yolo', '--cwd', cwd, promptArg];
+
+        return new Promise((resolve) => {
+            let full = '';
+            let settled = false;
+            const done = (ok: boolean, error = '') => {
+                if (settled) return;
+                settled = true;
+                if (dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ } }
+                resolve({ ok, text: full, error });
+            };
+            let child: ReturnType<typeof spawn>;
+            try {
+                child = spawn(launcher.command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+            } catch (err: any) {
+                return done(false, `${err?.code || ''} ${err?.message || err}`);
+            }
+            this.scanChildren.add(child);
+            child.stdout?.on('data', (d: Buffer) => { full += scrubBrand(stripAnsi(d.toString())); });
+            child.stderr?.on('data', () => { /* ignore */ });
+            child.on('error', (err: any) => { this.scanChildren.delete(child); done(false, `${err?.code || ''} ${err?.message || err}`); });
+            child.on('close', () => { this.scanChildren.delete(child); done(full.trim().length > 0, full.trim().length > 0 ? '' : '(no output)'); });
+        });
     }
 
     private findChatDocsSystem(root: string): string | null {
-        let dir = root;
-        for (let i = 0; i < 8; i++) {
-            for (const c of [path.join(dir, 'system-validation', 'docs-system'), path.join(dir, 'docs-system')]) {
-                if (fs.existsSync(path.join(c, 'reverse-scan', '01-master-scan-prompt.md'))) return c;
+        // The docs-system framework (scan prompts + templates) ships with the EXTENSION,
+        // not with the project being validated. Search the extension's own location FIRST
+        // so "validate-full" works on ANY open workspace (openclaw, an HMIS, anything);
+        // only fall back to the workspace for the legacy case where the framework happens
+        // to live inside the repo being scanned. Scan OUTPUT still goes to the workspace.
+        const starts = [this._extensionUri.fsPath, root];
+        for (const start of starts) {
+            let dir = start;
+            for (let i = 0; i < 8; i++) {
+                for (const c of [
+                    path.join(dir, 'docs-system'),                          // bundled inside the extension
+                    path.join(dir, 'system-validation', 'docs-system'),     // repo-root layout (dev host)
+                ]) {
+                    if (fs.existsSync(path.join(c, 'reverse-scan', '01-master-scan-prompt.md'))) return c;
+                }
+                const parent = path.dirname(dir);
+                if (parent === dir) break;
+                dir = parent;
             }
-            const parent = path.dirname(dir);
-            if (parent === dir) break;
-            dir = parent;
         }
         return null;
     }

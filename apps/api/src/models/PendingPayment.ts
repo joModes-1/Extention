@@ -3,7 +3,10 @@ import { UserPlan } from '@ai-validator/shared/types';
 
 export interface IPendingPayment extends Document {
   userId: string;
-  targetPlan: UserPlan;
+  // 'plan' = subscription upgrade (targetPlan set); 'wallet' = validation-wallet
+  // top-up (amount is the display USD in cents, fulfilled via ValidationWalletService).
+  kind: 'plan' | 'wallet';
+  targetPlan?: UserPlan;
   orderTrackingId: string;
   amount: number;
   currency: string;
@@ -14,7 +17,8 @@ export interface IPendingPayment extends Document {
 const pendingPaymentSchema = new Schema<IPendingPayment>(
   {
     userId: { type: String, required: true, index: true, ref: 'User' },
-    targetPlan: { type: String, enum: Object.values(UserPlan), required: true },
+    kind: { type: String, enum: ['plan', 'wallet'], default: 'plan' },
+    targetPlan: { type: String, enum: Object.values(UserPlan), required: false },
     orderTrackingId: { type: String, required: true, unique: true, index: true },
     // DI-01: stored as integer cents to avoid IEEE 754 rounding on monetary values.
     // Writers must multiply by 100; readers divide by 100 for display.

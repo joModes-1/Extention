@@ -5,6 +5,7 @@ import { CreditService } from '../services/CreditService';
 import { User } from '../models/User';
 import { PendingPayment } from '../models/PendingPayment';
 import { PesaPalService } from '../services/PesaPalService';
+import { ValidationWalletService } from '../services/ValidationWalletService';
 import { UserPlan } from '@ai-validator/shared/types';
 import { PLAN_CONFIG, PUBLIC_PLANS, getPlanInfo } from '../config/plans';
 import { logger } from '../config/logger';
@@ -152,6 +153,7 @@ router.post('/upgrade', authenticate, async (req: AuthRequest, res, next) => {
     // Persist so the IPN/verify routes can find this payment
     await PendingPayment.create({
       userId: req.user.id,
+      kind: 'plan',
       targetPlan: target,
       orderTrackingId,
       amount: Math.round(price * 100), // DI-01: store as integer cents
@@ -200,10 +202,15 @@ router.get('/ipn', async (req, res) => {
         return;
       }
 
-      await User.findByIdAndUpdate(pending.userId, { plan: pending.targetPlan });
-      await CreditService.setPlan(pending.userId, pending.targetPlan);
-
-      logger.info('Plan upgraded via IPN', { userId: pending.userId, plan: pending.targetPlan });
+      if (pending.kind === 'wallet') {
+        // Validation-wallet top-up: fund real budget = paid / markup (done in service).
+        await ValidationWalletService.topUp(pending.userId, pending.amount / 100);
+        logger.info('Validation wallet topped up via IPN', { userId: pending.userId, amountUsd: pending.amount / 100 });
+      } else if (pending.targetPlan) {
+        await User.findByIdAndUpdate(pending.userId, { plan: pending.targetPlan });
+        await CreditService.setPlan(pending.userId, pending.targetPlan);
+        logger.info('Plan upgraded via IPN', { userId: pending.userId, plan: pending.targetPlan });
+      }
     }
   } catch (err) {
     logger.error('PesaPal IPN processing error', { orderTrackingId, error: err });
@@ -243,11 +250,11 @@ router.get('/verify/:orderTrackingId', authenticate, async (req: AuthRequest, re
       // Atomic: only process if paidAt is still unset — prevents double-upgrade when
       // the IPN handler already ran, or when two verify calls race (R-02 / SEC-P1-09).
       const upgraded = await PendingPayment.findOneAndUpdate(
-        { orderTrackingId, userId: req.user.id, paidAt: null },
+        { orderTrackingId, userId: req.user.id, kind: { $ne: 'wallet' }, paidAt: null },
         { $set: { paidAt: new Date() } },
         { new: false }
       );
-      if (upgraded) {
+      if (upgraded && upgraded.targetPlan) {
         // We won the race — apply the upgrade.
         await User.findByIdAndUpdate(upgraded.userId, { plan: upgraded.targetPlan });
         await CreditService.setPlan(upgraded.userId, upgraded.targetPlan);

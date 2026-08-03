@@ -565,44 +565,66 @@ async function validateCustomFiles(filePaths: string) {
 
     // Prepare files for batch validation
     const filesToValidate: Array<{ content: string; fileName: string; language: string }> = [];
+    const notFound: string[] = [];
+    const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+
     for (const filePath of paths) {
         if (token.isCancellationRequested) break;
 
-        let fullPath = filePath;
-        const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-        if (!path.isAbsolute(filePath)) {
+        // 1) Try the path exactly as given (absolute, or relative to the workspace root).
+        let fullPath: string | null = null;
+        if (path.isAbsolute(filePath)) {
+            if (filePath.includes('..')) { console.warn(`[AI Validator] Path traversal blocked: ${filePath}`); continue; }
+            const norm = path.normalize(filePath);
+            if (fs.existsSync(norm)) fullPath = norm;
+        } else {
             const base = workspaceRoot || process.cwd();
-            fullPath = path.resolve(base, filePath);
+            const resolved = path.resolve(base, filePath);
             const resolvedWorkspace = path.resolve(base);
-            if (!fullPath.startsWith(resolvedWorkspace + path.sep) && fullPath !== resolvedWorkspace) {
+            if (!resolved.startsWith(resolvedWorkspace + path.sep) && resolved !== resolvedWorkspace) {
                 console.warn(`[AI Validator] Relative path traversal blocked: ${filePath}`);
                 continue;
             }
-        } else {
-            fullPath = path.normalize(filePath);
-            if (filePath.includes('..')) {
-                console.warn(`[AI Validator] Path traversal blocked: ${filePath}`);
-                continue;
-            }
+            if (fs.existsSync(resolved)) fullPath = resolved;
         }
+
+        // 2) Fallback: not at that location — search the workspace for a file whose path
+        //    ends with what was pasted (handles paths that are correct but nested deeper,
+        //    e.g. "app/Http/Middleware/SetTenantContext.php" living under a service folder).
+        if (!fullPath && workspaceRoot) {
+            const rel = filePath.replace(/^[A-Za-z]:[\\/]/, '').replace(/\\/g, '/').replace(/^\.?\/+/, '');
+            try {
+                const matches = await vscode.workspace.findFiles(`**/${rel}`, '**/{node_modules,vendor,dist,.next,.nuxt,.git}/**', 5);
+                if (matches.length >= 1) {
+                    fullPath = matches[0].fsPath;
+                    if (matches.length > 1) console.warn(`[AI Validator] "${filePath}" matched ${matches.length} files; using ${fullPath}`);
+                }
+            } catch { /* ignore */ }
+        }
+
+        if (!fullPath) { notFound.push(filePath); continue; }
 
         try {
             const content = fs.readFileSync(fullPath, 'utf-8');
             const ext = path.extname(fullPath).slice(1);
             const languageId = ext === 'ts' ? 'typescript' : ext === 'tsx' ? 'typescriptreact' : ext === 'js' ? 'javascript' : ext === 'jsx' ? 'javascriptreact' : ext === 'py' ? 'python' : ext;
-            
-            filesToValidate.push({
-                content,
-                fileName: fullPath,
-                language: languageId
-            });
+
+            filesToValidate.push({ content, fileName: fullPath, language: languageId });
         } catch (fileError) {
             console.warn('[AI Validator] Failed to read file:', fullPath, fileError);
+            notFound.push(filePath);
         }
+    }
+
+    if (notFound.length > 0) {
+        vscode.window.showWarningMessage(
+            `AI Validator: ${notFound.length} file(s) not found in the workspace and skipped: ${notFound.slice(0, 4).join(', ')}${notFound.length > 4 ? ` (+${notFound.length - 4} more)` : ''}. Check the path, or paste it relative to the workspace.`
+        );
     }
 
     if (filesToValidate.length === 0) {
         sb.update('Ready', false);
+        vscode.window.showErrorMessage('AI Validator: none of the pasted files were found in the workspace. Nothing to validate.');
         return;
     }
 

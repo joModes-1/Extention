@@ -172,7 +172,9 @@ export default function BillingPage() {
 
       {/* Note */}
       <p className="mt-4 text-xs text-muted-foreground">
-        Payments are processed via PesaPal. For disputes or refund requests contact{' '}
+        {/* Provider is an admin setting (Paddle or PesaPal) and can differ per payment,
+            so naming one here sends refund/dispute requests to the wrong processor. */}
+        Payments are processed securely by our payment provider. For disputes or refund requests contact{' '}
         <a href="mailto:support@afya.ai" className="underline hover:text-foreground">
           support@afya.ai
         </a>

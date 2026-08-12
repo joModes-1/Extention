@@ -8,6 +8,8 @@ import adminRoutes from './admin';
 import modelProvidersRoutes from './modelProviders';
 import planRoutes from './plan';
 import validationWalletRoutes from './validationWallet';
+import teamRoutes from './team';
+import paddleWebhookRoutes from './paddleWebhook';
 import agentRoutes from './agent';
 import { config } from '../config';
 import { createGitHubPRReviewer } from '../integrations/github-pr-review';
@@ -55,6 +57,12 @@ export function setupRoutes(app: Express): void {
   app.use(`${apiPrefix}/plan`, planRoutes);
 
   app.use(`${apiPrefix}/validation-wallet`, validationWalletRoutes);
+
+  app.use(`${apiPrefix}/team`, teamRoutes);
+
+  // Paddle payment webhook — no auth (verified via HMAC signature instead).
+  // Mounted with express.raw() in server.ts, ahead of the global json() parser.
+  app.use(`${apiPrefix}/payments/paddle`, paddleWebhookRoutes);
 
   // Agent routes (CLI chatbot request routing)
   app.use(`${apiPrefix}/agent`, agentRoutes);

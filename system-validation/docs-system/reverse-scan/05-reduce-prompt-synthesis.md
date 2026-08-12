@@ -10,6 +10,9 @@ The orchestrator substitutes:
 - `{{SCAN_ROOT}}`   — the scan output root (contains `services/<name>/` for each unit)
 - `{{UNIT_LIST}}`   — the list of unit names that completed
 - `{{TEMPLATES}}`   — absolute path to `docs-system/templates/`
+- `{{RULES_DIR}}`   — absolute path to this framework's `reverse-scan/` folder, where
+  `07-issue-taxonomy.md` lives. It is NOT inside the scanned project — always build the
+  full path from this placeholder rather than opening it by bare filename.
 
 ===== BEGIN PROMPT =====
 
@@ -44,8 +47,26 @@ cite the unit + file that proves it, and cross-link related API/data/UI/task/tes
 
 ## 3. The master bug register
 Create `{{SCAN_ROOT}}/MASTER-BUG-REGISTER.md`: merge every unit's flaws, de-duplicate,
-rank P0 → P1 → P2 then by impact. Keep file:line and category on each. End with a
-"Top 10 most critical" list.
+rank P0 → P1 → P2 then by impact. **Give every finding a stable ID (`BUG-001`, `BUG-002`, …)** —
+the ID is how future incremental runs match findings to tasks — and keep `file:line` and
+category on each. When merging in incremental mode, surviving findings keep their IDs;
+only genuinely new findings get new IDs. End with a "Top 10 most critical" list.
+
+**Categories and severity follow `07-issue-taxonomy.md`.** Before finalising the register:
+- **Re-check every severity against its category's Min/Max** and correct any that violate
+  the bounds. Per-unit passes get this wrong in both directions — Dead Code reported as P0,
+  and Authorization/Security/Privacy reported as P2. Fix them here.
+- Apply the mandatory escalations: a stubbed/always-true access check, an unauthorized
+  clinical/billing/identity write, a client-side-only permission check with no server
+  guard, or a committed secret is **P0** regardless of what the unit said.
+- **Drop Tier 6 (advisory) findings** — Naming, Style, Readability, Code Quality,
+  Maintainability, Documentation, Refactoring Opportunity, Best Practice — unless advisory
+  mode was requested. They dilute the register.
+- Add a **per-category count table** (category × P0/P1/P2 × total) above the detailed list,
+  so the shape of the debt is visible at a glance, and group the detailed findings by
+  category within each severity band.
+- Counts must be **computed from the actual findings**, not carried over from a unit's
+  self-reported tally (those drift).
 
 ## 4. The handoff pack
 Create `{{SCAN_ROOT}}/ai-handoff/` mirroring `{{TEMPLATES}}/codex-handoff/`, with `tasks/`
@@ -62,6 +83,41 @@ endpoints, service methods, tables, functions documented, flaws P0/P1/P2.
 ## 6. Deployment-readiness verdict
 End with: BLOCKED (any P0) / CONDITIONAL (P1, no P0) / READY (P2 only), with the counts and
 the top 5 issues.
+
+## 7. Incremental mode (activate when `===== INCREMENTAL MODE =====` is appended)
+
+If an `===== INCREMENTAL MODE =====` block is appended to this prompt, this run re-scanned
+**only** the units named there. Do NOT perform the full synthesis of sections 0–6. Instead,
+apply surgical updates, per artifact:
+
+- **`MASTER-BUG-REGISTER.md` — MERGE in place.** Read the existing register (create it from
+  the re-scanned units' ledgers if absent). Add new findings (dedupe by `file:line` + title),
+  tag `[RESOLVED]` any finding whose file was re-scanned this run and whose flaw is gone from
+  the ledger, recompute the counts table and the Top-10. Surviving findings keep their IDs;
+  only new findings get new IDs. Targeted edits — never restructure or rewrite the whole
+  document. Apply the `{{RULES_DIR}}/07-issue-taxonomy.md` severity bounds to new findings only.
+- **`project-docs/` — per `{{RULES_DIR}}/08-doc-dependency-map.md`.** REGEN a doc only when its input unit
+  is in the appended block AND at least one changed file matches the doc's domain keywords;
+  MERGE docs per their policy; SKIP docs are never touched on incremental runs. Any doc that
+  needs no change must be left **byte-identical** — preserve unchanged sections verbatim and
+  edit only affected sections.
+- **`cross-service.md`** — regenerate only if changed files touch cross-service surfaces
+  (outbound calls, API endpoints, auth/integration keywords); otherwise leave untouched.
+- **`ai-handoff/` tasks** — create a task only for a finding that has none; mark DONE any
+  task whose finding is now `[RESOLVED]` (status line in the task file + `AI_TASKS_INDEX.md`).
+  Every task you write MUST carry `**Source**: <register ID>` so future runs can map it.
+  Create `AI_TASKS_INDEX.md` if absent; match legacy tasks by title when they lack a Source.
+  `AGENTS.md` / `AI_PROJECT_CONTEXT.md` / `AI_IMPLEMENTATION_RULES.md`: update only sections
+  that mirror the register or tasks; otherwise untouched.
+- **`SCAN_OUTPUT_MANIFEST.md`** — refresh ONLY the finding-count and task-reconciliation rows
+  from the merged register; leave the per-artifact table untouched. Freeze the Summary
+  `BLOCKED:` line — the deployment verdict is first-run-only.
+- **Deployment-readiness verdict** — do NOT regenerate on incremental runs.
+- **`{{UNIT_LIST}}` is NOT your evidence scope in incremental mode.** Only the units named in
+  the appended block changed; do not open other units' ledgers.
+
+If nothing qualifies for a change (no new findings, no doc inputs substantively changed),
+make ZERO file changes and reply with a one-line summary.
 
 Do the synthesis now. Be honest about incompleteness — a truthful gap list is worth more
 than a clean-looking pack that hides thin units.

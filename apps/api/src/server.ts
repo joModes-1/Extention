@@ -46,6 +46,10 @@ async function startServer() {
     // the global express.json() so the body stream isn't pre-drained.
     app.use('/api/github-pr/webhook', express.raw({ type: 'application/json', limit: '10mb' }));
 
+    // Paddle webhook signature verification (HMAC over the exact raw bytes Paddle
+    // sent) requires the same raw-body treatment — mount before express.json().
+    app.use('/api/v1/payments/paddle/webhook', express.raw({ type: 'application/json', limit: '2mb' }));
+
     app.use(express.json({ limit: '10mb' }));
     app.use(express.urlencoded({ extended: true, limit: '10mb' }));
     app.use(morgan('combined', {

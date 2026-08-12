@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface PlanFeature {
   id: 'free' | 'pro' | 'team' | 'enterprise';
@@ -41,10 +41,10 @@ export default function UsagePage() {
     status?: 'pending' | 'done' | 'error';
     message?: string;
   }>({});
-  const verifyRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
   const refresh = () => {
     setLoading(true);
+    // Don't let a stale error/success banner from a previous action survive a reload.
+    setActionState({});
     Promise.all([
       fetch('/api/v1/plan/me').then((r) => r.json()),
       fetch('/api/v1/plan/list').then((r) => r.json()),
@@ -63,41 +63,31 @@ export default function UsagePage() {
     refresh();
   }, []);
 
-  const verifyPayment = (orderTrackingId: string) => {
-    setActionState({ status: 'pending', message: 'Verifying payment…' });
-    let attempts = 0;
-    verifyRef.current = setInterval(async () => {
-      attempts++;
-      try {
-        const res = await fetch(`/api/v1/plan/verify/${orderTrackingId}`);
-        const data = await res.json();
-        if (data?.data?.status === 'completed') {
-          clearInterval(verifyRef.current!);
-          setActionState({ status: 'done', message: `Plan upgraded successfully!` });
-          refresh();
-        } else if (data?.data?.status === 'failed' || attempts >= 15) {
-          clearInterval(verifyRef.current!);
-          setActionState({ status: 'error', message: 'Payment could not be verified. Contact support if charged.' });
-        }
-      } catch {
-        if (attempts >= 15) {
-          clearInterval(verifyRef.current!);
-          setActionState({ status: 'error', message: 'Verification failed. Please refresh.' });
-        }
-      }
-    }, 4000);
-  };
+  // Verification lives entirely in /payment-callback — this page only starts checkouts.
 
-  const handlePlanAction = async (plan: PlanFeature) => {
-    if (plan.cta === 'current') return;
+  const handlePlanAction = async (plan: PlanFeature, isCurrent: boolean) => {
+    // Gate on the *user's actual* plan, not the static per-plan `cta` field —
+    // `cta: 'current'` is hardcoded on Free for everyone, which used to make the
+    // Free card a permanently dead button for paying users (no downgrade path).
+    if (isCurrent) return;
     if (plan.cta === 'contact') {
       setActionState({ planId: plan.id, status: 'done', message: 'Email sales@afya.ai to activate this plan.' });
       return;
     }
-    
-    // Redirect to PesaPal checkout
-    setActionState({ planId: plan.id, status: 'pending', message: 'Redirecting to PesaPal checkout...' });
-    
+
+    const isDowngrade = plan.id === 'free';
+    if (isDowngrade && !confirm('Downgrade to Free? This cancels your paid subscription at the end of the current billing period.')) {
+      return;
+    }
+
+    // Provider-neutral: the active gateway is an admin setting (Paddle or PesaPal),
+    // and we don't know which one until the server responds.
+    setActionState({
+      planId: plan.id,
+      status: 'pending',
+      message: isDowngrade ? 'Updating your plan…' : 'Redirecting to secure checkout…'
+    });
+
     try {
       const res = await fetch('/api/v1/plan/upgrade', {
         method: 'POST',
@@ -117,11 +107,17 @@ export default function UsagePage() {
       }
 
       if (data.data?.paymentUrl) {
-        // Redirect to PesaPal checkout
+        // Whichever provider resolved server-side (Paddle overlay page or PesaPal iframe).
         window.location.href = data.data.paymentUrl;
       } else {
-        setActionState({ status: 'done', message: data.data?.message || 'Plan updated.' });
-        refresh();
+        // 'contact-sales' is not a purchase — don't dress it up as success.
+        const isSale = data.data?.status !== 'contact-sales';
+        setActionState({
+          planId: plan.id,
+          status: isSale ? 'done' : 'pending',
+          message: data.data?.message || 'Plan updated.'
+        });
+        if (isSale) refresh();
       }
     } catch {
       setActionState({ planId: plan.id, status: 'error', message: 'Network error. Please try again.' });
@@ -192,7 +188,7 @@ export default function UsagePage() {
                     </ul>
                     <button
                       disabled={isCurrent || isActing}
-                      onClick={() => handlePlanAction(plan)}
+                      onClick={() => handlePlanAction(plan, isCurrent)}
                       className={
                         'mt-5 w-full rounded-xl px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ' +
                         (isCurrent
@@ -202,7 +198,19 @@ export default function UsagePage() {
                           : 'bg-foreground text-background hover:bg-foreground/90')
                       }
                     >
-                      {isCurrent ? 'Current plan' : isActing ? 'Processing…' : plan.cta === 'contact' ? 'Contact us' : `Upgrade to ${plan.name}`}
+                      {isCurrent
+                        ? 'Current plan'
+                        : isActing
+                        ? 'Processing…'
+                        : plan.cta === 'contact'
+                        ? 'Contact us'
+                        : // Don't label a cheaper plan "Upgrade" — Free and same-price
+                          // lateral moves (Pro <-> Team) were both mislabelled.
+                        plan.priceUsd !== null && me.priceUsd !== null && plan.priceUsd < me.priceUsd
+                        ? `Downgrade to ${plan.name}`
+                        : plan.priceUsd !== null && me.priceUsd !== null && plan.priceUsd === me.priceUsd
+                        ? `Switch to ${plan.name}`
+                        : `Upgrade to ${plan.name}`}
                     </button>
                     {actionState.planId === plan.id && actionState.message && (
                       <div className={'mt-2 text-xs ' + (actionState.status === 'error' ? 'text-red-500' : 'text-muted-foreground')}>

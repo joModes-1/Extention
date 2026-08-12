@@ -66,12 +66,14 @@ export const PLAN_CONFIG: Record<UserPlan, PlanInfo> = {
   [UserPlan.TEAM]: {
     id: UserPlan.TEAM,
     name: 'Team',
-    priceUsd: null,
-    priceLabel: 'Contact us',
-    description: 'Shared workspace for small teams.',
+    priceUsd: 8,
+    priceLabel: '$8 / month',
+    description: 'One subscription your whole team shares — invite members by email.',
     features: [
       'All Pro features',
-      'Team workspace',
+      'Up to 5 members on one subscription',
+      'Invite by email, members join instantly',
+      'Shared team plan and credits',
       'Higher rate limits'
     ],
     limits: {
@@ -81,7 +83,7 @@ export const PLAN_CONFIG: Record<UserPlan, PlanInfo> = {
       burst: 240,
       queuePriority: 2,
     },
-    cta: 'contact'
+    cta: 'upgrade'
   },
   [UserPlan.ENTERPRISE]: {
     id: UserPlan.ENTERPRISE,
@@ -119,4 +121,6 @@ export function getPlanLimits(plan: UserPlan | string | undefined): PlanLimits {
   return getPlanInfo(plan).limits;
 }
 
-export const PUBLIC_PLANS: UserPlan[] = [UserPlan.FREE, UserPlan.PRO, UserPlan.ENTERPRISE];
+// TEAM is now self-serve ($8 shared subscription — see TeamService), so it is listed
+// publicly between PRO and ENTERPRISE instead of being hidden behind "contact sales".
+export const PUBLIC_PLANS: UserPlan[] = [UserPlan.FREE, UserPlan.PRO, UserPlan.TEAM, UserPlan.ENTERPRISE];

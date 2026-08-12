@@ -321,8 +321,9 @@ export default function HomePage() {
                   <h4 className="font-bold text-foreground mb-6 uppercase text-xs tracking-widest">Company</h4>
                   <ul className="space-y-4">
                      <li><Link href="/about" className="text-sm text-muted-foreground hover:text-foreground">About Us</Link></li>
-                     <li><Link href="#" className="text-sm text-muted-foreground hover:text-foreground">Privacy Policy</Link></li>
-                     <li><Link href="#" className="text-sm text-muted-foreground hover:text-foreground">Terms of Service</Link></li>
+                     <li><Link href="/privacy" className="text-sm text-muted-foreground hover:text-foreground">Privacy Notice</Link></li>
+                     <li><Link href="/terms" className="text-sm text-muted-foreground hover:text-foreground">Terms of Service</Link></li>
+                     <li><Link href="/refund-policy" className="text-sm text-muted-foreground hover:text-foreground">Refund Policy</Link></li>
                   </ul>
                </div>
             </div>

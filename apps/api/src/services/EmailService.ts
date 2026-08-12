@@ -37,6 +37,35 @@ export class EmailService {
     });
   }
 
+  /** Team invitation — sends the accept link carrying the invite token. */
+  static async sendTeamInvite(opts: {
+    email: string;
+    teamName: string;
+    invitedByEmail: string;
+    acceptUrl: string;
+    expiresInDays: number;
+  }): Promise<void> {
+    await transporter.sendMail({
+      from: `"AI Validator" <${process.env.SMTP_FROM || process.env.SMTP_USER}>`,
+      to: opts.email,
+      subject: `You've been invited to join ${opts.teamName} — AI Validator`,
+      text:
+        `${opts.invitedByEmail} invited you to join the team "${opts.teamName}" on AI Validator.\n\n` +
+        `Accept the invitation:\n${opts.acceptUrl}\n\nThis link expires in ${opts.expiresInDays} days.`,
+      html: `
+        <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px 24px">
+          <h2 style="margin:0 0 8px;font-size:22px">Join ${opts.teamName}</h2>
+          <p style="color:#666;margin:0 0 24px"><b>${opts.invitedByEmail}</b> invited you to join their team on AI Validator. Team members share the team's plan and credits.</p>
+          <p style="margin:0 0 24px">
+            <a href="${opts.acceptUrl}" style="display:inline-block;background:#6d5efc;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">Accept invitation</a>
+          </p>
+          <p style="color:#999;font-size:13px;margin:0">Or paste this link into your browser:<br><span style="word-break:break-all">${opts.acceptUrl}</span></p>
+          <p style="color:#999;font-size:13px;margin:20px 0 0">Expires in ${opts.expiresInDays} days. If you weren't expecting this, ignore this email.</p>
+        </div>
+      `
+    });
+  }
+
   static async sendVerificationCode(email: string, code: string): Promise<void> {
     await transporter.sendMail({
       from: `"AI Validator" <${process.env.SMTP_FROM || process.env.SMTP_USER}>`,

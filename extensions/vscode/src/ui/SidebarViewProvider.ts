@@ -39,6 +39,17 @@ const CHAT_MAX_INLINE_PROMPT = 7000;
 // but total spend is the same (we trade money for wall-clock, not for extra work);
 // the only real ceiling is the AI provider's rate limit. Raise if you have headroom.
 const SCAN_CONCURRENCY = 4;
+// TEMP DIAGNOSTIC TOGGLE (user-requested, revertible): when true, scan passes (MAP,
+// REDUCE, /guard impact) stream Cline's live plain-text output into the chat — the same
+// visible "how it thinks" behavior as a normal chat message — instead of running quietly
+// and only posting short "▸ scanning X…" notes. This is for tracing what a unit actually
+// does and where tokens go during incremental runs. Side effects while true:
+//  - scan units run ONE AT A TIME (chat can only show one live stream at a time), so
+//    SCAN_CONCURRENCY is ignored for scans;
+//  - Cline runs in plain mode (no --json), so per-run $ cost cannot be extracted and
+//    wallet deduction is skipped for scans — a chat note says so up front.
+// Flip back to false to restore the quiet parallel headless mode + cost metering.
+const SCAN_VERBOSE_STREAMING = true;
 // Max MAP passes for one oversized unit before we accept it as incomplete. A unit
 // finishes by writing UNIT-COMPLETE.md; big units (e.g. a 600-file frontend) checkpoint
 // via REMAINING.md and resume next pass, so this bounds "loop until done" so a broken
@@ -247,6 +258,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 case 'validateCustomFiles':
                     await vscode.commands.executeCommand('aiValidator.validateCustomFiles', message.filePaths);
                     break;
+                case 'validationTopUp':
+                    await this.handleValidationTopUp(Number(message.amount));
+                    break;
+                case 'openValidationPay':
+                    await this.openValidationPayForm();
+                    break;
                 case 'openSettings':
                     await vscode.commands.executeCommand('workbench.action.openSettings', 'aiValidator');
                     break;
@@ -324,12 +341,20 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
     async updateAuthState(isAuthenticated: boolean, hasApiKey: boolean, user: { email?: string; name?: string } | null) {
         if (!this.view) return;
+        // Immediate optimistic update from the tokens we just received (e.g. the
+        // browser-login URI callback), so the panel reflects it without delay.
         this.view.webview.postMessage({
             command: 'updateAuth',
             isAuthenticated,
             hasApiKey,
             user
         });
+        // Follow with the authoritative refresh — this is the ONLY path that also
+        // calls postChatAuth(), which closes the chat tab's "please log in" gate.
+        // Without it, finishing login in the browser leaves the chat gate open
+        // until something else happens to trigger a refresh (e.g. clicking Login
+        // again) — the gate never finds out login already succeeded.
+        this.sendAuthStatus().catch(() => { /* best-effort */ });
     }
 
     update(result: ValidationResult, options?: { appendToHistory?: boolean }) {
@@ -904,10 +929,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     await this.chatRunFix(arg); return;
                 case 'validate-full': case 'fullvalidate': case 'scan':
                     await this.chatRunFullValidation({ fresh: /\b(fresh|full|rescan|scratch|zero)\b/i.test(arg) }); return;
+                case 'guard': case 'impact': case 'check-changes':
+                    await this.chatRunGuard(); return;
                 case 'rescan': case 'revalidate':
                     await this.chatRunFullValidation({ fresh: true }); return;
                 case 'topup': case 'pay': case 'addcredit':
-                    await this.promptAndTopUp(); return;
+                    await this.openValidationPayForm(); return;
                 case 'review-file': case 'reviewfile':
                     await this.chatReviewActiveFile(); return;
                 case 'review-full-project': case 'review-project': case 'reviewproject':
@@ -1079,6 +1106,131 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     }
 
     /**
+     * /guard — the change-safety pass. Three roles of the SAME engine, in order:
+     *   1. DOCUMENT — incremental deep validation, so the changed files' ledger
+     *      entries are current (only the changed units are re-scanned).
+     *   2. REVIEW   — run the normal code review over just the changed files, so
+     *      issues *inside* the new code are reported.
+     *   3. IMPACT   — regression pass (06-impact-prompt): diff baseline→now, find
+     *      everything that depends on what changed, and flag what the change BROKE,
+     *      plus any previously-fixed bug that has reappeared.
+     * Answers "did my new code break my old code?", which review alone cannot.
+     */
+    private async chatRunGuard(): Promise<void> {
+        const root = this.chatWorkspaceRoot();
+        const scanRoot = path.join(root, 'scan-results', 'full-validation');
+
+        const head = await this.gitHead(root);
+        if (!head) {
+            this.postChat({ command: 'chatNote', text: '✖ /guard needs a git repository (it compares your changes against the last validated commit).' });
+            return;
+        }
+        const state = this.readScanState(scanRoot);
+        if (!state.commit) {
+            this.postChat({ command: 'chatNote', text: '✖ No validation baseline yet. Run /validate-full once first — that records the known-good point /guard compares against.' });
+            return;
+        }
+
+        const diff = await this.gitChangedFiles(root, state.commit);
+        const changed = diff?.changed ?? [];
+        const deleted = diff?.deleted ?? [];
+        if (changed.length === 0 && deleted.length === 0) {
+            this.postChat({ command: 'chatNote', text: `✓ No changes since the last validated commit (${state.commit.slice(0, 7)}). Nothing to guard.` });
+            return;
+        }
+
+        this.postChat({
+            command: 'chatNote',
+            text: `🛡 Guard — ${changed.length} changed, ${deleted.length} deleted since ${state.commit.slice(0, 7)}. Steps: document → review → impact.`,
+        });
+
+        // ── 1. DOCUMENT: incremental deep validation of the changed units.
+        // Runs its own gate/pool and advances the baseline, so capture the baseline
+        // FIRST — the impact pass must diff against the pre-change known-good ref.
+        const baseline = state.commit;
+        this.postChat({ command: 'chatNote', text: '① Documenting the changed files…' });
+        await this.chatRunFullValidation();
+        if (this.scanCancelled) {
+            this.postChat({ command: 'chatNote', text: '■ Guard stopped during documentation.' });
+            return;
+        }
+
+        // ── 2. REVIEW: normal code review, but scoped to the changed source files.
+        const reviewable = changed.filter((f) => {
+            const ext = path.extname(f).toLowerCase();
+            return ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py', '.php', '.go', '.rb', '.java', '.cs', '.rs', '.vue'].includes(ext);
+        });
+        if (reviewable.length > 0) {
+            const cap = 30;
+            const targets = reviewable.slice(0, cap);
+            this.postChat({ command: 'chatNote', text: `② Reviewing ${targets.length} changed file(s)${reviewable.length > cap ? ` (first ${cap} of ${reviewable.length})` : ''}…` });
+            const perFile: Array<{ fileName: string; issues: any[] }> = [];
+            for (const rel of targets) {
+                if (this.scanCancelled) break;
+                try {
+                    const content = fs.readFileSync(path.resolve(root, rel), 'utf-8');
+                    const result = await this.validationClient.validateSync({
+                        content,
+                        fileName: rel,
+                        language: this.languageForFile(rel),
+                        source: 'manual',
+                    });
+                    perFile.push({ fileName: rel, issues: this.filterReviewIssues(result.issues ?? []) });
+                } catch (err: any) {
+                    this.postChat({ command: 'chatNote', text: `✖ ${rel} — ${err?.message || err}` });
+                }
+            }
+            if (perFile.length) this.renderMultiReviewToChat(perFile);
+        } else {
+            this.postChat({ command: 'chatNote', text: '② No reviewable source files in the change set — skipping review.' });
+        }
+
+        // ── 3. IMPACT: the regression pass — what did the change BREAK?
+        const docsSystem = this.findChatDocsSystem(root);
+        const impactBody = docsSystem
+            ? this.loadPromptBody(path.join(docsSystem, 'reverse-scan', '06-impact-prompt.md'))
+            : null;
+        if (!impactBody) {
+            this.postChat({ command: 'chatNote', text: '⚠ Impact prompt (reverse-scan/06-impact-prompt.md) not found — skipping the regression pass.' });
+            this.postChat({ command: 'chatStreamEnd' });
+            return;
+        }
+
+        this.postChat({ command: 'chatNote', text: '③ Checking what this change may have broken (dependents + past fixes)…' });
+        const impactPrompt = impactBody
+            .replace(/\{\{SCAN_ROOT\}\}/g, scanRoot.replace(/\\/g, '/'))
+            .replace(/\{\{REPO_ROOT\}\}/g, root.replace(/\\/g, '/'))
+            .replace(/\{\{BASELINE\}\}/g, baseline)
+            .replace(/\{\{CHANGED\}\}/g, changed.map((f) => `- ${f}`).join('\n') || '- (none)')
+            .replace(/\{\{DELETED\}\}/g, deleted.map((f) => `- ${f}`).join('\n') || '- (none)')
+            // Framework files (07-issue-taxonomy.md, etc.) live next to this prompt, NOT in
+            // the repo being checked — without this the agent has no way to find them and
+            // ends up guessing (searching the wrong repo entirely).
+            // docsSystem is guaranteed non-null here: impactBody (checked above) is only
+            // ever truthy when docsSystem was non-null when it was computed.
+            .replace(/\{\{RULES_DIR\}\}/g, path.join(docsSystem!, 'reverse-scan').replace(/\\/g, '/'));
+
+        const res = await this.runClineHeadless(impactPrompt, root, 'guard impact analysis');
+        await this.meterScanCost(res.costUsd, 'impact');
+
+        // Surface the verdict + breakages inline instead of only writing a file.
+        const reportPath = path.join(scanRoot, 'IMPACT-REPORT.md');
+        let report = '';
+        try { report = fs.readFileSync(reportPath, 'utf-8'); } catch { /* ignore */ }
+        if (report) {
+            const verdict = (report.match(/\b(BREAKING|RISKY|SAFE)\b/) || [])[1] || 'see report';
+            const icon = verdict === 'BREAKING' ? '⛔' : verdict === 'RISKY' ? '⚠' : '✓';
+            this.postChat({ command: 'chatNote', text: `${icon} Impact verdict: ${verdict}` });
+            const head2 = report.split(/\r?\n/).slice(0, 60).join('\n');
+            this.postChat({ command: 'chatAssistantText', text: head2 });
+            this.postChat({ command: 'chatNote', text: `Full report → ${path.relative(root, reportPath).replace(/\\/g, '/')}` });
+        } else {
+            this.postChat({ command: 'chatNote', text: '⚠ Impact pass produced no report file.' });
+        }
+        this.postChat({ command: 'chatStreamEnd' });
+    }
+
+    /**
      * Keep only the AI validator's SEMANTIC findings for the chat review.
      * The backend also returns linter (ESLint) issues tagged 'error'/'warning'
      * (unused var, nested ternary, console statement, …) — that's noise for a
@@ -1242,11 +1394,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         const bal = await this.getValidationBalance();
         if (bal && !bal.hasBalance) {
             this.postChat({ command: 'chatNote', text: `💳 Validate Full runs on validation credit. Your balance is $${bal.displayBalanceUsd.toFixed(2)}. Add credit to start.` });
-            const funded = await this.promptAndTopUp();
-            if (!funded) {
-                this.postChat({ command: 'chatNote', text: 'No validation credit — scan cancelled. Add credit anytime with /topup, then run /validate-full.' });
-                return;
-            }
+            this.postShowValidationPay(bal.displayBalanceUsd);
+            return;
         } else if (bal) {
             this.postChat({ command: 'chatNote', text: `💳 Validation balance: $${bal.displayBalanceUsd.toFixed(2)}.` });
         }
@@ -1296,7 +1445,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
         if (!incremental) {
             const why = opts?.fresh ? 'fresh full re-scan' : (prevState.commit ? 'full re-scan' : (head ? 'first full validation — baseline' : 'full validation (not a git repo)'));
-            this.postChat({ command: 'chatNote', text: `⟶ Deep validation — ${why}: ${units.length} unit(s), up to ${SCAN_CONCURRENCY} at a time. Thorough, not fast; this runs long.` });
+            const pace = SCAN_VERBOSE_STREAMING ? 'one at a time (verbose diagnostic mode)' : `up to ${SCAN_CONCURRENCY} at a time`;
+            this.postChat({ command: 'chatNote', text: `⟶ Deep validation — ${why}: ${units.length} unit(s), ${pace}. Thorough, not fast; this runs long.` });
+        }
+        if (SCAN_VERBOSE_STREAMING) {
+            this.postChat({ command: 'chatNote', text: '🔎 Verbose diagnostic mode — showing Cline\'s live output per unit so you can trace what it does. Validation-wallet deduction is paused for this run (resumes when this mode is turned off).' });
         }
 
         // ── MAP: per-unit deep scan, pooled. Each unit LOOPS until it writes
@@ -1324,6 +1477,19 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                   `DELETED (${inc.deleted.length}):\n${inc.deleted.map((f) => `- ${f}`).join('\n') || '- (none)'}\n`
                 : '';
 
+            // Full/fresh run (not incremental): clear STALE output from a previous scan so
+            // "complete" reflects THIS run. Otherwise a leftover UNIT-COMPLETE.md from an
+            // earlier run makes the loop declare the unit done WITHOUT re-scanning it — the
+            // stale-reuse bug (old Aug-2 ledgers being trusted on a new run).
+            if (!inc) {
+                try { fs.rmSync(completePath, { force: true }); } catch { /* ignore */ }
+                try { fs.rmSync(remainingPath, { force: true }); } catch { /* ignore */ }
+                for (const d of ['file-ledger', 'discovery']) {
+                    try { fs.rmSync(path.join(outDir, d), { recursive: true, force: true }); } catch { /* ignore */ }
+                }
+                try { fs.mkdirSync(path.join(outDir, 'file-ledger'), { recursive: true }); } catch { /* ignore */ }
+            }
+
             for (let pass = 1; pass <= MAX_UNIT_PASSES && !this.scanCancelled; pass++) {
                 // Surgical resume: after pass 1, feed the prior checkpoint back so the
                 // agent CONTINUES with the files still remaining instead of redoing the
@@ -1342,9 +1508,19 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 const prompt = mapBody
                     .replace(/\{\{UNIT_NAME\}\}/g, u.name)
                     .replace(/\{\{UNIT_PATH\}\}/g, u.path.replace(/\\/g, '/'))
-                    .replace(/\{\{OUTPUT_DIR\}\}/g, outDir.replace(/\\/g, '/')) + incNote + resumeNote;
+                    .replace(/\{\{OUTPUT_DIR\}\}/g, outDir.replace(/\\/g, '/'))
+                    // Framework files (07-issue-taxonomy.md) live in reverseDir, NOT in the
+                    // unit being scanned — without this the agent guesses and never finds them.
+                    .replace(/\{\{RULES_DIR\}\}/g, reverseDir.replace(/\\/g, '/')) + incNote + resumeNote;
                 this.postChat({ command: 'chatNote', text: `  ▸ ${u.name}${pass > 1 ? ` (pass ${pass})` : ''}…` });
-                await this.runClineHeadless(prompt, root);
+                const passStart = Date.now();
+                const res = await this.runClineHeadless(prompt, root, `${u.name}${pass > 1 ? ` pass ${pass}` : ''}`);
+                await this.meterScanCost(res.costUsd, u.name);
+                // The live token stream shows Cline's OWN truncated one-line summary of each
+                // write ("{"path":"...LRE..."), never the actual content — defeating the point
+                // of verbose mode for the thing that matters most. Read the real files it just
+                // wrote off disk instead and post their actual content.
+                if (SCAN_VERBOSE_STREAMING) await this.postWrittenFiles(outDir, passStart);
 
                 if (fs.existsSync(completePath)) {
                     this.postChat({ command: 'chatNote', text: `  ✓ ${u.name} complete${pass > 1 ? ` (${pass} passes)` : ''}` });
@@ -1373,7 +1549,9 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             return { u, done: false };
         };
 
-        await this.runScanPool(unitsToRun, SCAN_CONCURRENCY, runUnitToCompletion);
+        // Verbose diagnostic mode shows one live stream at a time, so units run
+        // sequentially in that mode regardless of SCAN_CONCURRENCY.
+        const mapResults = await this.runScanPool(unitsToRun, SCAN_VERBOSE_STREAMING ? 1 : SCAN_CONCURRENCY, runUnitToCompletion);
 
         if (this.scanCancelled) {
             this.postChat({ command: 'chatNote', text: '■ Deep validation stopped.' });
@@ -1383,12 +1561,52 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
 
         // ── REDUCE: one synthesis pass over the per-unit evidence ──
+        // Incremental mode: pass the CHANGED units (not the full list) plus an
+        // INCREMENTAL MODE block so REDUCE merges the register/tasks and regenerates
+        // only the docs whose inputs changed — instead of rebuilding the whole pack.
+        // If any changed unit failed to complete, fall back to full synthesis so a
+        // partially-updated ledger can't mark findings resolved incorrectly.
+        let reduceIncNote = '';
+        const completedUnits = mapResults.filter(
+            (r): r is { u: { name: string; path: string }; done: true } => !!r && r.done
+        );
+        if (incremental && completedUnits.length < unitsToRun.length) {
+            this.postChat({ command: 'chatNote', text: `⚠ ${unitsToRun.length - completedUnits.length} unit(s) did not complete; running full synthesis for consistency.` });
+        } else if (incremental) {
+            const lines = [
+                '\n\n===== INCREMENTAL MODE =====',
+                'This run re-scanned only the units below (git-baseline diff). You are in INCREMENTAL mode:',
+                'merge, do not rebuild. Follow the incremental rules in this prompt and in 08-doc-dependency-map.md.',
+                'UNITS RE-SCANNED (completed this run):',
+            ];
+            for (const r of completedUnits) {
+                const inc = incrementalByUnit.get(r.u.name);
+                lines.push(`- ${r.u.name} (${path.join('services', r.u.name).replace(/\\/g, '/')}/)`);
+                if (inc) {
+                    if (inc.changed.length) lines.push(`  CHANGED: ${inc.changed.join(', ')}`);
+                    if (inc.deleted.length) lines.push(`  DELETED: ${inc.deleted.join(', ')}`);
+                }
+            }
+            reduceIncNote = lines.join('\n');
+        }
         const reducePrompt = reduceBody
             .replace(/\{\{SCAN_ROOT\}\}/g, scanRoot.replace(/\\/g, '/'))
-            .replace(/\{\{UNIT_LIST\}\}/g, units.map((u) => u.name).join(', '))
-            .replace(/\{\{TEMPLATES\}\}/g, path.join(docsSystem, 'templates').replace(/\\/g, '/'));
+            .replace(/\{\{UNIT_LIST\}\}/g,
+                reduceIncNote
+                    ? completedUnits.map((r) => r.u.name).join(', ')
+                    : units.map((u) => u.name).join(', '))
+            .replace(/\{\{TEMPLATES\}\}/g, path.join(docsSystem, 'templates').replace(/\\/g, '/'))
+            // Framework files (07-issue-taxonomy.md, 08-doc-dependency-map.md) live in
+            // reverseDir, NOT in the scanned project — without this the agent guesses.
+            .replace(/\{\{RULES_DIR\}\}/g, reverseDir.replace(/\\/g, '/'))
+            + reduceIncNote;
         this.postChat({ command: 'chatNote', text: '⟶ Synthesizing cross-service docs, master bug register, and manifest…' });
-        await this.runClineHeadless(reducePrompt, root);
+        const reduceStart = Date.now();
+        const reduceRes = await this.runClineHeadless(reducePrompt, root, 'synthesis (REDUCE)');
+        await this.meterScanCost(reduceRes.costUsd, 'synthesis');
+        // REDUCE can touch 30+ files (26 docs, tasks, register) — tighter caps than a MAP
+        // unit so it doesn't flood the chat, but still shows real content, not just names.
+        if (SCAN_VERBOSE_STREAMING) await this.postWrittenFiles(scanRoot, reduceStart, 6, 1200);
 
         // Advance the baseline to the commit we just validated, so the NEXT run is
         // incremental (diff from here) instead of starting over.
@@ -1509,47 +1727,70 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
      * Prompt for a custom top-up ($2–$8), open the PesaPal page, then poll until the
      * payment confirms. Returns true once the wallet has a positive balance.
      */
-    private async promptAndTopUp(): Promise<boolean> {
-        const input = await vscode.window.showInputBox({
-            prompt: 'Add Villa validation credit — pay between $2 and $8 (USD)',
-            placeHolder: '8',
-            value: '8',
-            ignoreFocusOut: true,
-            validateInput: (v) => {
-                const n = Number(v);
-                return Number.isFinite(n) && n >= 2 && n <= 8 ? undefined : 'Enter an amount between 2 and 8';
-            }
-        });
-        if (!input) return false;
-        const amount = Number(input);
-        this.postChat({ command: 'chatNote', text: `💳 Starting payment for $${amount.toFixed(2)} validation credit…` });
+    /** Show the in-panel payment form (an overlay in the webview) with the current balance. */
+    private postShowValidationPay(balanceUsd: number): void {
+        this.view?.webview.postMessage({ command: 'chatShowPay', balanceUsd });
+    }
 
+    /** /topup command: fetch balance, then open the payment form. */
+    private async openValidationPayForm(): Promise<void> {
+        const bal = await this.getValidationBalance();
+        this.postShowValidationPay(bal ? bal.displayBalanceUsd : 0);
+    }
+
+    /**
+     * Form-driven top-up. Called when the webview payment form is submitted with an
+     * amount ($2–$8). Runs the PesaPal top-up + poll, streaming status back into the
+     * form; on success it closes the form and auto-starts the validation.
+     */
+    private async handleValidationTopUp(amount: number): Promise<void> {
+        const status = (text: string, opts?: { done?: boolean; reenable?: boolean }) =>
+            this.view?.webview.postMessage({ command: 'chatPayStatus', text, ...(opts || {}) });
+
+        if (!(Number.isFinite(amount) && amount >= 2 && amount <= 8)) {
+            status('Enter an amount between $2 and $8.', { reenable: true });
+            return;
+        }
+        const funded = await this.runValidationTopUp(amount, status);
+        if (funded) {
+            status('✓ Payment confirmed — starting validation.', { done: true });
+            // Re-run: the gate now passes and the scan proceeds.
+            this.chatRunFullValidation().catch(() => {});
+        } else {
+            status('', { reenable: true });
+        }
+    }
+
+    /**
+     * Start a top-up ($2–$8), open the PesaPal page, and poll until the payment
+     * confirms. Reports progress via `status`. Returns true once the wallet is funded.
+     */
+    private async runValidationTopUp(amount: number, status: (t: string, o?: { done?: boolean; reenable?: boolean }) => void): Promise<boolean> {
+        status('Starting payment…');
         const init = await this.walletFetch('/topup', { method: 'POST', body: JSON.stringify({ amount }) });
         const paymentUrl = init?.data?.paymentUrl;
         const orderTrackingId = init?.data?.orderTrackingId;
         if (!init?.success || !paymentUrl || !orderTrackingId) {
-            this.postChat({ command: 'chatNote', text: `✖ Could not start payment${init?.error?.message ? `: ${init.error.message}` : ''}.` });
+            status(`✖ Could not start payment${init?.error?.message ? `: ${init.error.message}` : ''}.`, { reenable: true });
             return false;
         }
 
         await vscode.env.openExternal(vscode.Uri.parse(paymentUrl));
-        this.postChat({ command: 'chatNote', text: "↗ Opened the payment page in your browser. Finish paying there — I'll confirm automatically." });
+        status('↗ Opened the payment page in your browser. Finish paying there — confirming automatically…');
 
         // Poll verify for up to ~3 minutes.
         for (let i = 0; i < 36; i++) {
             await new Promise((r) => setTimeout(r, 5000));
             const v = await this.walletFetch(`/topup/verify/${encodeURIComponent(orderTrackingId)}`);
-            const status = String(v?.data?.status || '').toUpperCase();
-            if (v?.data?.hasBalance) {
-                this.postChat({ command: 'chatNote', text: `✓ Payment confirmed. Validation balance: $${(Number(v.data.displayBalanceUsd) || 0).toFixed(2)}.` });
-                return true;
-            }
-            if (status === 'FAILED' || status === 'INVALID' || status === 'REVERSED') {
-                this.postChat({ command: 'chatNote', text: '✖ Payment failed or was cancelled.' });
+            const s = String(v?.data?.status || '').toUpperCase();
+            if (v?.data?.hasBalance) return true;
+            if (s === 'FAILED' || s === 'INVALID' || s === 'REVERSED') {
+                status('✖ Payment failed or was cancelled.', { reenable: true });
                 return false;
             }
+            status(`Waiting for payment confirmation… (${(i + 1) * 5}s)`);
         }
-        this.postChat({ command: 'chatNote', text: '⌛ Payment not confirmed yet. If you completed it, run /validate-full again and it will pick up your balance.' });
+        status('⌛ Not confirmed yet. If you paid, close this and run /validate-full again.', { reenable: true });
         return false;
     }
 
@@ -1637,14 +1878,21 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     }
 
     /**
-     * Run ONE headless Cline pass to completion. Pool-safe: tracked in scanChildren
-     * (not the single chatChild), does not stream tokens to the webview — the agent
-     * writes its output to files, we just await the process. Large scan prompts are
-     * always passed via a temp file (same trick as streamChatCline).
+     * Run ONE Cline pass to completion for a scan (MAP unit, REDUCE, or /guard impact).
+     * Pool-safe: tracked in scanChildren (not the single chatChild). Large scan prompts
+     * are always passed via a temp file (same trick as streamChatCline).
+     *
+     * Two modes, switched by SCAN_VERBOSE_STREAMING:
+     *  - quiet (default off-flag state): --json, no chat output, cost extracted from the
+     *    JSON event stream for wallet metering. The caller posts its own short notes.
+     *  - verbose (diagnostic, user-requested): plain mode, live-streams into the chat
+     *    exactly like a normal chat turn (chatStreamStart/Token/End) so you can watch
+     *    Cline's actual output per unit. Cost extraction is skipped in this mode (plain
+     *    text has no structured cost field) — the caller is responsible for warning once.
      */
-    private runClineHeadless(prompt: string, cwd: string): Promise<{ ok: boolean; text: string; error: string }> {
+    private runClineHeadless(prompt: string, cwd: string, label?: string): Promise<{ ok: boolean; text: string; error: string; costUsd: number }> {
         const launcher = this.resolveChatClineLauncher();
-        if (!launcher) return Promise.resolve({ ok: false, text: '', error: 'engine not found' });
+        if (!launcher) return Promise.resolve({ ok: false, text: '', error: 'engine not found', costUsd: 0 });
 
         let dir: string | undefined;
         let promptArg = prompt;
@@ -1655,16 +1903,27 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             promptArg = `Read the file at the absolute path "${f.replace(/\\/g, '/')}" and follow its instructions exactly. Do not look in the workspace for it.`;
         } catch { dir = undefined; promptArg = prompt; }
 
-        const args = [...launcher.prefixArgs, '--act', '--yolo', '--cwd', cwd, promptArg];
+        const verbose = SCAN_VERBOSE_STREAMING;
+        // --json (quiet mode) so each API request surfaces as an event carrying the REAL
+        // OpenRouter cost, which we sum to meter the dollar wallet. Verbose mode uses
+        // plain mode instead, matching regular chat, so the output is human-readable.
+        const args = verbose
+            ? [...launcher.prefixArgs, '--act', '--yolo', '--cwd', cwd, promptArg]
+            : [...launcher.prefixArgs, '--act', '--yolo', '--json', '--cwd', cwd, promptArg];
 
         return new Promise((resolve) => {
             let full = '';
             let settled = false;
+            if (verbose) {
+                this.postChat({ command: 'chatStreamStart' });
+                if (label) this.postChat({ command: 'chatNote', text: `  ▸ ${label} — live output:` });
+            }
             const done = (ok: boolean, error = '') => {
                 if (settled) return;
                 settled = true;
                 if (dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ } }
-                resolve({ ok, text: full, error });
+                if (verbose) this.postChat({ command: 'chatStreamEnd' });
+                resolve({ ok, text: full, error, costUsd: verbose ? 0 : this.extractCostUsd(full) });
             };
             let child: ReturnType<typeof spawn>;
             try {
@@ -1673,11 +1932,95 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 return done(false, `${err?.code || ''} ${err?.message || err}`);
             }
             this.scanChildren.add(child);
-            child.stdout?.on('data', (d: Buffer) => { full += scrubBrand(stripAnsi(d.toString())); });
+            child.stdout?.on('data', (d: Buffer) => {
+                const chunk = scrubBrand(stripAnsi(d.toString()));
+                full += chunk;
+                if (verbose && chunk) this.postChat({ command: 'chatStreamToken', token: chunk });
+            });
             child.stderr?.on('data', () => { /* ignore */ });
             child.on('error', (err: any) => { this.scanChildren.delete(child); done(false, `${err?.code || ''} ${err?.message || err}`); });
             child.on('close', () => { this.scanChildren.delete(child); done(full.trim().length > 0, full.trim().length > 0 ? '' : '(no output)'); });
         });
+    }
+
+    /**
+     * Sum the REAL OpenRouter dollars a scan run spent, from Cline's --json event
+     * stream. Each API request surfaces as an 'api_req_started' event whose payload
+     * carries the provider `cost`; dedupe by event timestamp so an updated event for
+     * the same request isn't counted twice.
+     */
+    private extractCostUsd(jsonStdout: string): number {
+        if (!jsonStdout) return 0;
+        let total = 0;
+        const seen = new Set<string>();
+        for (const line of jsonStdout.split(/\r?\n/)) {
+            const t = line.trim();
+            if (!t || t[0] !== '{') continue;
+            let obj: any;
+            try { obj = JSON.parse(t); } catch { continue; }
+            if (!obj || (obj.say !== 'api_req_started' && obj.type !== 'api_req_started')) continue;
+            let payload: any = obj.text;
+            if (typeof payload === 'string') { try { payload = JSON.parse(payload); } catch { payload = null; } }
+            const cost = Number((payload && payload.cost) ?? obj.cost);
+            if (!Number.isFinite(cost) || cost <= 0) continue;
+            const key = obj.ts ? `t${obj.ts}` : `c${total}-${cost}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            total += cost;
+        }
+        return Math.round(total * 1e6) / 1e6;
+    }
+
+    /**
+     * Deduct a scan run's REAL OpenRouter spend from the dollar validation wallet
+     * (server applies the 2× markup). If the wallet is exhausted, cancel the scan.
+     */
+    private async meterScanCost(costUsd: number, label: string): Promise<void> {
+        if (!(costUsd > 0)) return;
+        const d = await this.deductValidationSpend(costUsd);
+        if (!d) return;
+        this.postChat({ command: 'chatNote', text: `  💵 ${label}: $${costUsd.toFixed(4)} AI used → validation balance $${d.displayBalanceUsd.toFixed(2)}` });
+        if (d.exhausted) {
+            this.scanCancelled = true;
+            this.postChat({ command: 'chatNote', text: '💳 Validation credit exhausted — stopping scan. Top up with /topup to continue.' });
+        }
+    }
+
+    /**
+     * Verbose-mode content viewer: recursively find files under `dir` modified at or
+     * after `sinceMs` and post their REAL content into the chat. Cline's own live-token
+     * echo of a write tool call is a truncated one-line summary of the arguments
+     * ("{"path":"...LRE...") — never the content — so that view alone can't answer
+     * "what did it actually document". Reading the files back off disk always shows the
+     * truth, regardless of how Cline chose to summarize the tool call.
+     * Caps total files and per-file length so one unit can't flood the chat.
+     */
+    private async postWrittenFiles(dir: string, sinceMs: number, maxFiles = 12, maxCharsPerFile = 2000): Promise<void> {
+        const found: string[] = [];
+        const walk = (d: string) => {
+            let entries: fs.Dirent[];
+            try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+            for (const e of entries) {
+                const full = path.join(d, e.name);
+                if (e.isDirectory()) { walk(full); continue; }
+                if (!e.name.endsWith('.md') && !e.name.endsWith('.json')) continue;
+                try { if (fs.statSync(full).mtimeMs >= sinceMs) found.push(full); } catch { /* ignore */ }
+            }
+        };
+        walk(dir);
+        if (found.length === 0) return;
+
+        found.sort((a, b) => { try { return fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs; } catch { return 0; } });
+        const shown = found.slice(0, maxFiles);
+        this.postChat({ command: 'chatNote', text: `  📄 ${found.length} file(s) written this pass${found.length > shown.length ? ` — showing first ${shown.length}` : ''}:` });
+        for (const f of shown) {
+            let content = '';
+            try { content = fs.readFileSync(f, 'utf-8'); } catch { continue; }
+            const rel = path.relative(dir, f).replace(/\\/g, '/');
+            const truncated = content.length > maxCharsPerFile;
+            const body = truncated ? `${content.slice(0, maxCharsPerFile)}\n… (truncated, ${content.length} chars total — full file is on disk at ${rel})` : content;
+            this.postChat({ command: 'chatAssistantText', text: `**${rel}**\n\n${body}` });
+        }
     }
 
     private findChatDocsSystem(root: string): string | null {
@@ -2564,6 +2907,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             box-shadow: 0 2px 8px rgba(139,123,255,0.35); transition: all 0.15s ease; }
         .chat-send-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
         .chat-send-btn:disabled { opacity: 0.45; cursor: default; filter: none; transform: none; box-shadow: none; }
+        .chat-send-btn.stop-mode { background: #e5484d; color: #fff; }
+        .chat-send-btn.stop-mode:hover { filter: brightness(1.1); }
 
         /* Slash-command menu */
         .slash-menu { position: absolute; left: 12px; right: 12px; bottom: 100%; margin-bottom: 6px;
@@ -2729,7 +3074,6 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         <div class="chat-header">
             <button onclick="switchTab('panel')" title="Back to Panel">‹ Panel</button>
             <span class="chat-header-title" style="flex:1;"><span class="dot"></span>Villa Chat</span>
-            <button onclick="chatStop()" title="Stop">Stop</button>
             <button onclick="chatClear()" title="Clear">Clear</button>
         </div>
         <div class="chat-status" id="chat-status">…</div>
@@ -2957,10 +3301,13 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 if (sendBtn && !chatStreaming) sendBtn.disabled = false;
                 return;
             }
-            // Gated — show the matching notice and lock the composer.
+            // Gated — show the matching notice and lock the composer. The send/stop
+            // button stays enabled if something is already running — stopping a run
+            // must always be possible, even if the gate changed mid-run (e.g. balance
+            // ran out while scanning).
             if (gate) gate.style.display = 'block';
             if (input) { input.disabled = true; input.placeholder = 'Sign in to chat…'; }
-            if (sendBtn) sendBtn.disabled = true;
+            if (sendBtn && !chatStreaming) sendBtn.disabled = true;
             if (!chatGate.isAuthenticated) {
                 if (icon) icon.textContent = '🔒';
                 if (txt) txt.textContent = 'Please log in to use Villa Chat.';
@@ -2997,6 +3344,51 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             if (m) m.scrollTop = m.scrollHeight;
         }
         function chatRemoveEmpty() { const e = document.getElementById('chat-empty'); if (e) e.style.display = 'none'; }
+
+        // ===== Inline payment card (rendered into the chat conversation) =====
+        function renderChatPayCard(m) {
+            chatRemoveEmpty();
+            var mc = document.getElementById('chat-messages'); if (!mc) return;
+            var old = document.getElementById('chat-pay-card'); if (old) old.remove();
+            var bal = (m && typeof m.balanceUsd !== 'undefined') ? Number(m.balanceUsd).toFixed(2) : '0.00';
+            var preset = 'flex:1;background:rgba(255,255,255,0.06);color:#e6e8f2;border:1px solid rgba(255,255,255,0.18);border-radius:8px;padding:7px 0;cursor:pointer;';
+            var card = document.createElement('div');
+            card.id = 'chat-pay-card';
+            card.className = 'chat-msg assistant';
+            card.innerHTML =
+                '<div class="body" style="background:#1b1f36;border:1px solid rgba(255,255,255,0.14);">' +
+                  '<div style="font-weight:700;margin-bottom:4px;">💳 Add validation credit</div>' +
+                  '<div style="font-size:11.5px;opacity:0.7;margin-bottom:10px;">Balance $' + bal + '. Validate Full runs on credit — pay $2–$8.</div>' +
+                  '<div style="display:flex;gap:6px;margin-bottom:10px;">' +
+                    '<button type="button" onclick="chatPickPay(2)" style="' + preset + '">$2</button>' +
+                    '<button type="button" onclick="chatPickPay(4)" style="' + preset + '">$4</button>' +
+                    '<button type="button" onclick="chatPickPay(6)" style="' + preset + '">$6</button>' +
+                    '<button type="button" onclick="chatPickPay(8)" style="' + preset + '">$8</button>' +
+                  '</div>' +
+                  '<input id="chat-pay-amount" type="number" min="2" max="8" step="1" value="8" style="width:100%;box-sizing:border-box;margin-bottom:10px;padding:7px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:#0f1120;color:#e6e8f2;">' +
+                  '<div id="chat-pay-status" style="font-size:11px;opacity:0.85;margin-bottom:8px;display:none;"></div>' +
+                  '<div style="display:flex;gap:8px;">' +
+                    '<button type="button" id="chat-pay-btn" onclick="chatSubmitPay()" style="flex:1;background:linear-gradient(135deg,#8b7bff,#5eead4);color:#0f1120;border:none;border-radius:8px;padding:8px;font-weight:700;cursor:pointer;">Pay</button>' +
+                    '<button type="button" onclick="chatCancelPay()" style="background:transparent;color:#e6e8f2;border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:8px 12px;cursor:pointer;">Cancel</button>' +
+                  '</div>' +
+                '</div>';
+            mc.appendChild(card);
+            chatScroll();
+        }
+        function chatPickPay(a) { var i = document.getElementById('chat-pay-amount'); if (i) i.value = a; }
+        function chatSubmitPay() {
+            var i = document.getElementById('chat-pay-amount'); var a = Number(i && i.value);
+            if (!(a >= 2 && a <= 8)) { updateChatPayCard({ text: 'Enter an amount between $2 and $8.', reenable: true }); return; }
+            var b = document.getElementById('chat-pay-btn'); if (b) { b.disabled = true; b.textContent = 'Starting…'; }
+            updateChatPayCard({ text: 'Opening payment…' });
+            vscode.postMessage({ command: 'validationTopUp', amount: a });
+        }
+        function chatCancelPay() { var c = document.getElementById('chat-pay-card'); if (c) c.remove(); }
+        function updateChatPayCard(m) {
+            var st = document.getElementById('chat-pay-status'); if (st) { st.style.display = 'block'; st.textContent = m.text || ''; }
+            if (m && m.done) { var c = document.getElementById('chat-pay-card'); if (c) c.remove(); }
+            if (m && m.reenable) { var b = document.getElementById('chat-pay-btn'); if (b) { b.disabled = false; b.textContent = 'Pay'; } }
+        }
         // Animated "reply is coming" indicator — an assistant bubble with three dots.
         function chatShowTyping() {
             chatRemoveTyping();
@@ -3027,14 +3419,34 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             return body;
         }
         function chatSend() {
+            // While something is running, the send button IS the stop button.
+            if (chatStreaming) { chatStop(); return; }
             const input = document.getElementById('chat-input');
             const text = input.value.trim();
-            if (!text || chatStreaming) return;
+            if (!text) return;
             // Client-side gate mirrors the host gate so a blocked user gets
             // immediate feedback instead of a silent no-op. The host re-checks.
             if (!chatGate.allowed) { chatApplyGate(chatGate); return; }
             input.value = ''; chatAutoGrow(input); slashHide();
             vscode.postMessage({ command: 'chatSend', text });
+        }
+        // Flips the send button between its two roles: while something is running it
+        // IS the stop button (enabled, red, square icon); otherwise it's send again,
+        // gated by auth/balance like normal.
+        function chatSetSendMode(btn, mode) {
+            if (!btn) btn = document.getElementById('chat-send');
+            if (!btn) return;
+            if (mode === 'stop') {
+                btn.disabled = false;
+                btn.classList.add('stop-mode');
+                btn.title = 'Stop';
+                btn.textContent = '■';
+            } else {
+                btn.disabled = !chatGate.allowed;
+                btn.classList.remove('stop-mode');
+                btn.title = 'Send';
+                btn.textContent = '➤';
+            }
         }
         function chatStop() { vscode.postMessage({ command: 'chatStop' }); }
         function chatClear() { vscode.postMessage({ command: 'chatClear' }); }
@@ -3056,6 +3468,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             { cmd: '/review-file',         ico: 'R', desc: 'Review the file currently open',  arg: false, hint: '/review-file' },
             { cmd: '/review-full-project', ico: 'P', desc: 'Review the whole project',        arg: false, hint: '/review-full-project' },
             { cmd: '/validate-full',       ico: 'V', desc: 'Deep repo scan + docs pack',      arg: false, hint: '/validate-full' },
+            { cmd: '/guard',               ico: 'G', desc: 'Did my changes break anything?',  arg: false, hint: '/guard' },
             { cmd: '/fix',                 ico: 'F', desc: 'Apply fixes for issues I found',   arg: false, hint: '/fix' },
             { cmd: '/summary',             ico: '#', desc: 'Summarize the last review',        arg: false, hint: '/summary' },
             { cmd: '/clear',               ico: 'C', desc: 'Clear this conversation',          arg: false, hint: '/clear' },
@@ -3137,20 +3550,22 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 }
                 case 'chatUserMessage': chatAddMessage('user', m.text); break;
                 case 'chatNote': chatAddMessage('assistant', m.text, 'note'); break;
+                case 'chatShowPay': renderChatPayCard(m); break;
+                case 'chatPayStatus': updateChatPayCard(m); break;
                 case 'chatAssistantText': chatAddMessage('assistant', m.text); break;
                 case 'chatStreamStart':
-                    chatStreaming = true; if (sendBtn) sendBtn.disabled = true;
+                    chatStreaming = true; chatSetSendMode(sendBtn, 'stop');
                     chatShowTyping(); chatStreamingBody = null; break;
                 case 'chatStreamToken':
                     if (!chatStreamingBody) { chatRemoveTyping(); chatStreamingBody = chatAddMessage('assistant', ''); chatStreamingBody.classList.add('chat-cursor'); }
                     chatStreamingBody.textContent += m.token; chatScroll(); break;
                 case 'chatStreamEnd':
-                    chatStreaming = false; if (sendBtn) sendBtn.disabled = !chatGate.allowed; chatRemoveTyping();
+                    chatStreaming = false; chatSetSendMode(sendBtn, 'send'); chatRemoveTyping();
                     if (chatStreamingBody) chatStreamingBody.classList.remove('chat-cursor');
                     if (m.aborted && chatStreamingBody) chatStreamingBody.textContent += ' …(stopped)';
                     chatStreamingBody = null; break;
                 case 'chatStreamError':
-                    chatStreaming = false; if (sendBtn) sendBtn.disabled = !chatGate.allowed; chatRemoveTyping();
+                    chatStreaming = false; chatSetSendMode(sendBtn, 'send'); chatRemoveTyping();
                     if (chatStreamingBody) { chatStreamingBody.classList.remove('chat-cursor'); chatStreamingBody.textContent += '\\n✖ ' + m.text; }
                     else chatAddMessage('assistant', '✖ ' + m.text, 'note');
                     chatStreamingBody = null; break;

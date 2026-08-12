@@ -90,3 +90,6 @@ temp-test/
 
 # Next.js cache
 apps/dashboard/.next/
+
+# Next.js --experimental-https self-signed dev certificates (never commit)
+certificates/

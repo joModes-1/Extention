@@ -6,6 +6,7 @@ import { Credit } from '../models/Credit';
 import { ModelProvider } from '../models/ModelProvider';
 import { authenticate, requireAdmin, AuthRequest } from '../middleware/auth';
 import { CreditService } from '../services/CreditService';
+import { PlatformSettingsService } from '../services/PlatformSettingsService';
 import { UserPlan, UserRole } from '@ai-validator/shared/types';
 import { logger } from '../config/logger';
 
@@ -245,6 +246,34 @@ router.patch('/users/:id/role', async (req: AuthRequest, res) => {
   } catch (error) {
     logger.error('Failed to update user role', { error });
     res.status(500).json({ success: false, error: 'Failed to update role' });
+  }
+});
+
+// GET /api/v1/admin/settings/payments — current provider toggle state.
+router.get('/settings/payments', async (_req: AuthRequest, res) => {
+  try {
+    const providers = await PlatformSettingsService.getPaymentProviders();
+    res.json({ success: true, data: providers });
+  } catch (error) {
+    logger.error('Failed to load payment settings', { error });
+    res.status(500).json({ success: false, error: 'Failed to load payment settings' });
+  }
+});
+
+// PUT /api/v1/admin/settings/payments — enable/disable PesaPal and/or Paddle.
+// Body: { pesapal: boolean, paddle: boolean }. At least one must stay enabled.
+router.put('/settings/payments', async (req: AuthRequest, res) => {
+  try {
+    const pesapal = !!req.body?.pesapal;
+    const paddle = !!req.body?.paddle;
+    const providers = await PlatformSettingsService.setPaymentProviders({ pesapal, paddle }, req.user!.id);
+    logger.info('Admin updated payment provider settings', { adminId: req.user?.id, providers });
+    res.json({ success: true, data: providers });
+  } catch (error: any) {
+    const message = error?.message || 'Failed to update payment settings';
+    const status = message.includes('At least one') ? 400 : 500;
+    if (status === 500) logger.error('Failed to update payment settings', { error });
+    res.status(status).json({ success: false, error: message });
   }
 });
 

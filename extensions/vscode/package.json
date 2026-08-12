@@ -161,6 +161,11 @@
           "default": -1,
           "description": "Maximum number of issues to display (-1 for unlimited)"
         },
+        "aiValidator.workspaceScanLimit": {
+          "type": "number",
+          "default": 1000,
+          "description": "Max files Validate Project will discover and validate in one run. It loads all file contents into memory and sends them in one session, so it does not scale to thousands of files — use /validate-full (deep per-service scan) for very large repos."
+        },
         "aiValidator.httpTimeoutMs": {
           "type": "number",
           "default": 60000,

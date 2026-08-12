@@ -397,7 +397,12 @@ async function doInitialize(context: vscode.ExtensionContext): Promise<void> {
 
                     SidebarViewProvider.viewType,
 
-                    sidebarProvider
+                    sidebarProvider,
+
+                    // Keep the chat/panel DOM alive when the view is hidden (user switches to
+                    // Explorer / another extension) so the conversation and any running scan
+                    // don't get wiped and reset to the empty "start" state on return.
+                    { webviewOptions: { retainContextWhenHidden: true } }
 
                 )
 
@@ -755,7 +760,12 @@ export async function activate(context: vscode.ExtensionContext) {
 
                     SidebarViewProvider.viewType,
 
-                    sidebarProvider
+                    sidebarProvider,
+
+                    // Keep the chat/panel DOM alive when the view is hidden (user switches to
+                    // Explorer / another extension) so the conversation and any running scan
+                    // don't get wiped and reset to the empty "start" state on return.
+                    { webviewOptions: { retainContextWhenHidden: true } }
 
                 )
 
@@ -2258,9 +2268,14 @@ async function validateWorkspace() {
 
         
 
-        // Use local file discovery that reads content, works with both local and remote APIs
+        // Use local file discovery that reads content, works with both local and remote APIs.
+        // Cap is configurable (aiValidator.workspaceScanLimit, default 1000). Validate Project
+        // loads ALL file contents into memory and sends them in one session, so it does not
+        // scale to thousands of files — very large repos should use /validate-full instead.
 
-        const discoveryResponse = await vc.discoverFilesLocal(workspaceRoot, 1000, aiModel);
+        const scanLimit = (configManager.get('workspaceScanLimit') as number) || 1000;
+
+        const discoveryResponse = await vc.discoverFilesLocal(workspaceRoot, scanLimit, aiModel);
 
 
 
@@ -2289,6 +2304,15 @@ async function validateWorkspace() {
         }
 
 
+
+        // If discovery hit the cap, files beyond it WON'T be validated — say so instead of
+        // silently under-covering. For full coverage of a large repo, use /validate-full.
+        if (discovery.fileCount >= scanLimit) {
+            vscode.window.showWarningMessage(
+                `AI Validator: this workspace has at least ${discovery.fileCount} files — Validate Project will only scan the first ${scanLimit} (cap). ` +
+                `The rest are skipped. For full coverage of a large repo, use Villa Chat → /validate-full.`
+            );
+        }
 
         // Send discovery info to sidebar for corner badge display
 

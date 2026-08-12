@@ -64,15 +64,19 @@ export default function AdminPage() {
   const [actionMsg, setActionMsg] = useState<Record<string, string>>({});
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
+  const [paymentProviders, setPaymentProviders] = useState<{ pesapal: boolean; paddle: boolean } | null>(null);
+  const [savingPayments, setSavingPayments] = useState(false);
+  const [paymentMsg, setPaymentMsg] = useState('');
 
   const load = () => {
     setLoading(true);
     Promise.all([
       fetch('/api/v1/admin/stats').then((r) => r.json()),
       fetch('/api/v1/admin/validations/recent?limit=20').then((r) => r.json()),
-      fetch('/api/v1/admin/users?limit=50').then((r) => r.json())
+      fetch('/api/v1/admin/users?limit=50').then((r) => r.json()),
+      fetch('/api/v1/admin/settings/payments').then((r) => r.json())
     ])
-      .then(([statsRes, valRes, usersRes]) => {
+      .then(([statsRes, valRes, usersRes, paymentsRes]) => {
         if (statsRes?.success) setStats(statsRes.data);
         if (valRes?.success) setValidations(valRes.data);
         if (usersRes?.success) {
@@ -81,6 +85,7 @@ export default function AdminPage() {
           usersRes.data.forEach((u: AdminUser) => { init[u.id] = u.plan; });
           setPlanEdit(init);
         }
+        if (paymentsRes?.success) setPaymentProviders(paymentsRes.data);
         if (!statsRes?.success && statsRes?.error === 'Forbidden') {
           router.push('/dashboard');
         }
@@ -90,6 +95,36 @@ export default function AdminPage() {
   };
 
   useEffect(() => { load(); }, []);
+
+  // Toggling a checkbox applies immediately (optimistic), rolling back on failure —
+  // e.g. the backend rejects turning both providers off at once.
+  const togglePaymentProvider = async (key: 'pesapal' | 'paddle', value: boolean) => {
+    if (!paymentProviders) return;
+    const prev = paymentProviders;
+    const next = { ...paymentProviders, [key]: value };
+    setPaymentProviders(next);
+    setSavingPayments(true);
+    setPaymentMsg('');
+    try {
+      const res = await fetch('/api/v1/admin/settings/payments', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(next)
+      });
+      const data = await res.json();
+      if (data?.success) {
+        setPaymentProviders(data.data);
+      } else {
+        setPaymentProviders(prev);
+        setPaymentMsg(data?.error || 'Failed to save');
+      }
+    } catch {
+      setPaymentProviders(prev);
+      setPaymentMsg('Request failed');
+    } finally {
+      setSavingPayments(false);
+    }
+  };
 
   const updatePlan = async (userId: string) => {
     const plan = planEdit[userId];
@@ -208,6 +243,51 @@ export default function AdminPage() {
           <StatCard label="Total Cost (OpenRouter)" value={`$${(stats.totalPriceUsd ?? 0).toFixed(4)}`} sub={`${(stats.totalTokens ?? 0).toLocaleString()} tokens total`} />
         </div>
       )}
+
+      {/* Payment Providers */}
+      <div className="mt-10">
+        <h2 className="text-lg font-semibold text-foreground">Payment Providers</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Choose which provider(s) handle checkout. Both can be active at once — when both
+          are enabled, Paddle is used by default unless a caller explicitly requests PesaPal.
+          At least one must stay enabled.
+        </p>
+        <div className="mt-4 rounded-2xl border border-border p-5">
+          {paymentProviders ? (
+            <div className="flex flex-col gap-4 sm:flex-row sm:gap-10">
+              <label className="flex items-center gap-3 text-sm text-foreground">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4"
+                  checked={paymentProviders.pesapal}
+                  disabled={savingPayments}
+                  onChange={(e) => togglePaymentProvider('pesapal', e.target.checked)}
+                />
+                <span>
+                  PesaPal
+                  <span className="ml-2 text-xs text-muted-foreground">(card + mobile money, Africa-focused)</span>
+                </span>
+              </label>
+              <label className="flex items-center gap-3 text-sm text-foreground">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4"
+                  checked={paymentProviders.paddle}
+                  disabled={savingPayments}
+                  onChange={(e) => togglePaymentProvider('paddle', e.target.checked)}
+                />
+                <span>
+                  Paddle
+                  <span className="ml-2 text-xs text-muted-foreground">(cards, default)</span>
+                </span>
+              </label>
+            </div>
+          ) : (
+            <div className="text-sm text-muted-foreground">Loading…</div>
+          )}
+          {paymentMsg && <div className="mt-3 text-sm text-red-500">{paymentMsg}</div>}
+        </div>
+      </div>
 
       {/* Recent Validations */}
       <div className="mt-10">

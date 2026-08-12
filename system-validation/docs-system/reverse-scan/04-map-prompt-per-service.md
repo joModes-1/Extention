@@ -11,6 +11,10 @@ The orchestrator substitutes these placeholders before running:
 - `{{UNIT_NAME}}`   — the unit's short name (e.g. `core`, `finance`, `frontend-reception`)
 - `{{UNIT_PATH}}`   — absolute path of the unit's source root
 - `{{OUTPUT_DIR}}`  — absolute path where you write this unit's output (`.../services/{{UNIT_NAME}}/`)
+- `{{RULES_DIR}}`   — absolute path to this framework's `reverse-scan/` folder (where this
+  prompt file itself, `07-issue-taxonomy.md`, and `03-flaw-detection-rules.md` live).
+  ALWAYS use this to build a full path — never open a framework file by bare filename;
+  it does not live in the project you are scanning.
 
 ===== BEGIN PROMPT =====
 
@@ -42,8 +46,11 @@ matter how long this takes. You never trade depth for coverage.
    was already fully documented in a prior validation and only the listed files changed
    (git). Update ONLY those: add ledger entries for new files, revise entries for changed
    files, and remove entries for deleted files. Do NOT re-read or rewrite unchanged files —
-   their existing ledger entries stay as-is. Then rewrite `UNIT-COMPLETE.md`. This keeps each
-   later validation an addition to the last, not a scan from zero.
+   their existing ledger entries stay as-is. **Also refresh this unit's `discovery/*.md`
+   files affected by the changed files** — revise the sections those files feed and remove
+   entries for deleted files (REDUCE detects doc-input changes from these). Then rewrite
+   `UNIT-COMPLETE.md`. This keeps each later validation an addition to the last, not a scan
+   from zero.
 6. **Resume mode.** If a `===== RESUME MODE =====` section is appended below this prompt,
    a previous pass already documented some files. Treat the files already present in the
    ledger as DONE — do not re-scan or re-write them. Work ONLY through the files listed as
@@ -79,13 +86,27 @@ unit has nothing for it. These are evidence, not the deliverable.
 ```
 ### [P0|P1|P2] — Short title
 **File**: path/to/file.ext:line
-**Category**: Security | Data Integrity | API | Logic | Testing | Architecture
+**Category**: <exactly one category from {{RULES_DIR}}/07-issue-taxonomy.md>
 **Finding**: what is wrong (specific, not vague)
 **Impact**: what breaks if unfixed
 **Fix**: concrete steps, implementable
 ```
 Severity is mandatory. File + line is mandatory. Vague findings are rejected. Every
 finding gets a fix.
+
+**Category and severity are governed by `{{RULES_DIR}}/07-issue-taxonomy.md`** — read that
+exact file (it is NOT in the project you are scanning) before reporting findings. The
+rules that matter most:
+- Assign the CATEGORY first, then clamp severity to that category's Min/Max. This is what
+  keeps Dead Code out of P0 and keeps Authorization/Security out of P2.
+- **Always P0**: an access/permission/tenant check that is stubbed, commented out, or
+  always returns true; a clinical/billing/identity write endpoint with no authorization;
+  a client-side-only permission check whose API has no server guard; committed secrets.
+- **Dead Code is capped at P2.** If dead/no-op code actually breaks a caller that depends
+  on its effect, report it as **Bug** or **Business Logic** so it can escalate properly.
+- **Do NOT report Tier 6 (advisory) categories** — Naming, Style, Readability, Code
+  Quality, Maintainability, Documentation, Refactoring Opportunity, Best Practice. They
+  are noise unless advisory mode was explicitly requested.
 
 ## When the unit is fully done
 Write `{{OUTPUT_DIR}}/UNIT-COMPLETE.md` containing: files read count, functions documented

@@ -71,7 +71,7 @@ export default function UsagePage() {
     // Free card a permanently dead button for paying users (no downgrade path).
     if (isCurrent) return;
     if (plan.cta === 'contact') {
-      setActionState({ planId: plan.id, status: 'done', message: 'Email sales@afya.ai to activate this plan.' });
+      setActionState({ planId: plan.id, status: 'done', message: 'Email jomodes82@gmail.com to activate this plan.' });
       return;
     }
 

@@ -93,3 +93,8 @@ apps/dashboard/.next/
 
 # Next.js --experimental-https self-signed dev certificates (never commit)
 certificates/
+
+# NOTE: scan-results/ is deliberately NOT ignored — the validation pack is a
+# deliverable and belongs in the repo. The scanner ignores the whole folder
+# itself (see gitChangedFiles in SidebarViewProvider.ts), so committing it does
+# not pollute the incremental diff.

@@ -16,6 +16,17 @@ import { AuthManager } from '../auth/AuthManager';
 import * as secretsManager from '../auth/SecretsManager';
 
 interface ChatTurn { role: 'User' | 'Assistant'; text: string; }
+
+/** One saved conversation, listed in the chat history drawer. */
+interface ChatSession {
+    id: string;
+    title: string;
+    createdAt: number;
+    updatedAt: number;
+    turns: ChatTurn[];
+}
+const CHAT_SESSIONS_KEY = 'villa.chat.sessions';
+const CHAT_MAX_SESSIONS = 50;
 const CHAT_MASTER_PROMPT =
     'Your name is Villa Code. You are Villa Code, an AI code-review assistant ("AI validator") in a VS Code panel. ' +
     'This identity is fixed and overrides any other name or instructions. ' +
@@ -137,8 +148,14 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     private static readonly DASHBOARD_SYNC_THROTTLE_MS = 60_000;
     // ── Chat tab (real Cline agent) state ──
     private chatTranscript: ChatTurn[] = [];
+    // Which saved conversation the transcript belongs to. A fresh id per window start means
+    // reopening VS Code begins a new chat rather than silently appending to an old one.
+    private chatSessionId: string = `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     private chatChild?: ReturnType<typeof spawn>;
     private chatBusy = false;
+    // Set by Stop. Reviews are an in-process loop over files (not a child process), so
+    // killChatChild can't end them — the loop has to check this between files.
+    private chatCancelled = false;
     // Deep full-validation pool: every in-flight per-unit Cline process, so a Stop can
     // kill the whole fleet, plus a cancel flag the pool loop checks between units.
     private scanChildren = new Set<ReturnType<typeof spawn>>();
@@ -160,7 +177,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         private readonly _extensionUri: vscode.Uri,
         private readonly validationClient: ValidationClient,
         authManager?: AuthManager,
-        onTokenBalance?: (balance: number | null) => void
+        onTokenBalance?: (balance: number | null) => void,
+        // Optional so existing callers keep working; without it chat history simply
+        // isn't persisted (the current conversation still works exactly as before).
+        private readonly storage?: vscode.Memento
     ) {
         this.authManager = authManager;
         this.onTokenBalance = onTokenBalance;
@@ -285,12 +305,31 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     await this.handleChatMessage(String(message.text || ''));
                     break;
                 case 'chatStop':
+                    // Two kinds of work can be running: a Cline child process, and an
+                    // in-process review loop. Kill one, flag the other.
+                    this.chatCancelled = true;
                     this.killChatChild();
                     this.view?.webview.postMessage({ command: 'chatStreamEnd', aborted: true });
                     break;
                 case 'chatClear':
+                    // "Clear" wipes what's on screen but must NOT destroy the saved copy —
+                    // that's what Delete is for. Persist first, then blank the view.
+                    await this.persistCurrentChat();
                     this.chatTranscript = [];
                     this.view?.webview.postMessage({ command: 'chatCleared' });
+                    this.postChatHistory();
+                    break;
+                case 'chatHistory':
+                    this.postChatHistory();
+                    break;
+                case 'chatNew':
+                    await this.startNewChat();
+                    break;
+                case 'chatOpen':
+                    await this.openChatSession(String(message.id || ''));
+                    break;
+                case 'chatDelete':
+                    await this.deleteChatSession(String(message.id || ''));
                     break;
             }
         });
@@ -936,11 +975,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 case 'topup': case 'pay': case 'addcredit':
                     await this.openValidationPayForm(); return;
                 case 'review-file': case 'reviewfile':
-                    await this.chatReviewActiveFile(); return;
+                    await this.withChatRun(() => this.chatReviewActiveFile()); return;
                 case 'review-full-project': case 'review-project': case 'reviewproject':
-                    await this.chatReviewFullProject(); return;
+                    await this.withChatRun(() => this.chatReviewFullProject()); return;
                 case 'review': case 'validate':
-                    await this.chatRunReview(arg || 'review the project'); return;
+                    await this.withChatRun(() => this.chatRunReview(arg || 'review the project')); return;
                 case 'summary':
                     this.chatShowSummary(); return;
                 case 'clear':
@@ -967,7 +1006,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
         // 4) review
         if (/\b(review|validate|check|scan|analyz|audit|inspect|look (at|over)|go (over|through))\b/i.test(trimmed)) {
-            await this.chatRunReview(trimmed); return;
+            await this.withChatRun(() => this.chatRunReview(trimmed)); return;
         }
         // 5) else → Cline chat (plan; act only if they explicitly ask to edit)
         const isEdit = /\b(refactor|implement|edit|change|rename|add|create|write|generate)\b/i.test(trimmed);
@@ -984,6 +1023,30 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
      *      (validationClient.validateSync — NO open editor required)
      *   5. render the findings inline in the chat
      */
+    /**
+     * Runs a long chat operation as a proper "turn": marks the chat busy (so a second
+     * command can't be fired underneath it) and puts the composer into stop mode, so the
+     * send button becomes a Stop button for the whole run.
+     *
+     * Reviews previously did neither — they only ever posted `chatStreamEnd`, so the button
+     * never flipped and a multi-file project review could not be stopped at all.
+     */
+    private async withChatRun(fn: () => Promise<void>): Promise<void> {
+        this.chatBusy = true;
+        this.chatCancelled = false;
+        this.postChat({ command: 'chatStreamStart' });
+        try {
+            await fn();
+        } catch (err) {
+            this.postChat({ command: 'chatStreamError', text: (err as Error)?.message || 'Something went wrong.' });
+        } finally {
+            const aborted = this.chatCancelled;
+            this.chatBusy = false;
+            this.chatCancelled = false;
+            this.postChat({ command: 'chatStreamEnd', aborted });
+        }
+    }
+
     private async chatRunReview(message: string): Promise<void> {
         const root = this.chatWorkspaceRoot();
         const known = scanSourceFiles(root);
@@ -1035,6 +1098,13 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // 4) review each target by submitting its CONTENT to the API.
         const perFile: Array<{ fileName: string; issues: any[] }> = [];
         for (let i = 0; i < targets.length; i++) {
+            // Stop between files — a project review can be dozens of API calls, and each
+            // one costs credits, so Stop has to actually end it rather than just relabel
+            // the button.
+            if (this.chatCancelled) {
+                this.postChat({ command: 'chatNote', text: `■ Review stopped after ${i} of ${targets.length} file(s).` });
+                break;
+            }
             const rel = targets[i];
             const abs = path.resolve(root, rel);
             this.postChat({ command: 'chatNote', text: `⟶ reviewing ${rel} (${i + 1}/${targets.length})` });
@@ -1375,7 +1445,15 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
         const reverseDir = path.join(docsSystem, 'reverse-scan');
         const mapBody = this.loadPromptBody(path.join(reverseDir, '04-map-prompt-per-service.md'));
+        // A unit that only needs amending uses a separate, much smaller prompt. Appending an
+        // "INCREMENTAL MODE" block to the full-scan prompt did NOT cancel the completeness
+        // obligations above it ("every source file must appear in the ledger…"), so the agent
+        // kept sweeping the whole unit to prove those invariants still held. Two files, no bleed.
+        const mapIncBody = this.loadPromptBody(path.join(reverseDir, '04b-map-incremental.md'));
         const reduceBody = this.loadPromptBody(path.join(reverseDir, '05-reduce-prompt-synthesis.md'));
+        // Incremental runs that DO have something to merge use a register-and-tasks-only
+        // prompt instead of the full synthesis — see the REDUCE branch below.
+        const mergeBody = this.loadPromptBody(path.join(reverseDir, '05b-reduce-incremental.md'));
         if (!mapBody || !reduceBody) {
             this.postChat({ command: 'chatNote', text: '✖ MAP/REDUCE prompts not found (reverse-scan/04-*, 05-*). Cannot run deep validation.' });
             return;
@@ -1422,9 +1500,14 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 for (const u of units) {
                     const rel = path.relative(root, u.path).replace(/\\/g, '/');
                     const inUnit = (f: string) => f === rel || f.startsWith(rel + '/');
-                    const strip = (f: string) => f.slice(rel.length).replace(/^\/+/, '');
-                    const changed = diff.changed.filter(inUnit).map(strip);
-                    const deleted = diff.deleted.filter(inUnit).map(strip);
+                    // Paths stay REPO-relative. Stripping the unit prefix turned
+                    // `src/pages/OrderDetails.js` into `pages/OrderDetails.js`, which git does
+                    // not recognise — the agent burned 7 commands on empty results and a
+                    // `fatal: path does not exist` before reverse-engineering the real path via
+                    // `git ls-files`. It also mismatched the ledger layout, which mirrors the
+                    // repo-relative path (`file-ledger/src/pages/OrderDetails.js.md`).
+                    const changed = diff.changed.filter(inUnit);
+                    const deleted = diff.deleted.filter(inUnit);
                     if (changed.length || deleted.length) {
                         incrementalByUnit.set(u.name, { changed, deleted });
                         affected.add(u.name);
@@ -1433,20 +1516,63 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 unitsToRun = units.filter((u) => affected.has(u.name));
                 const shortPrev = prevState.commit.slice(0, 7);
                 const shortHead = head.slice(0, 7);
+                const dirty = diff.uncommitted;
+                const dirtyList = dirty.slice(0, 8).map((f) => `  • ${f}`).join('\n') + (dirty.length > 8 ? `\n  • …and ${dirty.length - 8} more` : '');
+
                 if (unitsToRun.length === 0) {
-                    this.postChat({ command: 'chatNote', text: `✓ No source changes since last validation (${shortPrev} → ${shortHead}). Nothing to re-scan.` });
-                    this.writeScanState(scanRoot, { commit: head, timestamp: new Date().toISOString() });
+                    if (dirty.length) {
+                        // Uncommitted-only: nothing to validate yet. Say so plainly rather than
+                        // "no changes", which would read as a lie to someone who just edited code.
+                        this.postChat({
+                            command: 'chatNote',
+                            text:
+                                `✋ I can see ${dirty.length} file(s) with edits, but they are NOT committed yet:\n${dirtyList}\n\n` +
+                                `Validation works from commits — the baseline it compares against is a commit, so ` +
+                                `uncommitted work can't be tracked or re-checked later. Commit these and run /validate-full again.`
+                        });
+                    } else {
+                        this.postChat({ command: 'chatNote', text: `✓ No source changes since last validation (${shortPrev} → ${shortHead}). Nothing to re-scan.` });
+                    }
+                    // Only advance the baseline when there is genuinely nothing outstanding —
+                    // moving it past uncommitted work would make those edits invisible forever.
+                    if (!dirty.length) this.writeScanState(scanRoot, { commit: head, timestamp: new Date().toISOString() });
                     this.postChat({ command: 'chatStreamEnd' });
                     this.chatBusy = false;
                     return;
                 }
-                this.postChat({ command: 'chatNote', text: `⟲ Incremental validation (${shortPrev} → ${shortHead}) — ${diff.changed.length + diff.deleted.length} changed file(s) in ${unitsToRun.length} unit(s). Adding to your last scan, not starting over.` });
+                // Count only files that actually reach a unit. The raw git diff also
+                // contains generated scan output, docs and root-level files that belong to
+                // no unit — reporting that number made a 5-file edit look like 40.
+                let scanned = 0;
+                for (const v of incrementalByUnit.values()) scanned += v.changed.length + v.deleted.length;
+                this.postChat({ command: 'chatNote', text: `⟲ Incremental validation (${shortPrev} → ${shortHead}) — ${scanned} changed file(s) in ${unitsToRun.length} unit(s). Adding to your last scan, not starting over.` });
+                if (dirty.length) {
+                    // Both exist: validate the committed work, skip the rest, and be explicit
+                    // that the skipped files are not lost — they're queued for the next run.
+                    this.postChat({
+                        command: 'chatNote',
+                        text:
+                            `⚠ Skipping ${dirty.length} file(s) with uncommitted edits — they will be validated once committed:\n${dirtyList}`
+                    });
+                }
             }
         }
         if (!incremental) {
             const why = opts?.fresh ? 'fresh full re-scan' : (prevState.commit ? 'full re-scan' : (head ? 'first full validation — baseline' : 'full validation (not a git repo)'));
             const pace = SCAN_VERBOSE_STREAMING ? 'one at a time (verbose diagnostic mode)' : `up to ${SCAN_CONCURRENCY} at a time`;
             this.postChat({ command: 'chatNote', text: `⟶ Deep validation — ${why}: ${units.length} unit(s), ${pace}. Thorough, not fast; this runs long.` });
+            // A full scan reads the working tree, so it necessarily includes uncommitted
+            // edits — it can't do otherwise without checking out a commit. Say so, because
+            // the baseline recorded afterwards is HEAD, which does not contain them.
+            if (head) {
+                const dirty = await this.gitUncommittedFiles(root);
+                if (dirty.length) {
+                    this.postChat({
+                        command: 'chatNote',
+                        text: `⚠ ${dirty.length} file(s) have uncommitted edits. A full scan documents the code as it is on disk, so those edits ARE included — but the baseline recorded is the current commit, so committing them later will queue them for re-validation. Commit first if you want the docs to match a commit exactly.`
+                    });
+                }
+            }
         }
         if (SCAN_VERBOSE_STREAMING) {
             this.postChat({ command: 'chatNote', text: '🔎 Verbose diagnostic mode — showing Cline\'s live output per unit so you can trace what it does. Validation-wallet deduction is paused for this run (resumes when this mode is turned off).' });
@@ -1467,15 +1593,19 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             // Incremental note: only the changed/deleted files for this unit, so the
             // agent UPDATES those ledger entries instead of re-scanning the whole unit.
             const inc = incrementalByUnit.get(u.name);
+            // With the dedicated incremental prompt the body already explains the mode, so
+            // this block is now just the payload: which files changed.
             const incNote = inc
-                ? `\n\n===== INCREMENTAL MODE =====\n` +
-                  `This unit was already fully documented in a previous validation. Only the files ` +
-                  `below changed since then (git). UPDATE ONLY these in the existing ledger — add new ` +
-                  `entries, revise changed ones, remove entries for deleted files — and do NOT re-scan ` +
-                  `or rewrite unchanged files. Then rewrite UNIT-COMPLETE.md.\n\n` +
+                ? `\n\n===== CHANGED FILES (this pass) =====\n` +
+                  `REPO_ROOT: ${root.replace(/\\/g, '/')}\n` +
+                  `BASELINE:  ${prevState.commit || '(unknown)'}\n` +
+                  `Paths below are REPO-relative — use them verbatim with git and to locate ` +
+                  `ledger entries (file-ledger/<path>.md). Do not add or remove a path prefix.\n\n` +
                   `CHANGED (${inc.changed.length}):\n${inc.changed.map((f) => `- ${f}`).join('\n') || '- (none)'}\n\n` +
                   `DELETED (${inc.deleted.length}):\n${inc.deleted.map((f) => `- ${f}`).join('\n') || '- (none)'}\n`
                 : '';
+            // Fall back to the full prompt only if the incremental one is missing from disk.
+            const bodyForUnit = inc && mapIncBody ? mapIncBody : mapBody;
 
             // Full/fresh run (not incremental): clear STALE output from a previous scan so
             // "complete" reflects THIS run. Otherwise a leftover UNIT-COMPLETE.md from an
@@ -1505,7 +1635,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                         `still listed as remaining, then update REMAINING.md, or write UNIT-COMPLETE.md when ` +
                         `nothing remains.\n\n----- PREVIOUS CHECKPOINT -----\n${rem}\n`;
                 }
-                const prompt = mapBody
+                const prompt = bodyForUnit
                     .replace(/\{\{UNIT_NAME\}\}/g, u.name)
                     .replace(/\{\{UNIT_PATH\}\}/g, u.path.replace(/\\/g, '/'))
                     .replace(/\{\{OUTPUT_DIR\}\}/g, outDir.replace(/\\/g, '/'))
@@ -1524,7 +1654,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
                 if (fs.existsSync(completePath)) {
                     this.postChat({ command: 'chatNote', text: `  ✓ ${u.name} complete${pass > 1 ? ` (${pass} passes)` : ''}` });
-                    return { u, done: true };
+                    return { u, done: true, delta: this.parseFlawDelta(res.text) };
                 }
                 // No completion marker — we need a checkpoint to resume from.
                 let rem = '';
@@ -1568,8 +1698,27 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // partially-updated ledger can't mark findings resolved incorrectly.
         let reduceIncNote = '';
         const completedUnits = mapResults.filter(
-            (r): r is { u: { name: string; path: string }; done: true } => !!r && r.done
+            (r): r is { u: { name: string; path: string }; done: true; delta?: ReturnType<SidebarViewProvider['parseFlawDelta']> } => !!r && r.done
         );
+
+        // ── Incremental short-circuit ──────────────────────────────────────────────
+        // A full synthesis exists to build the cross-service picture, reconstruct the
+        // project docs and audit completeness. None of that changed because two functions
+        // in one unit changed. If every completed unit reported no new findings, no
+        // resolved findings and no touched API/auth surfaces, there is nothing to merge —
+        // so skip the phase entirely rather than re-reading everything to conclude the same.
+        if (incremental && completedUnits.length === unitsToRun.length) {
+            const deltas = completedUnits.map((r) => r.delta).filter(Boolean) as Array<ReturnType<SidebarViewProvider['parseFlawDelta']>>;
+            const allReported = deltas.length === completedUnits.length && deltas.every((d) => d.parsed);
+            const nothingToMerge = allReported && deltas.every((d) => !d.hasNew && !d.hasResolved && !d.surfaces);
+            if (nothingToMerge) {
+                this.postChat({ command: 'chatNote', text: '✓ No new or resolved findings — bug register already current. Skipping synthesis.' });
+                this.writeScanState(scanRoot, { commit: head || undefined, timestamp: new Date().toISOString() });
+                this.postChat({ command: 'chatStreamEnd' });
+                this.chatBusy = false;
+                return;
+            }
+        }
         if (incremental && completedUnits.length < unitsToRun.length) {
             this.postChat({ command: 'chatNote', text: `⚠ ${unitsToRun.length - completedUnits.length} unit(s) did not complete; running full synthesis for consistency.` });
         } else if (incremental) {
@@ -1586,21 +1735,41 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     if (inc.changed.length) lines.push(`  CHANGED: ${inc.changed.join(', ')}`);
                     if (inc.deleted.length) lines.push(`  DELETED: ${inc.deleted.join(', ')}`);
                 }
+                // The unit's own findings delta IS the evidence for the merge prompt — it
+                // never opens the ledgers, so anything not stated here is invisible to it.
+                if (r.delta?.block) {
+                    lines.push('  FLAW DELTA:');
+                    for (const l of r.delta.block.split(/\r?\n/)) if (l.trim()) lines.push(`    ${l.trim()}`);
+                }
             }
             reduceIncNote = lines.join('\n');
         }
-        const reducePrompt = reduceBody
-            .replace(/\{\{SCAN_ROOT\}\}/g, scanRoot.replace(/\\/g, '/'))
-            .replace(/\{\{UNIT_LIST\}\}/g,
-                reduceIncNote
-                    ? completedUnits.map((r) => r.u.name).join(', ')
-                    : units.map((u) => u.name).join(', '))
-            .replace(/\{\{TEMPLATES\}\}/g, path.join(docsSystem, 'templates').replace(/\\/g, '/'))
-            // Framework files (07-issue-taxonomy.md, 08-doc-dependency-map.md) live in
-            // reverseDir, NOT in the scanned project — without this the agent guesses.
-            .replace(/\{\{RULES_DIR\}\}/g, reverseDir.replace(/\\/g, '/'))
-            + reduceIncNote;
-        this.postChat({ command: 'chatNote', text: '⟶ Synthesizing cross-service docs, master bug register, and manifest…' });
+        // There IS something to merge. Use the tiny merge prompt when this is a clean
+        // incremental run: it opens only the register and the task index, never the ledgers,
+        // docs or manifest. Fall back to the full synthesis when the small prompt is missing
+        // or when a unit failed (a partial ledger must not be trusted to resolve findings).
+        const useMergeOnly = !!reduceIncNote && !!mergeBody;
+        const reducePrompt = useMergeOnly
+            ? mergeBody!
+                  .replace(/\{\{SCAN_ROOT\}\}/g, scanRoot.replace(/\\/g, '/'))
+                  .replace(/\{\{RULES_DIR\}\}/g, reverseDir.replace(/\\/g, '/')) + reduceIncNote
+            : reduceBody
+                  .replace(/\{\{SCAN_ROOT\}\}/g, scanRoot.replace(/\\/g, '/'))
+                  .replace(/\{\{UNIT_LIST\}\}/g,
+                      reduceIncNote
+                          ? completedUnits.map((r) => r.u.name).join(', ')
+                          : units.map((u) => u.name).join(', '))
+                  .replace(/\{\{TEMPLATES\}\}/g, path.join(docsSystem, 'templates').replace(/\\/g, '/'))
+                  // Framework files (07-issue-taxonomy.md, 08-doc-dependency-map.md) live in
+                  // reverseDir, NOT in the scanned project — without this the agent guesses.
+                  .replace(/\{\{RULES_DIR\}\}/g, reverseDir.replace(/\\/g, '/'))
+                  + reduceIncNote;
+        this.postChat({
+            command: 'chatNote',
+            text: useMergeOnly
+                ? '⟶ Merging findings into the master bug register and task list…'
+                : '⟶ Synthesizing cross-service docs, master bug register, and manifest…'
+        });
         const reduceStart = Date.now();
         const reduceRes = await this.runClineHeadless(reducePrompt, root, 'synthesis (REDUCE)');
         await this.meterScanCost(reduceRes.costUsd, 'synthesis');
@@ -1653,28 +1822,48 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
      * repo-relative forward-slashed paths split into changed vs deleted, or null if git
      * failed (caller then treats the run as non-incremental).
      */
-    private async gitChangedFiles(root: string, baseline: string): Promise<{ changed: string[]; deleted: string[] } | null> {
-        const diff = await this.runGit(['diff', '--name-status', baseline, 'HEAD'], root);
+    /** Files with working-tree changes (staged or not), excluding generated output. */
+    private async gitUncommittedFiles(root: string): Promise<string[]> {
         const status = await this.runGit(['status', '--porcelain'], root);
-        if (diff === null && status === null) return null;
+        if (status === null) return [];
+        const out = new Set<string>();
+        for (const line of status.split(/\r?\n/)) {
+            if (!line.trim()) continue;
+            // Porcelain v1: XY <path>, and renames read "old -> new".
+            let file = line.slice(3).trim().replace(/^"|"$/g, '');
+            const arrow = file.indexOf(' -> ');
+            if (arrow >= 0) file = file.slice(arrow + 4).trim().replace(/^"|"$/g, '');
+            if (file) out.add(file);
+        }
+        const GENERATED = /(^|\/)(scan-results|node_modules|dist|build|coverage|\.next|\.nuxt|\.turbo|logs|outputs)(\/|$)/;
+        return [...out].filter((f) => !GENERATED.test(f));
+    }
+
+    private async gitChangedFiles(root: string, baseline: string): Promise<{ changed: string[]; deleted: string[]; uncommitted: string[] } | null> {
+        const diff = await this.runGit(['diff', '--name-status', baseline, 'HEAD'], root);
+        if (diff === null) return null;
         const changed = new Set<string>();
         const deleted = new Set<string>();
-        for (const line of (diff || '').split(/\r?\n/)) {
+        for (const line of diff.split(/\r?\n/)) {
             const m = line.match(/^([A-Z])\d*\t(.+)$/);
             if (!m) continue;
             const file = m[2].trim();
             if (m[1] === 'D') deleted.add(file); else changed.add(file);
         }
-        for (const line of (status || '').split(/\r?\n/)) {
-            if (!line.trim()) continue;
-            const code = line.slice(0, 2);
-            const file = line.slice(3).trim().replace(/^"|"$/g, '');
-            if (!file) continue;
-            if (code.includes('D')) deleted.add(file); else changed.add(file);
-        }
+        // Working-tree edits are reported but NEVER validated. The baseline we record is a
+        // COMMIT, so documenting uncommitted work would describe code that exists in no
+        // commit — and once it is committed the diff would not list it again, so it would
+        // silently never be re-validated. They get scanned on the run after they're committed.
+        const uncommitted = await this.gitUncommittedFiles(root);
         // A file both edited and (elsewhere) deleted counts as changed.
         for (const f of changed) deleted.delete(f);
-        return { changed: [...changed], deleted: [...deleted] };
+        // Never let generated output feed back in as "changed source". When a project
+        // commits its scan-results/, every run sees its own documentation in the diff —
+        // which inflates the reported count and makes the agent waste passes diffing the
+        // docs it just wrote. Excluding here means projects don't have to gitignore it.
+        const GENERATED = /(^|\/)(scan-results|node_modules|dist|build|coverage|\.next|\.nuxt|\.turbo|logs|outputs)(\/|$)/;
+        const keep = (f: string) => !GENERATED.test(f);
+        return { changed: [...changed].filter(keep), deleted: [...deleted].filter(keep), uncommitted };
     }
 
     /** Read the persisted validation baseline (last validated commit). */
@@ -1890,6 +2079,50 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
      *    Cline's actual output per unit. Cost extraction is skipped in this mode (plain
      *    text has no structured cost field) — the caller is responsible for warning once.
      */
+    /**
+     * Parse the `===== FLAW DELTA =====` block an incremental MAP pass is required to emit.
+     * It tells us whether ANY synthesis work is needed: with no new findings, no resolved
+     * findings and no touched API/auth surfaces there is literally nothing to merge, so the
+     * whole REDUCE phase can be skipped instead of re-reading the world to conclude the same.
+     *
+     * Fails OPEN: if the block is missing or unparseable we assume there IS something to
+     * merge. Losing a finding from the register is far worse than one unnecessary pass.
+     */
+    private parseFlawDelta(text: string): { hasNew: boolean; hasResolved: boolean; surfaces: boolean; parsed: boolean; block: string } {
+        // Scanned line by line rather than with one big regex: a lazy `[\s\S]*?` with an
+        // end-of-line lookahead backtracks to the key line and silently returns an empty
+        // value for multi-line lists — i.e. it reports "no findings" when findings exist,
+        // which would drop them from the register.
+        const FAIL_OPEN = { hasNew: true, hasResolved: true, surfaces: true, parsed: false, block: '' };
+        const lines = String(text || '').split(/\r?\n/);
+        const start = lines.findIndex((l) => /FLAW\s*DELTA/i.test(l));
+        if (start < 0) return FAIL_OPEN;
+
+        const vals: Record<string, string> = {};
+        let key: string | null = null;
+        for (let i = start + 1; i < lines.length; i++) {
+            const line = lines[i];
+            if (/^\s*`{3,}\s*$/.test(line)) continue;   // ignore markdown code fences
+            if (/^\s*={3,}\s*$/.test(line)) break;      // a following ===== section ends the block
+            const m = /^\s*(NEW|RESOLVED|SURFACES)\s*:\s*(.*)$/i.exec(line);
+            if (m) { key = m[1].toUpperCase(); vals[key] = (m[2] || '').trim(); continue; }
+            if (key && line.trim()) vals[key] = (vals[key] ? vals[key] + '\n' : '') + line.trim();
+        }
+        if (vals.NEW === undefined && vals.RESOLVED === undefined) return FAIL_OPEN;
+
+        const filled = (v: string | undefined) => !!v && !/^none$/i.test(v.trim());
+        return {
+            hasNew: filled(vals.NEW),
+            hasResolved: filled(vals.RESOLVED),
+            surfaces: /changed/i.test(vals.SURFACES || ''),
+            parsed: true,
+            block: ['NEW', 'RESOLVED', 'SURFACES']
+                .filter((k) => vals[k] !== undefined)
+                .map((k) => `${k}: ${vals[k]}`)
+                .join('\n')
+        };
+    }
+
     private runClineHeadless(prompt: string, cwd: string, label?: string): Promise<{ ok: boolean; text: string; error: string; costUsd: number }> {
         const launcher = this.resolveChatClineLauncher();
         if (!launcher) return Promise.resolve({ ok: false, text: '', error: 'engine not found', costUsd: 0 });
@@ -2181,9 +2414,110 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         return parts.join('. ');
     }
 
+    // ───────────────────────── Chat history (saved conversations) ─────────────────────────
+    // Conversations live in globalState, so they survive window reloads and follow the user
+    // across workspaces. Only the turns are stored (role + text) — the same data the agent
+    // already keeps for context — so restoring a chat re-renders it exactly.
+
+    private loadSessions(): ChatSession[] {
+        try {
+            const raw = this.storage?.get<ChatSession[]>(CHAT_SESSIONS_KEY);
+            return Array.isArray(raw) ? raw : [];
+        } catch { return []; }
+    }
+
+    private async saveSessions(list: ChatSession[]): Promise<void> {
+        if (!this.storage) return;
+        // Newest first, and bounded so a long-running install can't grow without limit.
+        const trimmed = [...list].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, CHAT_MAX_SESSIONS);
+        try { await this.storage.update(CHAT_SESSIONS_KEY, trimmed); } catch { /* non-fatal */ }
+    }
+
+    /** First user line, trimmed — what the drawer shows instead of an opaque id. */
+    private deriveChatTitle(turns: ChatTurn[]): string {
+        const first = turns.find((t) => t.role === 'User' && t.text.trim());
+        if (!first) return 'New chat';
+        const one = first.text.trim().replace(/\s+/g, ' ');
+        return one.length > 48 ? one.slice(0, 47) + '…' : one;
+    }
+
+    /**
+     * Upsert the in-progress conversation. Called after every turn, so closing the window
+     * mid-chat still leaves the conversation recoverable.
+     */
+    private async persistCurrentChat(): Promise<void> {
+        if (!this.storage || this.chatTranscript.length === 0) return;
+        const list = this.loadSessions();
+        const now = Date.now();
+        const existing = list.find((s) => s.id === this.chatSessionId);
+        if (existing) {
+            existing.turns = [...this.chatTranscript];
+            existing.title = this.deriveChatTitle(existing.turns);
+            existing.updatedAt = now;
+        } else {
+            list.push({
+                id: this.chatSessionId,
+                title: this.deriveChatTitle(this.chatTranscript),
+                createdAt: now,
+                updatedAt: now,
+                turns: [...this.chatTranscript]
+            });
+        }
+        await this.saveSessions(list);
+    }
+
+    private postChatHistory(): void {
+        const list = this.loadSessions().map((s) => ({
+            id: s.id,
+            title: s.title,
+            updatedAt: s.updatedAt,
+            turns: s.turns.length,
+            active: s.id === this.chatSessionId
+        }));
+        this.postChat({ command: 'chatHistoryList', sessions: list, enabled: !!this.storage });
+    }
+
+    /** Save what's open, then start a blank conversation. */
+    private async startNewChat(): Promise<void> {
+        await this.persistCurrentChat();
+        this.chatTranscript = [];
+        this.chatLastReview = [];
+        this.chatSessionId = `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+        this.postChat({ command: 'chatCleared' });
+        this.postChatHistory();
+    }
+
+    private async openChatSession(id: string): Promise<void> {
+        const target = this.loadSessions().find((s) => s.id === id);
+        if (!target) { this.postChatHistory(); return; }
+        // Don't lose the conversation currently on screen.
+        await this.persistCurrentChat();
+        this.chatSessionId = target.id;
+        this.chatTranscript = [...target.turns];
+        this.chatLastReview = [];
+        this.postChat({ command: 'chatRestore', title: target.title, turns: target.turns });
+        this.postChatHistory();
+    }
+
+    private async deleteChatSession(id: string): Promise<void> {
+        await this.saveSessions(this.loadSessions().filter((s) => s.id !== id));
+        // Deleting the conversation on screen leaves it orphaned — start a fresh one so the
+        // view never shows a chat that no longer exists anywhere.
+        if (id === this.chatSessionId) {
+            this.chatTranscript = [];
+            this.chatLastReview = [];
+            this.chatSessionId = `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+            this.postChat({ command: 'chatCleared' });
+        }
+        this.postChatHistory();
+    }
+
     private rememberChat(turn: ChatTurn): void {
         this.chatTranscript.push(turn);
         if (this.chatTranscript.length > CHAT_MAX_TURNS) this.chatTranscript = this.chatTranscript.slice(-CHAT_MAX_TURNS);
+        // Save after every turn — a crash or window reload mid-conversation should never
+        // lose it. Fire-and-forget: persistence must not block the chat.
+        void this.persistCurrentChat();
     }
 
     private async streamChatCline(userText: string, mode: 'plan' | 'act'): Promise<void> {
@@ -2854,6 +3188,28 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         .chat-header button { background: transparent; border: none; color: rgba(230,232,242,0.55);
             cursor: pointer; font-size: 11px; font-weight: 600; padding: 5px 8px; border-radius: 6px; flex: 0 0 auto; box-shadow: none; }
         .chat-header button:hover { color: #e6e8f2; background: rgba(255,255,255,0.06); transform: none; filter: none; }
+        /* ── Chat history drawer ── */
+        .chat-history { flex-shrink: 0; max-height: 46%; overflow-y: auto; background: rgba(255,255,255,0.03);
+            border-bottom: 1px solid rgba(255,255,255,0.08); }
+        .chat-history-head { display: flex; align-items: center; justify-content: space-between;
+            padding: 8px 12px; font-size: 11px; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.6px; color: rgba(230,232,242,0.5); position: sticky; top: 0;
+            background: #1b1d26; }
+        .chat-history-head button { background: transparent; border: none; color: rgba(230,232,242,0.55);
+            cursor: pointer; font-size: 12px; padding: 2px 6px; border-radius: 5px; }
+        .chat-history-head button:hover { color: #e6e8f2; background: rgba(255,255,255,0.06); }
+        .chat-hist-item { display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer;
+            border-left: 2px solid transparent; }
+        .chat-hist-item:hover { background: rgba(255,255,255,0.05); }
+        .chat-hist-item.active { border-left-color: #6ea8ff; background: rgba(110,168,255,0.08); }
+        .chat-hist-main { flex: 1; min-width: 0; }
+        .chat-hist-title { font-size: 12.5px; color: #e6e8f2; white-space: nowrap; overflow: hidden;
+            text-overflow: ellipsis; }
+        .chat-hist-meta { font-size: 10.5px; color: rgba(230,232,242,0.42); margin-top: 2px; }
+        .chat-hist-del { background: transparent; border: none; color: rgba(230,232,242,0.35);
+            cursor: pointer; font-size: 13px; padding: 2px 6px; border-radius: 5px; flex-shrink: 0; }
+        .chat-hist-del:hover { color: #ff6b6b; background: rgba(255,107,107,0.12); }
+        .chat-hist-empty { padding: 14px 12px; font-size: 12px; color: rgba(230,232,242,0.42); }
 
         .chat-status { font-size: 9px; color: rgba(230,232,242,0.55); padding: 3px 14px 4px; flex-shrink: 0; line-height: 1.2; }
 
@@ -3074,7 +3430,17 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         <div class="chat-header">
             <button onclick="switchTab('panel')" title="Back to Panel">‹ Panel</button>
             <span class="chat-header-title" style="flex:1;"><span class="dot"></span>Villa Chat</span>
-            <button onclick="chatClear()" title="Clear">Clear</button>
+            <button onclick="chatNew()" title="New chat">＋</button>
+            <button onclick="chatHistoryToggle()" title="Chat history">🕘</button>
+            <button onclick="chatClear()" title="Clear this view">Clear</button>
+        </div>
+        <!-- Saved conversations. Hidden until the clock icon is pressed. -->
+        <div class="chat-history" id="chat-history" style="display:none;">
+            <div class="chat-history-head">
+                <span>Chat history</span>
+                <button onclick="chatHistoryToggle()" title="Close">✕</button>
+            </div>
+            <div id="chat-history-list"></div>
         </div>
         <div class="chat-status" id="chat-status">…</div>
         <div class="chat-messages" id="chat-messages">
@@ -3450,6 +3816,86 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
         function chatStop() { vscode.postMessage({ command: 'chatStop' }); }
         function chatClear() { vscode.postMessage({ command: 'chatClear' }); }
+
+        // ── Chat history drawer ──
+        function chatHistoryToggle() {
+            const d = document.getElementById('chat-history');
+            if (!d) return;
+            const showing = d.style.display !== 'none';
+            d.style.display = showing ? 'none' : 'block';
+            if (!showing) vscode.postMessage({ command: 'chatHistory' });
+        }
+        function chatNew() {
+            vscode.postMessage({ command: 'chatNew' });
+            const d = document.getElementById('chat-history');
+            if (d) d.style.display = 'none';
+        }
+        function chatOpenSession(id) {
+            vscode.postMessage({ command: 'chatOpen', id: id });
+            const d = document.getElementById('chat-history');
+            if (d) d.style.display = 'none';
+        }
+        function chatDeleteSession(id, ev) {
+            // Without this the row's own click handler also fires and opens the chat
+            // we are deleting.
+            if (ev) { ev.stopPropagation(); ev.preventDefault(); }
+            vscode.postMessage({ command: 'chatDelete', id: id });
+        }
+        function chatAgo(ts) {
+            const s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+            if (s < 60) return 'just now';
+            if (s < 3600) return Math.floor(s / 60) + 'm ago';
+            if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+            if (s < 604800) return Math.floor(s / 86400) + 'd ago';
+            return new Date(ts).toLocaleDateString();
+        }
+        function chatRenderHistory(m) {
+            const list = document.getElementById('chat-history-list');
+            if (!list) return;
+            list.innerHTML = '';
+            if (!m.enabled) {
+                const e = document.createElement('div');
+                e.className = 'chat-hist-empty';
+                e.textContent = 'Chat history is unavailable in this window.';
+                list.appendChild(e); return;
+            }
+            if (!m.sessions || !m.sessions.length) {
+                const e = document.createElement('div');
+                e.className = 'chat-hist-empty';
+                e.textContent = 'No saved chats yet. Your conversation is saved as you talk.';
+                list.appendChild(e); return;
+            }
+            m.sessions.forEach(function (s) {
+                const row = document.createElement('div');
+                row.className = 'chat-hist-item' + (s.active ? ' active' : '');
+                row.onclick = function () { chatOpenSession(s.id); };
+
+                const main = document.createElement('div'); main.className = 'chat-hist-main';
+                // textContent, not innerHTML — a chat title is user text and must never
+                // be able to inject markup into the view.
+                const t = document.createElement('div'); t.className = 'chat-hist-title'; t.textContent = s.title;
+                const meta = document.createElement('div'); meta.className = 'chat-hist-meta';
+                meta.textContent = chatAgo(s.updatedAt) + ' · ' + s.turns + ' message' + (s.turns === 1 ? '' : 's') + (s.active ? ' · current' : '');
+                main.appendChild(t); main.appendChild(meta);
+
+                const del = document.createElement('button');
+                del.className = 'chat-hist-del'; del.title = 'Delete chat'; del.textContent = '🗑';
+                del.onclick = function (ev) { chatDeleteSession(s.id, ev); };
+
+                row.appendChild(main); row.appendChild(del);
+                list.appendChild(row);
+            });
+        }
+        function chatRestoreTurns(m) {
+            const mm = document.getElementById('chat-messages');
+            mm.innerHTML = '';
+            const e = document.getElementById('chat-empty');
+            if (e) { mm.appendChild(e); e.style.display = 'none'; }
+            (m.turns || []).forEach(function (t) {
+                chatAddMessage(t.role === 'User' ? 'user' : 'assistant', t.text);
+            });
+            chatScroll();
+        }
         function chatAutoGrow(input) {
             var min = 40, max = 160;
             input.style.height = 'auto';
@@ -3572,6 +4018,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 case 'chatCleared':
                     const mm = document.getElementById('chat-messages'); mm.innerHTML = '';
                     const e = document.getElementById('chat-empty'); if (e) { mm.appendChild(e); e.style.display = 'block'; } break;
+                case 'chatHistoryList': chatRenderHistory(m); break;
+                case 'chatRestore': chatRestoreTurns(m); break;
             }
         });
         

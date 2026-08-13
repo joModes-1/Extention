@@ -34,8 +34,8 @@ export const COMPANY: CompanyDetails = {
   jurisdiction: 'Uganda',
   address: '',
   registrationNumber: '',
-  supportEmail: 'support@afya.ai',
-  privacyEmail: 'support@afya.ai',
+  supportEmail: 'jomodes82@gmail.com',
+  privacyEmail: 'jomodes82@gmail.com',
   websiteUrl: 'https://villacode.site'
 };
 

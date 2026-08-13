@@ -969,7 +969,9 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 case 'validate-full': case 'fullvalidate': case 'scan':
                     await this.chatRunFullValidation({ fresh: /\b(fresh|full|rescan|scratch|zero)\b/i.test(arg) }); return;
                 case 'guard': case 'impact': case 'check-changes':
-                    await this.chatRunGuard(); return;
+                    // Wrapped so ONE stop control covers all three steps — guard previously
+                    // had none of its own, relying on whatever step ① happened to post.
+                    await this.withChatRun(() => this.chatRunGuard()); return;
                 case 'rescan': case 'revalidate':
                     await this.chatRunFullValidation({ fresh: true }); return;
                 case 'topup': case 'pay': case 'addcredit':
@@ -1204,9 +1206,29 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         const diff = await this.gitChangedFiles(root, state.commit);
         const changed = diff?.changed ?? [];
         const deleted = diff?.deleted ?? [];
+        const dirty = diff?.uncommitted ?? [];
         if (changed.length === 0 && deleted.length === 0) {
-            this.postChat({ command: 'chatNote', text: `✓ No changes since the last validated commit (${state.commit.slice(0, 7)}). Nothing to guard.` });
+            if (dirty.length) {
+                // "No changes" would be a lie to someone who just edited code. Guard compares
+                // against a COMMIT, so uncommitted work is invisible to it.
+                const list = dirty.slice(0, 8).map((f) => `  • ${f}`).join('\n') + (dirty.length > 8 ? `\n  • …and ${dirty.length - 8} more` : '');
+                this.postChat({
+                    command: 'chatNote',
+                    text:
+                        `✋ ${dirty.length} file(s) have edits that are NOT committed:\n${list}\n\n` +
+                        `/guard compares your work against the last validated commit (${state.commit.slice(0, 7)}), ` +
+                        `so it cannot see uncommitted changes. Commit them and run /guard again.`
+                });
+            } else {
+                this.postChat({ command: 'chatNote', text: `✓ No changes since the last validated commit (${state.commit.slice(0, 7)}). Nothing to guard.` });
+            }
             return;
+        }
+        if (dirty.length) {
+            this.postChat({
+                command: 'chatNote',
+                text: `⚠ Skipping ${dirty.length} file(s) with uncommitted edits — /guard only checks committed work. Commit them to include them.`
+            });
         }
 
         this.postChat({
@@ -1219,8 +1241,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // FIRST — the impact pass must diff against the pre-change known-good ref.
         const baseline = state.commit;
         this.postChat({ command: 'chatNote', text: '① Documenting the changed files…' });
-        await this.chatRunFullValidation();
-        if (this.scanCancelled) {
+        await this.chatRunFullValidation({ asSubStep: true });
+        if (this.scanCancelled || this.chatCancelled) {
             this.postChat({ command: 'chatNote', text: '■ Guard stopped during documentation.' });
             return;
         }
@@ -1435,7 +1457,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
      *      docs, master bug register, and a depth-aware manifest
      * Depth is now structural (the loop guarantees it), not left to the model's judgment.
      */
-    private async chatRunFullValidation(opts?: { fresh?: boolean }): Promise<void> {
+    private async chatRunFullValidation(opts?: { fresh?: boolean; asSubStep?: boolean }): Promise<void> {
         const root = this.chatWorkspaceRoot();
         const docsSystem = this.findChatDocsSystem(root);
         if (!docsSystem) {
@@ -1478,9 +1500,22 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             this.postChat({ command: 'chatNote', text: `💳 Validation balance: $${bal.displayBalanceUsd.toFixed(2)}.` });
         }
 
+        // When /guard drives this as its first step, the CALLER owns the run lifecycle —
+        // otherwise an early return here (nothing to re-scan, uncommitted-only, no findings
+        // to merge) posts chatStreamEnd and clears chatBusy while guard is still going on to
+        // review and impact, so the composer flips back to Send mid-run.
+        const asSubStep = !!opts?.asSubStep;
+        const endRun = (aborted?: boolean) => {
+            if (asSubStep) return;
+            this.postChat(aborted ? { command: 'chatStreamEnd', aborted: true } : { command: 'chatStreamEnd' });
+            this.chatBusy = false;
+        };
+
         this.scanCancelled = false;
-        this.chatBusy = true;
-        this.postChat({ command: 'chatStreamStart' });
+        if (!asSubStep) {
+            this.chatBusy = true;
+            this.postChat({ command: 'chatStreamStart' });
+        }
 
         // ── Incremental mode: after the first full scan we record the validated commit
         // as a baseline. On later runs we diff baseline..HEAD (+ working-tree changes)
@@ -1536,8 +1571,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     // Only advance the baseline when there is genuinely nothing outstanding —
                     // moving it past uncommitted work would make those edits invisible forever.
                     if (!dirty.length) this.writeScanState(scanRoot, { commit: head, timestamp: new Date().toISOString() });
-                    this.postChat({ command: 'chatStreamEnd' });
-                    this.chatBusy = false;
+                    endRun();
                     return;
                 }
                 // Count only files that actually reach a unit. The raw git diff also
@@ -1685,8 +1719,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
         if (this.scanCancelled) {
             this.postChat({ command: 'chatNote', text: '■ Deep validation stopped.' });
-            this.postChat({ command: 'chatStreamEnd', aborted: true });
-            this.chatBusy = false;
+            endRun(true);
             return;
         }
 
@@ -1714,8 +1747,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             if (nothingToMerge) {
                 this.postChat({ command: 'chatNote', text: '✓ No new or resolved findings — bug register already current. Skipping synthesis.' });
                 this.writeScanState(scanRoot, { commit: head || undefined, timestamp: new Date().toISOString() });
-                this.postChat({ command: 'chatStreamEnd' });
-                this.chatBusy = false;
+                endRun();
                 return;
             }
         }
@@ -1781,8 +1813,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // incremental (diff from here) instead of starting over.
         if (head) this.writeScanState(scanRoot, { commit: head, timestamp: new Date().toISOString() });
         this.postChat({ command: 'chatNote', text: `✓ Deep validation complete → ${path.relative(root, scanRoot).replace(/\\/g, '/')}${head ? ` · baseline @ ${head.slice(0, 7)}` : ''}` });
-        this.postChat({ command: 'chatStreamEnd' });
-        this.chatBusy = false;
+        endRun();
         this.refreshCreditBalance().catch(() => {});
     }
 

@@ -29,7 +29,16 @@ export async function middleware(req: NextRequest) {
     pathname.startsWith('/about') ||
     pathname.startsWith('/terms') ||
     pathname.startsWith('/privacy') ||
-    pathname.startsWith('/refund-policy')
+    pathname.startsWith('/refund-policy') ||
+    // Belt-and-braces: the matcher above already skips these, but a favicon or crawler
+    // file silently redirecting to /login is invisible until you notice a blue globe in
+    // Google, so guard it here too.
+    pathname.startsWith('/icon') ||
+    pathname.startsWith('/apple-icon') ||
+    pathname.startsWith('/opengraph-image') ||
+    pathname.startsWith('/twitter-image') ||
+    pathname === '/robots.txt' ||
+    pathname === '/sitemap.xml'
   ) {
     return NextResponse.next();
   }
@@ -63,5 +72,12 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)']
+  // Icons and crawler files must never hit the auth redirect. Next serves `icon.tsx` at
+  // /icon and `apple-icon.tsx` at /apple-icon — neither was excluded, so Googlebot asked
+  // for /icon, got a 307 to /login, and fell back to the generic globe in search results.
+  // robots/sitemap/manifest are excluded for the same reason: a crawler must be able to
+  // fetch them without a session.
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|icon|apple-icon|opengraph-image|twitter-image|robots.txt|sitemap.xml|manifest.webmanifest|site.webmanifest).*)'
+  ]
 };

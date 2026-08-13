@@ -103,6 +103,31 @@ Write `{{SCAN_ROOT}}/IMPACT-REPORT.md` with:
 6. **Blind spots** — what you could NOT verify statically (behavior that only a test can
    confirm), and which test to write. Be explicit here; do not pretend certainty.
 
+## Commands — allowlist
+Unlike the documentation passes, this one genuinely needs git: comparing old against new IS
+the job. But that is the ONLY thing it needs.
+
+**ALLOWED**: read-only git (`diff`, `show`, `log`) against `{{REPO_ROOT}}` and `{{BASELINE}}`,
+both given above — never hunt for a baseline you were already handed; read-only text search
+(`Select-String` / `grep` / `rg`); reading and listing files.
+
+**FORBIDDEN** — never, for any reason:
+`npm` / `pnpm` / `yarn` / `npx` / `bun` (especially `install`) · test runners (`jest`,
+`vitest`, `react-scripts test`, `pytest`, `phpunit`, `go test`) · builds (`tsc`, `webpack`,
+`vite`, `next build`, `make`, `cargo`) · dev servers and watchers · interpreters (`node`,
+`python`, `php`) · **destructive commands** (`rm`, `del`, `Remove-Item`, `rmdir`,
+`Move-Item`, `Rename-Item`) · **git WRITES** (`add`, `commit`, `push`, `reset`, `checkout`,
+`restore`, `clean`, `stash`, `rebase`) — you must NEVER mutate the repository · network
+(`curl`, `wget`) · process/system (`Start-Process`, `taskkill`, `sudo`, `chmod`).
+
+Never install dependencies or repair a broken command to make something runnable — that is
+always out of scope. **You do not run the tests.** If a breakage can only be confirmed by
+running something, say so under Blind spots and name the test to write. That is the correct
+answer, not a reason to execute the project.
+
+Quote paths containing spaces; use `git -C "<repo>"` rather than `cd`. **If a command fails
+twice, stop** — record it as a gap instead of trying a third variation.
+
 ## Rules
 - Every claim needs `file:line`. No vague "this might affect things".
 - Do not report style, naming, or general code-quality issues — that is the review pass.

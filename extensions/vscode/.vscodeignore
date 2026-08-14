@@ -29,3 +29,7 @@ PERFORMANCE_OPTIMIZATIONS.md
 !images/
 !package.json
 !readme.md
+# Scan framework (MAP/REDUCE prompts + templates), copied in by build.js. Without this
+# in the VSIX, /validate-full fails after install with "MAP/REDUCE prompts not found".
+!docs-system/
+!docs-system/**

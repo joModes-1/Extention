@@ -98,3 +98,6 @@ certificates/
 # deliverable and belongs in the repo. The scanner ignores the whole folder
 # itself (see gitChangedFiles in SidebarViewProvider.ts), so committing it does
 # not pollute the incremental diff.
+
+# Bundled at build time from ../../system-validation/docs-system — generated, not source
+docs-system/

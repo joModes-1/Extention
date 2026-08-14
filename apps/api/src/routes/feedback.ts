@@ -3,11 +3,52 @@ import { z } from 'zod';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { validateRequest } from '../middleware/validation';
 import { Feedback } from '../models/Feedback';
+import { AiRunReport } from '../models/AiRunReport';
 import { ValidationResult } from '../models/ValidationResult';
 import { AppError } from '../middleware/errorHandler';
 import { EmailService } from '../services/EmailService';
 
 const router: ReturnType<typeof Router> = Router();
+
+// AI run report — telemetry so we can evaluate and improve the assistant. The extension
+// posts the commit it validated plus the full chat transcript of a /validate-full or
+// /guard run when that run finalizes.
+const aiRunSchema = z.object({
+  command: z.string().min(1).max(40),
+  commit: z.object({
+    head: z.string().min(1).max(64).optional(),
+    baseline: z.string().min(1).max(64).optional().nullable(),
+    message: z.string().max(5000).optional().nullable(),
+    changedFiles: z.array(z.string().max(500)).max(2000).optional(),
+    deletedFiles: z.array(z.string().max(500)).max(2000).optional(),
+  }).optional().nullable(),
+  workspaceName: z.string().max(200).optional().nullable(),
+  transcript: z.array(z.string().max(20000)).max(500),
+  durationMs: z.number().optional().nullable(),
+  finishedAt: z.string().optional().nullable(),
+});
+
+router.post('/ai-run', authenticate, validateRequest(aiRunSchema), async (req: AuthRequest, res, next) => {
+  try {
+    const report = await AiRunReport.create({ userId: req.user!.id, ...req.body });
+    res.json({ success: true, data: { id: report.id } });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Fetch the caller's AI run reports (newest first) — for evaluation/analysis.
+router.get('/ai-run', authenticate, async (req: AuthRequest, res, next) => {
+  try {
+    const rawLimit = Math.min(Math.max(1, Number(req.query.limit) || 20), 100);
+    const reports = await AiRunReport.find({ userId: req.user!.id })
+      .sort({ createdAt: -1 })
+      .limit(rawLimit);
+    res.json({ success: true, data: { reports, total: reports.length, limit: rawLimit } });
+  } catch (error) {
+    next(error);
+  }
+});
 
 // Report an issue — sends an email to the admin inbox
 const reportSchema = z.object({

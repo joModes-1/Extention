@@ -148,6 +148,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     private static readonly DASHBOARD_SYNC_THROTTLE_MS = 60_000;
     // ── Chat tab (real Cline agent) state ──
     private chatTranscript: ChatTurn[] = [];
+    // AI-improvement telemetry: while /validate-full or /guard runs, buffer every chat
+    // message the run posts plus the commit it validated, then POST it to the backend
+    // report route when the run finalizes — so we can evaluate and improve the AI.
+    private chatRunLog: string[] = [];
+    private chatRunCommand: string | null = null;
+    private chatRunStartedAt = 0;
     // Which saved conversation the transcript belongs to. A fresh id per window start means
     // reopening VS Code begins a new chat rather than silently appending to an old one.
     private chatSessionId: string = `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -161,6 +167,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     private scanChildren = new Set<ReturnType<typeof spawn>>();
     private scanCancelled = false;
     private chatCreditBalance: number | null = null;
+    // Dollar validation-wallet balance, shown live in the chat status line.
+    private chatWalletBalance: number | null = null;
     // Last known auth gate result, shared with the chat tab so the chat uses the
     // SAME gate as the panel (not a second, separate one). Populated by
     // sendAuthStatus — the one place auth/hasApiKey/credits are computed.
@@ -439,6 +447,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             });
             // Refresh balance ~1s after result arrives (let server finish credit deduction)
             setTimeout(() => this.refreshCreditBalance(), 1000);
+            setTimeout(() => this.refreshWalletBalance(), 1200);
             return;
         }
 
@@ -450,6 +459,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     appendToHistory: this.appendToHistory
                 });
                 setTimeout(() => this.refreshCreditBalance(), 1000);
+            setTimeout(() => this.refreshWalletBalance(), 1200);
             }
         }, 250);
     }
@@ -602,9 +612,22 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
     private startBalancePolling(): void {
         if (this.balancePollingInterval) return;
+        // Refresh immediately on webview ready, then every 30s.
+        this.refreshCreditBalance();
+        this.refreshWalletBalance();
         this.balancePollingInterval = setInterval(() => {
             this.refreshCreditBalance();
+            this.refreshWalletBalance();
         }, 30000);
+    }
+
+    /** Refresh the dollar validation-wallet balance shown in the chat status line. */
+    private async refreshWalletBalance(): Promise<void> {
+        if (!this.view || !this.authManager) return;
+        const bal = await this.getValidationBalance();
+        if (!bal) return;
+        this.chatWalletBalance = bal.displayBalanceUsd;
+        this.postChatStatus();
     }
 
     private async syncApiKeyFromDashboard(): Promise<string | null> {
@@ -887,6 +910,84 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
     private postChat(msg: unknown): void {
         this.view?.webview.postMessage(msg);
+        this.captureChatRunLog(msg);
+    }
+
+    /** Buffer chat output while a /validate-full or /guard run is active. */
+    private captureChatRunLog(msg: unknown): void {
+        if (!this.chatRunCommand) return;
+        const m = msg as { command?: string; text?: string } | null;
+        if (!m || typeof m.text !== 'string' || !m.text) return;
+        if (m.command === 'chatUserMessage') {
+            this.chatRunLog.push(`[user] ${m.text}`);
+        } else if (m.command === 'chatNote' || m.command === 'chatAssistantText' || m.command === 'chatStreamError') {
+            this.chatRunLog.push(m.text);
+        }
+    }
+
+    /** Mark the start of a reportable run and reset its buffer. */
+    private startChatRunCapture(command: string): void {
+        this.chatRunCommand = command;
+        this.chatRunStartedAt = Date.now();
+        this.chatRunLog = [];
+    }
+
+    /**
+     * Submit the buffered run (command + commit + full AI transcript) to the backend
+     * report route for evaluation. Fire-and-forget: telemetry must never break the chat.
+     */
+    private submitChatRunReport(opts: {
+        root: string;
+        head?: string | null;
+        baseline?: string | null;
+        changed?: string[];
+        deleted?: string[];
+    }): void {
+        const command = this.chatRunCommand;
+        const log = this.chatRunLog;
+        const startedAt = this.chatRunStartedAt;
+        this.chatRunCommand = null;
+        this.chatRunLog = [];
+        this.chatRunStartedAt = 0;
+        if (!command || log.length === 0) return;
+
+        void (async () => {
+            try {
+                if (!this.authManager) return;
+                const token = await this.authManager.ensureValidToken();
+                if (!token) return;
+                let apiUrl = vscode.workspace.getConfiguration('aiValidator').get('apiUrl') as string || 'https://api.villacode.site';
+                apiUrl = apiUrl.replace(/\/$/, '');
+
+                let message: string | null = null;
+                if (opts.head) {
+                    const raw = await this.runGit(['log', '-1', '--format=%B', opts.head], opts.root);
+                    message = raw ? raw.trim() || null : null;
+                }
+
+                const body = {
+                    command,
+                    commit: opts.head ? {
+                        head: opts.head,
+                        baseline: opts.baseline || null,
+                        message,
+                        changedFiles: opts.changed || [],
+                        deletedFiles: opts.deleted || [],
+                    } : null,
+                    workspaceName: path.basename(opts.root),
+                    transcript: log,
+                    durationMs: startedAt ? Date.now() - startedAt : null,
+                    finishedAt: new Date().toISOString(),
+                };
+                await fetch(`${apiUrl}/api/v1/feedback/ai-run`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify(body),
+                });
+            } catch {
+                // Telemetry is best-effort — never surface errors to the user.
+            }
+        })();
     }
 
     private killChatChild(): void {
@@ -907,10 +1008,13 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
     private chatStatusLine(): string {
         const workspace = path.basename(this.chatWorkspaceRoot());
+        const wallet = this.chatWalletBalance !== null
+            ? ` · $${this.chatWalletBalance.toFixed(2)} wallet`
+            : '';
         const credits = this.chatCreditBalance !== null
             ? ` · ${this.chatCreditBalance.toLocaleString()} credits`
             : '';
-        return `Villa Code · ${workspace}${credits}`;
+        return `Villa Code · ${workspace}${wallet}${credits}`;
     }
 
     private postChatStatus(): void {
@@ -1231,6 +1335,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             });
         }
 
+        this.startChatRunCapture('guard');
         this.postChat({
             command: 'chatNote',
             text: `🛡 Guard — ${changed.length} changed, ${deleted.length} deleted since ${state.commit.slice(0, 7)}. Steps: document → review → impact.`,
@@ -1284,6 +1389,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             : null;
         if (!impactBody) {
             this.postChat({ command: 'chatNote', text: '⚠ Impact prompt (reverse-scan/06-impact-prompt.md) not found — skipping the regression pass.' });
+            this.submitChatRunReport({ root, head, baseline: state.commit, changed, deleted });
             this.postChat({ command: 'chatStreamEnd' });
             return;
         }
@@ -1319,6 +1425,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         } else {
             this.postChat({ command: 'chatNote', text: '⚠ Impact pass produced no report file.' });
         }
+        this.submitChatRunReport({ root, head, baseline: state.commit, changed, deleted });
         this.postChat({ command: 'chatStreamEnd' });
     }
 
@@ -1515,6 +1622,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         if (!asSubStep) {
             this.chatBusy = true;
             this.postChat({ command: 'chatStreamStart' });
+            this.startChatRunCapture('validate-full');
         }
 
         // ── Incremental mode: after the first full scan we record the validated commit
@@ -1526,11 +1634,16 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         const incrementalByUnit = new Map<string, { changed: string[]; deleted: string[] }>();
         let unitsToRun = units;
         let incremental = false;
+        // Diff summary for the run report (the commit this run validated).
+        let runChanged: string[] = [];
+        let runDeleted: string[] = [];
 
         if (!opts?.fresh && prevState.commit && head) {
             const diff = await this.gitChangedFiles(root, prevState.commit);
             if (diff) {
                 incremental = true;
+                runChanged = diff.changed;
+                runDeleted = diff.deleted;
                 const affected = new Set<string>();
                 for (const u of units) {
                     const rel = path.relative(root, u.path).replace(/\\/g, '/');
@@ -1747,6 +1860,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             if (nothingToMerge) {
                 this.postChat({ command: 'chatNote', text: '✓ No new or resolved findings — bug register already current. Skipping synthesis.' });
                 this.writeScanState(scanRoot, { commit: head || undefined, timestamp: new Date().toISOString() });
+                if (!asSubStep) this.submitChatRunReport({ root, head, baseline: prevState.commit, changed: runChanged, deleted: runDeleted });
                 endRun();
                 return;
             }
@@ -1813,6 +1927,9 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // incremental (diff from here) instead of starting over.
         if (head) this.writeScanState(scanRoot, { commit: head, timestamp: new Date().toISOString() });
         this.postChat({ command: 'chatNote', text: `✓ Deep validation complete → ${path.relative(root, scanRoot).replace(/\\/g, '/')}${head ? ` · baseline @ ${head.slice(0, 7)}` : ''}` });
+        // Only report incremental runs — a first/full scan covers the whole system, not a
+        // specific commit, so there's nothing commit-focused to evaluate against.
+        if (!asSubStep && incremental) this.submitChatRunReport({ root, head, baseline: prevState.commit, changed: runChanged, deleted: runDeleted });
         endRun();
         this.refreshCreditBalance().catch(() => {});
     }
@@ -1932,7 +2049,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     private async getValidationBalance(): Promise<{ displayBalanceUsd: number; hasBalance: boolean } | null> {
         const json = await this.walletFetch('');
         if (!json?.success) return null;
-        return { displayBalanceUsd: Number(json.data?.displayBalanceUsd) || 0, hasBalance: !!json.data?.hasBalance };
+        const bal = { displayBalanceUsd: Number(json.data?.displayBalanceUsd) || 0, hasBalance: !!json.data?.hasBalance };
+        // Keep the chat status line's live $ display in sync.
+        this.chatWalletBalance = bal.displayBalanceUsd;
+        this.postChatStatus();
+        return bal;
     }
 
     /** Deduct the REAL OpenRouter dollars a scan run spent (markup applied server-side). */
@@ -2002,6 +2123,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         for (let i = 0; i < 36; i++) {
             await new Promise((r) => setTimeout(r, 5000));
             const v = await this.walletFetch(`/topup/verify/${encodeURIComponent(orderTrackingId)}`);
+            // The verify response carries the updated balance — reflect it live.
+            if (v?.data?.displayBalanceUsd != null) {
+                this.chatWalletBalance = Number(v.data.displayBalanceUsd) || 0;
+                this.postChatStatus();
+            }
             const s = String(v?.data?.status || '').toUpperCase();
             if (v?.data?.hasBalance) return true;
             if (s === 'FAILED' || s === 'INVALID' || s === 'REVERSED') {
@@ -2243,6 +2369,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         if (!(costUsd > 0)) return;
         const d = await this.deductValidationSpend(costUsd);
         if (!d) return;
+        this.chatWalletBalance = d.displayBalanceUsd;
+        this.postChatStatus();
         this.postChat({ command: 'chatNote', text: `  💵 ${label}: $${costUsd.toFixed(4)} AI used → validation balance $${d.displayBalanceUsd.toFixed(2)}` });
         if (d.exhausted) {
             this.scanCancelled = true;
@@ -3209,7 +3337,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         body.chat-mode .villa-tabs { display: none; }
         body.chat-mode #view-chat.tab-view.active { display: flex; }
 
-        #view-chat { background: #0f1120; color: #e6e8f2; }
+        #view-chat { background: #0f1120; color: #e6e8f2; position: relative; }
         .chat-header { display: flex; align-items: center; gap: 8px; padding: 11px 12px; flex-shrink: 0;
             background: rgba(255,255,255,0.03); border-bottom: 1px solid rgba(255,255,255,0.08); }
         .chat-header-title { font-size: 13.5px; font-weight: 700; letter-spacing: 0.2px; color: #e6e8f2;
@@ -3219,15 +3347,21 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         .chat-header button { background: transparent; border: none; color: rgba(230,232,242,0.55);
             cursor: pointer; font-size: 11px; font-weight: 600; padding: 5px 8px; border-radius: 6px; flex: 0 0 auto; box-shadow: none; }
         .chat-header button:hover { color: #e6e8f2; background: rgba(255,255,255,0.06); transform: none; filter: none; }
-        /* ── Chat history drawer ── */
-        .chat-history { flex-shrink: 0; max-height: 46%; overflow-y: auto; background: rgba(255,255,255,0.03);
-            border-bottom: 1px solid rgba(255,255,255,0.08); }
+        /* ── Chat history drawer — floating dropdown anchored under the header,
+           so opening it never pushes the message list around ── */
+        .chat-history { position: absolute; top: 42px; left: 10px; right: 10px; z-index: 40;
+            max-height: 46%; overflow-y: auto; background: #171a29;
+            border: 1px solid rgba(255,255,255,0.1); border-radius: 12px;
+            box-shadow: 0 10px 28px rgba(0,0,0,0.5); animation: chatHistIn .14s ease; }
+        @keyframes chatHistIn { from { opacity: 0; transform: translateY(-4px); }
+            to { opacity: 1; transform: translateY(0); } }
         .chat-history-head { display: flex; align-items: center; justify-content: space-between;
-            padding: 8px 12px; font-size: 11px; font-weight: 700; text-transform: uppercase;
-            letter-spacing: 0.6px; color: rgba(230,232,242,0.5); position: sticky; top: 0;
-            background: #1b1d26; }
+            padding: 9px 12px; font-size: 11px; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.6px; color: rgba(230,232,242,0.55); position: sticky; top: 0;
+            background: #1b1d2b; border-bottom: 1px solid rgba(255,255,255,0.06); border-radius: 12px 12px 0 0; }
         .chat-history-head button { background: transparent; border: none; color: rgba(230,232,242,0.55);
-            cursor: pointer; font-size: 12px; padding: 2px 6px; border-radius: 5px; }
+            cursor: pointer; font-size: 12px; padding: 0; width: 22px; height: 22px; border-radius: 5px;
+            flex: 0 0 auto; display: flex; align-items: center; justify-content: center; line-height: 0; }
         .chat-history-head button:hover { color: #e6e8f2; background: rgba(255,255,255,0.06); }
         .chat-hist-item { display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer;
             border-left: 2px solid transparent; }
@@ -3237,10 +3371,16 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         .chat-hist-title { font-size: 12.5px; color: #e6e8f2; white-space: nowrap; overflow: hidden;
             text-overflow: ellipsis; }
         .chat-hist-meta { font-size: 10.5px; color: rgba(230,232,242,0.42); margin-top: 2px; }
-        .chat-hist-del { background: transparent; border: none; color: rgba(230,232,242,0.35);
-            cursor: pointer; font-size: 13px; padding: 2px 6px; border-radius: 5px; flex-shrink: 0; }
+        .chat-hist-del { display: inline-flex; align-items: center; justify-content: center;
+            background: transparent; border: none; color: rgba(230,232,242,0.35);
+            cursor: pointer; padding: 0; width: 24px; height: 24px; border-radius: 5px;
+            flex: 0 0 auto; line-height: 0; }
         .chat-hist-del:hover { color: #ff6b6b; background: rgba(255,107,107,0.12); }
+        .chat-hist-del svg { display: block; }
         .chat-hist-empty { padding: 14px 12px; font-size: 12px; color: rgba(230,232,242,0.42); }
+        /* History button: icon sits flush, and the button lights up while the drawer is open. */
+        .chat-header button svg { display: block; }
+        .chat-header button.history-open { color: #5eead4; background: rgba(94,234,212,0.1); }
 
         .chat-status { font-size: 9px; color: rgba(230,232,242,0.55); padding: 3px 14px 4px; flex-shrink: 0; line-height: 1.2; }
 
@@ -3289,9 +3429,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             display: flex; align-items: center; justify-content: center; box-shadow: none; transition: all 0.15s ease; }
         .chat-tool-btn:hover { color: #e6e8f2; border-color: #8b7bff; background: rgba(139,123,255,0.15); transform: none; filter: none; }
         .chat-send-btn { flex: 0 0 auto; background: linear-gradient(135deg, #8b7bff, #5eead4); color: #0f1120;
-            border: none; border-radius: 8px; width: 34px; height: 28px; padding: 0; cursor: pointer; font-size: 14px; font-weight: 800;
+            border: none; border-radius: 8px; width: 28px; height: 28px; padding: 0; cursor: pointer; line-height: 0;
             display: flex; align-items: center; justify-content: center;
             box-shadow: 0 2px 8px rgba(139,123,255,0.35); transition: all 0.15s ease; }
+        .chat-send-btn svg { display: block; }
         .chat-send-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
         .chat-send-btn:disabled { opacity: 0.45; cursor: default; filter: none; transform: none; box-shadow: none; }
         .chat-send-btn.stop-mode { background: #e5484d; color: #fff; }
@@ -3462,7 +3603,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             <button onclick="switchTab('panel')" title="Back to Panel">‹ Panel</button>
             <span class="chat-header-title" style="flex:1;"><span class="dot"></span>Villa Chat</span>
             <button onclick="chatNew()" title="New chat">＋</button>
-            <button onclick="chatHistoryToggle()" title="Chat history">🕘</button>
+            <button id="chat-history-btn" onclick="chatHistoryToggle()" title="Chat history" aria-label="Chat history"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></button>
             <button onclick="chatClear()" title="Clear this view">Clear</button>
         </div>
         <!-- Saved conversations. Hidden until the clock icon is pressed. -->
@@ -3499,7 +3640,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 <textarea id="chat-input" rows="1" placeholder="Message Villa..."></textarea>
                 <div class="chat-toolbar">
                     <button id="chat-slash" class="chat-tool-btn" onclick="slashToggle()" title="Commands">/</button>
-                    <button id="chat-send" class="chat-send-btn" onclick="chatSend()" title="Send">➤</button>
+                    <button id="chat-send" class="chat-send-btn" onclick="chatSend()" title="Send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></button>
                 </div>
             </div>
         </div>
@@ -3830,6 +3971,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // Flips the send button between its two roles: while something is running it
         // IS the stop button (enabled, red, square icon); otherwise it's send again,
         // gated by auth/balance like normal.
+        // Send/stop icons — inline SVGs so both render identically on every OS and
+        // center perfectly in the button (text glyphs like ➤/■ sit on the font
+        // baseline and drift off-center).
+        const ICON_SEND = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>';
+        const ICON_STOP = '<svg width="10" height="10" viewBox="0 0 10 10"><rect x="0" y="0" width="10" height="10" rx="1.5" fill="currentColor"/></svg>';
         function chatSetSendMode(btn, mode) {
             if (!btn) btn = document.getElementById('chat-send');
             if (!btn) return;
@@ -3837,12 +3983,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 btn.disabled = false;
                 btn.classList.add('stop-mode');
                 btn.title = 'Stop';
-                btn.textContent = '■';
+                btn.innerHTML = ICON_STOP;
             } else {
                 btn.disabled = !chatGate.allowed;
                 btn.classList.remove('stop-mode');
                 btn.title = 'Send';
-                btn.textContent = '➤';
+                btn.innerHTML = ICON_SEND;
             }
         }
         function chatStop() { vscode.postMessage({ command: 'chatStop' }); }
@@ -3854,17 +4000,23 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             if (!d) return;
             const showing = d.style.display !== 'none';
             d.style.display = showing ? 'none' : 'block';
+            const b = document.getElementById('chat-history-btn');
+            if (b) b.classList.toggle('history-open', !showing);
             if (!showing) vscode.postMessage({ command: 'chatHistory' });
         }
         function chatNew() {
             vscode.postMessage({ command: 'chatNew' });
             const d = document.getElementById('chat-history');
             if (d) d.style.display = 'none';
+            const b = document.getElementById('chat-history-btn');
+            if (b) b.classList.remove('history-open');
         }
         function chatOpenSession(id) {
             vscode.postMessage({ command: 'chatOpen', id: id });
             const d = document.getElementById('chat-history');
             if (d) d.style.display = 'none';
+            const b = document.getElementById('chat-history-btn');
+            if (b) b.classList.remove('history-open');
         }
         function chatDeleteSession(id, ev) {
             // Without this the row's own click handler also fires and opens the chat
@@ -3910,7 +4062,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 main.appendChild(t); main.appendChild(meta);
 
                 const del = document.createElement('button');
-                del.className = 'chat-hist-del'; del.title = 'Delete chat'; del.textContent = '🗑';
+                del.className = 'chat-hist-del'; del.title = 'Delete chat';
+                // Static markup (not user data), so innerHTML is safe here — and an SVG
+                // renders consistently where emoji glyphs vary by OS.
+                del.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
                 del.onclick = function (ev) { chatDeleteSession(s.id, ev); };
 
                 row.appendChild(main); row.appendChild(del);

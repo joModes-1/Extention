@@ -50,7 +50,7 @@ const CHAT_MAX_INLINE_PROMPT = 7000;
 // but total spend is the same (we trade money for wall-clock, not for extra work);
 // the only real ceiling is the AI provider's rate limit. Raise if you have headroom.
 const SCAN_CONCURRENCY = 4;
-// TEMP DIAGNOSTIC TOGGLE (user-requested, revertible): when true, scan passes (MAP,
+// DIAGNOSTIC TOGGLE (default OFF — production behavior). When true, scan passes (MAP,
 // REDUCE, /guard impact) stream Cline's live plain-text output into the chat — the same
 // visible "how it thinks" behavior as a normal chat message — instead of running quietly
 // and only posting short "▸ scanning X…" notes. This is for tracing what a unit actually
@@ -59,8 +59,10 @@ const SCAN_CONCURRENCY = 4;
 //    SCAN_CONCURRENCY is ignored for scans;
 //  - Cline runs in plain mode (no --json), so per-run $ cost cannot be extracted and
 //    wallet deduction is skipped for scans — a chat note says so up front.
-// Flip back to false to restore the quiet parallel headless mode + cost metering.
-const SCAN_VERBOSE_STREAMING = true;
+// Default FALSE: quiet parallel headless mode (--json), real cost extracted, and the
+// dollar validation wallet IS billed for every scan pass. Flip to true ONLY while
+// diagnosing a specific unit, then flip back.
+const SCAN_VERBOSE_STREAMING = false;
 // Max MAP passes for one oversized unit before we accept it as incomplete. A unit
 // finishes by writing UNIT-COMPLETE.md; big units (e.g. a 600-file frontend) checkpoint
 // via REMAINING.md and resume next pass, so this bounds "loop until done" so a broken

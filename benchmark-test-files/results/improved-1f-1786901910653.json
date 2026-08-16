@@ -1,0 +1,200 @@
+[
+  {
+    "file": {
+      "name": "LocalAIClient.ts",
+      "lines": 240,
+      "bytes": 9189
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 8826,
+      "wallTimeSec": "8.83"
+    },
+    "tokens": {
+      "prompt": 2506,
+      "completion": 724,
+      "total": 3230,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.0003758999999999999,
+      "output": 0.00043439999999999993,
+      "total": 0.0008102999999999999
+    },
+    "issues": {
+      "count": 10,
+      "bySeverity": {
+        "major": 2,
+        "minor": 4,
+        "info": 4
+      },
+      "byCategory": {
+        "security": 1,
+        "error_handling": 3,
+        "api": 2,
+        "data_integrity": 1,
+        "bug": 2,
+        "performance": 1
+      },
+      "byConfidence": {
+        "confirmed": 6,
+        "speculative": 4
+      },
+      "items": [
+        {
+          "severity": "major",
+          "message": "Constructor stores apiKey in plain property, prone to accidental exposure via debugger or logging.",
+          "line": 11,
+          "fixSuggestion": "Use a WeakMap or only hold in closure; avoid logging.",
+          "confidence": "confirmed",
+          "category": "security",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 11,
+            "startCol": 1,
+            "endLine": 11,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Error thrown in parseResponse loses original error details; swallowed exception.",
+          "line": 225,
+          "fixSuggestion": "Pass original error in message or log it.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 225,
+            "startCol": 1,
+            "endLine": 225,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "validateMultipleLocally ignores per-file errors when onFileComplete not set; silent failure.",
+          "line": 122,
+          "fixSuggestion": "Always log failures or aggregate error list.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 122,
+            "startCol": 1,
+            "endLine": 122,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Next() returns undefined on cancel but workers may already be in flight; cancellation not immediate.",
+          "line": 116,
+          "fixSuggestion": "Add a cancellation flag checked between awaits.",
+          "confidence": "speculative",
+          "category": "api",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 116,
+            "startCol": 1,
+            "endLine": 116,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "All issues pushed into shared array without dedup; potential duplicates.",
+          "line": 140,
+          "fixSuggestion": "Consider deduplicating by ruleId and message.",
+          "confidence": "speculative",
+          "category": "data_integrity",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 140,
+            "startCol": 1,
+            "endLine": 140,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "buildPrompt does not escape code fence backticks; user input can break prompt.",
+          "line": 97,
+          "fixSuggestion": "Escape backticks or use placeholders.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 97,
+            "startCol": 1,
+            "endLine": 97,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "No timeout on axios calls; may hang indefinitely if provider is slow.",
+          "line": 235,
+          "fixSuggestion": "Add timeout to axios configs.",
+          "confidence": "confirmed",
+          "category": "performance",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 235,
+            "startCol": 1,
+            "endLine": 235,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "No retry logic; transient network failures abort entire multi-file scan.",
+          "line": 158,
+          "fixSuggestion": "Implement simple retry with backoff.",
+          "confidence": "speculative",
+          "category": "error_handling",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "parseResponse extracts first JSON object; if model returns text before JSON, may pick wrong.",
+          "line": 213,
+          "fixSuggestion": "Prefer parsing the whole content or strip correctly.",
+          "confidence": "speculative",
+          "category": "bug",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 213,
+            "startCol": 1,
+            "endLine": 213,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "getDefaultModel uses hardcoded model IDs; may become outdated.",
+          "line": 16,
+          "fixSuggestion": "Consider reading from config or env.",
+          "confidence": "confirmed",
+          "category": "api",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 16,
+            "startCol": 1,
+            "endLine": 16,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"major\",\n      \"message\": \"Constructor stores apiKey in plain property, prone to accidental exposure via debugger or logging.\",\n      \"line\": 11,\n      \"fixSuggestion\": \"Use a WeakMap or only hold in closure; avoid logging.\",\n      \"confidence\": \"confirmed\",\n      \"category\": \"security\"\n    },\n    {\n      \"severity\": \"major\",\n      \"message\": \"Error thrown in parseResponse loses original error details; swallowed exception.\",\n      \"line\": 225,\n      \"fixSu",
+    "timestamp": "2026-08-16T17:38:30.652Z"
+  }
+]

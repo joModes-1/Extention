@@ -61,6 +61,13 @@ export interface ValidationMetadata {
   language?: string;
   fileName?: string;
   contentLength?: number;
+  /** AI provider used for local (BYOK) validation. */
+  provider?: string;
+  /** Model id used for local (BYOK) validation. */
+  model?: string;
+  /** Input/output token counts from the provider when available. */
+  inputTokens?: number;
+  outputTokens?: number;
 }
 
 export interface ValidationRequest {

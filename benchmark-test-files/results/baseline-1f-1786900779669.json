@@ -1,0 +1,179 @@
+[
+  {
+    "file": {
+      "name": "LocalAIClient.ts",
+      "lines": 240,
+      "bytes": 9189
+    },
+    "mode": "baseline",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 69203,
+      "wallTimeSec": "69.20"
+    },
+    "tokens": {
+      "prompt": 2245,
+      "completion": 8168,
+      "total": 10413,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.00033674999999999997,
+      "output": 0.004900799999999999,
+      "total": 0.00523755
+    },
+    "issues": {
+      "count": 9,
+      "bySeverity": {
+        "major": 2,
+        "minor": 5,
+        "info": 2
+      },
+      "byCategory": {
+        "unknown": 9
+      },
+      "byConfidence": {
+        "unknown": 9
+      },
+      "items": [
+        {
+          "severity": "major",
+          "message": "No timeout specified for HTTP requests to AI providers. If a provider hangs, the validation will never complete, and the calling process may block indefinitely. Add a timeout (e.g., 30s) to each axios.post call.",
+          "line": 149,
+          "column": 1,
+          "source": "Villa-Local",
+          "ruleId": "http-timeout",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 149,
+            "startCol": 1,
+            "endLine": 149,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "In validateMultipleLocally, the path and relativePath properties from the file object are omitted when calling validateLocally. Issues for files with the same name in different directories lose their full path context, making results ambiguous or incorrect.",
+          "line": 95,
+          "column": 1,
+          "source": "Villa-Local",
+          "ruleId": "missing-file-path",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 95,
+            "startCol": 1,
+            "endLine": 95,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The fallback range calculation uses `(i.column || 1) + 10`. If the model returns `column` as a string (e.g., \"5\"), the endCol becomes the string \"510\" instead of the number 15, producing an invalid range.",
+          "line": 221,
+          "column": 1,
+          "source": "Villa-Local",
+          "ruleId": "string-concat-endcol",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 221,
+            "startCol": 1,
+            "endLine": 221,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The greedy JSON extraction regex /\\{[\\s\\S]*\\}/ can match from the first `{` to the last `}` in the response, including extra braces or trailing text after the JSON. This can cause JSON.parse to fail. Use a more robust extraction, e.g., match fenced code blocks or parse the entire response.",
+          "line": 210,
+          "column": 1,
+          "source": "Villa-Local",
+          "ruleId": "greedy-json-regex",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 210,
+            "startCol": 1,
+            "endLine": 210,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Unused import: AxiosInstance is imported but never used. Remove it to keep the code clean and avoid TypeScript lint warnings.",
+          "line": 1,
+          "column": 1,
+          "source": "Villa-Local",
+          "ruleId": "unused-import",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "shouldCancel only prevents picking up new files from the queue; already in-flight API requests are not aborted. Cancellation may still consume provider quota and time, especially if a request is slow.",
+          "line": 84,
+          "column": 1,
+          "source": "Villa-Local",
+          "ruleId": "incomplete-cancellation",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 84,
+            "startCol": 1,
+            "endLine": 84,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Single-file validation always reports executionTime as 0 in metadata because the API call is not timed. Consider measuring the actual duration for accurate telemetry.",
+          "line": 230,
+          "column": 1,
+          "source": "Villa-Local",
+          "ruleId": "execution-time-zero",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 230,
+            "startCol": 1,
+            "endLine": 230,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "The failedFiles array is only used for a console warning and is not exposed in the result. Callers cannot easily determine which files failed without parsing logs. Consider adding a `failures` field to the returned ValidationResult.",
+          "line": 79,
+          "column": 1,
+          "source": "Villa-Local",
+          "ruleId": "failed-files-not-reported",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 79,
+            "startCol": 1,
+            "endLine": 79,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The buildPrompt method embeds file content directly inside a Markdown code block. If the content contains triple backticks or other special sequences, it can break the prompt structure and lead to malformed AI responses. Escape the content or use a safer prompt template.",
+          "line": 198,
+          "column": 1,
+          "source": "Villa-Local",
+          "ruleId": "prompt-injection-vector",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 198,
+            "startCol": 1,
+            "endLine": 198,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"major\",\n      \"message\": \"No timeout specified for HTTP requests to AI providers. If a provider hangs, the validation will never complete, and the calling process may block indefinitely. Add a timeout (e.g., 30s) to each axios.post call.\",\n      \"line\": 149,\n      \"column\": 1,\n      \"source\": \"Villa-Local\",\n      \"ruleId\": \"http-timeout\"\n    },\n    {\n      \"severity\": \"major\",\n      \"message\": \"In validateMultipleLocally, the path and relativePath propert",
+    "timestamp": "2026-08-16T17:19:39.667Z"
+  }
+]

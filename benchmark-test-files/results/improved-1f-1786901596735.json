@@ -1,0 +1,36 @@
+[
+  {
+    "file": {
+      "name": "LocalAIClient.ts",
+      "lines": 240,
+      "bytes": 9189
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 222351,
+      "wallTimeSec": "222.35"
+    },
+    "tokens": {
+      "prompt": 2470,
+      "completion": 1500,
+      "total": 3970,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.0003705,
+      "output": 0.0009,
+      "total": 0.0012705
+    },
+    "issues": {
+      "count": 0,
+      "bySeverity": {},
+      "byCategory": {},
+      "byConfidence": {},
+      "items": []
+    },
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"API key is sent as a bearer token over HTTPS, but it is constructed with string concatenation which could leak if url is overridden. More importantly, the key is only used for external calls; however, error messages include error.response?.data which may contain the request headers including the Authorization header, potentially logging the key to console.\",\n      \"line\": 113,\n      \"column\": 16,\n      \"fixSuggestion\": \"Avoid ",
+    "parseError": "Failed to parse AI response as JSON",
+    "timestamp": "2026-08-16T17:33:16.732Z"
+  }
+]

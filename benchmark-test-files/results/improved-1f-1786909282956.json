@@ -1,0 +1,168 @@
+[
+  {
+    "file": {
+      "name": "extension.ts",
+      "lines": 3263,
+      "bytes": 88720
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 183996,
+      "wallTimeSec": "184.00"
+    },
+    "tokens": {
+      "prompt": 19972,
+      "completion": 16296,
+      "total": 36268,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.0029958,
+      "output": 0.0097776,
+      "total": 0.012773399999999999
+    },
+    "issues": {
+      "count": 7,
+      "bySeverity": {
+        "minor": 5,
+        "major": 1,
+        "info": 1
+      },
+      "byCategory": {
+        "bug": 4,
+        "style": 2,
+        "error_handling": 1
+      },
+      "byConfidence": {
+        "likely": 4,
+        "verified": 1,
+        "confirmed": 2
+      },
+      "items": [
+        {
+          "severity": "minor",
+          "message": "Heuristic to detect production by substring in API URL is fragile.",
+          "line": 1078,
+          "column": 34,
+          "fixSuggestion": "Use explicit config flag or domain regex.",
+          "confidence": "likely",
+          "ruleId": "hardcoded-assumption",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 78,
+            "startCol": 34,
+            "endLine": 78,
+            "endCol": 34
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Dashboard URL fallback assumes API runs on port 3000.",
+          "line": 1080,
+          "column": 126,
+          "fixSuggestion": "Read port from config or detect from API URL.",
+          "confidence": "likely",
+          "ruleId": "port-hardcoding",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 80,
+            "startCol": 126,
+            "endLine": 80,
+            "endCol": 126
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Error handling for ECONNREFUSED may be overwritten by later checks.",
+          "line": 1282,
+          "column": 4,
+          "fixSuggestion": "Add 'return' after setting errorMessage or restructure flow.",
+          "confidence": "likely",
+          "ruleId": "error-handling-overwrite",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 282,
+            "startCol": 4,
+            "endLine": 282,
+            "endCol": 4
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Variable 'contentHash' is declared but never used.",
+          "line": 1384,
+          "column": 7,
+          "fixSuggestion": "Remove unused variable or use it.",
+          "confidence": "verified",
+          "ruleId": "unused-variable",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 384,
+            "startCol": 7,
+            "endLine": 384,
+            "endCol": 7
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Shows 'No issues' status despite warning about missing validation results.",
+          "line": 1460,
+          "column": 13,
+          "fixSuggestion": "Update status to 'No results' or keep warning.",
+          "confidence": "likely",
+          "ruleId": "inconsistent-status",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 460,
+            "startCol": 13,
+            "endLine": 460,
+            "endCol": 13
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Inconsistent use of _status vs error.status for rate limit check.",
+          "line": 1279,
+          "column": 18,
+          "fixSuggestion": "Use _status consistently instead of error?.status.",
+          "confidence": "confirmed",
+          "ruleId": "variable-inconsistency",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 279,
+            "startCol": 18,
+            "endLine": 279,
+            "endCol": 18
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The variable 'config' is declared twice in the same scope, causing a potential shadowing issue or referencing the wrong one.",
+          "line": 3067,
+          "column": 1,
+          "fixSuggestion": "Rename one of the 'config' variables to avoid shadowing.",
+          "confidence": "confirmed",
+          "ruleId": "no-redeclare",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 67,
+            "startCol": 1,
+            "endLine": 67,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\"severity\":\"minor\",\"message\":\"Heuristic to detect production by substring in API URL is fragile.\",\"line\":1078,\"column\":34,\"fixSuggestion\":\"Use explicit config flag or domain regex.\",\"confidence\":\"likely\",\"ruleId\":\"hardcoded-assumption\",\"category\":\"bug\",\"fileName\":\"extension.ts\",\"range\":{\"startLine\":78,\"startCol\":34,\"endLine\":78,\"endCol\":34}}",
+    "parseError": null,
+    "timestamp": "2026-08-16T19:41:22.941Z"
+  }
+]

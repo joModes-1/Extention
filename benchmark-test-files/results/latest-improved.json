@@ -1,694 +1,168 @@
 [
   {
     "file": {
-      "name": "LocalAIClient.ts",
-      "lines": 240,
-      "bytes": 9189
+      "name": "extension.ts",
+      "lines": 3263,
+      "bytes": 88720
     },
     "mode": "improved",
     "dryRun": false,
     "timing": {
-      "wallTimeMs": 11567,
-      "wallTimeSec": "11.57"
+      "wallTimeMs": 183996,
+      "wallTimeSec": "184.00"
     },
     "tokens": {
-      "prompt": 2506,
-      "completion": 1084,
-      "total": 3590,
+      "prompt": 19972,
+      "completion": 16296,
+      "total": 36268,
       "estimated": false
     },
     "cost": {
-      "input": 0.0003758999999999999,
-      "output": 0.0006504,
-      "total": 0.0010263
+      "input": 0.0029958,
+      "output": 0.0097776,
+      "total": 0.012773399999999999
     },
     "issues": {
-      "count": 12,
+      "count": 7,
       "bySeverity": {
-        "critical": 1,
-        "major": 7,
-        "minor": 3,
+        "minor": 5,
+        "major": 1,
         "info": 1
       },
       "byCategory": {
-        "security": 4,
-        "bug": 2,
-        "error_handling": 1,
-        "data_integrity": 4,
-        "style": 1
+        "bug": 4,
+        "style": 2,
+        "error_handling": 1
       },
       "byConfidence": {
-        "confirmed": 10,
-        "speculative": 1,
-        "likely": 1
+        "likely": 4,
+        "verified": 1,
+        "confirmed": 2
       },
       "items": [
         {
-          "severity": "critical",
-          "message": "Potential prompt injection: file content embedded in prompt unsanitized, could leak system prompt or alter instructions.",
-          "line": 173,
-          "fixSuggestion": "Sanitize or delimit user content and instruct model to ignore embedded instructions.",
-          "confidence": "confirmed",
-          "ruleId": "prompt-injection",
-          "category": "security",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 173,
-            "startCol": 1,
-            "endLine": 173,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "API key stored in plain text and sent as bearer token, exposed in memory and logs.",
-          "line": 32,
-          "fixSuggestion": "Use environment variables and avoid logging keys.",
-          "confidence": "confirmed",
-          "ruleId": "hardcoded-secret",
-          "category": "security",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 32,
-            "startCol": 1,
-            "endLine": 32,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "Multiple catches log error details including potentially sensitive request data, risking data leak in production logs.",
-          "line": 51,
-          "fixSuggestion": "Redact sensitive fields before logging.",
-          "confidence": "confirmed",
-          "ruleId": "information-exposure",
-          "category": "security",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 51,
-            "startCol": 1,
-            "endLine": 51,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "parseResponse uses regex greedy match, can fail if JSON contains nested braces or text after closing brace.",
-          "line": 184,
-          "fixSuggestion": "Use a JSON parser that extracts first valid JSON object.",
-          "confidence": "confirmed",
-          "ruleId": "fragile-json-parsing",
-          "category": "bug",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 184,
-            "startCol": 1,
-            "endLine": 184,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "No timeout on HTTP requests, can hang indefinitely if provider is unresponsive or rate-limited.",
-          "line": 117,
-          "fixSuggestion": "Set axios timeout (e.g., 30000ms) and handle timeout errors.",
-          "confidence": "confirmed",
-          "ruleId": "missing-timeout",
-          "category": "error_handling",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 117,
-            "startCol": 1,
-            "endLine": 117,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "validateMultipleLocally ignores result.rawIssues from single-file validation, data loss if raw issues are important.",
-          "line": 84,
-          "fixSuggestion": "Aggregate rawIssues from each result.",
-          "confidence": "confirmed",
-          "ruleId": "data-loss",
-          "category": "data_integrity",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 84,
-            "startCol": 1,
-            "endLine": 84,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "Error in parseResponse throws generic error without exposing details, but console.log prints entire response content which may contain sensitive code.",
-          "line": 203,
-          "fixSuggestion": "Log only error message, not full content.",
-          "confidence": "confirmed",
-          "ruleId": "information-exposure",
-          "category": "security",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 203,
-            "startCol": 1,
-            "endLine": 203,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "Concurrency worker never checks shouldCancel inside loop, so cancellation only occurs before starting next file, not prompt.",
-          "line": 75,
-          "fixSuggestion": "Check shouldCancel inside worker loop after each file processing.",
-          "confidence": "confirmed",
-          "ruleId": "cancellation-bug",
-          "category": "bug",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 75,
-            "startCol": 1,
-            "endLine": 75,
-            "endCol": 1
-          }
-        },
-        {
           "severity": "minor",
-          "message": "Potential race condition: allIssues array is mutated by concurrent workers without locking; JS single-threaded but can cause non-deterministic order.",
-          "line": 84,
-          "fixSuggestion": "Collect issues per worker and merge after all complete.",
-          "confidence": "speculative",
-          "ruleId": "race-condition",
-          "category": "data_integrity",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 84,
-            "startCol": 1,
-            "endLine": 84,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "minor",
-          "message": "No validation of request.content emptiness; empty content sent to AI might return junk or waste tokens.",
-          "line": 39,
-          "fixSuggestion": "Skip empty files or return early.",
+          "message": "Heuristic to detect production by substring in API URL is fragile.",
+          "line": 1078,
+          "column": 34,
+          "fixSuggestion": "Use explicit config flag or domain regex.",
           "confidence": "likely",
-          "ruleId": "unvalidated-input",
-          "category": "data_integrity",
-          "fileName": "LocalAIClient.ts",
+          "ruleId": "hardcoded-assumption",
+          "category": "bug",
+          "fileName": "extension.ts",
           "range": {
-            "startLine": 39,
-            "startCol": 1,
-            "endLine": 39,
-            "endCol": 1
+            "startLine": 78,
+            "startCol": 34,
+            "endLine": 78,
+            "endCol": 34
           }
         },
         {
           "severity": "minor",
-          "message": "HTTP headers hardcoded referer 'https://villacode.site' should be configurable, may be incorrect for other users.",
-          "line": 117,
-          "fixSuggestion": "Make referer and title configurable or remove hardcoding.",
-          "confidence": "confirmed",
-          "ruleId": "hardcoded-config",
-          "category": "style",
-          "fileName": "LocalAIClient.ts",
+          "message": "Dashboard URL fallback assumes API runs on port 3000.",
+          "line": 1080,
+          "column": 126,
+          "fixSuggestion": "Read port from config or detect from API URL.",
+          "confidence": "likely",
+          "ruleId": "port-hardcoding",
+          "category": "bug",
+          "fileName": "extension.ts",
           "range": {
-            "startLine": 117,
-            "startCol": 1,
-            "endLine": 117,
-            "endCol": 1
+            "startLine": 80,
+            "startCol": 126,
+            "endLine": 80,
+            "endCol": 126
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Error handling for ECONNREFUSED may be overwritten by later checks.",
+          "line": 1282,
+          "column": 4,
+          "fixSuggestion": "Add 'return' after setting errorMessage or restructure flow.",
+          "confidence": "likely",
+          "ruleId": "error-handling-overwrite",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 282,
+            "startCol": 4,
+            "endLine": 282,
+            "endCol": 4
           }
         },
         {
           "severity": "info",
-          "message": "parseResponse returns executionTime: 0 hardcoded; inaccurate for multi-file validation.",
-          "line": 197,
-          "fixSuggestion": "Calculate execution time from actual start/end.",
-          "confidence": "confirmed",
-          "ruleId": "inaccurate-metadata",
-          "category": "data_integrity",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 197,
-            "startCol": 1,
-            "endLine": 197,
-            "endCol": 1
-          }
-        }
-      ]
-    },
-    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"Potential prompt injection: file content embedded in prompt unsanitized, could leak system prompt or alter instructions.\",\n      \"line\": 173,\n      \"fixSuggestion\": \"Sanitize or delimit user content and instruct model to ignore embedded instructions.\",\n      \"confidence\": \"confirmed\",\n      \"ruleId\": \"prompt-injection\",\n      \"category\": \"security\"\n    },\n    {\n      \"severity\": \"major\",\n      \"message\": \"API key stored in pla",
-    "timestamp": "2026-08-16T17:43:57.926Z"
-  },
-  {
-    "file": {
-      "name": "ChunkManager.ts",
-      "lines": 412,
-      "bytes": 11639
-    },
-    "mode": "improved",
-    "dryRun": false,
-    "timing": {
-      "wallTimeMs": 11745,
-      "wallTimeSec": "11.74"
-    },
-    "tokens": {
-      "prompt": 3427,
-      "completion": 1054,
-      "total": 4481,
-      "estimated": false
-    },
-    "cost": {
-      "input": 0.0005140499999999999,
-      "output": 0.0006324,
-      "total": 0.0011464499999999998
-    },
-    "issues": {
-      "count": 12,
-      "bySeverity": {
-        "critical": 1,
-        "major": 6,
-        "minor": 3,
-        "info": 2
-      },
-      "byCategory": {
-        "bug": 6,
-        "error_handling": 2,
-        "data_integrity": 1,
-        "api": 1,
-        "performance": 2
-      },
-      "byConfidence": {
-        "confirmed": 10,
-        "verified": 1,
-        "speculative": 1
-      },
-      "items": [
-        {
-          "severity": "critical",
-          "message": "Potential race condition on activeChunks and chunk status modifications without synchronization.",
-          "line": 87,
-          "fixSuggestion": "Use a mutex or transactional updates for concurrency control.",
-          "confidence": "confirmed",
-          "ruleId": "race-condition",
-          "category": "bug",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 87,
-            "startCol": 1,
-            "endLine": 87,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "Error in progress callback swallows exception and continues, risk of silent corruption.",
-          "line": 215,
-          "fixSuggestion": "Throw or propagate error after logging to abort processing.",
-          "confidence": "confirmed",
-          "ruleId": "swallowed-error",
-          "category": "error_handling",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 215,
-            "startCol": 1,
-            "endLine": 215,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "getAggregatedResults may return partial or duplicate results when chunk.results.issues is accessed without validated structure.",
-          "line": 237,
-          "fixSuggestion": "Add type guard to ensure chunk.result.issues is iterable before mapping.",
-          "confidence": "confirmed",
-          "ruleId": "incomplete-result",
-          "category": "data_integrity",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 237,
-            "startCol": 1,
-            "endLine": 237,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "Slice ID fallback uses Math.random() for chunk creation, risking ID collisions.",
-          "line": 67,
-          "fixSuggestion": "Use randomUUID() instead of Math.random() for unique identifiers.",
+          "message": "Variable 'contentHash' is declared but never used.",
+          "line": 1384,
+          "column": 7,
+          "fixSuggestion": "Remove unused variable or use it.",
           "confidence": "verified",
-          "ruleId": "weak-id",
+          "ruleId": "unused-variable",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 384,
+            "startCol": 7,
+            "endLine": 384,
+            "endCol": 7
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Shows 'No issues' status despite warning about missing validation results.",
+          "line": 1460,
+          "column": 13,
+          "fixSuggestion": "Update status to 'No results' or keep warning.",
+          "confidence": "likely",
+          "ruleId": "inconsistent-status",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 460,
+            "startCol": 13,
+            "endLine": 460,
+            "endCol": 13
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Inconsistent use of _status vs error.status for rate limit check.",
+          "line": 1279,
+          "column": 18,
+          "fixSuggestion": "Use _status consistently instead of error?.status.",
+          "confidence": "confirmed",
+          "ruleId": "variable-inconsistency",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 279,
+            "startCol": 18,
+            "endLine": 279,
+            "endCol": 18
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The variable 'config' is declared twice in the same scope, causing a potential shadowing issue or referencing the wrong one.",
+          "line": 3067,
+          "column": 1,
+          "fixSuggestion": "Rename one of the 'config' variables to avoid shadowing.",
+          "confidence": "confirmed",
+          "ruleId": "no-redeclare",
           "category": "bug",
-          "fileName": "ChunkManager.ts",
+          "fileName": "extension.ts",
           "range": {
             "startLine": 67,
             "startCol": 1,
             "endLine": 67,
             "endCol": 1
           }
-        },
-        {
-          "severity": "major",
-          "message": "getNextPendingChunk modifies chunk status outside of activeChunks check, allowing duplicate processing.",
-          "line": 99,
-          "fixSuggestion": "Mark chunk as processing inside the atomic find+update operation.",
-          "confidence": "confirmed",
-          "ruleId": "race-condition",
-          "category": "bug",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 99,
-            "startCol": 1,
-            "endLine": 99,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "retryChunk clears error/result but does not remove chunk from activeChunks if previously stuck.",
-          "line": 277,
-          "fixSuggestion": "Also remove from activeChunks set before resetting status.",
-          "confidence": "confirmed",
-          "ruleId": "incomplete-retry",
-          "category": "bug",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 277,
-            "startCol": 1,
-            "endLine": 277,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "Chunk status is set to 'processing' on getNextPendingChunk call, not when actual processing starts.",
-          "line": 102,
-          "fixSuggestion": "Separate chunk allocation from processing status update; use a dedicated method.",
-          "confidence": "confirmed",
-          "ruleId": "state-mismatch",
-          "category": "bug",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 102,
-            "startCol": 1,
-            "endLine": 102,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "minor",
-          "message": "Chunk totalChunks is initialized to 0 and updated later, violating interface contract during creation.",
-          "line": 59,
-          "fixSuggestion": "Set totalChunks to expected final count before pushing into chunks array.",
-          "confidence": "confirmed",
-          "ruleId": "inconsistent-state",
-          "category": "api",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 59,
-            "startCol": 1,
-            "endLine": 59,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "minor",
-          "message": "Average chunk time calculation may overflow if many chunks run for long durations.",
-          "line": 296,
-          "fixSuggestion": "Use BigInt or sound duration library to handle large time sums.",
-          "confidence": "speculative",
-          "ruleId": "potential-overflow",
-          "category": "performance",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 296,
-            "startCol": 1,
-            "endLine": 296,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "minor",
-          "message": "Estimated time remaining may be wildly inaccurate if avgTimePerChunk is skewed by early fast chunks.",
-          "line": 153,
-          "fixSuggestion": "Use a rolling average or weighting for more robust estimation.",
-          "confidence": "confirmed",
-          "ruleId": "bad-estimation",
-          "category": "performance",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 153,
-            "startCol": 1,
-            "endLine": 153,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "info",
-          "message": "No validation that slices array passed to createChunks is not empty or malformed.",
-          "line": 26,
-          "fixSuggestion": "Add input validation at start of createChunks, throw if invalid.",
-          "confidence": "confirmed",
-          "ruleId": "missing-validation",
-          "category": "error_handling",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 26,
-            "startCol": 1,
-            "endLine": 26,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "info",
-          "message": "onProgress and onComplete return unsubscribe functions that may be called multiple times on same callback.",
-          "line": 170,
-          "fixSuggestion": "Guard against double-unsubscribe by checking index > -1 before splice.",
-          "confidence": "confirmed",
-          "ruleId": "unsubscribe-safety",
-          "category": "bug",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 170,
-            "startCol": 1,
-            "endLine": 170,
-            "endCol": 1
-          }
         }
       ]
     },
-    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"Potential race condition on activeChunks and chunk status modifications without synchronization.\",\n      \"line\": 87,\n      \"fixSuggestion\": \"Use a mutex or transactional updates for concurrency control.\",\n      \"confidence\": \"confirmed\",\n      \"ruleId\": \"race-condition\",\n      \"category\": \"bug\"\n    },\n    {\n      \"severity\": \"major\",\n      \"message\": \"Error in progress callback swallows exception and continues, risk of silent ",
-    "timestamp": "2026-08-16T17:44:09.673Z"
-  },
-  {
-    "file": {
-      "name": "runner.ts",
-      "lines": 565,
-      "bytes": 21377
-    },
-    "mode": "improved",
-    "dryRun": false,
-    "timing": {
-      "wallTimeMs": 10214,
-      "wallTimeSec": "10.21"
-    },
-    "tokens": {
-      "prompt": 3737,
-      "completion": 915,
-      "total": 4652,
-      "estimated": false
-    },
-    "cost": {
-      "input": 0.0005605499999999999,
-      "output": 0.000549,
-      "total": 0.00110955
-    },
-    "issues": {
-      "count": 10,
-      "bySeverity": {
-        "critical": 1,
-        "major": 6,
-        "minor": 2,
-        "info": 1
-      },
-      "byCategory": {
-        "data_integrity": 1,
-        "bug": 4,
-        "api": 3,
-        "error_handling": 1,
-        "performance": 1
-      },
-      "byConfidence": {
-        "confirmed": 5,
-        "verified": 2,
-        "likely": 2,
-        "speculative": 1
-      },
-      "items": [
-        {
-          "severity": "critical",
-          "message": "Unsafe mutation of input object spreads context into contextWithSignal without clone causing potential data corruption.",
-          "line": 1,
-          "fixSuggestion": "Use structuredClone or lodash cloneDeep on context before spreading.",
-          "confidence": "confirmed",
-          "ruleId": "data-integrity-mutation",
-          "category": "data_integrity",
-          "fileName": "runner.ts",
-          "range": {
-            "startLine": 1,
-            "startCol": 1,
-            "endLine": 1,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "runValidators returns early after layeredMode check; code after is dead in that path.",
-          "line": 1,
-          "fixSuggestion": "Restructure to avoid early return; wrap layered mode in else block.",
-          "confidence": "verified",
-          "ruleId": "control-flow-dead-code",
-          "category": "bug",
-          "fileName": "runner.ts",
-          "range": {
-            "startLine": 1,
-            "startCol": 1,
-            "endLine": 1,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "Layered validation returns results without mapping to same ValidatorResult[] shape as standard path.",
-          "line": 1,
-          "fixSuggestion": "Ensure runLayeredValidation returns ValidatorResult[] with consistent metadata.",
-          "confidence": "likely",
-          "ruleId": "api-contract",
-          "category": "api",
-          "fileName": "runner.ts",
-          "range": {
-            "startLine": 1,
-            "startCol": 1,
-            "endLine": 1,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "Worker function in runBatch uses closure over queue causing race condition on concurrent shifts.",
-          "line": 1,
-          "fixSuggestion": "Use a proper async queue with explicit locking or replace with p-limit.",
-          "confidence": "confirmed",
-          "ruleId": "race-condition-worker-pool",
-          "category": "bug",
-          "fileName": "runner.ts",
-          "range": {
-            "startLine": 1,
-            "startCol": 1,
-            "endLine": 1,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "runBatch creates workers based on initial queue length ignoring dynamically added validators.",
-          "line": 1,
-          "fixSuggestion": "Use a reactive queue pattern or iterate over copies to avoid silent stalls.",
-          "confidence": "likely",
-          "ruleId": "consumer-group-starvation",
-          "category": "bug",
-          "fileName": "runner.ts",
-          "range": {
-            "startLine": 1,
-            "startCol": 1,
-            "endLine": 1,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "result.metadata is assigned via unsafe cast using any; may break downstream consumers.",
-          "line": 1,
-          "fixSuggestion": "Define a proper metadata union type and use type guard before assignment.",
-          "confidence": "confirmed",
-          "ruleId": "weak-type-unsafe-cast",
-          "category": "api",
-          "fileName": "runner.ts",
-          "range": {
-            "startLine": 1,
-            "startCol": 1,
-            "endLine": 1,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "major",
-          "message": "ValidatorResult type has no 'error' field; metadata.error is set but not part of the type.",
-          "line": 1,
-          "fixSuggestion": "Extend ValidatorResult type to include optional error field or use a wrapper.",
-          "confidence": "confirmed",
-          "ruleId": "type-mismatch-unknown-field",
-          "category": "api",
-          "fileName": "runner.ts",
-          "range": {
-            "startLine": 1,
-            "startCol": 1,
-            "endLine": 1,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "minor",
-          "message": "hasCriticalIssues is checked but never used to skip remote validators; logs warning incorrectly.",
-          "line": 1,
-          "fixSuggestion": "Remove dead code or implement the intended skip logic based on critical issues.",
-          "confidence": "verified",
-          "ruleId": "dead-code-unused-variable",
-          "category": "bug",
-          "fileName": "runner.ts",
-          "range": {
-            "startLine": 1,
-            "startCol": 1,
-            "endLine": 1,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "info",
-          "message": "MAX_TIMEOUT_MS is 300_000 but env var could be larger; no validation against env timeout.",
-          "line": 1,
-          "fixSuggestion": "Clamp envTimeoutMs to MAX_TIMEOUT_MS after env parsing.",
-          "confidence": "confirmed",
-          "ruleId": "bounds-check-missing",
-          "category": "error_handling",
-          "fileName": "runner.ts",
-          "range": {
-            "startLine": 1,
-            "startCol": 1,
-            "endLine": 1,
-            "endCol": 1
-          }
-        },
-        {
-          "severity": "minor",
-          "message": "Potential integer overflow in Date.now() subtraction for large execution times.",
-          "line": 1,
-          "fixSuggestion": "Use bigint for execution time or cap at Number.MAX_SAFE_INTEGER.",
-          "confidence": "speculative",
-          "ruleId": "numeric-overflow-risk",
-          "category": "performance",
-          "fileName": "runner.ts",
-          "range": {
-            "startLine": 1,
-            "startCol": 1,
-            "endLine": 1,
-            "endCol": 1
-          }
-        }
-      ]
-    },
-    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"Unsafe mutation of input object spreads context into contextWithSignal without clone causing potential data corruption.\",\n      \"line\": 1,\n      \"fixSuggestion\": \"Use structuredClone or lodash cloneDeep on context before spreading.\",\n      \"confidence\": \"confirmed\",\n      \"ruleId\": \"data-integrity-mutation\",\n      \"category\": \"data_integrity\"\n    },\n    {\n      \"severity\": \"major\",\n      \"message\": \"runValidators returns early",
-    "timestamp": "2026-08-16T17:44:19.888Z"
+    "response": "{\"severity\":\"minor\",\"message\":\"Heuristic to detect production by substring in API URL is fragile.\",\"line\":1078,\"column\":34,\"fixSuggestion\":\"Use explicit config flag or domain regex.\",\"confidence\":\"likely\",\"ruleId\":\"hardcoded-assumption\",\"category\":\"bug\",\"fileName\":\"extension.ts\",\"range\":{\"startLine\":78,\"startCol\":34,\"endLine\":78,\"endCol\":34}}",
+    "parseError": null,
+    "timestamp": "2026-08-16T19:41:22.941Z"
   }
 ]

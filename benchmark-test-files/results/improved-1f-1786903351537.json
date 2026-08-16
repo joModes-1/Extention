@@ -1,0 +1,242 @@
+[
+  {
+    "file": {
+      "name": "validate.ts",
+      "lines": 1257,
+      "bytes": 47001
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 26793,
+      "wallTimeSec": "26.79"
+    },
+    "tokens": {
+      "prompt": 4621,
+      "completion": 1049,
+      "total": 5670,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.00069315,
+      "output": 0.0006293999999999999,
+      "total": 0.00132255
+    },
+    "issues": {
+      "count": 12,
+      "bySeverity": {
+        "critical": 3,
+        "major": 8,
+        "minor": 1
+      },
+      "byCategory": {
+        "security": 5,
+        "error_handling": 1,
+        "bug": 3,
+        "api": 2,
+        "style": 1
+      },
+      "byConfidence": {
+        "confirmed": 3,
+        "verified": 4,
+        "likely": 5
+      },
+      "items": [
+        {
+          "severity": "critical",
+          "message": "Hardcoded workspace root '/tmp/workspace' bypasses path traversal protections.",
+          "line": 1,
+          "fixSuggestion": "Require workspaceRoot from validated request or reject.",
+          "confidence": "confirmed",
+          "ruleId": "hardcoded-fs-path",
+          "category": "security",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "The getGitChangedFiles function validates workspaceRoot but then uses it in execFile, which is still risky.",
+          "line": 1,
+          "fixSuggestion": "Use synchronous git command with validated path; consider spawn with shell=false.",
+          "confidence": "confirmed",
+          "ruleId": "command-injection-args",
+          "category": "security",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "The comment about session authorization says unauthenticated guesser can read another's results.",
+          "line": 1,
+          "fixSuggestion": "Add authenticate middleware to /stream/:sessionId endpoint.",
+          "confidence": "verified",
+          "ruleId": "missing-authentication",
+          "category": "security",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The function safeReadTextFile returns promise but does not handle all rejected promise paths.",
+          "line": 1,
+          "fixSuggestion": "Ensure every code path in catch returns or throws AppError.",
+          "confidence": "likely",
+          "ruleId": "incomplete-error-handling",
+          "category": "error_handling",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The cancellation handler does not clean up session resources or remove session from manager.",
+          "line": 1,
+          "fixSuggestion": "Call validationStreamManager.removeSession(sessionId) after cancel.",
+          "confidence": "confirmed",
+          "ruleId": "resource-leak",
+          "category": "bug",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The stream endpoint sets headers 'Cache-Control: no-cache' and then calls res.writeHead after.",
+          "line": 1,
+          "fixSuggestion": "Set all headers before first write; use res.writeHead once.",
+          "confidence": "verified",
+          "ruleId": "invalid-header-order",
+          "category": "bug",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The function resolveRelativeImport is truncated and returns null on path traversal detection but does not throw.",
+          "line": 1,
+          "fixSuggestion": "Throw AppError on path traversal to prevent silent fallback.",
+          "confidence": "likely",
+          "ruleId": "silent-failure",
+          "category": "security",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The validateRateLimit and validateBurstLimit are instantiated but never applied to endpoints.",
+          "line": 1,
+          "fixSuggestion": "Add these middleware to POST /validate and other routes.",
+          "confidence": "verified",
+          "ruleId": "unused-middleware",
+          "category": "api",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The queue service import and orchestrateValidation import are not used, likely dead code.",
+          "line": 1,
+          "fixSuggestion": "Remove unused imports to avoid confusion.",
+          "confidence": "likely",
+          "ruleId": "unused-import",
+          "category": "style",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The abuseProtectionMiddleware is imported but not used anywhere in the file.",
+          "line": 1,
+          "fixSuggestion": "Either apply it or remove the import.",
+          "confidence": "verified",
+          "ruleId": "unused-middleware",
+          "category": "api",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The file uses 'let' and 'var' in git status parsing, potential mutation bug if reused.",
+          "line": 1,
+          "fixSuggestion": "Use 'const' and functional style to avoid unintended side effects.",
+          "confidence": "likely",
+          "ruleId": "mutable-variable",
+          "category": "bug",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The regex for suspicious path characters includes characters that are valid in file paths on some OS.",
+          "line": 1,
+          "fixSuggestion": "Restrict to known dangerous patterns (e.g., null byte, '..' after resolve).",
+          "confidence": "likely",
+          "ruleId": "overly-broad-regex",
+          "category": "security",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"Hardcoded workspace root '/tmp/workspace' bypasses path traversal protections.\",\n      \"line\": 1,\n      \"fixSuggestion\": \"Require workspaceRoot from validated request or reject.\",\n      \"confidence\": \"confirmed\",\n      \"ruleId\": \"hardcoded-fs-path\",\n      \"category\": \"security\"\n    },\n    {\n      \"severity\": \"critical\",\n      \"message\": \"The getGitChangedFiles function validates workspaceRoot but then uses it in execFile, whic",
+    "timestamp": "2026-08-16T18:02:31.536Z"
+  }
+]

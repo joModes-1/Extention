@@ -1,0 +1,36 @@
+[
+  {
+    "file": {
+      "name": "index.ts",
+      "lines": 1758,
+      "bytes": 69349
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 58073,
+      "wallTimeSec": "58.07"
+    },
+    "tokens": {
+      "prompt": 20795,
+      "completion": 3000,
+      "total": 23795,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.00311925,
+      "output": 0.0018,
+      "total": 0.00491925
+    },
+    "issues": {
+      "count": 0,
+      "bySeverity": {},
+      "byCategory": {},
+      "byConfidence": {},
+      "items": []
+    },
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"Hardcoded platform-level API key falls back from environment variable without secure storage consideration.\",\n      \"line\": 265,\n      \"fixSuggestion\": \"Use a secrets manager or vault for platform API keys instead of env vars.\",\n      \"confidence\": \"confirmed\",\n      \"category\": \"security\"\n    },\n    {\n      \"severity\": \"major\",\n      \"message\": \"Missing input validation on options.content allows unvalidated string which could",
+    "parseError": "Failed to parse AI response as JSON",
+    "timestamp": "2026-08-16T18:26:25.525Z"
+  }
+]

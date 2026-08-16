@@ -1,0 +1,70 @@
+[
+  {
+    "file": {
+      "name": "ValidationStreamManager.ts",
+      "lines": 711,
+      "bytes": 23088
+    },
+    "mode": "improved",
+    "dryRun": true,
+    "timing": {
+      "wallTimeMs": 0,
+      "wallTimeSec": "0.00"
+    },
+    "tokens": {
+      "prompt": 3855,
+      "completion": 1157,
+      "total": 3855,
+      "estimated": true
+    },
+    "cost": {
+      "input": 0.00057825,
+      "output": 0.0006942,
+      "total": 0.00127245
+    },
+    "issues": {
+      "count": 0,
+      "bySeverity": {},
+      "byCategory": {},
+      "byConfidence": {},
+      "items": []
+    },
+    "response": null,
+    "parseError": null,
+    "timestamp": "2026-08-16T17:58:05.058Z"
+  },
+  {
+    "file": {
+      "name": "validate.ts",
+      "lines": 1257,
+      "bytes": 47001
+    },
+    "mode": "improved",
+    "dryRun": true,
+    "timing": {
+      "wallTimeMs": 0,
+      "wallTimeSec": "0.00"
+    },
+    "tokens": {
+      "prompt": 3852,
+      "completion": 1156,
+      "total": 3852,
+      "estimated": true
+    },
+    "cost": {
+      "input": 0.0005778,
+      "output": 0.0006935999999999998,
+      "total": 0.0012713999999999998
+    },
+    "issues": {
+      "count": 0,
+      "bySeverity": {},
+      "byCategory": {},
+      "byConfidence": {},
+      "items": []
+    },
+    "response": null,
+    "parseError": null,
+    "timestamp": "2026-08-16T17:58:05.060Z"
+  }
+]

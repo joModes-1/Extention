@@ -1,0 +1,525 @@
+[
+  {
+    "file": {
+      "name": "ValidationClient.ts",
+      "lines": 2043,
+      "bytes": 56670
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 126952,
+      "wallTimeSec": "126.95"
+    },
+    "tokens": {
+      "prompt": 20504,
+      "completion": 14111,
+      "total": 34615,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.0030756,
+      "output": 0.0084666,
+      "total": 0.011542199999999999
+    },
+    "issues": {
+      "count": 30,
+      "bySeverity": {
+        "major": 12,
+        "critical": 2,
+        "info": 9,
+        "minor": 7
+      },
+      "byCategory": {
+        "error_handling": 4,
+        "bug": 10,
+        "security": 4,
+        "style": 7,
+        "api": 2,
+        "performance": 3
+      },
+      "byConfidence": {
+        "confirmed": 20,
+        "speculative": 7,
+        "likely": 3
+      },
+      "items": [
+        {
+          "severity": "major",
+          "message": "Unhandled promise rejection in setInterval callback; errors are silently caught but not rethrown.",
+          "line": 378,
+          "fixSuggestion": "Log the error or handle rejection explicitly.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 18,
+            "startCol": 1,
+            "endLine": 18,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Potential infinite health check if fallback never disabled but primary recovers; timer continues.",
+          "line": 378,
+          "fixSuggestion": "Clear interval on fallback exit or when component unmounts.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 18,
+            "startCol": 1,
+            "endLine": 18,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "Hardcoded base URL possibly insecure if primaryApiUrl is user-controlled or configurable.",
+          "line": 378,
+          "fixSuggestion": "Validate and sanitize primaryApiUrl from config.",
+          "confidence": "speculative",
+          "category": "security",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 18,
+            "startCol": 1,
+            "endLine": 18,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Unused parameter 'data' in writeToLog; data may be expected but is optional.",
+          "line": 374,
+          "fixSuggestion": "Remove parameter or use it in logging.",
+          "confidence": "confirmed",
+          "category": "style",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 14,
+            "startCol": 1,
+            "endLine": 14,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Unused variable 'req' cast in logValidationRequest; direct properties not used safely.",
+          "line": 363,
+          "fixSuggestion": "Use request.fileList or avoid unsafe cast.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 3,
+            "startCol": 1,
+            "endLine": 3,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Missing return type annotation on startPrimaryHealthCheck; returns void implicitly.",
+          "line": 378,
+          "fixSuggestion": "Add ': void' return type.",
+          "confidence": "confirmed",
+          "category": "style",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 18,
+            "startCol": 1,
+            "endLine": 18,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Unused import or global axios in startPrimaryHealthCheck; should use this.axios.",
+          "line": 378,
+          "fixSuggestion": "Use this.axios.get() instead of axios.get().",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 18,
+            "startCol": 1,
+            "endLine": 18,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "BYOK path uses require() which has no type safety and may cause runtime errors.",
+          "line": 756,
+          "fixSuggestion": "Use static import or dynamic import() with type assertion.",
+          "confidence": "confirmed",
+          "category": "api",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 36,
+            "startCol": 1,
+            "endLine": 36,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "BYOK path creates new LocalAIClient on every validateMultiFile call with no reuse.",
+          "line": 758,
+          "fixSuggestion": "Cache localClient instance or make it class-level.",
+          "confidence": "confirmed",
+          "category": "performance",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 38,
+            "startCol": 1,
+            "endLine": 38,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "failed array grows unboundedly but is never cleared between calls.",
+          "line": 795,
+          "fixSuggestion": "Reset failed list at start of method if reused.",
+          "confidence": "speculative",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 75,
+            "startCol": 1,
+            "endLine": 75,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Polling interval set to 1s but comment suggests 500ms may need profiling.",
+          "line": 839,
+          "fixSuggestion": "Consider dynamic interval or remove outdated comment.",
+          "confidence": "confirmed",
+          "category": "performance",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 119,
+            "startCol": 1,
+            "endLine": 119,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "WebSocket events for subscribe may leak if multiple calls made concurrently.",
+          "line": 886,
+          "fixSuggestion": "Unsubscribe previous jobId listeners before subscribing new.",
+          "confidence": "speculative",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 166,
+            "startCol": 1,
+            "endLine": 166,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "catch block in polling swallows non-auth errors without logging or handling.",
+          "line": 915,
+          "fixSuggestion": "Log caught errors and consider adding retry count limit.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 195,
+            "startCol": 1,
+            "endLine": 195,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Auth failure counter consecutiveAuthFailures is incremented but never used.",
+          "line": 915,
+          "fixSuggestion": "Either use it to trigger early rejection or remove it.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 195,
+            "startCol": 1,
+            "endLine": 195,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "Catch block swallows all errors in plan method, masking security/network issues.",
+          "line": 952,
+          "fixSuggestion": "Log error before returning null for debugging.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 232,
+            "startCol": 1,
+            "endLine": 232,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "validateSync fallback to /sync endpoint when /async returns 404 may double-post.",
+          "line": 978,
+          "fixSuggestion": "Ensure request is idempotent or track retries.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 258,
+            "startCol": 1,
+            "endLine": 258,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "BYOK path in validateSync uses require() again without type safety.",
+          "line": 957,
+          "fixSuggestion": "Use static import or dynamic import() with type assertion.",
+          "confidence": "confirmed",
+          "category": "api",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 237,
+            "startCol": 1,
+            "endLine": 237,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Console logging pattern uses different prefixes (VillaExtension vs ValidationClient).",
+          "line": 967,
+          "fixSuggestion": "Standardize to one prefix for consistency.",
+          "confidence": "confirmed",
+          "category": "style",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 247,
+            "startCol": 1,
+            "endLine": 247,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Comment says BYOK gateway per key but not per plan; plan method still hits backend.",
+          "line": 948,
+          "fixSuggestion": "Clarify or align comment with actual behavior.",
+          "confidence": "confirmed",
+          "category": "style",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 228,
+            "startCol": 1,
+            "endLine": 228,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Undefined variable 'pattern' referenced before its declaration or import",
+          "line": 1442,
+          "column": 24,
+          "fixSuggestion": "Define or import pattern variable before use",
+          "confidence": "confirmed",
+          "ruleId": "no-undef",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 2,
+            "startCol": 24,
+            "endLine": 2,
+            "endCol": 24
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Undefined variable 'name' referenced before its declaration or import",
+          "line": 1442,
+          "column": 52,
+          "fixSuggestion": "Define or import name variable before use",
+          "confidence": "confirmed",
+          "ruleId": "no-undef",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 2,
+            "startCol": 52,
+            "endLine": 2,
+            "endCol": 52
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Large object MODEL_PRICING defined inside function scope without memoization",
+          "line": 1528,
+          "column": 8,
+          "fixSuggestion": "Move MODEL_PRICING outside the function to avoid reallocation",
+          "confidence": "confirmed",
+          "ruleId": "no-function-define-object",
+          "category": "performance",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 88,
+            "startCol": 8,
+            "endLine": 88,
+            "endCol": 8
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Magic number 4.5 used for TOKENS_PER_LINE and inputTokens calculation",
+          "line": 1529,
+          "column": 4,
+          "fixSuggestion": "Extract 4.5 as named constant with documentation",
+          "confidence": "likely",
+          "ruleId": "magic-number",
+          "category": "style",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 89,
+            "startCol": 4,
+            "endLine": 89,
+            "endCol": 4
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Magic number 500 used for estimatedOutputTokens and outputTokens",
+          "line": 1537,
+          "column": 56,
+          "fixSuggestion": "Extract 500 as named constant with documentation",
+          "confidence": "likely",
+          "ruleId": "magic-number",
+          "category": "style",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 97,
+            "startCol": 56,
+            "endLine": 97,
+            "endCol": 56
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Magic number 2.5 used for estimatedTimeSeconds calculation",
+          "line": 1542,
+          "column": 52,
+          "fixSuggestion": "Extract 2.5 as named constant with documentation",
+          "confidence": "likely",
+          "ruleId": "magic-number",
+          "category": "style",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 102,
+            "startCol": 52,
+            "endLine": 102,
+            "endCol": 52
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Comment about 'client-trust hole' indicates a potential security design issue",
+          "line": 1570,
+          "column": 8,
+          "fixSuggestion": "Add server-side validation for plan tier, remove client-trust",
+          "confidence": "speculative",
+          "ruleId": "security-comment",
+          "category": "security",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 130,
+            "startCol": 8,
+            "endLine": 130,
+            "endCol": 8
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Comment about 'client-trust hole' in second method repeats same concern",
+          "line": 1603,
+          "column": 12,
+          "fixSuggestion": "Add server-side validation for plan tier, remove client-trust",
+          "confidence": "speculative",
+          "ruleId": "security-comment",
+          "category": "security",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 163,
+            "startCol": 12,
+            "endLine": 163,
+            "endCol": 12
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Error handling returns plain object with success:false instead of throwing",
+          "line": 1646,
+          "column": 16,
+          "fixSuggestion": "Throw an error object with type and message for consistency",
+          "confidence": "confirmed",
+          "ruleId": "error-handling-consistency",
+          "category": "error_handling",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 206,
+            "startCol": 16,
+            "endLine": 206,
+            "endCol": 16
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Console logging of response data may leak sensitive info",
+          "line": 1632,
+          "column": 12,
+          "fixSuggestion": "Use structured logging with sensitive data redaction",
+          "confidence": "speculative",
+          "ruleId": "info-leak",
+          "category": "security",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 192,
+            "startCol": 12,
+            "endLine": 192,
+            "endCol": 12
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Standalone expression at start of snippet likely truncated from conditional",
+          "line": 1441,
+          "column": 1,
+          "fixSuggestion": "Check that parentheses and conditions are complete",
+          "confidence": "speculative",
+          "ruleId": "snippet-truncation",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\"severity\":\"major\",\"message\":\"Unhandled promise rejection in setInterval callback; errors are silently caught but not rethrown.\",\"line\":378,\"fixSuggestion\":\"Log the error or handle rejection explicitly.\",\"confidence\":\"confirmed\",\"category\":\"error_handling\",\"fileName\":\"ValidationClient.ts\",\"range\":{\"startLine\":18,\"startCol\":1,\"endLine\":18,\"endCol\":1}}",
+    "parseError": null,
+    "timestamp": "2026-08-16T19:18:41.493Z"
+  }
+]

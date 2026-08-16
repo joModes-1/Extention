@@ -1,0 +1,375 @@
+[
+  {
+    "file": {
+      "name": "extension.ts",
+      "lines": 3263,
+      "bytes": 88720
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 226364,
+      "wallTimeSec": "226.36"
+    },
+    "tokens": {
+      "prompt": 23072,
+      "completion": 15146,
+      "total": 38218,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.0034607999999999996,
+      "output": 0.0090876,
+      "total": 0.0125484
+    },
+    "issues": {
+      "count": 193,
+      "bySeverity": {
+        "critical": 16,
+        "major": 110,
+        "minor": 31,
+        "info": 36
+      },
+      "byCategory": {
+        "security": 22,
+        "bug": 65,
+        "api": 28,
+        "style": 19,
+        "data_integrity": 14,
+        "error_handling": 38,
+        "performance": 7
+      },
+      "byConfidence": {
+        "confirmed": 93,
+        "speculative": 45,
+        "verified": 39,
+        "likely": 16
+      },
+      "items": [
+        {
+          "severity": "critical",
+          "message": "Hardcoded API URL 'https://extention-4ky7.onrender.com' may expose production endpoint in source code.",
+          "line": 85,
+          "fixSuggestion": "Use a configurable setting or environment variable for the API URL.",
+          "confidence": "confirmed",
+          "ruleId": "hardcoded-secret",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 85,
+            "startCol": 1,
+            "endLine": 85,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "Hardcoded API URL 'https://extention-4ky7.onrender.com' appears again, duplicating the exposure.",
+          "line": 186,
+          "fixSuggestion": "Reference a single constant or setting instead of duplicating the URL.",
+          "confidence": "confirmed",
+          "ruleId": "hardcoded-secret",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 186,
+            "startCol": 1,
+            "endLine": 186,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "Hardcoded API URL 'https://extention-4ky7.onrender.com' used in statusBar.showLoginPrompt, exposing endpoint.",
+          "line": 189,
+          "fixSuggestion": "Use the same configurable setting as other references.",
+          "confidence": "confirmed",
+          "ruleId": "hardcoded-secret",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 189,
+            "startCol": 1,
+            "endLine": 189,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "SidebarViewProvider constructor call has mismatched arguments signature with line 226 registration.",
+          "line": 218,
+          "fixSuggestion": "Verify constructor expects exactly the passed parameters or adjust.",
+          "confidence": "speculative",
+          "ruleId": "known-issue",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 218,
+            "startCol": 1,
+            "endLine": 218,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "AuthManager constructor called with two arguments but expected three on line 206.",
+          "line": 206,
+          "fixSuggestion": "Pass the missing argument or adjust constructor to match.",
+          "confidence": "speculative",
+          "ruleId": "known-issue",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 206,
+            "startCol": 1,
+            "endLine": 206,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "lastValidationResult initialized as undefined but not used elsewhere in snippet.",
+          "line": 24,
+          "fixSuggestion": "Remove unused variable or use it for caching.",
+          "confidence": "confirmed",
+          "ruleId": "unused-variable",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 24,
+            "startCol": 1,
+            "endLine": 24,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "lastKnownCreditBalance type is number | null but compared with <= 0 without null check.",
+          "line": 135,
+          "fixSuggestion": "Add explicit null check before comparing credits.",
+          "confidence": "confirmed",
+          "ruleId": "null-check",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 135,
+            "startCol": 1,
+            "endLine": 135,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "lastKnownCreditBalance may be stale; background fetch could overwrite it with outdated value.",
+          "line": 95,
+          "fixSuggestion": "Add timestamp or version check to avoid stale data.",
+          "confidence": "speculative",
+          "ruleId": "data-race",
+          "category": "data_integrity",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 95,
+            "startCol": 1,
+            "endLine": 95,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "runSingleFlight aborts the current task when validationInProgress is true, but throws error that may call showLoginPrompt prematurely.",
+          "line": 153,
+          "fixSuggestion": "Queue the task or reject silently instead of throwing to caller.",
+          "confidence": "confirmed",
+          "ruleId": "control-flow",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 153,
+            "startCol": 1,
+            "endLine": 153,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "ensureInitialized may return before initialization completes if initPromise is already set but not yet resolved.",
+          "line": 173,
+          "fixSuggestion": "Return initPromise directly after checking it instead of awaiting again.",
+          "confidence": "confirmed",
+          "ruleId": "race-condition",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 173,
+            "startCol": 1,
+            "endLine": 173,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "withTimeout implementation creates unhandled promise rejections on timeout.",
+          "line": 57,
+          "fixSuggestion": "Attach a .catch handler to the timeout promise within the race.",
+          "confidence": "confirmed",
+          "ruleId": "unhandled-rejection",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 57,
+            "startCol": 1,
+            "endLine": 57,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "withTimeout Promise.race never cleans up the timer, leading to potential memory leak.",
+          "line": 57,
+          "fixSuggestion": "Use AbortController or clearTimeout in both race branches.",
+          "confidence": "confirmed",
+          "ruleId": "memory-leak",
+          "category": "performance",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 57,
+            "startCol": 1,
+            "endLine": 57,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "queuedValidations is cleared entirely on stuckTimer timeout, dropping validations.",
+          "line": 163,
+          "fixSuggestion": "Process queued items or notify user instead of silent discard.",
+          "confidence": "confirmed",
+          "ruleId": "data-loss",
+          "category": "data_integrity",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 163,
+            "startCol": 1,
+            "endLine": 163,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "hanging promise in runSingleFlight stuckTimer may not be cleared if task throws synchronously before try block.",
+          "line": 154,
+          "fixSuggestion": "Initialize stuckTimer inside try block or set after task starts.",
+          "confidence": "confirmed",
+          "ruleId": "resource-cleanup",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 154,
+            "startCol": 1,
+            "endLine": 154,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "AbortController in background fetch is created but never used to abort fetch on timeout.",
+          "line": 105,
+          "fixSuggestion": "Pass ctrl.signal to fetch options and call ctrl.abort() on timeout.",
+          "confidence": "confirmed",
+          "ruleId": "unused-abort",
+          "category": "performance",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 105,
+            "startCol": 1,
+            "endLine": 105,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Background credit fetch uses setTimeout instead of AbortController timeout, but AbortController is created but never used.",
+          "line": 105,
+          "fixSuggestion": "Either remove AbortController or use it with fetch signal.",
+          "confidence": "confirmed",
+          "ruleId": "unused-controller",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 105,
+            "startCol": 1,
+            "endLine": 105,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "lines 85 and 186 hardcode same URL; consider deduplication.",
+          "line": 85,
+          "fixSuggestion": "Extract to a constant or config setting.",
+          "confidence": "confirmed",
+          "ruleId": "duplicate-literal",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 85,
+            "startCol": 1,
+            "endLine": 85,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "line 72 hashText uses crypto.createHash('sha256') but not used elsewhere in snippet.",
+          "line": 72,
+          "fixSuggestion": "Remove unused function or use it for caching validation results.",
+          "confidence": "confirmed",
+          "ruleId": "unused-function",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 72,
+            "startCol": 1,
+            "endLine": 72,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "SidebarViewProvider constructor call passes context.globalState but not explicitly typed.",
+          "line": 219,
+          "fixSuggestion": "Ensure globalState is Memento type matching constructor expectation.",
+          "confidence": "speculative",
+          "ruleId": "parameter-type",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 219,
+            "startCol": 1,
+            "endLine": 219,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "console.log calls remain in production code, potentially leaking sensitive info.",
+          "line": 77,
+          "fixSuggestion": "Replace with vscode window log or remove in production.",
+          "confidence": "confirmed",
+          "ruleId": "console-log",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 77,
+            "startCol": 1,
+            "endLine": 77,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\"severity\":\"critical\",\"message\":\"Hardcoded API URL 'https://extention-4ky7.onrender.com' may expose production endpoint in source code.\",\"line\":85,\"fixSuggestion\":\"Use a configurable setting or environment variable for the API URL.\",\"confidence\":\"confirmed\",\"ruleId\":\"hardcoded-secret\",\"category\":\"security\",\"fileName\":\"extension.ts\",\"range\":{\"startLine\":85,\"startCol\":1,\"endLine\":85,\"endCol\":1}}",
+    "parseError": null,
+    "timestamp": "2026-08-16T18:49:23.169Z"
+  }
+]

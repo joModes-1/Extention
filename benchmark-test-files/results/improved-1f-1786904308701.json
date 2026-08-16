@@ -1,0 +1,243 @@
+[
+  {
+    "file": {
+      "name": "validate.ts",
+      "lines": 1257,
+      "bytes": 47001
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 40250,
+      "wallTimeSec": "40.25"
+    },
+    "tokens": {
+      "prompt": 14315,
+      "completion": 1071,
+      "total": 15386,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.00214725,
+      "output": 0.0006425999999999999,
+      "total": 0.00278985
+    },
+    "issues": {
+      "count": 12,
+      "bySeverity": {
+        "critical": 3,
+        "major": 7,
+        "minor": 2
+      },
+      "byCategory": {
+        "security": 6,
+        "performance": 2,
+        "data_integrity": 1,
+        "bug": 2,
+        "error_handling": 1
+      },
+      "byConfidence": {
+        "verified": 3,
+        "confirmed": 3,
+        "speculative": 3,
+        "likely": 3
+      },
+      "items": [
+        {
+          "severity": "critical",
+          "message": "Path traversal in /discover endpoint uses startsWith which can be bypassed.",
+          "line": 181,
+          "fixSuggestion": "Use isSubPath helper instead of resolved.startsWith.",
+          "confidence": "verified",
+          "ruleId": "PATH_TRAVERSAL_STARTSWITH",
+          "category": "security",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 181,
+            "startCol": 1,
+            "endLine": 181,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "Hardcoded workspaceRoot in /sync endpoint may expose unintended files.",
+          "line": 289,
+          "fixSuggestion": "Validate workspaceRoot via env or use isSubPath with strict base.",
+          "confidence": "confirmed",
+          "ruleId": "HARDCODED_WORKSPACE",
+          "category": "security",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 289,
+            "startCol": 1,
+            "endLine": 289,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "Blocking HTTP worker via busy-wait loop in /sync endpoint for up to 120s.",
+          "line": 308,
+          "fixSuggestion": "Use asynchronous job polling or webhooks instead of while(true).",
+          "confidence": "verified",
+          "ruleId": "BLOCKING_BUSY_WAIT",
+          "category": "performance",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 308,
+            "startCol": 1,
+            "endLine": 308,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Credit deduction fire-and-forget loses billing on write failures silently.",
+          "line": 493,
+          "fixSuggestion": "Log error and consider retry or transaction for billing accuracy.",
+          "confidence": "confirmed",
+          "ruleId": "BILLING_SILENT_FAILURE",
+          "category": "data_integrity",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 493,
+            "startCol": 1,
+            "endLine": 493,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Cache hit detection may double-bill if cache flag not set correctly.",
+          "line": 372,
+          "fixSuggestion": "Ensure cacheHit is set only when no AI call occurred in orchestration.",
+          "confidence": "speculative",
+          "ruleId": "CACHE_DOUBLE_BILL",
+          "category": "bug",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 372,
+            "startCol": 1,
+            "endLine": 372,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Potential SQL injection via jobId parameter in /result/:jobId endpoint.",
+          "line": 442,
+          "fixSuggestion": "Use parameterized queries or validate jobId as UUID format.",
+          "confidence": "speculative",
+          "ruleId": "SQL_INJECTION_PARAM",
+          "category": "security",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 442,
+            "startCol": 1,
+            "endLine": 442,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "User ID comparison with !== may fail due to type coercion (string vs number).",
+          "line": 445,
+          "fixSuggestion": "Use String(jobUserId) === String(req.user.id) for safe comparison.",
+          "confidence": "likely",
+          "ruleId": "LOOSE_USER_ID_COMPARE",
+          "category": "bug",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 445,
+            "startCol": 1,
+            "endLine": 445,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "No input validation on jobId, allowing path traversal or injection prorogation.",
+          "line": 442,
+          "fixSuggestion": "Validate jobId alphanumeric and UUID pattern before database lookup.",
+          "confidence": "likely",
+          "ruleId": "INPUT_VALIDATION_JOBID",
+          "category": "security",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 442,
+            "startCol": 1,
+            "endLine": 442,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Busy-wait loop in /sync blocks event loop, breaking concurrent requests.",
+          "line": 308,
+          "fixSuggestion": "Replace polling with job completion callback or SSE stream.",
+          "confidence": "verified",
+          "ruleId": "EVENT_LOOP_BLOCK",
+          "category": "performance",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 308,
+            "startCol": 1,
+            "endLine": 308,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Workspace root path constructed with process.cwd() may be attacker-controllable.",
+          "line": 289,
+          "fixSuggestion": "Use process.env.WORKSPACE_ROOT with strict validation.",
+          "confidence": "confirmed",
+          "ruleId": "UNRESTRICTED_WORKSPACE",
+          "category": "security",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 289,
+            "startCol": 1,
+            "endLine": 289,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Regex special characters in path may bypass validation via alternative encodings.",
+          "line": 194,
+          "fixSuggestion": "Use path traversal detection via isSubPath consistently.",
+          "confidence": "likely",
+          "ruleId": "PATH_TRAVERSAL_REGEX_BYPASS",
+          "category": "security",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 194,
+            "startCol": 1,
+            "endLine": 194,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Error thrown inside catch block may mask original security error.",
+          "line": 363,
+          "fixSuggestion": "Include original error message in AppError for debugging.",
+          "confidence": "speculative",
+          "ruleId": "SWALLOWED_ERROR",
+          "category": "error_handling",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 363,
+            "startCol": 1,
+            "endLine": 363,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"Path traversal in /discover endpoint uses startsWith which can be bypassed.\",\n      \"line\": 181,\n      \"fixSuggestion\": \"Use isSubPath helper instead of resolved.startsWith.\",\n      \"confidence\": \"verified\",\n      \"ruleId\": \"PATH_TRAVERSAL_STARTSWITH\",\n      \"category\": \"security\"\n    },\n    {\n      \"severity\": \"critical\",\n      \"message\": \"Hardcoded workspaceRoot in /sync endpoint may expose unintended files.\",\n      \"line\": ",
+    "timestamp": "2026-08-16T18:18:28.697Z"
+  }
+]

@@ -1,0 +1,305 @@
+[
+  {
+    "file": {
+      "name": "ChunkManager.ts",
+      "lines": 412,
+      "bytes": 11639
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 37262,
+      "wallTimeSec": "37.26"
+    },
+    "tokens": {
+      "prompt": 3469,
+      "completion": 1424,
+      "total": 4893,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.0005203499999999999,
+      "output": 0.0008543999999999998,
+      "total": 0.0013747499999999997
+    },
+    "issues": {
+      "count": 16,
+      "bySeverity": {
+        "major": 7,
+        "minor": 5,
+        "info": 4
+      },
+      "byCategory": {
+        "data_integrity": 3,
+        "bug": 10,
+        "security": 1,
+        "style": 1,
+        "api": 1
+      },
+      "byConfidence": {
+        "confirmed": 12,
+        "likely": 4
+      },
+      "items": [
+        {
+          "severity": "major",
+          "message": "`groupSlicesByFunction` side-effects the slice order; grouped slice order may lose original position.",
+          "line": 108,
+          "fixSuggestion": "Preserve original index and sort after grouping.",
+          "confidence": "confirmed",
+          "ruleId": "order-preserving-group",
+          "category": "data_integrity",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 108,
+            "startCol": 1,
+            "endLine": 108,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "`completeChunk` does not validate `result` or guard against double completion.",
+          "line": 153,
+          "fixSuggestion": "Check chunk status before updating and validate result.",
+          "confidence": "confirmed",
+          "ruleId": "no-duplicate-complete",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 153,
+            "startCol": 1,
+            "endLine": 153,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "`failChunk` overwrites existing error; no check for already completed chunk.",
+          "line": 170,
+          "fixSuggestion": "Only allow fail transition from 'processing' or 'pending' status.",
+          "confidence": "confirmed",
+          "ruleId": "invalid-state-transition",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 170,
+            "startCol": 1,
+            "endLine": 170,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "`retryChunk` allows retrying any status, not just 'failed'.",
+          "line": 270,
+          "fixSuggestion": "Add status check: only retry if status === 'failed'.",
+          "confidence": "confirmed",
+          "ruleId": "retry-only-failed",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 270,
+            "startCol": 1,
+            "endLine": 270,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "`getNextPendingChunk` updates chunk status without concurrency lock.",
+          "line": 137,
+          "fixSuggestion": "Use a mutex or atomic check-and-set for chunk status.",
+          "confidence": "confirmed",
+          "ruleId": "race-condition-chunk-start",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 137,
+            "startCol": 1,
+            "endLine": 137,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "`notifyComplete` may be called multiple times if progress changes after completion.",
+          "line": 218,
+          "fixSuggestion": "Guard with a flag `_completionNotified` to prevent duplicate calls.",
+          "confidence": "confirmed",
+          "ruleId": "duplicate-complete-notification",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 218,
+            "startCol": 1,
+            "endLine": 218,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "`onProgress` and `onComplete` do not check for duplicate callback registration.",
+          "line": 183,
+          "fixSuggestion": "Warn or prevent adding the same callback twice.",
+          "confidence": "confirmed",
+          "ruleId": "duplicate-callback-registration",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 183,
+            "startCol": 1,
+            "endLine": 183,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "`createChunks` mutates `this.chunks` in place; callers may rely on previous chunks.",
+          "line": 42,
+          "fixSuggestion": "Call `this.clear()` or reset state before reassigning.",
+          "confidence": "likely",
+          "ruleId": "state-reset-on-create",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 42,
+            "startCol": 1,
+            "endLine": 42,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "`percentComplete` uses `completed / total` instead of including processing chunks.",
+          "line": 209,
+          "fixSuggestion": "Change to `(completed + processing) / total` for more accurate progress.",
+          "confidence": "likely",
+          "ruleId": "incomplete-progress-calculation",
+          "category": "data_integrity",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 209,
+            "startCol": 1,
+            "endLine": 209,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "`chunkId` generation uses `Date.now()` which may collide if called in same ms.",
+          "line": 83,
+          "fixSuggestion": "Use a counter or unique token instead of timestamp.",
+          "confidence": "likely",
+          "ruleId": "collision-prone-ids",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 83,
+            "startCol": 1,
+            "endLine": 83,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "`sliceIds` uses `Math.random()` which is not cryptographically secure for IDs.",
+          "line": 76,
+          "fixSuggestion": "Use `randomUUID()` from crypto module instead of `Math.random()`.",
+          "confidence": "confirmed",
+          "ruleId": "weak-random-id",
+          "category": "security",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 76,
+            "startCol": 1,
+            "endLine": 76,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "`getAggregatedResults` silently discards non-array `chunk.result.issues` values.",
+          "line": 233,
+          "fixSuggestion": "Log a warning or handle non-array `issues` consistently.",
+          "confidence": "likely",
+          "ruleId": "silent-issues-ignore",
+          "category": "data_integrity",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 233,
+            "startCol": 1,
+            "endLine": 233,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "`groupSlicesByFunction` iterates over all map entries but does not sort by function order.",
+          "line": 107,
+          "fixSuggestion": "Consider preserving input order when grouping.",
+          "confidence": "confirmed",
+          "ruleId": "group-order-unspecified",
+          "category": "style",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 107,
+            "startCol": 1,
+            "endLine": 107,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "`startTime` is reset only in `createChunks`, not on retry or reset.",
+          "line": 44,
+          "fixSuggestion": "Reset `startTime` when retrying chunks or provide a reset method.",
+          "confidence": "confirmed",
+          "ruleId": "start-time-not-updated",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 44,
+            "startCol": 1,
+            "endLine": 44,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "No method to clear or reset the entire manager state.",
+          "line": 1,
+          "fixSuggestion": "Add a `reset()` method that clears chunks, activeChunks, and callbacks.",
+          "confidence": "confirmed",
+          "ruleId": "missing-reset-method",
+          "category": "api",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "`maxConcurrentChunks` and `functionsPerChunk` are not validated to be positive.",
+          "line": 28,
+          "fixSuggestion": "Add input validation to constructor parameters.",
+          "confidence": "confirmed",
+          "ruleId": "input-validation-missing",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 28,
+            "startCol": 1,
+            "endLine": 28,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"major\",\n      \"message\": \"`groupSlicesByFunction` side-effects the slice order; grouped slice order may lose original position.\",\n      \"line\": 108,\n      \"fixSuggestion\": \"Preserve original index and sort after grouping.\",\n      \"confidence\": \"confirmed\",\n      \"ruleId\": \"order-preserving-group\",\n      \"category\": \"data_integrity\"\n    },\n    {\n      \"severity\": \"major\",\n      \"message\": \"`completeChunk` does not validate `result` or guard against double ",
+    "timestamp": "2026-08-16T18:59:02.913Z"
+  }
+]

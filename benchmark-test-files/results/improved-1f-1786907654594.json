@@ -1,0 +1,111 @@
+[
+  {
+    "file": {
+      "name": "ValidationClient.ts",
+      "lines": 2043,
+      "bytes": 56670
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 138784,
+      "wallTimeSec": "138.78"
+    },
+    "tokens": {
+      "prompt": 20658,
+      "completion": 12831,
+      "total": 33489,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.0030987,
+      "output": 0.007698599999999999,
+      "total": 0.0107973
+    },
+    "issues": {
+      "count": 4,
+      "bySeverity": {
+        "minor": 2,
+        "major": 1,
+        "critical": 1
+      },
+      "byCategory": {
+        "style": 1,
+        "error_handling": 1,
+        "bug": 1,
+        "api": 1
+      },
+      "byConfidence": {
+        "verified": 1,
+        "likely": 1,
+        "confirmed": 1,
+        "speculative": 1
+      },
+      "items": [
+        {
+          "severity": "minor",
+          "message": "Unused variable 'consecutiveAuthFailures' is incremented but never read, indicating dead code.",
+          "line": 865,
+          "fixSuggestion": "Remove variable or add logic to abort polling after N failures.",
+          "confidence": "verified",
+          "category": "style",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 145,
+            "startCol": 1,
+            "endLine": 145,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Response logging skipped when validation uses async job path; logValidationResponse not called.",
+          "line": 1090,
+          "fixSuggestion": "Move logValidationResponse into waitForJobResult after resolution.",
+          "confidence": "likely",
+          "category": "error_handling",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 370,
+            "startCol": 1,
+            "endLine": 370,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Large files array may cause out-of-memory errors when scanning huge directories.",
+          "line": 1588,
+          "fixSuggestion": "Implement streaming or pagination.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 148,
+            "startCol": 1,
+            "endLine": 148,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "Hardcoded API pricing and tokens per line can desynchronize from actual AI model pricing.",
+          "line": 1679,
+          "fixSuggestion": "Fetch pricing from server.",
+          "confidence": "speculative",
+          "category": "api",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 239,
+            "startCol": 1,
+            "endLine": 239,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\"severity\":\"minor\",\"message\":\"Unused variable 'consecutiveAuthFailures' is incremented but never read, indicating dead code.\",\"line\":865,\"fixSuggestion\":\"Remove variable or add logic to abort polling after N failures.\",\"confidence\":\"verified\",\"category\":\"style\",\"fileName\":\"ValidationClient.ts\",\"range\":{\"startLine\":145,\"startCol\":1,\"endLine\":145,\"endCol\":1}}",
+    "parseError": null,
+    "timestamp": "2026-08-16T19:14:14.591Z"
+  }
+]

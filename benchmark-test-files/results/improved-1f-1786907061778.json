@@ -1,0 +1,35 @@
+[
+  {
+    "file": {
+      "name": "ValidationClient.ts",
+      "lines": 2043,
+      "bytes": 56670
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 2949,
+      "wallTimeSec": "2.95"
+    },
+    "tokens": {
+      "prompt": 16170,
+      "completion": 6,
+      "total": 16176,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.0024255,
+      "output": 0.0000036,
+      "total": 0.0024291
+    },
+    "issues": {
+      "count": 0,
+      "bySeverity": {},
+      "byCategory": {},
+      "byConfidence": {},
+      "items": []
+    },
+    "response": "{\"issues\": []}",
+    "timestamp": "2026-08-16T19:04:21.764Z"
+  }
+]

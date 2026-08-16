@@ -1,0 +1,351 @@
+[
+  {
+    "file": {
+      "name": "extension.ts",
+      "lines": 3263,
+      "bytes": 88720
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 48242,
+      "wallTimeSec": "48.24"
+    },
+    "tokens": {
+      "prompt": 17458,
+      "completion": 6000,
+      "total": 23458,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.0026186999999999994,
+      "output": 0.0036,
+      "total": 0.006218699999999999
+    },
+    "issues": {
+      "count": 73,
+      "bySeverity": {
+        "critical": 4,
+        "major": 69
+      },
+      "byCategory": {
+        "security": 2,
+        "data_integrity": 2,
+        "error_handling": 7,
+        "bug": 60,
+        "api": 1,
+        "performance": 1
+      },
+      "byConfidence": {
+        "confirmed": 63,
+        "likely": 3,
+        "verified": 7
+      },
+      "items": [
+        {
+          "severity": "critical",
+          "message": "Hardcoded default API URL exposes internal infrastructure and may lead to unauthorized access.",
+          "line": 158,
+          "fixSuggestion": "Move API URL to a config or environment variable, not hardcoded.",
+          "confidence": "confirmed",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "The EventSource URL includes an access token in the query string, which can be logged or leaked.",
+          "line": 158,
+          "fixSuggestion": "Pass token via Authorization header instead of query parameter.",
+          "confidence": "confirmed",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "Machine ID is sent to an external server for binding, potentially tracking users across contexts.",
+          "line": 158,
+          "fixSuggestion": "Use a derived or ephemeral identifier instead of vscode.env.machineId.",
+          "confidence": "confirmed",
+          "category": "data_integrity",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "The withTimeout function uses Promise.race which can cause resource leaks if the promise never settles.",
+          "line": 58,
+          "fixSuggestion": "Add cancellation logic to abort the timed-out promise.",
+          "confidence": "likely",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 58,
+            "startCol": 1,
+            "endLine": 58,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The cleanup function in validateWorkspace assigns to a const variable eventSource, which is a no-op in strict mode.",
+          "line": 158,
+          "fixSuggestion": "Declare eventSource with let or use a mutable reference.",
+          "confidence": "verified",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The retry logic in validateWorkspace reassigns a const eventSource, causing a no-op and potential memory leak.",
+          "line": 158,
+          "fixSuggestion": "Use a let variable or a wrapper object for the EventSource reference.",
+          "confidence": "verified",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The onerror handler for EventSource is not properly typed, leading to potential runtime errors.",
+          "line": 158,
+          "fixSuggestion": "Use (event: Event) => void type for the onerror handler.",
+          "confidence": "verified",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The validateCustomFiles function uses require('fs') which is redundant and may cause confusion.",
+          "line": 158,
+          "fixSuggestion": "Remove the require('fs') line; fs is already imported at the top.",
+          "confidence": "verified",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The validateWorkspace function uses require('fs') inside the function body, which is unnecessary and a bad practice.",
+          "line": 158,
+          "fixSuggestion": "Remove the require('fs') line; fs is already imported at the top.",
+          "confidence": "verified",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The BYOK path in validateWorkspace uses require('./client/LocalAIClient') which may fail at runtime if path is wrong.",
+          "line": 158,
+          "fixSuggestion": "Use a static import or ensure correct path resolution.",
+          "confidence": "likely",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The validateFile function catches error with 'any' type, but then accesses .response and .status which may not exist.",
+          "line": 158,
+          "fixSuggestion": "Type the error properly or use optional chaining consistently.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The validateFile function uses error.response?.data?.error?.code but also uses error.status which is not a standard property.",
+          "line": 158,
+          "fixSuggestion": "Use error.response?.status consistently.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The validateCustomFiles function has a catch block that re-throws, but the caller may not handle it properly.",
+          "line": 158,
+          "fixSuggestion": "Handle the error within the function or ensure the caller catches it.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The validateWorkspace function uses a constant 'aggregatedIssues' that is mutated across async operations, potential race condition.",
+          "line": 158,
+          "fixSuggestion": "Use a local variable or synchronize access to the array.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The validateWorkspace function uses a constant 'totalFiles' that is not updated when files are skipped, causing incorrect progress.",
+          "line": 158,
+          "fixSuggestion": "Update totalFiles based on actual number of files processed.",
+          "confidence": "likely",
+          "category": "data_integrity",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The validateCustomFiles function uses 'withProgress' but the callback is async and errors are not handled properly.",
+          "line": 158,
+          "fixSuggestion": "Wrap the async callback in a try-catch and reject the promise on error.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The validateCustomFiles function uses 'withProgress' with a cancellable token, but the cancellation is not propagated to the inner validation.",
+          "line": 158,
+          "fixSuggestion": "Pass the cancellation token to the validation client.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The validateWorkspace function creates a new EventSource inside a retry loop, but the old one is not cleaned up properly.",
+          "line": 158,
+          "fixSuggestion": "Close the old EventSource before creating a new one.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The validateWorkspace function uses 'eventSource.onerror = eventSource.onerror' which is a no-op and may cause infinite recursion.",
+          "line": 158,
+          "fixSuggestion": "Assign the same error handler function reference to the new EventSource.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The validateWorkspace function reassigns a const variable 'eventSource' inside the retry block, which is invalid in strict mode.",
+          "line": 158,
+          "fixSuggestion": "Change 'const eventSource' to 'let eventSource' at the declaration.",
+          "confidence": "verified",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 158,
+            "startCol": 1,
+            "endLine": 158,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"Hardcoded default API URL exposes internal infrastructure and may lead to unauthorized access.\",\n      \"line\": 158,\n      \"fixSuggestion\": \"Move API URL to a config or environment variable, not hardcoded.\",\n      \"confidence\": \"confirmed\",\n      \"category\": \"security\"\n    },\n    {\n      \"severity\": \"critical\",\n      \"message\": \"The EventSource URL includes an access token in the query string, which can be logged or leaked.\",\n ",
+    "parseError": "AI response truncated; recovered N issues from partial JSON",
+    "timestamp": "2026-08-16T18:33:21.327Z"
+  }
+]

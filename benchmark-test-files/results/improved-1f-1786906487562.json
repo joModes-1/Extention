@@ -1,0 +1,1938 @@
+[
+  {
+    "file": {
+      "name": "extension.ts",
+      "lines": 3263,
+      "bytes": 88720
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 245038,
+      "wallTimeSec": "245.04"
+    },
+    "tokens": {
+      "prompt": 23137,
+      "completion": 10099,
+      "total": 33236,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.0034705499999999998,
+      "output": 0.0060593999999999995,
+      "total": 0.009529949999999999
+    },
+    "issues": {
+      "count": 121,
+      "bySeverity": {
+        "major": 48,
+        "info": 37,
+        "critical": 4,
+        "minor": 31,
+        "secureity": 1
+      },
+      "byCategory": {
+        "style": 14,
+        "error_handling": 17,
+        "bug": 41,
+        "data_integrity": 7,
+        "api": 15,
+        "security": 24,
+        "performance": 3
+      },
+      "byConfidence": {
+        "confirmed": 66,
+        "speculative": 29,
+        "likely": 12,
+        "verified": 14
+      },
+      "items": [
+        {
+          "severity": "major",
+          "message": "Unused variable 'extensionUriForPanel' declared but never assigned or read.",
+          "line": 38,
+          "fixSuggestion": "Remove the declaration if unused.",
+          "confidence": "confirmed",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 38,
+            "startCol": 1,
+            "endLine": 38,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Explicit 'as string' cast is unnecessary because config.get default is string.",
+          "line": 95,
+          "fixSuggestion": "Remove the cast or use typeof check.",
+          "confidence": "speculative",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 95,
+            "startCol": 1,
+            "endLine": 95,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Unhandled promise rejection in background credit balance fetch; errors silently ignored.",
+          "line": 103,
+          "fixSuggestion": "Add error logging or user notification in the catch block.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 103,
+            "startCol": 1,
+            "endLine": 103,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "Race condition: stuckTimer set to 11 minutes may reset validationInProgress while validation still active if finally block is delayed.",
+          "line": 136,
+          "fixSuggestion": "Remove stuckTimer and rely on robust flag management with a shorter timeout if needed.",
+          "confidence": "likely",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 136,
+            "startCol": 1,
+            "endLine": 136,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "After stuckTimer fires, queuedValidations is cleared, dropping pending tasks without execution.",
+          "line": 137,
+          "fixSuggestion": "Shift and execute the next task before clearing the queue.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 137,
+            "startCol": 1,
+            "endLine": 137,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "runSingleFlight throws an error when validation is in progress, but catch block in caller is not shown; may lead to unhandled rejection.",
+          "line": 127,
+          "fixSuggestion": "Ensure the caller catches the error or return a resolved promise instead of throwing.",
+          "confidence": "likely",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 127,
+            "startCol": 1,
+            "endLine": 127,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Function requireAuthAndApiKey voids the background fetch result; fire-and-forget may cause stale lastKnownCreditBalance.",
+          "line": 88,
+          "fixSuggestion": "Await the fetch in a non-blocking way and update state before validation proceeds.",
+          "confidence": "likely",
+          "category": "data_integrity",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 88,
+            "startCol": 1,
+            "endLine": 88,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Hardcoded URL 'https://extention-4ky7.onrender.com' appears in two places; should be centralized.",
+          "line": 95,
+          "fixSuggestion": "Define a constant for the default API URL and reuse it.",
+          "confidence": "confirmed",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 95,
+            "startCol": 1,
+            "endLine": 95,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Comment 'FIX: Atomic check' suggests known race condition; consider using a lock mechanism for better safety.",
+          "line": 157,
+          "fixSuggestion": "Implement a proper mutex or concurrency guard.",
+          "confidence": "speculative",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 157,
+            "startCol": 1,
+            "endLine": 157,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Missing newline at end of file may cause linting issues with some tools.",
+          "line": 400,
+          "fixSuggestion": "Add a trailing newline.",
+          "confidence": "confirmed",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 400,
+            "startCol": 1,
+            "endLine": 400,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Line 463: Extraneous blank line inside catch block should be removed.",
+          "line": 823,
+          "fixSuggestion": "Remove the blank line inside catch block.",
+          "confidence": "confirmed",
+          "ruleId": "no-extra-blank-lines",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 463,
+            "startCol": 1,
+            "endLine": 463,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "OAuth callback accepts any token format without cryptographic verification, allowing forged tokens.",
+          "line": 1503,
+          "fixSuggestion": "Verify token signature with server public key or exchange code.",
+          "confidence": "likely",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 783,
+            "startCol": 1,
+            "endLine": 783,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Fetch to bind-machine uses no timeout or abort, potentially hanging the handler.",
+          "line": 1513,
+          "fixSuggestion": "Add AbortController with timeout and handle abort.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 793,
+            "startCol": 1,
+            "endLine": 793,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Machine ID is sent insecurely over HTTP if apiUrl is not HTTPS.",
+          "line": 1513,
+          "fixSuggestion": "Enforce HTTPS for apiUrl or warn if not secure.",
+          "confidence": "confirmed",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 793,
+            "startCol": 1,
+            "endLine": 793,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The OAuth callback does not validate the redirect URI origin, enabling token theft via open redirect.",
+          "line": 1503,
+          "fixSuggestion": "Validate the URI origin against a whitelist.",
+          "confidence": "speculative",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 783,
+            "startCol": 1,
+            "endLine": 783,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Double-encoded query decoding may be applied to non-relevant params, altering them.",
+          "line": 1506,
+          "fixSuggestion": "Decode only specific token values before parsing.",
+          "confidence": "speculative",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 786,
+            "startCol": 1,
+            "endLine": 786,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "The JWT validation accepts tokens with 'none' algorithm, a security risk.",
+          "line": 1523,
+          "fixSuggestion": "Reject 'none' algorithm and enforce a strong algorithm list.",
+          "confidence": "confirmed",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 803,
+            "startCol": 1,
+            "endLine": 803,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "JWT signature is not verified; payload can be tampered with.",
+          "line": 1523,
+          "fixSuggestion": "Verify JWT signature using a public key or secret.",
+          "confidence": "confirmed",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 803,
+            "startCol": 1,
+            "endLine": 803,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "JWT 'exp' claim is numeric but timestamps may be compared incorrectly if non‑UTC.",
+          "line": 1539,
+          "fixSuggestion": "Ensure `exp` is in seconds and compare with Date.now()/1000.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 819,
+            "startCol": 1,
+            "endLine": 819,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The 'email' from query is not validated or sanitized before display.",
+          "line": 1555,
+          "fixSuggestion": "Validate email format and escape for display.",
+          "confidence": "confirmed",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 835,
+            "startCol": 1,
+            "endLine": 835,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The 'userId' from query is ignored; potential for future auth misuse.",
+          "line": 1507,
+          "fixSuggestion": "Store or use userId consistently for account mapping.",
+          "confidence": "speculative",
+          "category": "data_integrity",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 787,
+            "startCol": 1,
+            "endLine": 787,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "`statusBar.showAuthenticated` may throw if statusBar is undefined.",
+          "line": 1542,
+          "fixSuggestion": "Guard statusBar with optional chaining.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 822,
+            "startCol": 1,
+            "endLine": 822,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The async handler in `registerUriHandler` does not catch errors from `secrets.store`.",
+          "line": 1544,
+          "fixSuggestion": "Wrap secrets.store in try/catch and show error.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 824,
+            "startCol": 1,
+            "endLine": 824,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Reading `configManager.get('apiUrl')` twice may yield inconsistent values if config changes.",
+          "line": 1513,
+          "fixSuggestion": "Store apiUrl in a local constant.",
+          "confidence": "speculative",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 793,
+            "startCol": 1,
+            "endLine": 793,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "The `bind-machine` API call does not display specific error when fetch fails non-OK.",
+          "line": 1520,
+          "fixSuggestion": "Add specific error message when bindResp not ok.",
+          "confidence": "speculative",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 800,
+            "startCol": 1,
+            "endLine": 800,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "The `machineId` is sent as a string; may need to be a UUID format, but no validation.",
+          "line": 1515,
+          "fixSuggestion": "Validate machineId format or use library.",
+          "confidence": "speculative",
+          "category": "data_integrity",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 795,
+            "startCol": 1,
+            "endLine": 795,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "The extension uses `http://localhost:3000` as default apiUrl, insecure for production.",
+          "line": 1513,
+          "fixSuggestion": "Use HTTPS by default or prompt to configure.",
+          "confidence": "confirmed",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 793,
+            "startCol": 1,
+            "endLine": 793,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "The code logs the full URI including query parameters, potentially exposing tokens in logs.",
+          "line": 1501,
+          "fixSuggestion": "Log only the URI path or sanitize query.",
+          "confidence": "confirmed",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 781,
+            "startCol": 1,
+            "endLine": 781,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Potential race: `ensureInitialized` may be called multiple times concurrently.",
+          "line": 1569,
+          "fixSuggestion": "Use a shared promise or lock.",
+          "confidence": "speculative",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 849,
+            "startCol": 1,
+            "endLine": 849,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "The `isInitialized` flag is checked but not set synchronously, leading to multiple inits.",
+          "line": 1569,
+          "fixSuggestion": "Set a flag or use a promise to serialize.",
+          "confidence": "speculative",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 849,
+            "startCol": 1,
+            "endLine": 849,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "The `validateDocument` command can be called with arbitrary `TextDocument` from untrusted sources.",
+          "line": 1560,
+          "fixSuggestion": "Validate the document URI and content before processing.",
+          "confidence": "speculative",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 840,
+            "startCol": 1,
+            "endLine": 840,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Debug panel sends fake debug data to the sidebar provider without any guard.",
+          "line": 2161,
+          "fixSuggestion": "Remove debug command or gate behind a development flag.",
+          "confidence": "confirmed",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1081,
+            "startCol": 1,
+            "endLine": 1081,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Hardcoded localhost URL may leak development credentials.",
+          "line": 2245,
+          "fixSuggestion": "Use a configuration default, not a hardcoded fallback.",
+          "confidence": "confirmed",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1165,
+            "startCol": 1,
+            "endLine": 1165,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Hardcoded fallback URL 'http://localhost:3000' in openApiKeyPage.",
+          "line": 2256,
+          "fixSuggestion": "Use config default instead of hardcoded string.",
+          "confidence": "confirmed",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1176,
+            "startCol": 1,
+            "endLine": 1176,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "env.machineId is sent in signup URL query parameter without encryption.",
+          "line": 2246,
+          "fixSuggestion": "Hash or omit machineId from external URL.",
+          "confidence": "confirmed",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1166,
+            "startCol": 1,
+            "endLine": 1166,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Dashboard URL constructed with string replace may produce incorrect URLs.",
+          "line": 2242,
+          "fixSuggestion": "Use proper URL resolution instead of replace on port.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1162,
+            "startCol": 1,
+            "endLine": 1162,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Dashboard URL constructed with string replace in openApiKeyPage may break.",
+          "line": 2264,
+          "fixSuggestion": "Use URL constructor for reliable port replacement.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1184,
+            "startCol": 1,
+            "endLine": 1184,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Production detection via render.com/vercel.app substring is fragile.",
+          "line": 2241,
+          "fixSuggestion": "Use a dedicated config flag for environment detection.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1161,
+            "startCol": 1,
+            "endLine": 1161,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Production detection via render.com/vercel.app substring in openApiKeyPage.",
+          "line": 2259,
+          "fixSuggestion": "Use a dedicated config flag for environment detection.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1179,
+            "startCol": 1,
+            "endLine": 1179,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "signup command uses unguarded optional chaining on configManager.",
+          "line": 2242,
+          "fixSuggestion": "Remove ? from configManager.get after null check.",
+          "confidence": "verified",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1162,
+            "startCol": 1,
+            "endLine": 1162,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "openApiKeyPage command uses unguarded optional chaining on configManager.",
+          "line": 2258,
+          "fixSuggestion": "Remove ? from configManager.get after null check.",
+          "confidence": "verified",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1178,
+            "startCol": 1,
+            "endLine": 1178,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "sendFeedback, suppressRule, configure commands not shown in snippet.",
+          "line": 2186,
+          "fixSuggestion": "Ensure these handlers are defined in the same scope.",
+          "confidence": "speculative",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1106,
+            "startCol": 1,
+            "endLine": 1106,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "refreshAuthStatus function is called but its definition is not shown.",
+          "line": 2203,
+          "fixSuggestion": "Ensure refreshAuthStatus is defined and handles errors.",
+          "confidence": "speculative",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1123,
+            "startCol": 1,
+            "endLine": 1123,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "user.email in login message may be undefined; concatenation shows 'undefined'.",
+          "line": 2198,
+          "fixSuggestion": "Use fallback string like 'Unknown user'.",
+          "confidence": "verified",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1118,
+            "startCol": 1,
+            "endLine": 1118,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "user.email in signup message has same undefined concatenation risk.",
+          "line": 2235,
+          "fixSuggestion": "Use fallback string like 'Unknown user'.",
+          "confidence": "verified",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1155,
+            "startCol": 1,
+            "endLine": 1155,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Logout uses configManager with non-null assertion even though it may be null.",
+          "line": 2209,
+          "fixSuggestion": "Check configManager before calling get.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1129,
+            "startCol": 1,
+            "endLine": 1129,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "memory.timeline does not handle filePath being undefined for getTimeline.",
+          "line": 2274,
+          "fixSuggestion": "Pass undefined explicitly or skip call if no file.",
+          "confidence": "confirmed",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1194,
+            "startCol": 1,
+            "endLine": 1194,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "memory.restore does not handle filePath being undefined for getSnapshots.",
+          "line": 2302,
+          "fixSuggestion": "Pass undefined explicitly or skip call if no file.",
+          "confidence": "confirmed",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1222,
+            "startCol": 1,
+            "endLine": 1222,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "showDiff and restoreSnapshot may fail silently if memoryManager throws.",
+          "line": 2295,
+          "fixSuggestion": "Wrap in try-catch and show error message to user.",
+          "confidence": "speculative",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1215,
+            "startCol": 1,
+            "endLine": 1215,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Timeline slice(0,20) may hide older entries without user awareness.",
+          "line": 2280,
+          "fixSuggestion": "Add a 'Show more' option or indicate limit.",
+          "confidence": "speculative",
+          "category": "performance",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1200,
+            "startCol": 1,
+            "endLine": 1200,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "memory.restore snapshots mapping may throw if s.issuesFound is undefined.",
+          "line": 2307,
+          "fixSuggestion": "Default to 0 with s.issuesFound ?? 0.",
+          "confidence": "speculative",
+          "category": "data_integrity",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1227,
+            "startCol": 1,
+            "endLine": 1227,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Variable '_status' is unused; likely intended to check status code.",
+          "line": 2968,
+          "fixSuggestion": "Use '_status' in condition or remove the assignment.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1528,
+            "startCol": 1,
+            "endLine": 1528,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Variable '_code' is unused; likely intended to check error code.",
+          "line": 2969,
+          "fixSuggestion": "Use '_code' in condition or remove the assignment.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1529,
+            "startCol": 1,
+            "endLine": 1529,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Hyphenated 'third-party-allowed' may be misconfiguration; verify config value.",
+          "line": 2914,
+          "fixSuggestion": "Ensure config documentation matches expected value.",
+          "confidence": "speculative",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1474,
+            "startCol": 1,
+            "endLine": 1474,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "RestoreSnapshot uses timestamp as identifier but timestamps may not be unique.",
+          "line": 2877,
+          "fixSuggestion": "Use unique snapshot ID instead of timestamp.",
+          "confidence": "likely",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1437,
+            "startCol": 1,
+            "endLine": 1437,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "QuickFixProvider is imported but may not exist if file was not compiled.",
+          "line": 2894,
+          "fixSuggestion": "Verify import path and ensure QuickFixProvider is exported.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1454,
+            "startCol": 1,
+            "endLine": 1454,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Inline comment references 'src/quickFix/' but D-05 is not documented here.",
+          "line": 2891,
+          "fixSuggestion": "Remove outdated reference or add documentation.",
+          "confidence": "speculative",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1451,
+            "startCol": 1,
+            "endLine": 1451,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Privacy mode string 'third-party-allowed' may not match expected enum value.",
+          "line": 2914,
+          "fixSuggestion": "Check configuration schema for correct value.",
+          "confidence": "speculative",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1474,
+            "startCol": 1,
+            "endLine": 1474,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "window.showInformationMessage with long string may truncate in UI.",
+          "line": 2937,
+          "fixSuggestion": "Use a shorter message or a notification channel.",
+          "confidence": "speculative",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1497,
+            "startCol": 1,
+            "endLine": 1497,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "console.log and console.error statements left in production code.",
+          "line": 2900,
+          "fixSuggestion": "Replace with logger or remove after debugging.",
+          "confidence": "confirmed",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1460,
+            "startCol": 1,
+            "endLine": 1460,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "Unexpected optional chaining after `error` on line 1800 may cause silent failure when `error.response.data.error.message` is accessed.",
+          "line": 3600,
+          "column": 1,
+          "fixSuggestion": "Use non-null assertion if you are certain, or add proper type guard.",
+          "confidence": "confirmed",
+          "ruleId": "no-unexpected-chaining",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1800,
+            "startCol": 1,
+            "endLine": 1800,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Unhandled rejection from `requireAuthAndApiKey()`: if it throws, the error propagates without being caught.",
+          "line": 3625,
+          "column": 1,
+          "fixSuggestion": "Wrap call in try-catch or use .catch() to handle failure.",
+          "confidence": "confirmed",
+          "ruleId": "error_handling/unhandled-rejection",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1825,
+            "startCol": 1,
+            "endLine": 1825,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "`runSingleFlight` may throw but its catch block only handles `Validation already in progress`; other errors propagate uncaught.",
+          "line": 3668,
+          "column": 1,
+          "fixSuggestion": "Add a fallback catch or rethrow with proper error handling.",
+          "confidence": "confirmed",
+          "ruleId": "error_handling/uncaught-error",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1868,
+            "startCol": 1,
+            "endLine": 1868,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "`lastValidationResult` assignment can be set before update, leaving stale state if subsequent operations fail.",
+          "line": 3701,
+          "column": 1,
+          "fixSuggestion": "Assign only after all side effects succeed, or add rollback.",
+          "confidence": "confirmed",
+          "ruleId": "data_integrity/race-condition",
+          "category": "data_integrity",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1901,
+            "startCol": 1,
+            "endLine": 1901,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Unused variable `filePath` is declared but never used within the function `validateFile`.",
+          "line": 3635,
+          "column": 1,
+          "fixSuggestion": "Remove the variable if not needed, or use it in error/logging.",
+          "confidence": "verified",
+          "ruleId": "no-unused-vars",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1835,
+            "startCol": 1,
+            "endLine": 1835,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Unused variable `contentHash` is declared but never used.",
+          "line": 3636,
+          "column": 1,
+          "fixSuggestion": "Remove or use it (e.g., for caching or dedup).",
+          "confidence": "verified",
+          "ruleId": "no-unused-vars",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1836,
+            "startCol": 1,
+            "endLine": 1836,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "`result` is used before assignment in the `if (clineIncrementalValidator)` branch when `await` throws.",
+          "line": 3668,
+          "column": 1,
+          "fixSuggestion": "Initialize `result` to `null` before try, or restructure to avoid fallthrough.",
+          "confidence": "speculative",
+          "ruleId": "use-before-assign",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1868,
+            "startCol": 1,
+            "endLine": 1868,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Error message on line 1812 uses `error.message` but `error` could be of type `unknown`.",
+          "line": 3612,
+          "column": 1,
+          "fixSuggestion": "Add a type guard to extract message safely.",
+          "confidence": "confirmed",
+          "ruleId": "no-unsafe-member-access",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 1812,
+            "startCol": 1,
+            "endLine": 1812,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Unhandled race condition: isDiscoveryRunning is set false before user confirmation, but isValidationRunning is only set after confirmation, leaving a window where a second call can start discovery.",
+          "line": 4372,
+          "fixSuggestion": "Set isValidationRunning true before user confirmation or keep isDiscoveryRunning true until validation completes.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2212,
+            "startCol": 1,
+            "endLine": 2212,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The 'filesWithContent' mapping sends full file content to the backend, but for BYOK it's local; however, the backend session may log content, leading to data exposure.",
+          "line": 4437,
+          "fixSuggestion": "Restrict content to allowed file types and ensure no content is logged.",
+          "confidence": "speculative",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2277,
+            "startCol": 1,
+            "endLine": 2277,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Potential infinite/very long operation: no timeout for EventSource connection; if server never responds, promise may hang indefinitely.",
+          "line": 4636,
+          "fixSuggestion": "Add a timeout that calls settleReject after e.g. 60 seconds.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2476,
+            "startCol": 1,
+            "endLine": 2476,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Access token is appended as a query parameter to the SSE URL, which can leak tokens in logs, browser history, or proxy logs.",
+          "line": 4627,
+          "fixSuggestion": "Send token via Authorization header (SSE may not support custom headers; use fetch with ReadableStream instead).",
+          "confidence": "verified",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2467,
+            "startCol": 1,
+            "endLine": 2467,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The workspace validation sends all file contents to the server in one request, risking memory exhaustion and network timeouts for large repos.",
+          "line": 4438,
+          "fixSuggestion": "Stream files in chunks or use a file list without content for local APIs.",
+          "confidence": "confirmed",
+          "category": "performance",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2278,
+            "startCol": 1,
+            "endLine": 2278,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The 'requireAuthAndApiKey' call is awaited but its result is not checked for false; the function returns void, so if it returns false, the flow continues without auth.",
+          "line": 4338,
+          "fixSuggestion": "Change function to return boolean and check it (if (!await requireAuthAndApiKey()) return; is already there, but maybe the function always returns undefined).",
+          "confidence": "speculative",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2178,
+            "startCol": 1,
+            "endLine": 2178,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Status bar is not reverted to idle state if an error occurs after 'Scanning...' and before the final update; the 'update' with error only sets 'Error' but not 'reset'.",
+          "line": 4359,
+          "fixSuggestion": "In the catch block, call sb.update('Idle', false) or similar.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2199,
+            "startCol": 1,
+            "endLine": 2199,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The 'filesWithContent' uses 'f.content' which may be undefined for large files or when discovery didn't read content, causing downstream errors.",
+          "line": 4438,
+          "fixSuggestion": "Default content to empty string and filter out files with no content.",
+          "confidence": "confirmed",
+          "category": "data_integrity",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2278,
+            "startCol": 1,
+            "endLine": 2278,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Cost estimation may be inaccurate because the model selected is from getAiModelForEstimation, but the actual model used for validation may differ (e.g., BYOK uses byokModel).",
+          "line": 4366,
+          "fixSuggestion": "Pass the exact model used to discovery and to the toast.",
+          "confidence": "confirmed",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2206,
+            "startCol": 1,
+            "endLine": 2206,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The 'fs.existsSync' check is synchronous and blocks the event loop; should use async fs.stat.",
+          "line": 4353,
+          "fixSuggestion": "Use fs.promises.stat and await, or check inside the try block.",
+          "confidence": "confirmed",
+          "category": "performance",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2193,
+            "startCol": 1,
+            "endLine": 2193,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The workspaceRoot is taken as folders[0]; if the workspace contains multiple root folders, only the first is scanned, but the UI may imply all are scanned.",
+          "line": 4348,
+          "fixSuggestion": "Iterate over all workspace folders or warn when multiple folders are present.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2188,
+            "startCol": 1,
+            "endLine": 2188,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The 'cancelled' variable in the SSE promise is set but never used; cancellation only works via the withProgress token, but the EventSource isn't closed on cancel.",
+          "line": 4647,
+          "fixSuggestion": "Use token.onCancellationRequested to close the EventSource and settle.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2487,
+            "startCol": 1,
+            "endLine": 2487,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The 'data?.error?.message' branch only handles HTTP errors, but non-HTTP errors from the server (e.g., 2xx with error body) are not distinguished.",
+          "line": 4325,
+          "fixSuggestion": "Check for a 'success' flag or error field in the response body before using status.",
+          "confidence": "speculative",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2165,
+            "startCol": 1,
+            "endLine": 2165,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The 'console.log('[Stream] Connecting to:', authStreamUrl)' logs the URL with token, leaking secrets in debug logs.",
+          "line": 4630,
+          "fixSuggestion": "Redact the token in log output.",
+          "confidence": "confirmed",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2470,
+            "startCol": 1,
+            "endLine": 2470,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The 'validationClient' is checked for null at the start, but later 'validationClient?.getAccessTokenAsync?.()' may be undefined; if it returns undefined, the stream URL lacks auth even when a token exists.",
+          "line": 4626,
+          "fixSuggestion": "Ensure getAccessTokenAsync is always available or handle undefined explicitly.",
+          "confidence": "confirmed",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2466,
+            "startCol": 1,
+            "endLine": 2466,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The 'configManager?.get('provider')' and 'model' values are read with optional chaining, but 'provider' is possibly undefined; if undefined, the BYOK branch may be skipped incorrectly.",
+          "line": 4444,
+          "fixSuggestion": "Provide a default value for provider and handle undefined.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2284,
+            "startCol": 1,
+            "endLine": 2284,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "The 'validationClient' and other components are stored in module-level variables; if the extension deactivates and reactivates, they may be stale.",
+          "line": 4339,
+          "fixSuggestion": "Re-resolve these from context when needed.",
+          "confidence": "speculative",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2179,
+            "startCol": 1,
+            "endLine": 2179,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "secureity",
+          "message": "Auth token in URL query parameter can be logged or leaked via referrer headers",
+          "line": 5046,
+          "fixSuggestion": "Use Authorization header instead of URL parameter",
+          "confidence": "confirmed",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2526,
+            "startCol": 1,
+            "endLine": 2526,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "EventSource automatically reconnects on error, conflicting with manual retry logic",
+          "line": 5064,
+          "fixSuggestion": "Set eventSource.close() before error handler retry or disable auto-reconnect",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2544,
+            "startCol": 1,
+            "endLine": 2544,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "EventSource onerror fires on any connection drop, creating duplicate retry attempts",
+          "line": 5132,
+          "fixSuggestion": "Disable readyState check or clear existing handlers before retry",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2612,
+            "startCol": 1,
+            "endLine": 2612,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Recreated EventSource inherits the old onerror handler, creating circular retry",
+          "line": 5134,
+          "fixSuggestion": "Set onerror to null after close, assign new function for each retry",
+          "confidence": "confirmed",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2614,
+            "startCol": 1,
+            "endLine": 2614,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "EventSource onerror does not differentiate between error types, causing infinite retries",
+          "line": 5132,
+          "fixSuggestion": "Check event.eventPhase or error code before retry logic",
+          "confidence": "likely",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2612,
+            "startCol": 1,
+            "endLine": 2612,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Cancellation does not prevent a pending retry setTimeout from executing",
+          "line": 5149,
+          "fixSuggestion": "Clear the timeout on cancellation via a stored timeoutId variable",
+          "confidence": "verified",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2629,
+            "startCol": 1,
+            "endLine": 2629,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Multiple onerror callbacks accumulate if retry creates new EventSource without cleanup",
+          "line": 5132,
+          "fixSuggestion": "Set eventSource.onerror = null before assigning new one",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2612,
+            "startCol": 1,
+            "endLine": 2612,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "EventSource readyState is not checked before calling close on potential recycled reference",
+          "line": 5144,
+          "fixSuggestion": "Check readyState before close and guard against null",
+          "confidence": "likely",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2624,
+            "startCol": 1,
+            "endLine": 2624,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Retry delay array exceeds MAX_RETRIES, providing only 3 delays for 3 retries",
+          "line": 5139,
+          "fixSuggestion": "Use delay = RETRY_DELAYS[Math.min(retryCount, RETRY_DELAYS.length - 1)]",
+          "confidence": "speculative",
+          "category": "data_integrity",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2619,
+            "startCol": 1,
+            "endLine": 2619,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "EventSource 'connected' event listener is not standard and may never fire",
+          "line": 5108,
+          "fixSuggestion": "Use EventSource's open event instead or check custom server event",
+          "confidence": "verified",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2588,
+            "startCol": 1,
+            "endLine": 2588,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Variable 'totalFiles' used but not defined in this scope, may cause runtime error",
+          "line": 5067,
+          "fixSuggestion": "Pass totalFiles as parameter or initialize from data.progress",
+          "confidence": "speculative",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2547,
+            "startCol": 1,
+            "endLine": 2547,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Returning 'aggregatedIssues as any' can mask type errors and lead to runtime failures.",
+          "line": 5879,
+          "column": 1,
+          "fixSuggestion": "Use proper typed ValidationResult construction.",
+          "confidence": "verified",
+          "ruleId": "TSTYPE-001",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2999,
+            "startCol": 1,
+            "endLine": 2999,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Hardcoded port 3000 for dashboard URL derivation may break in production.",
+          "line": 5959,
+          "column": 1,
+          "fixSuggestion": "Use configurable dashboard port or infer from apiUrl reliably.",
+          "confidence": "confirmed",
+          "ruleId": "NETWORK-001",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3079,
+            "startCol": 1,
+            "endLine": 3079,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Setting 'state: Global' for suppressedRules may affect all workspaces unintentionally.",
+          "line": 6025,
+          "column": 1,
+          "fixSuggestion": "Consider using workspace folder scope if appropriate.",
+          "confidence": "confirmed",
+          "ruleId": "CONFIG-001",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3145,
+            "startCol": 1,
+            "endLine": 3145,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Missing null check for 'aggregatedIssues' before assignment to 'lastValidationResult'.",
+          "line": 5885,
+          "column": 1,
+          "fixSuggestion": "Guard with if (aggregatedIssues) before using it.",
+          "confidence": "likely",
+          "ruleId": "NULL-001",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3005,
+            "startCol": 1,
+            "endLine": 3005,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Unhandled rejection in async arrow function inside token.OnCancellationRequested.",
+          "line": 5855,
+          "column": 1,
+          "fixSuggestion": "Ensure catch block handles errors or bubble up appropriately.",
+          "confidence": "likely",
+          "ruleId": "ASYNC-001",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2975,
+            "startCol": 1,
+            "endLine": 2975,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Variable 'cancelled' is read without being declared in scope; potential race condition.",
+          "line": 5857,
+          "column": 1,
+          "fixSuggestion": "Declare 'cancelled' in outer function scope or use a dedicated flag.",
+          "confidence": "speculative",
+          "ruleId": "RACE-001",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2977,
+            "startCol": 1,
+            "endLine": 2977,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Casting metadata as 'any' defeats TypeScript type checking.",
+          "line": 5882,
+          "column": 1,
+          "fixSuggestion": "Define explicit metadata type and use full object.",
+          "confidence": "verified",
+          "ruleId": "TSTYPE-002",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3002,
+            "startCol": 1,
+            "endLine": 3002,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Console.log used for error logging; may leak sensitive info in production.",
+          "line": 5864,
+          "column": 1,
+          "fixSuggestion": "Replace with structured logging that can be filtered.",
+          "confidence": "confirmed",
+          "ruleId": "LOGGING-001",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 2984,
+            "startCol": 1,
+            "endLine": 2984,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "No error handling for vscode.env.openExternal if user cancels or URL fails.",
+          "line": 5997,
+          "column": 1,
+          "fixSuggestion": "Wrap openExternal in try-catch and handle rejection.",
+          "confidence": "likely",
+          "ruleId": "ASYNC-003",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3117,
+            "startCol": 1,
+            "endLine": 3117,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Port derivation using string replace may corrupt URLs with port number in path.",
+          "line": 5961,
+          "column": 1,
+          "fixSuggestion": "Use URL constructor to safely modify port.",
+          "confidence": "confirmed",
+          "ruleId": "URL-001",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3081,
+            "startCol": 1,
+            "endLine": 3081,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Variable 'configManager' used without type guard after null check; could be undefined.",
+          "line": 5962,
+          "column": 1,
+          "fixSuggestion": "Use early return after null check or assert non-null.",
+          "confidence": "likely",
+          "ruleId": "NULL-002",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3082,
+            "startCol": 1,
+            "endLine": 3082,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "MachineID is exposed in URL query parameter; can be used for tracking without user consent.",
+          "line": 5996,
+          "column": 1,
+          "fixSuggestion": "Remove or hash machineId before sending in URL.",
+          "confidence": "verified",
+          "ruleId": "PRIVACY-001",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3116,
+            "startCol": 1,
+            "endLine": 3116,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "No sanitization of redirect URI, allowing open redirect or protocol injection.",
+          "line": 5995,
+          "column": 1,
+          "fixSuggestion": "Validate that redirectUri is an allowed scheme and path.",
+          "confidence": "confirmed",
+          "ruleId": "URL-002",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3115,
+            "startCol": 1,
+            "endLine": 3115,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "API key input uses 'password: true' but 'value' callback may leak key in memory.",
+          "line": 5920,
+          "column": 1,
+          "fixSuggestion": "Consider using authentication token or secret storage abstraction.",
+          "confidence": "speculative",
+          "ruleId": "SEC-002",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3040,
+            "startCol": 1,
+            "endLine": 3040,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Missing await on asynchronous arrow function in quickPick action.",
+          "line": 5943,
+          "column": 1,
+          "fixSuggestion": "Ensure async functions are awaited or handle rejection.",
+          "confidence": "confirmed",
+          "ruleId": "ASYNC-004",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3063,
+            "startCol": 1,
+            "endLine": 3063,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Hardcoded fallback API URL 'http://localhost:3000' is insecure for remote users.",
+          "line": 5955,
+          "column": 1,
+          "fixSuggestion": "Default to a production URL with HTTPS or prompt user.",
+          "confidence": "confirmed",
+          "ruleId": "SECURE-001",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3075,
+            "startCol": 1,
+            "endLine": 3075,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Implicit any type for 'error' in catch block masks TypeScript strict checks.",
+          "line": 5914,
+          "column": 1,
+          "fixSuggestion": "Add explicit type annotation 'error: unknown' and narrow.",
+          "confidence": "verified",
+          "ruleId": "TSTYPE-003",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3034,
+            "startCol": 1,
+            "endLine": 3034,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Potential null reference on 'statusBar' after optional chaining in catch block.",
+          "line": 5918,
+          "column": 1,
+          "fixSuggestion": "Use non-null assertion or guard with if-else.",
+          "confidence": "likely",
+          "ruleId": "NULL-003",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3038,
+            "startCol": 1,
+            "endLine": 3038,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Missing type annotation for 'feedback' parameter in sendFeedback function.",
+          "line": 5938,
+          "column": 1,
+          "fixSuggestion": "Define explicit interface for feedback object.",
+          "confidence": "verified",
+          "ruleId": "TSTYPE-004",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3058,
+            "startCol": 1,
+            "endLine": 3058,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "ValidationClient.disconnectWebSocket called without null check; may throw if already disposed.",
+          "line": 6089,
+          "column": 1,
+          "fixSuggestion": "Add null check before calling disconnectWebSocket.",
+          "confidence": "confirmed",
+          "ruleId": "NULL-004",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3209,
+            "startCol": 1,
+            "endLine": 3209,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Unhandled rejection from vscode.window.showQuickPick; may crash if promise fails.",
+          "line": 5938,
+          "column": 1,
+          "fixSuggestion": "Wrap in try-catch or add .catch handler.",
+          "confidence": "confirmed",
+          "ruleId": "ASYNC-005",
+          "category": "error_handling",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3058,
+            "startCol": 1,
+            "endLine": 3058,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Magic number '3000' appears multiple times without named constant; maintenance risk.",
+          "line": 5959,
+          "column": 1,
+          "fixSuggestion": "Define const DEFAULT_DASHBOARD_PORT = 3000.",
+          "confidence": "confirmed",
+          "ruleId": "MAGIC-001",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3079,
+            "startCol": 1,
+            "endLine": 3079,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Potential XSS via error.message in showErrorMessage if it contains user input.",
+          "line": 5917,
+          "column": 1,
+          "fixSuggestion": "Avoid directly including error.message; log and show generic error.",
+          "confidence": "confirmed",
+          "ruleId": "XSS-001",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3037,
+            "startCol": 1,
+            "endLine": 3037,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Undocumented mutability of 'suppressedRules' array; reassigned from read-only config.",
+          "line": 6025,
+          "column": 1,
+          "fixSuggestion": "Create a new array via spread operator before mutation.",
+          "confidence": "confirmed",
+          "ruleId": "MUTATE-001",
+          "category": "api",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3145,
+            "startCol": 1,
+            "endLine": 3145,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "String contatenation in login URL may break with special characters; use URLSearchParams.",
+          "line": 5996,
+          "column": 1,
+          "fixSuggestion": " Construct URL with URL and searchParams.",
+          "confidence": "confirmed",
+          "ruleId": "URL-003",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 3116,
+            "startCol": 1,
+            "endLine": 3116,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\"severity\":\"major\",\"message\":\"Unused variable 'extensionUriForPanel' declared but never assigned or read.\",\"line\":38,\"fixSuggestion\":\"Remove the declaration if unused.\",\"confidence\":\"confirmed\",\"category\":\"style\",\"fileName\":\"extension.ts\",\"range\":{\"startLine\":38,\"startCol\":1,\"endLine\":38,\"endCol\":1}}",
+    "parseError": null,
+    "timestamp": "2026-08-16T18:54:47.547Z"
+  }
+]

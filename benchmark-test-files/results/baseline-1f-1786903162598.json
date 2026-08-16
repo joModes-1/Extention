@@ -1,0 +1,315 @@
+[
+  {
+    "file": {
+      "name": "validate.ts",
+      "lines": 1257,
+      "bytes": 47001
+    },
+    "mode": "baseline",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 26079,
+      "wallTimeSec": "26.08"
+    },
+    "tokens": {
+      "prompt": 13974,
+      "completion": 2564,
+      "total": 16538,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.0020961,
+      "output": 0.0015383999999999999,
+      "total": 0.0036344999999999997
+    },
+    "issues": {
+      "count": 18,
+      "bySeverity": {
+        "critical": 2,
+        "major": 10,
+        "minor": 4,
+        "info": 2
+      },
+      "byCategory": {
+        "unknown": 18
+      },
+      "byConfidence": {
+        "unknown": 18
+      },
+      "items": [
+        {
+          "severity": "critical",
+          "message": "Remote code execution via command injection in getGitChangedFiles: The workspaceRoot is validated against a suspicious pattern but the regex is insufficient — it does not block newlines, which can be used to inject arbitrary commands. For example, a workspaceRoot of 'valid/path\\nmalicious command' would bypass the check. The execFile function should be used with arguments array, but the git command itself is safe; however, if workspaceRoot is not properly sanitized, an attacker could inject arguments via the cwd option or by crafting a path that includes shell metacharacters. More importantly, the validation regex does not block all dangerous characters; consider using a strict allowlist of safe characters instead of a blocklist.",
+          "line": 101,
+          "column": 5,
+          "source": "Villa-Local",
+          "ruleId": "RCE-COMMAND-INJECTION",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 101,
+            "startCol": 5,
+            "endLine": 101,
+            "endCol": 5
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "Insecure use of `require('crypto')` multiple times: The `crypto` module is imported via `require('crypto')` inside route handlers (lines 471, 521, 598, 663). This is unnecessary and potentially dangerous as it introduces a synchronous require call that could be exploited if the module is hijacked. Also, it creates a new require each time, which is inefficient. Use `import crypto from 'crypto'` at the top of the file.",
+          "line": 471,
+          "column": 11,
+          "source": "Villa-Local",
+          "ruleId": "INSECURE-REQUIRE",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 471,
+            "startCol": 11,
+            "endLine": 471,
+            "endCol": 11
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Path traversal bypass in isSubPath helper: The function checks `!rel.startsWith('..')` but this can be bypassed on Windows with backslashes or with paths like '..\\foo' (depending on platform). Also, the check `!path.isAbsolute(rel)` is not sufficient; a relative path like '..\\foo' is not absolute but can still traverse above. On Windows, `path.relative` may return paths with backslashes, which '..' could be part of. Use `path.relative` and then check if the result starts with '..' or is absolute, but also normalize separators to forward slashes before comparison.",
+          "line": 52,
+          "column": 3,
+          "source": "Villa-Local",
+          "ruleId": "PATH-TRAVERSAL-BYPASS",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 52,
+            "startCol": 3,
+            "endLine": 52,
+            "endCol": 3
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Missing rate limiting on GET /stream/:sessionId and GET /stream/:sessionId/status: These endpoints are not protected by rate limiters, allowing an attacker to spam SSE connections or poll status endpoints, potentially exhausting server resources. Apply `validateRateLimit` and `validateBurstLimit` middleware.",
+          "line": 740,
+          "column": 1,
+          "source": "Villa-Local",
+          "ruleId": "RATE-LIMIT-MISSING",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 740,
+            "startCol": 1,
+            "endLine": 740,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Insecure workspace path validation in /discover: The check `resolved.startsWith(path.resolve(allowedBase))` can be bypassed by using symlinks or '..' sequences that resolve to the same path. For example, if allowedBase is '/home/user/workspace', a request with workspaceRoot '/home/user/workspace/../other' would be accepted. Use `isSubPath` helper or `path.relative` to ensure the resolved path is strictly within the allowed base.",
+          "line": 247,
+          "column": 7,
+          "source": "Villa-Local",
+          "ruleId": "PATH-TRAVERSAL-BYPASS",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 247,
+            "startCol": 7,
+            "endLine": 247,
+            "endCol": 7
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Unbounded polling loop in /sync endpoint: The while(true) loop polls every 200ms for up to 120 seconds, holding an HTTP connection open and blocking the event loop. This can lead to thread pool exhaustion under moderate load. Consider using an async/await pattern with a proper event-driven approach (e.g., WebSockets, SSE, or a callback/promise) instead of active polling.",
+          "line": 484,
+          "column": 5,
+          "source": "Villa-Local",
+          "ruleId": "BLOCKING-OPERATION",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 484,
+            "startCol": 5,
+            "endLine": 484,
+            "endCol": 5
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Potential memory leak in /stream-session: The SSE endpoint keeps the response object in memory while the stream is running. If clients disconnect and the 'close' event fails to clean up (e.g., due to exceptions), the response object may never be garbage collected, leading to memory leaks. Ensure that the `res.on('close')` handler reliably cleans up all resources, including the keepalive interval and the session reference.",
+          "line": 760,
+          "column": 5,
+          "source": "Villa-Local",
+          "ruleId": "MEMORY-LEAK",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 760,
+            "startCol": 5,
+            "endLine": 760,
+            "endCol": 5
+          }
+        },
+        {
+          "severity": "major",
+          "message": "File size limit bypass in safeReadTextFile: The function checks `stat.size > maxBytes` but the `maxBytes` parameter is hardcoded to 250,000 in several call sites (e.g., line 385, 467). However, in the `expandRelatedFiles` function, the limit is also 250,000, but the `maxBytes` parameter is not validated against a maximum value. An attacker could potentially pass a large file that is exactly 250,000 bytes and still cause high memory usage. Consider enforcing a global maximum file size (e.g., 1MB) and also validating the limit against a configuration value.",
+          "line": 64,
+          "column": 3,
+          "source": "Villa-Local",
+          "ruleId": "FILE-SIZE-BYPASS",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 64,
+            "startCol": 3,
+            "endLine": 64,
+            "endCol": 3
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Unvalidated language detection in /stream-session-files: The `language` field is provided by the client and used to create session files. If the language is unexpected, it could cause issues downstream. However, the bigger issue is that the `workspaceRoot` is derived from the client-provided `files[0]?.path` without proper validation. An attacker could set a path like '/etc/passwd/../workspace' to manipulate the workspace root. Use a fixed or validated workspace root.",
+          "line": 857,
+          "column": 7,
+          "source": "Villa-Local",
+          "ruleId": "INPUT-VALIDATION",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 857,
+            "startCol": 7,
+            "endLine": 857,
+            "endCol": 7
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Insecure file content handling in /stream-session-files: The client sends file contents directly, which are stored in the session. There is no size limit on the content field, potentially allowing an attacker to send arbitrarily large files, causing memory exhaustion. Validate the size of each file's content (e.g., using Content-Length or a max size in the schema).",
+          "line": 832,
+          "column": 5,
+          "source": "Villa-Local",
+          "ruleId": "INPUT-SIZE-LIMIT",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 832,
+            "startCol": 5,
+            "endLine": 832,
+            "endCol": 5
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Unhandled promise rejection in deductCreditsForResult: The function calls `CreditService.deductActual` and catches errors, but it returns a promise that is not awaited. If the promise rejects before the catch handler runs, the error will be an unhandled promise rejection. Use `.catch()` properly or use async/await. Consider using `void` to explicitly ignore, but ensure the catch is attached.",
+          "line": 693,
+          "column": 5,
+          "source": "Villa-Local",
+          "ruleId": "UNHANDLED-PROMISE-REJECTION",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 693,
+            "startCol": 5,
+            "endLine": 693,
+            "endCol": 5
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Inconsistent credit deduction in /stream: The code deducts credits in a `finally` block, but also uses `deductCreditsForResult` in other routes. The /stream endpoint uses a different pattern that may cause double deduction or missing deduction if the `finally` block runs before the stream is complete. Also, the `finally` block accesses `result` which may be undefined if orchestration throws, causing a crash. Refactor to use a single credit deduction method.",
+          "line": 416,
+          "column": 7,
+          "source": "Villa-Local",
+          "ruleId": "INCONSISTENT-ACCOUNTING",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 416,
+            "startCol": 7,
+            "endLine": 416,
+            "endCol": 7
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Imported but unused: `progressiveValidator` comment says it's removed, but the import statement is commented out? Actually, the import is removed, but the comment references 'ProgressiveValidator' which is not used. Also, `hashContent` and `generateCacheKey` are imported but never used. Remove unused imports.",
+          "line": 14,
+          "column": 1,
+          "source": "Villa-Local",
+          "ruleId": "UNUSED-IMPORT",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 14,
+            "startCol": 1,
+            "endLine": 14,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Imported but unused: `execFileAsync` is defined but never used. Remove it.",
+          "line": 30,
+          "column": 1,
+          "source": "Villa-Local",
+          "ruleId": "UNUSED-VARIABLE",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 30,
+            "startCol": 1,
+            "endLine": 30,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Inefficient regex creation in `createImportRegex`: The function creates a new RegExp each time it's called. This is fine, but it could be optimized by creating a single instance and resetting `lastIndex` manually. However, the comment warns about race conditions but since the function is called per file, it's acceptable. Still, consider using a static regex with `clone` or resetting lastIndex.",
+          "line": 155,
+          "column": 3,
+          "source": "Villa-Local",
+          "ruleId": "PERFORMANCE",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 155,
+            "startCol": 3,
+            "endLine": 155,
+            "endCol": 3
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Potential integer overflow in `maxFiles` comparisons: The `maxFiles` parameter is used in comparisons like `visited.size < maxFiles`. If `maxFiles` is very large (e.g., 10000), the loop may run for a long time. However, the schema limits it to 10000, which is acceptable. But consider using `Math.min` to cap it.",
+          "line": 195,
+          "column": 5,
+          "source": "Villa-Local",
+          "ruleId": "PERFORMANCE",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 195,
+            "startCol": 5,
+            "endLine": 195,
+            "endCol": 5
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Hardcoded delay of 200ms in polling loop: The polling interval is fixed at 200ms. For a 120-second timeout, this results in 600 database polls. Consider an exponential backoff or a longer interval to reduce load.",
+          "line": 499,
+          "column": 7,
+          "source": "Villa-Local",
+          "ruleId": "PERFORMANCE",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 499,
+            "startCol": 7,
+            "endLine": 499,
+            "endCol": 7
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Inconsistent error handling in /stream-session: The SSE endpoint catches errors in the stream start callback, but if the error occurs before the response is set up, the error handler may try to write to a closed connection. Ensure that the error handler checks if the response is still writable.",
+          "line": 780,
+          "column": 7,
+          "source": "Villa-Local",
+          "ruleId": "ERROR-HANDLING",
+          "fileName": "validate.ts",
+          "range": {
+            "startLine": 780,
+            "startCol": 7,
+            "endLine": 780,
+            "endCol": 7
+          }
+        }
+      ]
+    },
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"Remote code execution via command injection in getGitChangedFiles: The workspaceRoot is validated against a suspicious pattern but the regex is insufficient — it does not block newlines, which can be used to inject arbitrary commands. For example, a workspaceRoot of 'valid/path\\\\nmalicious command' would bypass the check. The execFile function should be used with arguments array, but the git command itself is safe; however, if",
+    "timestamp": "2026-08-16T17:59:22.597Z"
+  }
+]

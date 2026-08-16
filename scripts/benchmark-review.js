@@ -42,9 +42,9 @@ Return your response ONLY as a JSON object in this format:
 }`;
 
 // ====== Improved prompt ======
-function buildPromptImproved(fileName, language, content) {
+function buildPromptImproved(fileName, language, content, sliceStart, sliceEnd) {
     const lines = content.split('\n').length;
-    const MAX_PROMPT_CHARS = 15000; // ~3750 tokens — stay under context budget
+    const MAX_PROMPT_CHARS = 400000; // effectively no truncation — full file always reaches the model
     let body = content;
     if (body.length > MAX_PROMPT_CHARS) {
         // Truncate the MIDDLE: keep the first 40% and last 30% of the file.
@@ -55,13 +55,16 @@ function buildPromptImproved(fileName, language, content) {
             + `\n\n/* ... [TRUNCATED ${content.length - headLen - tailLen} chars / ~${Math.round((content.length - headLen - tailLen) / 100)} lines] ... */\n\n`
             + content.slice(content.length - tailLen);
     }
-    return `Review the file "${fileName}" (${language}, ${lines} lines).
+    const rangeNote = (sliceStart && sliceEnd)
+        ? `\nThis snippet shows LINES ${sliceStart}-${sliceEnd} of the file. Report each issue's line as an OFFSET within this snippet (line 1 = the first line shown above), NOT the absolute file line.`
+        : '';
+    return `Review the file "${fileName}" (${language}, ${lines} lines).${rangeNote}
 
 STRICT OUTPUT RULES (violating these will break the response):
 - Return ONLY a JSON object. No markdown, no code fences, no preamble, no trailing text.
 - Every issue message must be ONE sentence, under 140 characters.
 - fixSuggestion must be under 100 characters.
-- Report at most the 12 most important issues.
+- Report every genuine issue you find. Do NOT pad with fabricated issues, but do NOT omit real issues you are reasonably confident about.
 
 Focus on issues that matter. Ignore opinion and style. Prioritise:
 1. Security (SQL injection, XSS, auth bypass, hardcoded secrets, path traversal)
@@ -81,13 +84,14 @@ category: security/bug/api/performance/error_handling/data_integrity/style.
 Be honest about what you cannot verify statically.`;
 }
 
-const SYSTEM_PROMPT_IMPROVED = `You are an expert code reviewer: precise, opinionated, and honest.
+const SYSTEM_PROMPT_IMPROVED = `You are an expert code reviewer: precise, rigorous, and honest.
 Review the code snippet and return ONLY a JSON object with an "issues" array.
 Each issue: {severity, message, line, column, fixSuggestion, confidence, ruleId, category}
 - severity: "critical" (data loss/security), "major" (logic bug), "minor" (correctness), "info" (advisory)
-- confidence: "verified" (I'm certain), "confirmed" (strong evidence), "likely" (good signal), "speculative" (weak signal)
-- line: exact line number if known, else 1
+- confidence: "verified" | "confirmed" | "likely" | "speculative"
 - category: "security" | "bug" | "api" | "performance" | "error_handling" | "data_integrity" | "style"
+STRICT: message under 140 chars, fixSuggestion under 100 chars, no markdown, no preamble.
+Report every genuine issue you find. Use confidence levels honestly. Do NOT pad with fabricated issues, but do NOT omit real issues you are reasonably confident about.
 If no issues, return {"issues":[]}.`;
 
 // ====== Token estimation ======
@@ -112,11 +116,16 @@ async function callOpenRouter(system, user, mode) {
         ],
         response_format: { type: 'json_object' }
     };
-    // Improved mode: (1) cap output so the model can't ramble, (2) disable hidden
-    // reasoning tokens — measured 7.4× faster (41.6s → 5.6s) with equal issue count.
+    // Improved mode: cap output length only. Reasoning stays ON — the A/B test
+    // on the same file showed reasoning-off inflates the false-positive rate:
+    //   20 issues (2 major / 13 info) with reasoning off
+    //   16 issues (7 major / 4 info) with reasoning on
+    // --no-reasoning exists only to reproduce the old behavior.
     if (mode === 'improved') {
-        body.max_tokens = 2500;
-        body.reasoning = { enabled: false };
+        body.max_tokens = 6000; // headroom for large files, no issue limit
+        if (process.argv.includes('--no-reasoning')) {
+            body.reasoning = { enabled: false };
+        }
     }
     const resp = await axios.post('https://openrouter.ai/api/v1/chat/completions', body, {
         headers: {
@@ -135,9 +144,10 @@ async function callOpenRouter(system, user, mode) {
     return { mode, promptTokens, completionTokens, totalTokens, response: choice, usage, wallTimeMs };
 }
 
-// ====== JSON parsing (tolerant) ======
+// ====== JSON parsing (tolerant + salvage truncated output) ======
 function parseResponse(content, fileName) {
     if (!content) return { issues: [] };
+    // 1) Try full strict parse
     try {
         const jsonMatch = content.match(/\{[\s\S]*\}/);
         const jsonStr = jsonMatch ? jsonMatch[0] : content;
@@ -148,9 +158,28 @@ function parseResponse(content, fileName) {
             range: i.range || { startLine: i.line || 1, startCol: i.column || 1, endLine: i.line || 1, endCol: i.column || 1 }
         }));
         return { issues };
-    } catch {
-        return { issues: [], parseError: 'Failed to parse AI response as JSON' };
+    } catch {}
+    // 2) Salvage truncated JSON: the model can hit max_tokens mid-array.
+    // Extract every complete issue object with a balanced-brace scanner.
+    const salvaged = [];
+    const re = /\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g;
+    let m;
+    while ((m = re.exec(content)) !== null) {
+        try {
+            const obj = JSON.parse(m[0]);
+            if (obj && typeof obj === 'object' && (obj.message || obj.severity)) {
+                salvaged.push({
+                    ...obj,
+                    fileName,
+                    range: obj.range || { startLine: obj.line || 1, startCol: obj.column || 1, endLine: obj.line || 1, endCol: obj.column || 1 }
+                });
+            }
+        } catch {}
     }
+    if (salvaged.length > 0) {
+        return { issues: salvaged, truncated: true, parseError: 'AI response truncated; recovered N issues from partial JSON' };
+    }
+    return { issues: [], parseError: 'Failed to parse AI response as JSON' };
 }
 
 // ====== Cache clearing ======
@@ -193,7 +222,16 @@ async function main() {
     const allFiles = fs.readdirSync(TEST_DIR).filter((f) => f.endsWith('.ts')).sort((a, b) => {
         return fs.statSync(path.join(TEST_DIR, a)).size - fs.statSync(path.join(TEST_DIR, b)).size;
     });
-    const selected = allFiles.slice(0, numFiles);
+    let selected = allFiles.slice(0, numFiles);
+    if (args.includes('--file')) {
+        const idx = args.indexOf('--file');
+        const names = [];
+        for (let i = idx + 1; i < args.length; i++) {
+            if (args[i].startsWith('--')) break;
+            names.push(args[i]);
+        }
+        selected = names.map((n) => n.endsWith('.ts') ? n : `${n}.ts`);
+    }
 
     // Clear cache
     const cleared = clearCache();
@@ -217,13 +255,78 @@ async function main() {
         const systemPrompt = useImproved ? SYSTEM_PROMPT_IMPROVED : SYSTEM_PROMPT_BASELINE;
         const userPrompt = buildPrompt(fileName, lang, content);
 
-        const { mode, promptTokens, completionTokens, totalTokens, response, usage, wallTimeMs } = await callOpenRouter(systemPrompt, userPrompt, useImproved ? 'improved' : 'baseline');
+        // Slice mode: review big files in overlapping chunks (mirrors production
+        // LocalAIClient.validateInSlices). Fixes the attention-collapse seen on
+        // the 87KB extension.ts run (73 issues all pinned to L158 - hallucination).
+        // Auto-slice files >1100 lines (matching production validateInSlices threshold).
+        // For smaller files, use the proven server orchestrator slice params
+        // (SLICE_SIZE_LINES=1050, SLICE_OVERLAP_LINES=50).
+        const useSlices = args.includes('--slices') || (lines > 1100 && useImproved);
 
         let issues = [];
         let parseError = null;
-        if (response) {
-            ({ issues, parseError } = parseResponse(response, fileName));
+        let combinedTimeMs = 0;
+        let combinedPrompt = 0;
+        let combinedCompletion = 0;
+        let rawResponse = null;
+        let truncated = false;
+
+        if (useSlices) {
+            const fileLines = content.split('\n');
+            // Match proven server orchestrator slice params for better context per call
+            // and fewer API calls (3-4 slices instead of 10 for a 3262-line file).
+            const SLICE_SIZE = 1050;
+            const OVERLAP = 50;
+            const totalLines = fileLines.length;
+            const seen = new Set();
+            let start0 = 0;
+            let sIdx = 0;
+            while (start0 < totalLines) {
+                const end0 = Math.min(totalLines, start0 + SLICE_SIZE);
+                const sliceText = fileLines.slice(start0, end0).join('\n');
+                const sStart = start0 + 1;
+                const sEnd = end0;
+                const sp = buildPromptImproved(fileName, lang, sliceText, sStart, sEnd);
+                const r = await callOpenRouter(systemPrompt, sp, 'improved');
+                combinedTimeMs += r.wallTimeMs || 0;
+                combinedPrompt += r.promptTokens || 0;
+                combinedCompletion += r.completionTokens || 0;
+                if (r.response) {
+                    const pr = parseResponse(r.response, fileName);
+                    if (pr.truncated) truncated = true;
+                    for (const iss of pr.issues || []) {
+                        // The model reports lines RELATIVE to the snippet (1 = first
+                        // line shown). Rebase to absolute file coordinates once.
+                        const absLine = (iss.line || 1) + (sStart - 1);
+                        const key = `${absLine}:${(iss.message || '').slice(0, 60)}`;
+                        if (seen.has(key)) continue;
+                        seen.add(key);
+                        issues.push({ ...iss, line: absLine });
+                    }
+                }
+                if (end0 >= totalLines) break;
+                start0 = end0 - OVERLAP;
+                sIdx++;
+            }
+            rawResponse = issues.length > 0 ? JSON.stringify(issues[0]) : null;
+        } else {
+            const { mode, promptTokens, completionTokens, totalTokens, response, usage, wallTimeMs } = await callOpenRouter(systemPrompt, userPrompt, useImproved ? 'improved' : 'baseline');
+            combinedTimeMs = wallTimeMs || 0;
+            combinedPrompt = promptTokens || 0;
+            combinedCompletion = completionTokens || 0;
+            rawResponse = response;
+            if (response) {
+                ({ issues, parseError } = parseResponse(response, fileName));
+            }
         }
+
+        const promptTokens = combinedPrompt;
+        const completionTokens = combinedCompletion;
+        const totalTokens = promptTokens + completionTokens;
+        const wallTimeMs = combinedTimeMs;
+        const response = rawResponse;
+        const mode = useImproved ? 'improved' : 'baseline';
+        const usage = totalTokens > 0 ? { prompt_tokens: promptTokens, completion_tokens: completionTokens, total_tokens: totalTokens } : null;
 
         const estPrompt = estimateTokens(systemPrompt + userPrompt);
         const estCompletion = Math.round(estPrompt * 0.3); // typical review output ratio
@@ -248,7 +351,7 @@ async function main() {
                 bySeverity: {},
                 byCategory: {},
                 byConfidence: {},
-                items: issues.slice(0, 20) // only first 20 in result file
+                items: issues.slice(0, 200) // store all issues for quality analysis
             },
             response: response ? response.slice(0, 500) : null,
             parseError,

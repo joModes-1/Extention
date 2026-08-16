@@ -1,0 +1,231 @@
+[
+  {
+    "file": {
+      "name": "ValidationStreamManager.ts",
+      "lines": 711,
+      "bytes": 23088
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 33824,
+      "wallTimeSec": "33.82"
+    },
+    "tokens": {
+      "prompt": 3747,
+      "completion": 910,
+      "total": 4657,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.0005620499999999999,
+      "output": 0.0005459999999999999,
+      "total": 0.0011080499999999997
+    },
+    "issues": {
+      "count": 12,
+      "bySeverity": {
+        "critical": 2,
+        "major": 5,
+        "minor": 3,
+        "info": 2
+      },
+      "byCategory": {
+        "data_integrity": 1,
+        "bug": 4,
+        "performance": 5,
+        "error_handling": 2
+      },
+      "byConfidence": {
+        "verified": 3,
+        "confirmed": 4,
+        "speculative": 3,
+        "likely": 2
+      },
+      "items": [
+        {
+          "severity": "critical",
+          "message": "Fire-and-forget credit deduction may miss failures, giving free validations.",
+          "line": 119,
+          "fixSuggestion": "Await CreditService.deductActual in a try-catch and rethrow on failure.",
+          "confidence": "verified",
+          "category": "data_integrity",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 119,
+            "startCol": 1,
+            "endLine": 119,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "Protobuf-like getters cast to 'any' bypass type safety for token stats.",
+          "line": 94,
+          "fixSuggestion": "Define a proper type for result.stats and access tokensUsed directly.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 94,
+            "startCol": 1,
+            "endLine": 94,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Race condition: multiple sessions for same userId may exceed concurrency limits.",
+          "line": 40,
+          "fixSuggestion": "Use a per-user semaphore or queue across all sessions of that user.",
+          "confidence": "speculative",
+          "category": "bug",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 40,
+            "startCol": 1,
+            "endLine": 40,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Missing 'await' for onEvent callbacks may cause out-of-order events.",
+          "line": 174,
+          "fixSuggestion": "Wrap onEvent invocations in try-catch and await sequentially.",
+          "confidence": "verified",
+          "category": "bug",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 174,
+            "startCol": 1,
+            "endLine": 174,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "StreamProgress.currentFileName may be wrong if files are reordered by priority.",
+          "line": 97,
+          "fixSuggestion": "Track current file index separately from completed count.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 97,
+            "startCol": 1,
+            "endLine": 97,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "No timeout on AbortController; stuck validation can leak sessions.",
+          "line": 180,
+          "fixSuggestion": "Set a max validation duration per file and abort on timeout.",
+          "confidence": "likely",
+          "category": "performance",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 180,
+            "startCol": 1,
+            "endLine": 180,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Session cleanup does not abort running validations when session ends.",
+          "line": 170,
+          "fixSuggestion": "Call abortController.abort() before removeSession or cleanupIfNotRunning.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 170,
+            "startCol": 1,
+            "endLine": 170,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "ConcurrencyLimiter.MAX_QUEUE_DEPTH is per-user, not system-wide, risking memory.",
+          "line": 55,
+          "fixSuggestion": "Enforce a global queue limit across all users.",
+          "confidence": "likely",
+          "category": "performance",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 55,
+            "startCol": 1,
+            "endLine": 55,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Session TTL is not enforced while session is still running.",
+          "line": 66,
+          "fixSuggestion": "Check session.lastActivityTime against SESSION_TTL_MS even for running sessions.",
+          "confidence": "confirmed",
+          "category": "performance",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 66,
+            "startCol": 1,
+            "endLine": 66,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Error in orchestrateValidation causes unhandled promise rejection in limiter.run.",
+          "line": 119,
+          "fixSuggestion": "Add .catch handler to limiter.run or wrap in try-catch inside run.",
+          "confidence": "verified",
+          "category": "error_handling",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 119,
+            "startCol": 1,
+            "endLine": 119,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Hardcoded concurrency limit of 10 may be too low for high-traffic scenarios.",
+          "line": 43,
+          "fixSuggestion": "Make limiter concurrency configurable via StreamOptions.",
+          "confidence": "speculative",
+          "category": "performance",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 43,
+            "startCol": 1,
+            "endLine": 43,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Cleanup interval uses setInterval without checking if sessions map is empty.",
+          "line": 69,
+          "fixSuggestion": "Stop interval when no sessions exist to reduce overhead.",
+          "confidence": "speculative",
+          "category": "performance",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 69,
+            "startCol": 1,
+            "endLine": 69,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"Fire-and-forget credit deduction may miss failures, giving free validations.\",\n      \"line\": 119,\n      \"fixSuggestion\": \"Await CreditService.deductActual in a try-catch and rethrow on failure.\",\n      \"confidence\": \"verified\",\n      \"category\": \"data_integrity\"\n    },\n    {\n      \"severity\": \"critical\",\n      \"message\": \"Protobuf-like getters cast to 'any' bypass type safety for token stats.\",\n      \"line\": 94,\n      \"fixSugg",
+    "timestamp": "2026-08-16T18:02:04.592Z"
+  }
+]

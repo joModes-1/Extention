@@ -1,0 +1,415 @@
+[
+  {
+    "file": {
+      "name": "index.ts",
+      "lines": 1758,
+      "bytes": 69349
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 217271,
+      "wallTimeSec": "217.27"
+    },
+    "tokens": {
+      "prompt": 25134,
+      "completion": 23782,
+      "total": 48916,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.0037700999999999998,
+      "output": 0.0142692,
+      "total": 0.018039299999999998
+    },
+    "issues": {
+      "count": 24,
+      "bySeverity": {
+        "major": 10,
+        "critical": 1,
+        "info": 5,
+        "minor": 8
+      },
+      "byCategory": {
+        "bug": 9,
+        "error_handling": 4,
+        "security": 1,
+        "performance": 2,
+        "api": 2,
+        "style": 4,
+        "data_integrity": 2
+      },
+      "byConfidence": {
+        "confirmed": 8,
+        "likely": 5,
+        "verified": 7,
+        "speculative": 4
+      },
+      "items": [
+        {
+          "severity": "major",
+          "message": "Immediate async callback inside setTimeout is not awaited, error may be silently swallowed.",
+          "line": 776,
+          "fixSuggestion": "Use void or catch on async callback to handle rejections.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 56,
+            "startCol": 1,
+            "endLine": 56,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Race condition: pendingValidations.get(key) can return undefined after clearTimeout.",
+          "line": 806,
+          "fixSuggestion": "Store the value in a variable before checking and deleting.",
+          "confidence": "likely",
+          "category": "bug",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 86,
+            "startCol": 1,
+            "endLine": 86,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Unhandled promise rejection from next.then(cleanup, cleanup) inside setTimeout.",
+          "line": 800,
+          "fixSuggestion": "Attach .catch to next to prevent unhandled rejection.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 80,
+            "startCol": 1,
+            "endLine": 80,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "hashContent and contentHash are not defined anywhere in the visible snippet.",
+          "line": 1018,
+          "fixSuggestion": "Import or define hashContent function before use.",
+          "confidence": "verified",
+          "category": "bug",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 298,
+            "startCol": 1,
+            "endLine": 298,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "generateCacheKey and redactSensitiveData are not defined in this snippet.",
+          "line": 1019,
+          "fixSuggestion": "Ensure these functions are imported or defined.",
+          "confidence": "verified",
+          "category": "bug",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 299,
+            "startCol": 1,
+            "endLine": 299,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Variables validatorType, allInstances used before being defined.",
+          "line": 1025,
+          "fixSuggestion": "Move the let declarations before the code block that uses them.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 305,
+            "startCol": 1,
+            "endLine": 305,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The code defines let storedApiKey etc. but does not handle the case where they remain undefined.",
+          "line": 1030,
+          "fixSuggestion": "Add fallback or error when storedApiKey is missing for BYOK users.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 310,
+            "startCol": 1,
+            "endLine": 310,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "Process environment variables PLATFORM_API_KEY used for API key fallback.",
+          "line": 1060,
+          "fixSuggestion": "Use a secrets manager or env loader; do not directly expose process.env.",
+          "confidence": "confirmed",
+          "category": "security",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 340,
+            "startCol": 1,
+            "endLine": 340,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Setup event handlers method is empty, no error emitted if setup fails.",
+          "line": 915,
+          "fixSuggestion": "Implement event handler setup or remove placeholder.",
+          "confidence": "verified",
+          "category": "error_handling",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 195,
+            "startCol": 1,
+            "endLine": 195,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Resource leak: debouncedAutoValidation creates new setTimeout even if pending count exceeds limit.",
+          "line": 776,
+          "fixSuggestion": "Limit concurrent pending validations per file.",
+          "confidence": "speculative",
+          "category": "performance",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 56,
+            "startCol": 1,
+            "endLine": 56,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "The property 'content' may be undefined on change parameter, but is used as string.",
+          "line": 823,
+          "fixSuggestion": "Provide a default empty string or check for undefined.",
+          "confidence": "confirmed",
+          "category": "api",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 103,
+            "startCol": 1,
+            "endLine": 103,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "The method detectLanguage uses optional chaining that may return undefined, then coerces via ||.",
+          "line": 897,
+          "fixSuggestion": "Explicitly handle undefined extension case.",
+          "confidence": "confirmed",
+          "category": "style",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 177,
+            "startCol": 1,
+            "endLine": 177,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Max issues set to 50 for auto-validation; may cause silent truncation of results.",
+          "line": 826,
+          "fixSuggestion": "Consider making maxIssues configurable or removing limit.",
+          "confidence": "speculative",
+          "category": "data_integrity",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 106,
+            "startCol": 1,
+            "endLine": 106,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Rate limit cleanup uses Math.floor(now/60000) for minute key; keys may collide across restarts.",
+          "line": 937,
+          "fixSuggestion": "Include service restart timestamp in keys to avoid old stale entries.",
+          "confidence": "speculative",
+          "category": "data_integrity",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 217,
+            "startCol": 1,
+            "endLine": 217,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Metadata object is overwritten, losing existing properties like validatorId and executionTime.",
+          "line": 1233,
+          "fixSuggestion": "Use spread: result.metadata = { ...(result.metadata || {}), fileName: file.name, filePath: file.path }",
+          "confidence": "verified",
+          "category": "bug",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 153,
+            "startCol": 1,
+            "endLine": 153,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Unused variables localValidators and aiValidators computed in multi-file mode.",
+          "line": 1176,
+          "fixSuggestion": "Remove unused variables or use them to filter validators per file.",
+          "confidence": "verified",
+          "category": "style",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 96,
+            "startCol": 1,
+            "endLine": 96,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Language-specific validator filtering does not consider each file's language in multi-file mode.",
+          "line": 1195,
+          "fixSuggestion": "Normalize language per file and apply filter dynamically.",
+          "confidence": "speculative",
+          "category": "bug",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 115,
+            "startCol": 1,
+            "endLine": 115,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Cache-hit logging error will cause function to throw instead of returning cached result.",
+          "line": 1114,
+          "fixSuggestion": "Wrap await logValidation in try-catch to continue on logging failure.",
+          "confidence": "likely",
+          "category": "error_handling",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 34,
+            "startCol": 1,
+            "endLine": 34,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Variable 'requestedLanguage' is assigned but never used.",
+          "line": 1121,
+          "fixSuggestion": "Remove dead assignment or use it instead of requestedLanguageRaw.",
+          "confidence": "verified",
+          "category": "style",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 41,
+            "startCol": 1,
+            "endLine": 41,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "WorkspaceRoot is hardcoded as two directories above cwd; may be incorrect in some environments.",
+          "line": 1208,
+          "fixSuggestion": "Accept workspaceRoot from options or use a more reliable resolution.",
+          "confidence": "likely",
+          "category": "bug",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 128,
+            "startCol": 1,
+            "endLine": 128,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "calculateSplitTokens called twice for stats; can compute once to avoid duplicate work.",
+          "line": 1382,
+          "fixSuggestion": "Compute once and reuse: const tokens = calculateSplitTokens(validatorResults);",
+          "confidence": "verified",
+          "category": "performance",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 302,
+            "startCol": 1,
+            "endLine": 302,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Hardcoded validatorVersion and rulesHash in meta may become stale.",
+          "line": 1395,
+          "fixSuggestion": "Derive from actual package version and computed rules hash.",
+          "confidence": "likely",
+          "category": "api",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 315,
+            "startCol": 1,
+            "endLine": 315,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "FlatMap on validatorResults assumes each result has an 'issues' array; undefined will throw.",
+          "line": 1322,
+          "fixSuggestion": "Use optional chaining: r.issues ?? []",
+          "confidence": "likely",
+          "category": "bug",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 242,
+            "startCol": 1,
+            "endLine": 242,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Extensive use of 'any' type casts bypasses TypeScript safety checks.",
+          "line": 1150,
+          "fixSuggestion": "Define proper interfaces for validator manifests and contexts.",
+          "confidence": "confirmed",
+          "category": "style",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 70,
+            "startCol": 1,
+            "endLine": 70,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\"severity\":\"major\",\"message\":\"Immediate async callback inside setTimeout is not awaited, error may be silently swallowed.\",\"line\":776,\"fixSuggestion\":\"Use void or catch on async callback to handle rejections.\",\"confidence\":\"confirmed\",\"category\":\"bug\",\"fileName\":\"index.ts\",\"range\":{\"startLine\":56,\"startCol\":1,\"endLine\":56,\"endCol\":1}}",
+    "parseError": null,
+    "timestamp": "2026-08-16T19:23:40.207Z"
+  }
+]

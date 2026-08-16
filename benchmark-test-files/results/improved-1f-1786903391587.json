@@ -1,0 +1,246 @@
+[
+  {
+    "file": {
+      "name": "normalizationService.ts",
+      "lines": 1283,
+      "bytes": 49472
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 39903,
+      "wallTimeSec": "39.90"
+    },
+    "tokens": {
+      "prompt": 4696,
+      "completion": 1048,
+      "total": 5744,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.0007043999999999999,
+      "output": 0.0006288,
+      "total": 0.0013331999999999999
+    },
+    "issues": {
+      "count": 12,
+      "bySeverity": {
+        "critical": 1,
+        "major": 5,
+        "minor": 4,
+        "info": 2
+      },
+      "byCategory": {
+        "security": 1,
+        "bug": 2,
+        "data_integrity": 2,
+        "api": 1,
+        "error_handling": 1,
+        "style": 4,
+        "performance": 1
+      },
+      "byConfidence": {
+        "speculative": 2,
+        "confirmed": 3,
+        "verified": 5,
+        "likely": 2
+      },
+      "items": [
+        {
+          "severity": "critical",
+          "message": "Potential prototype pollution in spread operator on line with options parameter.",
+          "line": 39,
+          "fixSuggestion": "Validate options keys against an allowlist before spreading.",
+          "confidence": "speculative",
+          "ruleId": "prototype-pollution",
+          "category": "security",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 39,
+            "startCol": 1,
+            "endLine": 39,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Issue filter requires startLine truthy; line numbers of 0 will be excluded.",
+          "line": 66,
+          "fixSuggestion": "Change condition to check for null/undefined explicitly.",
+          "confidence": "confirmed",
+          "ruleId": "bug-zero-line-exclusion",
+          "category": "bug",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 66,
+            "startCol": 1,
+            "endLine": 66,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "AuthoritativeRange uses fallback default even when startLine is 0 (invalid).",
+          "line": 210,
+          "fixSuggestion": "Ensure startLine > 0 before building authoritativeRange.",
+          "confidence": "confirmed",
+          "ruleId": "data-integrity-invalid-range",
+          "category": "data_integrity",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 210,
+            "startCol": 1,
+            "endLine": 210,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The graph object always contains placeholder_symbol preventing actual AI reasoning.",
+          "line": 1272,
+          "fixSuggestion": "Implement actual symbol extraction from code using ts-morph or similar.",
+          "confidence": "verified",
+          "ruleId": "stub-graph-does-not-work",
+          "category": "api",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 1272,
+            "startCol": 1,
+            "endLine": 1272,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Unhandled promise rejections from async normalizeAndBuildGraph in caller.",
+          "line": 1248,
+          "fixSuggestion": "Add try/catch or .catch() handler at call site.",
+          "confidence": "likely",
+          "ruleId": "unhandled-async-rejection",
+          "category": "error_handling",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 1248,
+            "startCol": 1,
+            "endLine": 1248,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Number(r.startLine ?? 0) || 0 coerces NaN/undefined to 0, hiding errors.",
+          "line": 71,
+          "fixSuggestion": "Use Number.isFinite check and skip invalid ranges.",
+          "confidence": "confirmed",
+          "ruleId": "data-integrity-coercion",
+          "category": "data_integrity",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 71,
+            "startCol": 1,
+            "endLine": 71,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Mutation of edges array via Array.sort() in place alters the original edges.",
+          "line": 44,
+          "fixSuggestion": "Use edges.slice().sort(...) to avoid mutating the input array.",
+          "confidence": "verified",
+          "ruleId": "avoid-mutation",
+          "category": "bug",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 44,
+            "startCol": 1,
+            "endLine": 44,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "filter(Boolean) after map may drop valid empty string keys in fallbackAnchors.",
+          "line": 216,
+          "fixSuggestion": "Filter with n.id !== undefined && n.id !== null for clarity.",
+          "confidence": "verified",
+          "ruleId": "unintentional-filter",
+          "category": "style",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 216,
+            "startCol": 1,
+            "endLine": 216,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Potential infinite loop if maxNodes is set to 0 or negative in opts.",
+          "line": 244,
+          "fixSuggestion": "Add a guard: opts.maxNodes = Math.max(1, opts.maxNodes).",
+          "confidence": "speculative",
+          "ruleId": "infinite-loop-guard",
+          "category": "performance",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 244,
+            "startCol": 1,
+            "endLine": 244,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Unused variable 'strict' in pickEdge function may indicate dead code.",
+          "line": 156,
+          "fixSuggestion": "Remove strict parameter or implement its intended use.",
+          "confidence": "verified",
+          "ruleId": "dead-code",
+          "category": "style",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 156,
+            "startCol": 1,
+            "endLine": 156,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Hardcoded magic numbers (100, 10, 5, 20) reduce configurability.",
+          "line": 17,
+          "fixSuggestion": "Move configurable limits to class constructor or options.",
+          "confidence": "likely",
+          "ruleId": "magic-numbers",
+          "category": "style",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 17,
+            "startCol": 1,
+            "endLine": 17,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Use of 'any' types throughout defeats TypeScript type checking.",
+          "line": 8,
+          "fixSuggestion": "Define proper interfaces for program graph entities.",
+          "confidence": "verified",
+          "ruleId": "any-type-abuse",
+          "category": "style",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 8,
+            "startCol": 1,
+            "endLine": 8,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"Potential prototype pollution in spread operator on line with options parameter.\",\n      \"line\": 39,\n      \"fixSuggestion\": \"Validate options keys against an allowlist before spreading.\",\n      \"confidence\": \"speculative\",\n      \"ruleId\": \"prototype-pollution\",\n      \"category\": \"security\"\n    },\n    {\n      \"severity\": \"major\",\n      \"message\": \"Issue filter requires startLine truthy; line numbers of 0 will be excluded.\",\n   ",
+    "timestamp": "2026-08-16T18:03:11.584Z"
+  }
+]

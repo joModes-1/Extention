@@ -1,0 +1,195 @@
+[
+  {
+    "file": {
+      "name": "normalizationService.ts",
+      "lines": 1283,
+      "bytes": 49472
+    },
+    "mode": "baseline",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 127877,
+      "wallTimeSec": "127.88"
+    },
+    "tokens": {
+      "prompt": 15554,
+      "completion": 14493,
+      "total": 30047,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.0023331,
+      "output": 0.0086958,
+      "total": 0.0110289
+    },
+    "issues": {
+      "count": 10,
+      "bySeverity": {
+        "critical": 1,
+        "major": 4,
+        "minor": 3,
+        "info": 2
+      },
+      "byCategory": {
+        "unknown": 10
+      },
+      "byConfidence": {
+        "unknown": 10
+      },
+      "items": [
+        {
+          "severity": "critical",
+          "message": "In buildProgramGraphFromContent, when the node limit is reached, addNode returns null and the node is not added, but the code still adds edges that reference the unadded node (e.g., in the CFG/DFG loops, edges are filtered by the current node id and added even if the other endpoint was skipped). This creates an invalid program graph with edges pointing to non-existent nodes, which can break downstream analysis.",
+          "line": 480,
+          "column": 10,
+          "source": "Villa-Local",
+          "ruleId": "invalid-graph-edge",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 480,
+            "startCol": 10,
+            "endLine": 480,
+            "endCol": 10
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The issue filter in buildProgramGraphSlicesForIssues uses `issue?.range?.startLine || issue?.line` which discards issues that only provide `range.start.line` (a common format). Such valid issues are never sliced, leading to missing analysis coverage.",
+          "line": 68,
+          "column": 10,
+          "source": "Villa-Local",
+          "ruleId": "issue-filter",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 68,
+            "startCol": 10,
+            "endLine": 68,
+            "endCol": 10
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Slice objects produced by buildProgramGraphSlicesForIssues have inconsistent schemas: the early-return branches (no line info, no anchors) include `programGraphSummary`, while the normal branch omits it and uses `fileContext` instead. This inconsistency can confuse consumers that expect a uniform slice shape.",
+          "line": 160,
+          "column": 10,
+          "source": "Villa-Local",
+          "ruleId": "inconsistent-slice-schema",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 160,
+            "startCol": 10,
+            "endLine": 160,
+            "endCol": 10
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The program graph does not connect function nodes to their body/CFG nodes via edges (e.g., no 'contains' edge from function to its CFG entry). As a result, the BFS in buildProgramGraphSlicesForIssues cannot reach the enclosing function node from an issue anchor, so `enclosingFunction` is almost always null, losing important context.",
+          "line": 465,
+          "column": 10,
+          "source": "Villa-Local",
+          "ruleId": "graph-connectivity",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 465,
+            "startCol": 10,
+            "endLine": 465,
+            "endCol": 10
+          }
+        },
+        {
+          "severity": "major",
+          "message": "In extractStateEdges, a property access on a global (e.g., `memoryCache.foo = 1`) is reported as both a `state_read` (because the property access is visited) and a `state_write` (because the binary expression is visited). This double-counting creates inaccurate state flow information.",
+          "line": 610,
+          "column": 10,
+          "source": "Villa-Local",
+          "ruleId": "state-edge-duplication",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 610,
+            "startCol": 10,
+            "endLine": 610,
+            "endCol": 10
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "buildProgramGraphSlicesForIssues maps each selected node using `nodes.find(...)` inside a loop, resulting in O(n*m) complexity. For large graphs this can be a performance bottleneck. Use a Map from node id to node for O(1) lookups.",
+          "line": 210,
+          "column": 10,
+          "source": "Villa-Local",
+          "ruleId": "performance-find",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 210,
+            "startCol": 10,
+            "endLine": 210,
+            "endCol": 10
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "In buildProgramGraphFromContent, the loop over functions breaks when `nodes.length >= 400` even though the hard node limit is 500. This prematurely stops analyzing functions, leaving parts of the code unprocessed. The break condition should be aligned with the actual addNode limit or be more clearly documented.",
+          "line": 440,
+          "column": 10,
+          "source": "Villa-Local",
+          "ruleId": "premature-break",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 440,
+            "startCol": 10,
+            "endLine": 440,
+            "endCol": 10
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "extractExportedNamesFromAst only handles named exports and export keywords on function/variable declarations. It does not handle `export default`, so default-exported functions are not marked as exported, affecting entry point detection and graph semantics.",
+          "line": 520,
+          "column": 10,
+          "source": "Villa-Local",
+          "ruleId": "default-export",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 520,
+            "startCol": 10,
+            "endLine": 520,
+            "endCol": 10
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Imported types `ValidationResult` and `Issue` from '@ai-validator/shared/types' are never used in this file.",
+          "line": 1,
+          "column": 10,
+          "source": "Villa-Local",
+          "ruleId": "unused-import",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 1,
+            "startCol": 10,
+            "endLine": 1,
+            "endCol": 10
+          }
+        },
+        {
+          "severity": "info",
+          "message": "In buildSemanticSlices, `JSON.stringify(slices)` is used to estimate token count, which can be expensive for large result sets. Consider estimating based on raw string lengths of the created slices instead of serializing the whole array.",
+          "line": 380,
+          "column": 10,
+          "source": "Villa-Local",
+          "ruleId": "performance-stringify",
+          "fileName": "normalizationService.ts",
+          "range": {
+            "startLine": 380,
+            "startCol": 10,
+            "endLine": 380,
+            "endCol": 10
+          }
+        }
+      ]
+    },
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"In buildProgramGraphFromContent, when the node limit is reached, addNode returns null and the node is not added, but the code still adds edges that reference the unadded node (e.g., in the CFG/DFG loops, edges are filtered by the current node id and added even if the other endpoint was skipped). This creates an invalid program graph with edges pointing to non-existent nodes, which can break downstream analysis.\",\n      \"line\":",
+    "timestamp": "2026-08-16T18:01:30.629Z"
+  }
+]

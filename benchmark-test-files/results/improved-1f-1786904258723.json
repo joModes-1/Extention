@@ -1,0 +1,36 @@
+[
+  {
+    "file": {
+      "name": "validate.ts",
+      "lines": 1257,
+      "bytes": 47001
+    },
+    "mode": "improved",
+    "dryRun": true,
+    "timing": {
+      "wallTimeMs": 0,
+      "wallTimeSec": "0.00"
+    },
+    "tokens": {
+      "prompt": 12214,
+      "completion": 3664,
+      "total": 12214,
+      "estimated": true
+    },
+    "cost": {
+      "input": 0.0018321,
+      "output": 0.0021984,
+      "total": 0.0040305
+    },
+    "issues": {
+      "count": 0,
+      "bySeverity": {},
+      "byCategory": {},
+      "byConfidence": {},
+      "items": []
+    },
+    "response": null,
+    "parseError": null,
+    "timestamp": "2026-08-16T18:17:38.722Z"
+  }
+]

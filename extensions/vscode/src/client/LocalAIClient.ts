@@ -22,18 +22,41 @@ export class LocalAIClient {
     }
 
     async validateLocally(request: ValidationRequest): Promise<ValidationResult> {
-        const prompt = this.buildPrompt(request);
-        const systemPrompt = `You are an expert code reviewer: precise, opinionated, and honest.
+        const systemPrompt = `You are an expert code reviewer: precise, rigorous, and honest.
 Review the code snippet and return ONLY a JSON object with an "issues" array.
 Each issue: {severity, message, line, column, fixSuggestion, confidence, ruleId, category}
 - severity: "critical" (data loss/security), "major" (logic bug), "minor" (correctness), "info" (advisory)
 - confidence: "verified" | "confirmed" | "likely" | "speculative"
 - category: "security" | "bug" | "api" | "performance" | "error_handling" | "data_integrity" | "style"
-STRICT: message under 140 chars, fixSuggestion under 100 chars, max 12 issues, no markdown, no preamble.
+STRICT: message under 140 chars, fixSuggestion under 100 chars, no markdown, no preamble.
+Report every genuine issue you find. Use confidence levels honestly. Do NOT pad with fabricated issues, but do NOT omit real issues you are reasonably confident about.
 If no issues, return {"issues":[]}.`;
 
         const startedAt = Date.now();
         try {
+            // Large files are reviewed in overlapping slices so the model keeps
+            // full attention on every line. Single-shot review of >1000-line files
+            // measured badly: 86KB file -> 73 issues all pinned to one wrong line
+            // (hallucination). Slicing mirrors the server orchestrator pattern.
+            const content = request.content || '';
+            const lines = content.split('\n');
+            if (lines.length > 1100) {
+                const merged = await this.validateInSlices(request, lines);
+                const usage = this.consumeUsage();
+                return {
+                    ...merged,
+                    metadata: {
+                        ...merged.metadata,
+                        validatorVersion: 'Local-AI-1.1',
+                        executionTime: Date.now() - startedAt,
+                        model: this.model,
+                        provider: this.provider,
+                        ...usage,
+                    },
+                };
+            }
+
+            const prompt = this.buildPrompt(request);
             const response = await this.callApi(systemPrompt, prompt);
             const parsed = this.parseResponse(response, request.fileName || 'unknown');
             const usage = this.consumeUsage();
@@ -52,6 +75,74 @@ If no issues, return {"issues":[]}.`;
             console.error('[LocalAIClient] Direct AI call failed:', error.response?.data || error.message);
             throw new Error(`Local AI validation failed: ${error.message}`);
         }
+    }
+
+    /**
+     * Review a large file slice-by-slice. Each slice keeps a small overlap with
+     * the previous one so issues at slice boundaries aren't lost, then results
+     * are merged with line offsets and de-duplicated by (line, message).
+     */
+    private async validateInSlices(request: ValidationRequest, lines: string[]): Promise<ValidationResult> {
+        // Match the proven server orchestrator slice params (SLICE_SIZE_LINES=1050,
+        // SLICE_OVERLAP_LINES=50, SLICE_THRESHOLD_LINES=1100). Small slices measured
+        // too conservative (8 issues on a 3262-line file) and 2.6x more API calls.
+        const SLICE_SIZE = 1050;
+        const OVERLAP = 50;
+        const totalLines = lines.length;
+        const allIssues: Issue[] = [];
+        const seen = new Set<string>();
+
+        let start0 = 0;
+        let sliceIndex = 0;
+        while (start0 < totalLines) {
+            let end0 = Math.min(totalLines, start0 + SLICE_SIZE);
+            const sliceText = lines.slice(start0, end0).join('\n');
+            const sliceStartLine = start0 + 1; // 1-based
+            const sliceEndLine = end0; // 1-based
+            const systemPrompt = `You are an expert code reviewer: precise, rigorous, and honest.
+Review the code snippet and return ONLY a JSON object with an "issues" array.
+Each issue: {severity, message, line, column, fixSuggestion, confidence, ruleId, category}
+- severity: "critical" (data loss/security), "major" (logic bug), "minor" (correctness), "info" (advisory)
+- confidence: "verified" | "confirmed" | "likely" | "speculative"
+- category: "security" | "bug" | "api" | "performance" | "error_handling" | "data_integrity" | "style"
+STRICT: message under 140 chars, fixSuggestion under 100 chars, no markdown, no preamble.
+Report every genuine issue you find. Use confidence levels honestly. Do NOT pad with fabricated issues, but do NOT omit real issues you are reasonably confident about.
+The snippet below shows LINES ${sliceStartLine}-${sliceEndLine} of the larger file. Report each issue's line as an OFFSET within this snippet (line 1 = the first line shown), NOT the absolute file line.
+If no issues, return {"issues":[]}.`;
+            const sliceRequest: ValidationRequest = {
+                ...request,
+                content: sliceText,
+            };
+            const prompt = this.buildPrompt(sliceRequest, sliceStartLine, sliceEndLine);
+            try {
+                const response = await this.callApi(systemPrompt, prompt);
+                const parsed = this.parseResponse(response, request.fileName || 'unknown');
+                for (const iss of parsed.issues || []) {
+                    // Model reports snippet-relative lines (1 = first line shown);
+                    // rebase once to absolute file coordinates.
+                    const absLine = (iss.line || 1) + (sliceStartLine - 1);
+                    const key = `${absLine}:${(iss.message || '').slice(0, 60)}`;
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    allIssues.push({ ...iss, line: absLine });
+                }
+            } catch (e: any) {
+                console.error(`[LocalAIClient] Slice ${sliceIndex} failed:`, e.message);
+            }
+            sliceIndex++;
+            if (end0 >= totalLines) break;
+            start0 = end0 - OVERLAP;
+        }
+
+        return {
+            issues: allIssues,
+            rawIssues: [],
+            metadata: {
+                validatorVersion: 'Local-AI-1.1',
+                executionTime: 0,
+                validatorsUsed: [`local-${this.provider}`],
+            },
+        };
     }
 
     /**
@@ -159,12 +250,12 @@ If no issues, return {"issues":[]}.`;
                 { role: 'user', content: user }
             ],
             response_format: { type: 'json_object' },
-            // Cap output and disable hidden reasoning tokens. Measured on
-            // deepseek-v4-flash: reasoning-off runs 7.4x faster (41.6s -> 5.6s)
-            // with the same issue count, and the cap stops verbose rambling
-            // (baseline produced 8,168 output tokens for a 240-line file).
-            max_tokens: 2500,
-            ...(this.isReasoningEnabled() ? {} : { reasoning: { enabled: false } })
+            // Cap output length only — reasoning stays ON. A/B test on the same
+            // file showed reasoning-off inflates the false-positive rate:
+            //   20 issues (2 major / 13 info) with reasoning off
+            //   16 issues (7 major / 4 info) with reasoning on
+            // The info padding IS the noise the user complained about.
+            max_tokens: 6000,
         }, {
             headers: {
                 'Authorization': `Bearer ${this.apiKey}`,
@@ -200,7 +291,7 @@ If no issues, return {"issues":[]}.`;
                 { role: 'user', content: user }
             ],
             response_format: { type: 'json_object' },
-            max_tokens: 2500
+            max_tokens: 6000
         }, {
             headers: { 'Authorization': `Bearer ${this.apiKey}` },
             timeout: 120000
@@ -226,35 +317,21 @@ If no issues, return {"issues":[]}.`;
         return resp.data.content[0].text;
     }
 
-    /**
-     * Whether hidden reasoning tokens should be left enabled. Off by default
-     * because it measured dramatically faster (7.4x) with equal review quality.
-     * A model id containing "reasoning" or "r1" keeps them on.
-     */
-    private isReasoningEnabled(): boolean {
-        const m = (this.model || '').toLowerCase();
-        return /reasoning|-r1|r1-|o1|o3|o4/.test(m);
-    }
-
-    private buildPrompt(request: ValidationRequest): string {
+    private buildPrompt(request: ValidationRequest, sliceStartLine?: number, sliceEndLine?: number): string {
         const lines = (request.content || '').split('\n').length;
-        const MAX_CHARS = 15000; // ~3750 tokens — fit deepseek context budget
-        let body = request.content || '';
-        if (body.length > MAX_CHARS) {
-            // Keep head (imports/setup) and tail (main logic), drop the middle.
-            const headLen = Math.round(MAX_CHARS * 0.55);
-            const tailLen = Math.round(MAX_CHARS * 0.35);
-            body = body.slice(0, headLen)
-                + `\n\n/* ... [TRUNCATED ${body.length - headLen - tailLen} chars / ~${Math.round((body.length - headLen - tailLen) / 100)} lines] ... */\n\n`
-                + body.slice(body.length - tailLen);
-        }
-        return `Review file "${request.fileName}" (${request.language}, ${lines} lines).
+        // No truncation — every line reaches the model. Files >1000 lines use
+        // validateInSlices (overlapping chunks) so each slice stays small.
+        const body = request.content || '';
+        const rangeNote = sliceStartLine && sliceEndLine
+            ? `\nThis snippet shows LINES ${sliceStartLine}-${sliceEndLine} of the file. Report each issue's line as an OFFSET within this snippet (line 1 = the first line shown), NOT the absolute file line.`
+            : '';
+        return `Review file "${request.fileName}" (${request.language}, ${lines} lines).${rangeNote}
 
 STRICT OUTPUT RULES (violating these will break the response):
 - Return ONLY a JSON object. No markdown, no code fences, no preamble.
 - Every issue message: ONE sentence, under 140 characters.
 - fixSuggestion: under 100 characters.
-- Report at most the 12 most important issues.
+- Report every genuine issue you find. Do NOT pad with fabricated issues, but do NOT omit real issues you are reasonably confident about.
 
 Focus on issues that matter. Ignore opinion and style. Prioritise:
 1. Security (SQL injection, XSS, auth bypass, hardcoded secrets, path traversal)
@@ -275,12 +352,12 @@ Be honest about what you cannot verify statically.`;
     }
 
     private parseResponse(content: string, fileName: string): ValidationResult {
+        // 1) Full strict parse first.
         try {
-            // Find JSON in response if model wrapped it in text
             const jsonMatch = content.match(/\{[\s\S]*\}/);
             const jsonStr = jsonMatch ? jsonMatch[0] : content;
             const parsed = JSON.parse(jsonStr);
-            
+
             const issues: Issue[] = (parsed.issues || []).map((i: any) => ({
                 ...i,
                 fileName,
@@ -302,6 +379,39 @@ Be honest about what you cannot verify statically.`;
                 }
             };
         } catch (e: any) {
+            // 2) Salvage truncated output: the model can hit max_tokens mid-array
+            // on large files. Extract every complete issue object we can find.
+            const salvaged: Issue[] = [];
+            const re = /\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g;
+            let m: RegExpExecArray | null;
+            while ((m = re.exec(content)) !== null) {
+                try {
+                    const obj = JSON.parse(m[0]);
+                    if (obj && typeof obj === 'object' && (obj.message || obj.severity)) {
+                        salvaged.push({
+                            ...obj,
+                            fileName,
+                            range: obj.range || {
+                                startLine: obj.line || 1,
+                                startCol: obj.column || 1,
+                                endLine: obj.line || 1,
+                                endCol: (obj.column || 1) + 10
+                            }
+                        });
+                    }
+                } catch { /* skip malformed fragment */ }
+            }
+            if (salvaged.length > 0) {
+                return {
+                    issues: salvaged,
+                    rawIssues: [],
+                    metadata: {
+                        validatorVersion: 'Local-AI-1.0',
+                        executionTime: 0,
+                        validatorsUsed: [`local-${this.provider}`]
+                    }
+                };
+            }
             console.error('[LocalAIClient] Failed to parse AI response:', content);
             // Preserve the original error message so callers can distinguish a malformed
             // AI response from a network failure instead of losing the details.

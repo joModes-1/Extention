@@ -1,685 +1,195 @@
 [
   {
     "file": {
-      "name": "LocalAIClient.ts",
-      "lines": 240,
-      "bytes": 9189
+      "name": "normalizationService.ts",
+      "lines": 1283,
+      "bytes": 49472
     },
     "mode": "baseline",
     "dryRun": false,
     "timing": {
-      "wallTimeMs": 241698,
-      "wallTimeSec": "241.70"
+      "wallTimeMs": 127877,
+      "wallTimeSec": "127.88"
     },
     "tokens": {
-      "prompt": 2146,
-      "completion": 1278,
-      "total": 3424,
+      "prompt": 15554,
+      "completion": 14493,
+      "total": 30047,
       "estimated": false
     },
     "cost": {
-      "input": 0.00032189999999999996,
-      "output": 0.0007668,
-      "total": 0.0010887
+      "input": 0.0023331,
+      "output": 0.0086958,
+      "total": 0.0110289
     },
     "issues": {
-      "count": 13,
+      "count": 10,
       "bySeverity": {
         "critical": 1,
-        "major": 5,
-        "minor": 3,
-        "info": 4
-      },
-      "byCategory": {
-        "unknown": 13
-      },
-      "byConfidence": {
-        "unknown": 13
-      },
-      "items": [
-        {
-          "severity": "critical",
-          "message": "API key is stored and passed in plain text without any encryption or masking. If an error occurs, the API key may be logged in the console.error call at line 56, exposing sensitive credentials in logs.",
-          "line": 6,
-          "column": 5,
-          "source": "Villa-Local",
-          "ruleId": "security-credential-exposure",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 6,
-            "startCol": 5,
-            "endLine": 6,
-            "endCol": 5
-          }
-        },
-        {
-          "severity": "major",
-          "message": "The parseResponse method (line 199) uses a regex to extract JSON from the AI response (content.match(/\\{[\\s\\S]*\\}/)). This greedy match can include unwanted text or malformed JSON if the response contains braces in unexpected places, potentially causing parsing errors or injection of arbitrary data.",
-          "line": 199,
-          "column": 29,
-          "source": "Villa-Local",
-          "ruleId": "json-extraction-risk",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 199,
-            "startCol": 29,
-            "endLine": 199,
-            "endCol": 29
-          }
-        },
-        {
-          "severity": "major",
-          "message": "The parseResponse method creates a fallback range with endCol = (i.column || 1) + 10, which is arbitrary and may not reflect the actual code. This could mislead users about issue locations.",
-          "line": 207,
-          "column": 21,
-          "source": "Villa-Local",
-          "ruleId": "range-fallback-artifact",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 207,
-            "startCol": 21,
-            "endLine": 207,
-            "endCol": 21
-          }
-        },
-        {
-          "severity": "major",
-          "message": "The validateMultipleLocally method uses a worker-pool pattern but does not implement any retry logic for transient API failures (e.g., rate limits). This can cause unnecessary file failures under high concurrency or API throttling.",
-          "line": 80,
-          "column": 8,
-          "source": "Villa-Local",
-          "ruleId": "no-retry-logic",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 80,
-            "startCol": 8,
-            "endLine": 80,
-            "endCol": 8
-          }
-        },
-        {
-          "severity": "major",
-          "message": "The concurrency parameter default is 3, but there is no mechanism to dynamically adjust based on API rate limit headers (e.g., Retry-After). This can lead to rate limit errors and data loss.",
-          "line": 80,
-          "column": 55,
-          "source": "Villa-Local",
-          "ruleId": "rate-limit-ignored",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 80,
-            "startCol": 55,
-            "endLine": 80,
-            "endCol": 55
-          }
-        },
-        {
-          "severity": "major",
-          "message": "The validateMultipleLocally method catches errors per-file but does not expose the error details (e.g., errorMsg) to the caller via the returned ValidationResult. The failedFiles array is not included in the result, so callers cannot programmatically determine which files failed.",
-          "line": 110,
-          "column": 13,
-          "source": "Villa-Local",
-          "ruleId": "error-suppression",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 110,
-            "startCol": 13,
-            "endLine": 110,
-            "endCol": 13
-          }
-        },
-        {
-          "severity": "minor",
-          "message": "The buildPrompt method does not sanitize or escape the file name, language, or content. If these contain special characters or excessively long strings, they could cause injection into the AI prompt, leading to unintended behavior or large token usage.",
-          "line": 189,
-          "column": 16,
-          "source": "Villa-Local",
-          "ruleId": "prompt-injection-risk",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 189,
-            "startCol": 16,
-            "endLine": 189,
-            "endCol": 16
-          }
-        },
-        {
-          "severity": "minor",
-          "message": "The validateMultipleLocally method passes request as a casted ValidationRequest but does not include the 'path' field (e.g., relativePath). This may cause missing location data in reported issues.",
-          "line": 95,
-          "column": 42,
-          "source": "Villa-Local",
-          "ruleId": "incomplete-request",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 95,
-            "startCol": 42,
-            "endLine": 95,
-            "endCol": 42
-          }
-        },
-        {
-          "severity": "minor",
-          "message": "The parseResponse method returns executionTime as 0 (hardcoded). This prevents callers from using timing information for diagnostics or progress tracking.",
-          "line": 210,
-          "column": 21,
-          "source": "Villa-Local",
-          "ruleId": "missing-timing",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 210,
-            "startCol": 21,
-            "endLine": 210,
-            "endCol": 21
-          }
-        },
-        {
-          "severity": "info",
-          "message": "The HTTP-Referer header in callOpenRouter is hardcoded to 'https://villacode.site'. This may not match the actual domain of the extension, potentially violating OpenRouter's terms of service.",
-          "line": 148,
-          "column": 17,
-          "source": "Villa-Local",
-          "ruleId": "hardcoded-referer",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 148,
-            "startCol": 17,
-            "endLine": 148,
-            "endCol": 17
-          }
-        },
-        {
-          "severity": "info",
-          "message": "The anthropic-version header is hardcoded to '2023-06-01' which is outdated. Anthropic frequently updates their API version; using a stale version may lead to unexpected behavior or deprecation.",
-          "line": 172,
-          "column": 17,
-          "source": "Villa-Local",
-          "ruleId": "outdated-api-version",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 172,
-            "startCol": 17,
-            "endLine": 172,
-            "endCol": 17
-          }
-        },
-        {
-          "severity": "info",
-          "message": "The validateMultipleLocally method uses an explicit worker loop (cursor-based) but does not use a shared concurrency control library like p-limit. This is fine for this simple case but may be brittle if extended.",
-          "line": 88,
-          "column": 9,
-          "source": "Villa-Local",
-          "ruleId": "custom-concurrency",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 88,
-            "startCol": 9,
-            "endLine": 88,
-            "endCol": 9
-          }
-        },
-        {
-          "severity": "info",
-          "message": "The callApi method logs error.response?.data or error.message (line 56) but does not sanitize the error response, which may contain sensitive information from the provider (e.g., API key hints).",
-          "line": 56,
-          "column": 59,
-          "source": "Villa-Local",
-          "ruleId": "log-sanitization",
-          "fileName": "LocalAIClient.ts",
-          "range": {
-            "startLine": 56,
-            "startCol": 59,
-            "endLine": 56,
-            "endCol": 59
-          }
-        }
-      ]
-    },
-    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"API key is stored and passed in plain text without any encryption or masking. If an error occurs, the API key may be logged in the console.error call at line 56, exposing sensitive credentials in logs.\",\n      \"line\": 6,\n      \"column\": 5,\n      \"source\": \"Villa-Local\",\n      \"ruleId\": \"security-credential-exposure\"\n    },\n    {\n      \"severity\": \"major\",\n      \"message\": \"The parseResponse method (line 199) uses a regex to ex",
-    "timestamp": "2026-08-16T17:23:53.622Z"
-  },
-  {
-    "file": {
-      "name": "ChunkManager.ts",
-      "lines": 412,
-      "bytes": 11639
-    },
-    "mode": "baseline",
-    "dryRun": false,
-    "timing": {
-      "wallTimeMs": 89923,
-      "wallTimeSec": "89.92"
-    },
-    "tokens": {
-      "prompt": 3087,
-      "completion": 3251,
-      "total": 6338,
-      "estimated": false
-    },
-    "cost": {
-      "input": 0.00046305,
-      "output": 0.0019505999999999998,
-      "total": 0.00241365
-    },
-    "issues": {
-      "count": 12,
-      "bySeverity": {
         "major": 4,
-        "minor": 5,
-        "info": 3
-      },
-      "byCategory": {
-        "unknown": 12
-      },
-      "byConfidence": {
-        "unknown": 12
-      },
-      "items": [
-        {
-          "severity": "major",
-          "message": "Risk of race conditions in concurrent environments: `getNextPendingChunk` modifies chunk status and activeChunks set without synchronization. Although Node.js is single-threaded, calling these methods from async contexts without awaiting could lead to duplicate processing or skipped chunks.",
-          "line": 66,
-          "column": 3,
-          "source": "Villa-Local",
-          "ruleId": "concurrency-race",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 66,
-            "startCol": 3,
-            "endLine": 66,
-            "endCol": 3
-          }
-        },
-        {
-          "severity": "major",
-          "message": "Division by zero vulnerability: In `getProgress`, if `total` is 0, `Math.round((completed / total) * 100)` produces NaN. Also, `estimatedTimeRemaining` divides by `completed` when it is 0, causing another NaN. This can break progress calculations and downstream logic.",
-          "line": 131,
-          "column": 27,
-          "source": "Villa-Local",
-          "ruleId": "divide-by-zero",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 131,
-            "startCol": 27,
-            "endLine": 131,
-            "endCol": 27
-          }
-        },
-        {
-          "severity": "major",
-          "message": "`getAggregatedResults` mutates the original issue objects by adding properties `_chunkId`, `_modelUsed`, `_chunkIndex`. If these objects are reused elsewhere, this leads to side effects and hard-to-debug bugs. Should deep clone or create new objects.",
-          "line": 222,
-          "column": 15,
-          "source": "Villa-Local",
-          "ruleId": "mutating-shared-state",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 222,
-            "startCol": 15,
-            "endLine": 222,
-            "endCol": 15
-          }
-        },
-        {
-          "severity": "major",
-          "message": "Widespread use of `any` type undermines TypeScript's type safety. Arrays like `slices: any[]` and `result: any` should be typed with more specific interfaces (e.g., `Slice`, `ValidationResult`). This reduces compile-time error detection.",
-          "line": 4,
-          "column": 11,
-          "source": "Villa-Local",
-          "ruleId": "explicit-any-usage",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 4,
-            "startCol": 11,
-            "endLine": 4,
-            "endCol": 11
-          }
-        },
-        {
-          "severity": "minor",
-          "message": "Slice IDs generated using `Math.random()` are not unique and cryptographically insecure. Use `randomUUID()` from the crypto module (already imported) instead for consistent, collision-resistant IDs.",
-          "line": 41,
-          "column": 27,
-          "source": "Villa-Local",
-          "ruleId": "insecure-random-id",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 41,
-            "startCol": 27,
-            "endLine": 41,
-            "endCol": 27
-          }
-        },
-        {
-          "severity": "minor",
-          "message": "Input validation missing: `createChunks` does not check if `slices` is an array or if each slice has required properties. A non-array input or incomplete slice will cause runtime errors.",
-          "line": 29,
-          "column": 18,
-          "source": "Villa-Local",
-          "ruleId": "missing-input-validation",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 29,
-            "startCol": 18,
-            "endLine": 29,
-            "endCol": 18
-          }
-        },
-        {
-          "severity": "minor",
-          "message": "Progress and complete callbacks are never cleaned up if subscribers forget to call the returned unsubscribe function. This can cause memory leaks over time, especially in long-lived components.",
-          "line": 149,
-          "column": 20,
-          "source": "Villa-Local",
-          "ruleId": "callback-memory-leak",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 149,
-            "startCol": 20,
-            "endLine": 149,
-            "endCol": 20
-          }
-        },
-        {
-          "severity": "minor",
-          "message": "In `getProgress`, the `estimatedTimeRemaining` calculation assumes linear progress and fails when `completed` is 0 (division by zero). Should guard with a condition and handle edge cases.",
-          "line": 140,
-          "column": 11,
-          "source": "Villa-Local",
-          "ruleId": "incomplete-guard",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 140,
-            "startCol": 11,
-            "endLine": 140,
-            "endCol": 11
-          }
-        },
-        {
-          "severity": "minor",
-          "message": "`completeChunk` and `failChunk` do not verify that the chunk is currently in 'processing' state before updating. Could be called on already completed/failed chunks, leading to inconsistent state.",
-          "line": 109,
-          "column": 5,
-          "source": "Villa-Local",
-          "ruleId": "missing-state-check",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 109,
-            "startCol": 5,
-            "endLine": 109,
-            "endCol": 5
-          }
-        },
-        {
-          "severity": "info",
-          "message": "Log message in `createChunks` incorrectly labels `slices.length` as 'totalFunctions'. It should say 'totalSlices' or use actual function count for clarity.",
-          "line": 62,
-          "column": 8,
-          "source": "Villa-Local",
-          "ruleId": "misleading-log",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 62,
-            "startCol": 8,
-            "endLine": 62,
-            "endCol": 8
-          }
-        },
-        {
-          "severity": "info",
-          "message": "`ChunkManager` uses `activeChunks` as a `Set<string>` but never validates that a chunkId exists before deleting or adding. While not harmful, it could be improved with error logging.",
-          "line": 7,
-          "column": 3,
-          "source": "Villa-Local",
-          "ruleId": "defensive-coding",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 7,
-            "startCol": 3,
-            "endLine": 7,
-            "endCol": 3
-          }
-        },
-        {
-          "severity": "info",
-          "message": "The `groupSlicesByFunction` method uses non-null assertion `functionMap.get(fnName)!` after a `has` check. This is safe but could be replaced with a more readable pattern like `const existing = functionMap.get(fnName); if (existing) existing.push(slice); else functionMap.set(fnName, [slice]);`",
-          "line": 83,
-          "column": 29,
-          "source": "Villa-Local",
-          "ruleId": "non-null-assertion",
-          "fileName": "ChunkManager.ts",
-          "range": {
-            "startLine": 83,
-            "startCol": 29,
-            "endLine": 83,
-            "endCol": 29
-          }
-        }
-      ]
-    },
-    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"major\",\n      \"message\": \"Risk of race conditions in concurrent environments: `getNextPendingChunk` modifies chunk status and activeChunks set without synchronization. Although Node.js is single-threaded, calling these methods from async contexts without awaiting could lead to duplicate processing or skipped chunks.\",\n      \"line\": 66,\n      \"column\": 3,\n      \"source\": \"Villa-Local\",\n      \"ruleId\": \"concurrency-race\"\n    },\n    {\n      \"severity\": \"majo",
-    "timestamp": "2026-08-16T17:25:23.548Z"
-  },
-  {
-    "file": {
-      "name": "runner.ts",
-      "lines": 565,
-      "bytes": 21377
-    },
-    "mode": "baseline",
-    "dryRun": false,
-    "timing": {
-      "wallTimeMs": 121717,
-      "wallTimeSec": "121.72"
-    },
-    "tokens": {
-      "prompt": 5294,
-      "completion": 4544,
-      "total": 9838,
-      "estimated": false
-    },
-    "cost": {
-      "input": 0.0007940999999999998,
-      "output": 0.0027263999999999995,
-      "total": 0.0035204999999999993
-    },
-    "issues": {
-      "count": 12,
-      "bySeverity": {
-        "critical": 2,
-        "major": 5,
         "minor": 3,
         "info": 2
       },
       "byCategory": {
-        "unknown": 12
+        "unknown": 10
       },
       "byConfidence": {
-        "unknown": 12
+        "unknown": 10
       },
       "items": [
         {
           "severity": "critical",
-          "message": "Inconsistent plan check in `runLayeredValidation`: uses `options.userPlan !== 'free'` (string comparison) while `runValidators` uses `userPlan !== UserPlan.FREE` (enum comparison). If `UserPlan` is not a string enum, all users (including free) will have AI validation enabled in layered mode, causing unexpected costs. Also lacks the `isByok` exemption check that exists in the standard path.",
-          "line": 348,
-          "column": 5,
+          "message": "In buildProgramGraphFromContent, when the node limit is reached, addNode returns null and the node is not added, but the code still adds edges that reference the unadded node (e.g., in the CFG/DFG loops, edges are filtered by the current node id and added even if the other endpoint was skipped). This creates an invalid program graph with edges pointing to non-existent nodes, which can break downstream analysis.",
+          "line": 480,
+          "column": 10,
           "source": "Villa-Local",
-          "ruleId": "plan-consistency",
-          "fileName": "runner.ts",
+          "ruleId": "invalid-graph-edge",
+          "fileName": "normalizationService.ts",
           "range": {
-            "startLine": 348,
-            "startCol": 5,
-            "endLine": 348,
-            "endCol": 5
-          }
-        },
-        {
-          "severity": "critical",
-          "message": "In `runLayeredValidation`, the `isByok` exemption from `runValidators` is not applied. Free users with BYOK should have AI validation, but the condition `options.userPlan !== 'free'` excludes them. This breaks the contract established in the standard path.",
-          "line": 349,
-          "column": 5,
-          "source": "Villa-Local",
-          "ruleId": "byok-exemption-missing",
-          "fileName": "runner.ts",
-          "range": {
-            "startLine": 349,
-            "startCol": 5,
-            "endLine": 349,
-            "endCol": 5
+            "startLine": 480,
+            "startCol": 10,
+            "endLine": 480,
+            "endCol": 10
           }
         },
         {
           "severity": "major",
-          "message": "Performance: Workspace graph operations (`getWorkspaceGraphManager`, `updateFile`, `getAffectedSubgraph`, `getGraphSummary`) are performed unconditionally before checking `shouldRunAI`. For free users or when AI validators are skipped, this work is wasted and slows down the request.",
-          "line": 329,
-          "column": 11,
+          "message": "The issue filter in buildProgramGraphSlicesForIssues uses `issue?.range?.startLine || issue?.line` which discards issues that only provide `range.start.line` (a common format). Such valid issues are never sliced, leading to missing analysis coverage.",
+          "line": 68,
+          "column": 10,
           "source": "Villa-Local",
-          "ruleId": "premature-graph-build",
-          "fileName": "runner.ts",
+          "ruleId": "issue-filter",
+          "fileName": "normalizationService.ts",
           "range": {
-            "startLine": 329,
-            "startCol": 11,
-            "endLine": 329,
-            "endCol": 11
+            "startLine": 68,
+            "startCol": 10,
+            "endLine": 68,
+            "endCol": 10
           }
         },
         {
           "severity": "major",
-          "message": "Potential resource leak: In `runSingleValidator`, when a timeout occurs, `abortController.abort()` is called but the original `validatePromise` may still be running. If the validator does not respect the abort signal, resources (e.g., network connections, CPU) are wasted. Consider adding explicit cancellation logic if the promise cannot be settled.",
-          "line": 324,
-          "column": 13,
+          "message": "Slice objects produced by buildProgramGraphSlicesForIssues have inconsistent schemas: the early-return branches (no line info, no anchors) include `programGraphSummary`, while the normal branch omits it and uses `fileContext` instead. This inconsistency can confuse consumers that expect a uniform slice shape.",
+          "line": 160,
+          "column": 10,
           "source": "Villa-Local",
-          "ruleId": "un-cancelled-promise",
-          "fileName": "runner.ts",
+          "ruleId": "inconsistent-slice-schema",
+          "fileName": "normalizationService.ts",
           "range": {
-            "startLine": 324,
-            "startCol": 13,
-            "endLine": 324,
-            "endCol": 13
+            "startLine": 160,
+            "startCol": 10,
+            "endLine": 160,
+            "endCol": 10
           }
         },
         {
           "severity": "major",
-          "message": "Memory/Performance risk: The `aiContext` sent to each AI validator includes the full `programGraph` object, which can be large (node/edge structure). This is duplicated across concurrent validators (up to 3) and may cause high memory usage and slow serialization. Consider passing only the slices or a serialized summary.",
-          "line": 381,
-          "column": 7,
+          "message": "The program graph does not connect function nodes to their body/CFG nodes via edges (e.g., no 'contains' edge from function to its CFG entry). As a result, the BFS in buildProgramGraphSlicesForIssues cannot reach the enclosing function node from an issue anchor, so `enclosingFunction` is almost always null, losing important context.",
+          "line": 465,
+          "column": 10,
           "source": "Villa-Local",
-          "ruleId": "large-context-duplication",
-          "fileName": "runner.ts",
+          "ruleId": "graph-connectivity",
+          "fileName": "normalizationService.ts",
           "range": {
-            "startLine": 381,
-            "startCol": 7,
-            "endLine": 381,
-            "endCol": 7
+            "startLine": 465,
+            "startCol": 10,
+            "endLine": 465,
+            "endCol": 10
           }
         },
         {
           "severity": "major",
-          "message": "Inaccurate metadata: `layersCompleted` is hardcoded to `'layer1,layer2,layer3'` even when Layer 3 (AI) is skipped. This misrepresents the actual validation execution and could mislead downstream consumers.",
-          "line": 422,
-          "column": 7,
+          "message": "In extractStateEdges, a property access on a global (e.g., `memoryCache.foo = 1`) is reported as both a `state_read` (because the property access is visited) and a `state_write` (because the binary expression is visited). This double-counting creates inaccurate state flow information.",
+          "line": 610,
+          "column": 10,
           "source": "Villa-Local",
-          "ruleId": "layers-completed-inaccuracy",
-          "fileName": "runner.ts",
+          "ruleId": "state-edge-duplication",
+          "fileName": "normalizationService.ts",
           "range": {
-            "startLine": 422,
-            "startCol": 7,
-            "endLine": 422,
-            "endCol": 7
-          }
-        },
-        {
-          "severity": "major",
-          "message": "Potential security: The `aiContext.instruction` includes the entire `workspaceGraph` summary and `programGraph` details. Logging truncated instructions (as done) may still leak internal code structure. Consider sanitizing or reducing log detail.",
-          "line": 395,
-          "column": 5,
-          "source": "Villa-Local",
-          "ruleId": "sensitive-data-logging",
-          "fileName": "runner.ts",
-          "range": {
-            "startLine": 395,
-            "startCol": 5,
-            "endLine": 395,
-            "endCol": 5
+            "startLine": 610,
+            "startCol": 10,
+            "endLine": 610,
+            "endCol": 10
           }
         },
         {
           "severity": "minor",
-          "message": "Order of results from `runBatch` is not guaranteed to match input validator order. Callers may rely on ordering; if so, results should be sorted by original index or a mapping should be maintained.",
-          "line": 190,
-          "column": 3,
+          "message": "buildProgramGraphSlicesForIssues maps each selected node using `nodes.find(...)` inside a loop, resulting in O(n*m) complexity. For large graphs this can be a performance bottleneck. Use a Map from node id to node for O(1) lookups.",
+          "line": 210,
+          "column": 10,
           "source": "Villa-Local",
-          "ruleId": "result-order-undefined",
-          "fileName": "runner.ts",
+          "ruleId": "performance-find",
+          "fileName": "normalizationService.ts",
           "range": {
-            "startLine": 190,
-            "startCol": 3,
-            "endLine": 190,
-            "endCol": 3
+            "startLine": 210,
+            "startCol": 10,
+            "endLine": 210,
+            "endCol": 10
           }
         },
         {
           "severity": "minor",
-          "message": "In `runBatch`, if `validators` array is empty, the concurrency logic creates one worker that immediately returns. This is unnecessary; consider early exit if queue is empty.",
-          "line": 185,
-          "column": 3,
+          "message": "In buildProgramGraphFromContent, the loop over functions breaks when `nodes.length >= 400` even though the hard node limit is 500. This prematurely stops analyzing functions, leaving parts of the code unprocessed. The break condition should be aligned with the actual addNode limit or be more clearly documented.",
+          "line": 440,
+          "column": 10,
           "source": "Villa-Local",
-          "ruleId": "empty-queue-worker",
-          "fileName": "runner.ts",
+          "ruleId": "premature-break",
+          "fileName": "normalizationService.ts",
           "range": {
-            "startLine": 185,
-            "startCol": 3,
-            "endLine": 185,
-            "endCol": 3
+            "startLine": 440,
+            "startCol": 10,
+            "endLine": 440,
+            "endCol": 10
           }
         },
         {
           "severity": "minor",
-          "message": "The `onProgress` callback defined in `RunnerOptions` is never invoked. It may be dead code or an incomplete feature. Remove or implement.",
-          "line": 29,
-          "column": 5,
+          "message": "extractExportedNamesFromAst only handles named exports and export keywords on function/variable declarations. It does not handle `export default`, so default-exported functions are not marked as exported, affecting entry point detection and graph semantics.",
+          "line": 520,
+          "column": 10,
           "source": "Villa-Local",
-          "ruleId": "unused-callback",
-          "fileName": "runner.ts",
+          "ruleId": "default-export",
+          "fileName": "normalizationService.ts",
           "range": {
-            "startLine": 29,
-            "startCol": 5,
-            "endLine": 29,
-            "endCol": 5
+            "startLine": 520,
+            "startCol": 10,
+            "endLine": 520,
+            "endCol": 10
           }
         },
         {
           "severity": "info",
-          "message": "Extensive use of `any` casts (`(result as any)`, `(context as any)`, etc.) weakens type safety. Consider defining proper interfaces for metadata and additional context fields.",
-          "line": 245,
-          "column": 7,
+          "message": "Imported types `ValidationResult` and `Issue` from '@ai-validator/shared/types' are never used in this file.",
+          "line": 1,
+          "column": 10,
           "source": "Villa-Local",
-          "ruleId": "excessive-any",
-          "fileName": "runner.ts",
+          "ruleId": "unused-import",
+          "fileName": "normalizationService.ts",
           "range": {
-            "startLine": 245,
-            "startCol": 7,
-            "endLine": 245,
-            "endCol": 7
+            "startLine": 1,
+            "startCol": 10,
+            "endLine": 1,
+            "endCol": 10
           }
         },
         {
           "severity": "info",
-          "message": "Log message at line 82: 'Chunked mode disabled' is misleading because chunkedMode option is still accepted but ignored. Consider removing the option or implementing it if intended.",
-          "line": 82,
-          "column": 5,
+          "message": "In buildSemanticSlices, `JSON.stringify(slices)` is used to estimate token count, which can be expensive for large result sets. Consider estimating based on raw string lengths of the created slices instead of serializing the whole array.",
+          "line": 380,
+          "column": 10,
           "source": "Villa-Local",
-          "ruleId": "misleading-log",
-          "fileName": "runner.ts",
+          "ruleId": "performance-stringify",
+          "fileName": "normalizationService.ts",
           "range": {
-            "startLine": 82,
-            "startCol": 5,
-            "endLine": 82,
-            "endCol": 5
+            "startLine": 380,
+            "startCol": 10,
+            "endLine": 380,
+            "endCol": 10
           }
         }
       ]
     },
-    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"Inconsistent plan check in `runLayeredValidation`: uses `options.userPlan !== 'free'` (string comparison) while `runValidators` uses `userPlan !== UserPlan.FREE` (enum comparison). If `UserPlan` is not a string enum, all users (including free) will have AI validation enabled in layered mode, causing unexpected costs. Also lacks the `isByok` exemption check that exists in the standard path.\",\n      \"line\": 348,\n      \"column\": ",
-    "timestamp": "2026-08-16T17:27:25.266Z"
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"In buildProgramGraphFromContent, when the node limit is reached, addNode returns null and the node is not added, but the code still adds edges that reference the unadded node (e.g., in the CFG/DFG loops, edges are filtered by the current node id and added even if the other endpoint was skipped). This creates an invalid program graph with edges pointing to non-existent nodes, which can break downstream analysis.\",\n      \"line\":",
+    "timestamp": "2026-08-16T18:01:30.629Z"
   }
 ]

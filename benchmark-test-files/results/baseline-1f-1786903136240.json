@@ -1,0 +1,180 @@
+[
+  {
+    "file": {
+      "name": "ValidationStreamManager.ts",
+      "lines": 711,
+      "bytes": 23088
+    },
+    "mode": "baseline",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 42044,
+      "wallTimeSec": "42.04"
+    },
+    "tokens": {
+      "prompt": 5631,
+      "completion": 3658,
+      "total": 9289,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.00084465,
+      "output": 0.0021948,
+      "total": 0.00303945
+    },
+    "issues": {
+      "count": 9,
+      "bySeverity": {
+        "critical": 1,
+        "major": 4,
+        "minor": 3,
+        "info": 1
+      },
+      "byCategory": {
+        "unknown": 9
+      },
+      "byConfidence": {
+        "unknown": 9
+      },
+      "items": [
+        {
+          "severity": "critical",
+          "message": "Path traversal vulnerability: workspaceRoot is resolved but not validated against an allowed base directory. An attacker could supply a relative path like '../../etc/passwd' to read arbitrary files. Also, file.path in validateFile is not checked to be within workspaceRoot, allowing arbitrary file read.",
+          "line": 100,
+          "column": 30,
+          "source": "Villa-Local",
+          "ruleId": "security/path-traversal",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 100,
+            "startCol": 30,
+            "endLine": 100,
+            "endCol": 30
+          }
+        },
+        {
+          "severity": "major",
+          "message": "ConcurrencyLimiter.release() does not clear the timeout of a queued item before resolving it. The timeout will fire and reject the already-resolved promise, causing a silent rejection and potential memory leak.",
+          "line": 72,
+          "column": 7,
+          "source": "Villa-Local",
+          "ruleId": "bug/timeout-not-cleared",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 72,
+            "startCol": 7,
+            "endLine": 72,
+            "endCol": 7
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Cancelling a stream via cancelStream() does not emit a 'stream-complete' or 'stream-cancelled' event. The client may indefinitely wait for a final event, leading to hangs or timeouts.",
+          "line": 218,
+          "column": 5,
+          "source": "Villa-Local",
+          "ruleId": "bug/missing-event-on-cancel",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 218,
+            "startCol": 5,
+            "endLine": 218,
+            "endCol": 5
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Credit deduction logic is inconsistent: it uses `smInTok + smOutTok` as first argument to deductActual, but the second argument is 0. The method signature likely expects separate input and output tokens. Also, using `as any` bypasses type safety.",
+          "line": 310,
+          "column": 9,
+          "source": "Villa-Local",
+          "ruleId": "bug/credit-deduction-inconsistent",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 310,
+            "startCol": 9,
+            "endLine": 310,
+            "endCol": 9
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Several uses of `as any` (e.g., lines 305, 306, 307) undermine TypeScript type safety and can hide runtime errors. The result from orchestrateValidation should be properly typed.",
+          "line": 305,
+          "column": 30,
+          "source": "Villa-Local",
+          "ruleId": "code-quality/type-safety",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 305,
+            "startCol": 30,
+            "endLine": 305,
+            "endCol": 30
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "ConcurrencyLimiter.clearUserQueue() is defined but never called anywhere in the module. This is dead code that increases maintenance burden.",
+          "line": 55,
+          "column": 3,
+          "source": "Villa-Local",
+          "ruleId": "dead-code",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 55,
+            "startCol": 3,
+            "endLine": 55,
+            "endCol": 3
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "scheduleCleanup() creates a new setTimeout every time activity is updated. Frequent activity updates could lead to many pending timers per session, increasing memory usage. Consider resetting a single timer instead.",
+          "line": 130,
+          "column": 5,
+          "source": "Villa-Local",
+          "ruleId": "performance/multiple-timers",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 130,
+            "startCol": 5,
+            "endLine": 130,
+            "endCol": 5
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The `privacyMode` option is accessed via `(options as any).privacyMode` but is not part of the StreamOptions interface. This should be added to the type definition to avoid hidden configuration.",
+          "line": 303,
+          "column": 30,
+          "source": "Villa-Local",
+          "ruleId": "code-quality/missing-type",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 303,
+            "startCol": 30,
+            "endLine": 303,
+            "endCol": 30
+          }
+        },
+        {
+          "severity": "info",
+          "message": "The protected flag is used to prevent cleanup during stream processing, but its logic is mixed with status checks. Consider using a separate state machine to simplify.",
+          "line": 140,
+          "column": 5,
+          "source": "Villa-Local",
+          "ruleId": "design/clarity",
+          "fileName": "ValidationStreamManager.ts",
+          "range": {
+            "startLine": 140,
+            "startCol": 5,
+            "endLine": 140,
+            "endCol": 5
+          }
+        }
+      ]
+    },
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"Path traversal vulnerability: workspaceRoot is resolved but not validated against an allowed base directory. An attacker could supply a relative path like '../../etc/passwd' to read arbitrary files. Also, file.path in validateFile is not checked to be within workspaceRoot, allowing arbitrary file read.\",\n      \"line\": 100,\n      \"column\": 30,\n      \"source\": \"Villa-Local\",\n      \"ruleId\": \"security/path-traversal\"\n    },\n    {",
+    "timestamp": "2026-08-16T17:58:56.238Z"
+  }
+]

@@ -1,0 +1,174 @@
+[
+  {
+    "file": {
+      "name": "extension.ts",
+      "lines": 3263,
+      "bytes": 88720
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 674169,
+      "wallTimeSec": "674.17"
+    },
+    "tokens": {
+      "prompt": 23701,
+      "completion": 52489,
+      "total": 76190,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.00355515,
+      "output": 0.0314934,
+      "total": 0.03504855
+    },
+    "issues": {
+      "count": 8,
+      "bySeverity": {
+        "minor": 4,
+        "major": 3,
+        "info": 1
+      },
+      "byCategory": {
+        "bug": 5,
+        "security": 2,
+        "style": 1
+      },
+      "byConfidence": {
+        "likely": 2,
+        "confirmed": 3,
+        "verified": 2,
+        "speculative": 1
+      },
+      "items": [
+        {
+          "severity": "minor",
+          "message": "Hardcoded fallback API URL contains typo 'extention' which may cause connection failures.",
+          "line": 93,
+          "column": 73,
+          "fixSuggestion": "Change 'extention' to 'extension' in the URL.",
+          "confidence": "likely",
+          "ruleId": "hardcoded-url-typo",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 93,
+            "startCol": 73,
+            "endLine": 93,
+            "endCol": 73
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Stuck timer in runSingleFlight may cause duplicate validation requests due to race condition.",
+          "line": 137,
+          "column": 1,
+          "fixSuggestion": "Increase timeout buffer or remove it and use proper promise cleanup.",
+          "confidence": "confirmed",
+          "ruleId": "race-condition-timeout",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 137,
+            "startCol": 1,
+            "endLine": 137,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Using error.message may fail if error is not an Error object, causing 'undefined' or crash.",
+          "line": 2935,
+          "fixSuggestion": "Use String(error) or error?.message",
+          "confidence": "verified",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 55,
+            "startCol": 1,
+            "endLine": 55,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "apiUrl can be null if configManager.get returns null, causing crash on .includes call.",
+          "line": 3015,
+          "fixSuggestion": "Use ?? operator: (configManager.get('apiUrl') as string) ?? 'http://localhost:3000'",
+          "confidence": "verified",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 135,
+            "startCol": 1,
+            "endLine": 135,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Existing API key displayed in password input box value, accessible via clipboard or dev tools.",
+          "line": 2951,
+          "fixSuggestion": "Remove the value property to avoid exposing existing key",
+          "confidence": "likely",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 71,
+            "startCol": 1,
+            "endLine": 71,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Using 'as any' on aggregatedIssues bypasses type checking, risking runtime mismatches.",
+          "line": 2905,
+          "fixSuggestion": "Provide proper type instead of any",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 25,
+            "startCol": 1,
+            "endLine": 25,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Metadata object cast as any discards type validation and may hide missing properties.",
+          "line": 2912,
+          "fixSuggestion": "Define explicit metadata type",
+          "confidence": "confirmed",
+          "category": "style",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 32,
+            "startCol": 1,
+            "endLine": 32,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "MachineId sent to login server in URL; review privacy implications for different environments.",
+          "line": 3050,
+          "fixSuggestion": "Consider using a derived session ID instead",
+          "confidence": "speculative",
+          "category": "security",
+          "fileName": "extension.ts",
+          "range": {
+            "startLine": 170,
+            "startCol": 1,
+            "endLine": 170,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\"severity\":\"minor\",\"message\":\"Hardcoded fallback API URL contains typo 'extention' which may cause connection failures.\",\"line\":93,\"column\":73,\"fixSuggestion\":\"Change 'extention' to 'extension' in the URL.\",\"confidence\":\"likely\",\"ruleId\":\"hardcoded-url-typo\",\"category\":\"bug\",\"fileName\":\"extension.ts\",\"range\":{\"startLine\":93,\"startCol\":73,\"endLine\":93,\"endCol\":73}}",
+    "parseError": null,
+    "timestamp": "2026-08-16T19:35:37.330Z"
+  }
+]

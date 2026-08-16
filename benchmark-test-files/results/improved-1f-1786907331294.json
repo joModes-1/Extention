@@ -1,0 +1,489 @@
+[
+  {
+    "file": {
+      "name": "ValidationClient.ts",
+      "lines": 2043,
+      "bytes": 56670
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 239511,
+      "wallTimeSec": "239.51"
+    },
+    "tokens": {
+      "prompt": 20308,
+      "completion": 17474,
+      "total": 37782,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.0030461999999999998,
+      "output": 0.0104844,
+      "total": 0.0135306
+    },
+    "issues": {
+      "count": 28,
+      "bySeverity": {
+        "major": 13,
+        "minor": 13,
+        "critical": 1,
+        "info": 1
+      },
+      "byCategory": {
+        "bug": 10,
+        "performance": 3,
+        "error_handling": 5,
+        "security": 4,
+        "api": 5,
+        "data_integrity": 1
+      },
+      "byConfidence": {
+        "confirmed": 14,
+        "likely": 5,
+        "verified": 2,
+        "speculative": 7
+      },
+      "items": [
+        {
+          "severity": "major",
+          "message": "In dispose(), clearing refreshSubscribers without rejecting pending callbacks causes hanging promises.",
+          "line": 51,
+          "fixSuggestion": "Reject all subscribers with null before clearing the array.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 51,
+            "startCol": 1,
+            "endLine": 51,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Subscriber to secretsManager.onDidChangeSecret is not removed in dispose(), causing memory leak.",
+          "line": 83,
+          "fixSuggestion": "Store the disposable and call dispose() in dispose method.",
+          "confidence": "confirmed",
+          "category": "performance",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 83,
+            "startCol": 1,
+            "endLine": 83,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Using process.cwd() for log file path is unreliable; use workspace folder or extension context.",
+          "line": 106,
+          "fixSuggestion": "Use vscode.workspace.workspaceFolders or context.globalStorageUri.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 106,
+            "startCol": 1,
+            "endLine": 106,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Unhandled promise rejection if authManager.getAccessToken() rejects.",
+          "line": 794,
+          "column": 5,
+          "fixSuggestion": "Add .catch() to handle rejection.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 434,
+            "startCol": 5,
+            "endLine": 434,
+            "endCol": 5
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "fs.appendFileSync blocks event loop; use async alternative for disk I/O.",
+          "line": 945,
+          "column": 5,
+          "fixSuggestion": "Use fs.promises.appendFile or similar async method.",
+          "confidence": "confirmed",
+          "category": "performance",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 585,
+            "startCol": 5,
+            "endLine": 585,
+            "endCol": 5
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Health check uses bare axios instead of this.axios, bypassing interceptors.",
+          "line": 895,
+          "column": 13,
+          "fixSuggestion": "Use this.axios.get instead of axios.get.",
+          "confidence": "likely",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 535,
+            "startCol": 13,
+            "endLine": 535,
+            "endCol": 13
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Health check early exit condition incorrectly includes fallbackUrl check.",
+          "line": 875,
+          "column": 9,
+          "fixSuggestion": "Change to if (!this.usingFallback).",
+          "confidence": "likely",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 515,
+            "startCol": 9,
+            "endLine": 515,
+            "endCol": 9
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Subscriber callback within forEach could throw, leaving array uncleared.",
+          "line": 760,
+          "column": 9,
+          "fixSuggestion": "Wrap callback in try-catch to ensure array reset.",
+          "confidence": "likely",
+          "category": "error_handling",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 400,
+            "startCol": 9,
+            "endLine": 400,
+            "endCol": 9
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Potential path traversal: workspaceRoot is used directly in file system operations without validation.",
+          "line": 2195,
+          "fixSuggestion": "Validate and sanitize workspaceRoot using path.resolve and allow-listing.",
+          "confidence": "confirmed",
+          "category": "security",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1115,
+            "startCol": 1,
+            "endLine": 1115,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "async function scanDirectory lacks error handling for file system read failures.",
+          "line": 2262,
+          "fixSuggestion": "Wrap fs.promises.readdir in try-catch and skip unreadable directories.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1182,
+            "startCol": 1,
+            "endLine": 1182,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Files are read individually but result is discarded; scanDirectory does not collect file contents.",
+          "line": 2262,
+          "fixSuggestion": "Add file reading logic within scanDirectory to populate the files array properly.",
+          "confidence": "verified",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1182,
+            "startCol": 1,
+            "endLine": 1182,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Recursive directory scan may block event loop with many files.",
+          "line": 2262,
+          "fixSuggestion": "Use a non-blocking directory walker or batch processing with setImmediate.",
+          "confidence": "speculative",
+          "category": "performance",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1182,
+            "startCol": 1,
+            "endLine": 1182,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "validateAsync returns promise of string but may return undefined when jobId is missing.",
+          "line": 2161,
+          "fixSuggestion": "Return a fallback value or throw an error if jobId is absent.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1081,
+            "startCol": 1,
+            "endLine": 1081,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "handle429AndThrow is called but may return a value that is not properly typed, breaking return type contract.",
+          "line": 2163,
+          "fixSuggestion": "Ensure handle429AndThrow always throws and does not return a value.",
+          "confidence": "confirmed",
+          "category": "api",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1083,
+            "startCol": 1,
+            "endLine": 1083,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "Sensitive data (workspace root, file content) sent to API without encryption check.",
+          "line": 2196,
+          "fixSuggestion": "Enforce HTTPS for all API calls or add a configuration check for HTTPS.",
+          "confidence": "speculative",
+          "category": "security",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1116,
+            "startCol": 1,
+            "endLine": 1116,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "EXCLUDE_PATTERNS includes 'tests' but not all test directories, may expose test files.",
+          "line": 2218,
+          "fixSuggestion": "Use more comprehensive patterns or a allow-list for excluded directories.",
+          "confidence": "confirmed",
+          "category": "data_integrity",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1138,
+            "startCol": 1,
+            "endLine": 1138,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "function shouldExclude uses regex from user-provided pattern without escaping, potential ReDoS.",
+          "line": 2232,
+          "fixSuggestion": "Limit pattern length and complexity, or use a safe matching library.",
+          "confidence": "speculative",
+          "category": "security",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1152,
+            "startCol": 1,
+            "endLine": 1152,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Function sendFeedback accepts any type, no validation of input data.",
+          "line": 2193,
+          "fixSuggestion": "Define and enforce a Feedback interface with required and optional fields.",
+          "confidence": "confirmed",
+          "category": "api",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1113,
+            "startCol": 1,
+            "endLine": 1113,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Method uses DEFAULT_PRICING constant but it's defined in file-level scope, not accessible here.",
+          "line": 3031,
+          "fixSuggestion": "Move MODEL_PRICING definition to class property or global scope.",
+          "confidence": "confirmed",
+          "ruleId": "scope-error",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1591,
+            "startCol": 1,
+            "endLine": 1591,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Estimated output tokens (500 per file) is arbitrary and may cause misleading cost estimation.",
+          "line": 3044,
+          "fixSuggestion": "Derive output token estimate from actual model or response length.",
+          "confidence": "speculative",
+          "ruleId": "arbitrary-constant",
+          "category": "api",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1604,
+            "startCol": 1,
+            "endLine": 1604,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "rateLimits property is read but never updated in class — may cause stale rate-limit state.",
+          "line": 2903,
+          "fixSuggestion": "Ensure rateLimits is refreshed from API responses or replaced by reactive mechanism.",
+          "confidence": "speculative",
+          "ruleId": "stale-state",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1463,
+            "startCol": 1,
+            "endLine": 1463,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "setImmediate is not standard in browser; use setTimeout with 0 instead.",
+          "line": 3650,
+          "fixSuggestion": "Replace setImmediate with setTimeout(() => {...}, 0)",
+          "confidence": "verified",
+          "ruleId": "non-standard-api",
+          "category": "api",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1850,
+            "startCol": 1,
+            "endLine": 1850,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "WebSocket token is fetched but not used if socket reconnects without token refresh.",
+          "line": 3649,
+          "fixSuggestion": "Pass token to auth option dynamically on reconnect or use tokenProvider",
+          "confidence": "speculative",
+          "ruleId": "stale-auth-token",
+          "category": "security",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1849,
+            "startCol": 1,
+            "endLine": 1849,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "WebSocket 'connect_error' handler logs but does not attempt reconnection or reject.",
+          "line": 3685,
+          "fixSuggestion": "Emit or return error to caller; rethrow or invoke error callback",
+          "confidence": "confirmed",
+          "ruleId": "silent-failure",
+          "category": "error_handling",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1885,
+            "startCol": 1,
+            "endLine": 1885,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Disconnect and reconnect may leave stale or duplicate listeners attached.",
+          "line": 3706,
+          "fixSuggestion": "Remove listeners before reconnecting or use once() for single-use events",
+          "confidence": "likely",
+          "ruleId": "event-listener-leak",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1906,
+            "startCol": 1,
+            "endLine": 1906,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "cancelStream silently swallows errors; caller has no feedback on failure.",
+          "line": 3640,
+          "fixSuggestion": "Re-throw or return a structured error to the caller",
+          "confidence": "confirmed",
+          "ruleId": "swallowed-error",
+          "category": "error_handling",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1840,
+            "startCol": 1,
+            "endLine": 1840,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "normalizeAiModel maps 'gemini' to 'gpt-3.5-turbo' which may confuse pricing or capability.",
+          "line": 3764,
+          "fixSuggestion": "Use a distinct normalized key like 'gemini-pro' instead of mapping to GPT",
+          "confidence": "speculative",
+          "ruleId": "misleading-normalization",
+          "category": "api",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1964,
+            "startCol": 1,
+            "endLine": 1964,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Condition for 'llama' 8b matches 'llama' with just '8' may cause false positives (e.g., 'llama-80b').",
+          "line": 3755,
+          "fixSuggestion": "Use stricter regex or check for '8b' or '8' as word boundary",
+          "confidence": "likely",
+          "ruleId": "ambiguous-pattern",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 1955,
+            "startCol": 1,
+            "endLine": 1955,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\"severity\":\"major\",\"message\":\"In dispose(), clearing refreshSubscribers without rejecting pending callbacks causes hanging promises.\",\"line\":51,\"fixSuggestion\":\"Reject all subscribers with null before clearing the array.\",\"confidence\":\"confirmed\",\"category\":\"bug\",\"fileName\":\"ValidationClient.ts\",\"range\":{\"startLine\":51,\"startCol\":1,\"endLine\":51,\"endCol\":1}}",
+    "parseError": null,
+    "timestamp": "2026-08-16T19:08:51.272Z"
+  }
+]

@@ -1,0 +1,374 @@
+[
+  {
+    "file": {
+      "name": "ValidationClient.ts",
+      "lines": 2043,
+      "bytes": 56670
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 24215,
+      "wallTimeSec": "24.21"
+    },
+    "tokens": {
+      "prompt": 16165,
+      "completion": 2369,
+      "total": 18534,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.00242475,
+      "output": 0.0014214,
+      "total": 0.0038461499999999996
+    },
+    "issues": {
+      "count": 26,
+      "bySeverity": {
+        "critical": 1,
+        "major": 12,
+        "minor": 8,
+        "info": 5
+      },
+      "byCategory": {
+        "security": 3,
+        "bug": 14,
+        "performance": 2,
+        "error_handling": 2,
+        "data_integrity": 1,
+        "api": 2,
+        "style": 2
+      },
+      "byConfidence": {
+        "verified": 3,
+        "confirmed": 18,
+        "likely": 4,
+        "speculative": 1
+      },
+      "items": [
+        {
+          "severity": "critical",
+          "message": "Hardcoded fallback URL 'https://extention-4ky7.onrender.com' appears twice; typo 'extention' may point to an attacker-controlled domain.",
+          "line": 57,
+          "fixSuggestion": "Use a single config-driven URL constant and correct the spelling.",
+          "confidence": "verified",
+          "ruleId": "hardcoded-secret",
+          "category": "security",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 57,
+            "startCol": 1,
+            "endLine": 57,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Rate limit handling in validateSync checks resp.status===429 but axios validateStatus excludes 429, so this branch is dead.",
+          "line": 432,
+          "fixSuggestion": "Include 429 in validateStatus or check error.response.status in catch.",
+          "confidence": "confirmed",
+          "ruleId": "dead-code",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 432,
+            "startCol": 1,
+            "endLine": 432,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "In validateAsync, same dead 429 check; handle429AndThrow never executes.",
+          "line": 509,
+          "fixSuggestion": "Adjust validateStatus or handle 429 in error interceptor.",
+          "confidence": "confirmed",
+          "ruleId": "dead-code",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 509,
+            "startCol": 1,
+            "endLine": 509,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "In discoverFiles and createStreamSession, resp.status===429 checks are unreachable because validateStatus passes 429 as success.",
+          "line": 576,
+          "fixSuggestion": "Enable 429 in validateStatus or catch and inspect response.",
+          "confidence": "confirmed",
+          "ruleId": "dead-code",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 576,
+            "startCol": 1,
+            "endLine": 576,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "In createStreamSessionWithFiles, resp.status>=400 block is dead because validateStatus rejects 4xx/5xx, throwing instead.",
+          "line": 700,
+          "fixSuggestion": "Move error handling to catch block or adjust validateStatus.",
+          "confidence": "confirmed",
+          "ruleId": "dead-code",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 700,
+            "startCol": 1,
+            "endLine": 700,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Log file writes use synchronous fs.appendFileSync in async methods, blocking the event loop on every validation.",
+          "line": 109,
+          "fixSuggestion": "Use fs.promises.appendFile and await it.",
+          "confidence": "confirmed",
+          "ruleId": "blocking-io",
+          "category": "performance",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 109,
+            "startCol": 1,
+            "endLine": 109,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "In waitForJobResult, the same polling interval is set even when WebSocket is connected, causing duplicate result delivery.",
+          "line": 332,
+          "fixSuggestion": "Only start polling if WebSocket is unavailable or add a flag.",
+          "confidence": "confirmed",
+          "ruleId": "duplicate-delivery",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 332,
+            "startCol": 1,
+            "endLine": 332,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "In waitForJobResult cleanup, pollingInterval and timeoutHandle are referenced before declaration, causing ReferenceError if called sync.",
+          "line": 317,
+          "fixSuggestion": "Declare them with let before defining cleanup or use optional chaining.",
+          "confidence": "likely",
+          "ruleId": "tdz",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 317,
+            "startCol": 1,
+            "endLine": 317,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "In waitForJobResult, socket.off may remove listeners of other jobs if multiple jobs share same event name.",
+          "line": 319,
+          "fixSuggestion": "Use namespaced events or store handler references per job.",
+          "confidence": "likely",
+          "ruleId": "event-collision",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 319,
+            "startCol": 1,
+            "endLine": 319,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Path traversal risk: discoverFilesLocal reads files from arbitrary workspaceRoot without validation.",
+          "line": 605,
+          "fixSuggestion": "Ensure workspaceRoot is within the user's workspace before scanning.",
+          "confidence": "confirmed",
+          "ruleId": "path-traversal",
+          "category": "security",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 605,
+            "startCol": 1,
+            "endLine": 605,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Unbounded recursion in scanDirectory can cause stack overflow or infinite loop with circular symlinks.",
+          "line": 654,
+          "fixSuggestion": "Use iterative traversal with a visited set and symlink checks.",
+          "confidence": "confirmed",
+          "ruleId": "stack-overflow",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 654,
+            "startCol": 1,
+            "endLine": 654,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Exclude pattern '*.spec.*' is converted to regex '.*\\.spec\\..*' but also matches 'spec/anything', causing over-exclusion.",
+          "line": 616,
+          "fixSuggestion": "Refine glob handling to only match file basenames, not directories.",
+          "confidence": "confirmed",
+          "ruleId": "glob-bug",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 616,
+            "startCol": 1,
+            "endLine": 616,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Consecutive auth failures in waitForJobResult are counted but never used; if 401 persists, the job hangs until 10-min timeout.",
+          "line": 397,
+          "fixSuggestion": "After N consecutive 401s, reject with a meaningful error.",
+          "confidence": "confirmed",
+          "ruleId": "unused-variable",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 397,
+            "startCol": 1,
+            "endLine": 397,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "In handle429AndThrow, the response argument is typed as 'any' and used with dot notation; if resp is undefined it throws.",
+          "line": 222,
+          "fixSuggestion": "Guard against undefined resp.",
+          "confidence": "confirmed",
+          "ruleId": "null-deref",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 222,
+            "startCol": 1,
+            "endLine": 222,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Rate-limited requests in validateSync are retried with same axios instance even after handling, causing repeated 429 calls.",
+          "line": 432,
+          "fixSuggestion": "Check throwIfRateLimited before making the request.",
+          "confidence": "verified",
+          "ruleId": "rate-limit",
+          "category": "error_handling",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 432,
+            "startCol": 1,
+            "endLine": 432,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "In validateSync, if /async returns a jobId and waitForJobResult rejects, the rejection is not caught, leaving callback dangling.",
+          "line": 437,
+          "fixSuggestion": "Wrap waitForJobResult in try/catch to cleanly propagate error.",
+          "confidence": "likely",
+          "ruleId": "error-handling",
+          "category": "error_handling",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 437,
+            "startCol": 1,
+            "endLine": 437,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "In validateMultiFile, failed files are only logged; the overall result has no indication of partial failure.",
+          "line": 289,
+          "fixSuggestion": "Include failed file list or metadata in the result.",
+          "confidence": "confirmed",
+          "ruleId": "data-integrity",
+          "category": "data_integrity",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 289,
+            "startCol": 1,
+            "endLine": 289,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "In validateAsync, return value can be undefined if jobId missing, but signature expects string.",
+          "line": 524,
+          "fixSuggestion": "Throw an error when jobId is missing.",
+          "confidence": "confirmed",
+          "ruleId": "return-type",
+          "category": "api",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 524,
+            "startCol": 1,
+            "endLine": 524,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "In plan(), candidateFiles.slice(0, 300) caps, but if candidateFiles undefined it throws.",
+          "line": 353,
+          "fixSuggestion": "Add default [] and type guard.",
+          "confidence": "confirmed",
+          "ruleId": "null-deref",
+          "category": "bug",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 353,
+            "startCol": 1,
+            "endLine": 353,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "In discoverFilesLocal, cost estimation uses TOKENS_PER_LINE constant but also duplicates it in costBreakdown, risking drift.",
+          "line": 742,
+          "fixSuggestion": "Use a single constant variable.",
+          "confidence": "confirmed",
+          "ruleId": "magic-number",
+          "category": "style",
+          "fileName": "ValidationClient.ts",
+          "range": {
+            "startLine": 742,
+            "startCol": 1,
+            "endLine": 742,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"Hardcoded fallback URL 'https://extention-4ky7.onrender.com' appears twice; typo 'extention' may point to an attacker-controlled domain.\",\n      \"line\": 57,\n      \"fixSuggestion\": \"Use a single config-driven URL constant and correct the spelling.\",\n      \"confidence\": \"verified\",\n      \"ruleId\": \"hardcoded-secret\",\n      \"category\": \"security\"\n    },\n    {\n      \"severity\": \"major\",\n      \"message\": \"Rate limit handling in val",
+    "timestamp": "2026-08-16T18:23:50.160Z"
+  }
+]

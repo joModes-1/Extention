@@ -1,0 +1,374 @@
+[
+  {
+    "file": {
+      "name": "index.ts",
+      "lines": 1758,
+      "bytes": 69349
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 29002,
+      "wallTimeSec": "29.00"
+    },
+    "tokens": {
+      "prompt": 20815,
+      "completion": 3175,
+      "total": 23990,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.00312225,
+      "output": 0.0019049999999999998,
+      "total": 0.00502725
+    },
+    "issues": {
+      "count": 34,
+      "bySeverity": {
+        "critical": 3,
+        "major": 13,
+        "minor": 11,
+        "info": 7
+      },
+      "byCategory": {
+        "security": 8,
+        "error_handling": 3,
+        "api": 4,
+        "data_integrity": 5,
+        "performance": 3,
+        "bug": 7,
+        "style": 4
+      },
+      "byConfidence": {
+        "likely": 2,
+        "verified": 3,
+        "confirmed": 28,
+        "speculative": 1
+      },
+      "items": [
+        {
+          "severity": "critical",
+          "message": "Sensitive data (API key) is included in cache salt, potentially persisted in cache key logs.",
+          "line": 1070,
+          "fixSuggestion": "Do not include API key in cache salt; hash only non-secret params.",
+          "confidence": "likely",
+          "ruleId": "cache-key-leak",
+          "category": "security",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 1070,
+            "startCol": 1,
+            "endLine": 1070,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "HMAC signature validation uses timingSafeEqual on buffers of different lengths, which throws instead of returning false.",
+          "line": 885,
+          "fixSuggestion": "Check length equality before calling timingSafeEqual.",
+          "confidence": "verified",
+          "ruleId": "timing-safe-length",
+          "category": "security",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 885,
+            "startCol": 1,
+            "endLine": 885,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "critical",
+          "message": "AI_CHANGE_SECRET is read from env but never validated for absence, allowing unsigned events when unset.",
+          "line": 886,
+          "fixSuggestion": "Use a mandatory secret and reject if absent.",
+          "confidence": "confirmed",
+          "ruleId": "missing-secret-check",
+          "category": "security",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 886,
+            "startCol": 1,
+            "endLine": 886,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "storedApiKey is decrypted and used in runnerContext, but if decryption fails it may leak plaintext key in logs.",
+          "line": 1060,
+          "fixSuggestion": "Wrap decryptKey in try/catch and log error without key value.",
+          "confidence": "confirmed",
+          "ruleId": "decrypt-error-handling",
+          "category": "error_handling",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 1060,
+            "startCol": 1,
+            "endLine": 1060,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "In multi-file mode, fileContext.apiKey is set to storedApiKey, but if storedApiKey is undefined, API calls may fail without fallback.",
+          "line": 1318,
+          "fixSuggestion": "Add fallback to platform key for non-BYOK users.",
+          "confidence": "confirmed",
+          "ruleId": "api-key-fallback",
+          "category": "api",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 1318,
+            "startCol": 1,
+            "endLine": 1318,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The cache key includes userPlan and preferences, but not the actual API key, so BYOK and backend results may be confused.",
+          "line": 1055,
+          "fixSuggestion": "Include a provider/hash identifier rather than raw key.",
+          "confidence": "confirmed",
+          "ruleId": "cache-provider-mismatch",
+          "category": "api",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 1055,
+            "startCol": 1,
+            "endLine": 1055,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "DiskCache.get/set do not validate the cached result structure, risking corrupted data returned to user.",
+          "line": 1111,
+          "fixSuggestion": "Add schema validation when reading from cache.",
+          "confidence": "confirmed",
+          "ruleId": "cache-validation",
+          "category": "data_integrity",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 1111,
+            "startCol": 1,
+            "endLine": 1111,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "In handleAutoValidation, change.aiTool is passed directly without validating against allowed set (only checked in event handler).",
+          "line": 1030,
+          "fixSuggestion": "Add whitelist check for aiTool in handleAutoValidation.",
+          "confidence": "confirmed",
+          "ruleId": "ai-tool-validation",
+          "category": "security",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 1030,
+            "startCol": 1,
+            "endLine": 1030,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "Rate limit check counts requests only after validation, allowing bursts beyond limit before rejection.",
+          "line": 1310,
+          "fixSuggestion": "Reserve slot before running validators to prevent overflow.",
+          "confidence": "confirmed",
+          "ruleId": "rate-limit-burst",
+          "category": "api",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 1310,
+            "startCol": 1,
+            "endLine": 1310,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The rate limit cleanup runs only on checkRateLimit, leaving stale entries if no requests arrive.",
+          "line": 1365,
+          "fixSuggestion": "Set periodic timer to clean up rate limit maps.",
+          "confidence": "confirmed",
+          "ruleId": "rate-limit-cleanup",
+          "category": "performance",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 1365,
+            "startCol": 1,
+            "endLine": 1365,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "In sliced validation, previousFindings are overwritten each slice, losing findings from earlier slices.",
+          "line": 820,
+          "fixSuggestion": "Accumulate findings across slices, not just last slice.",
+          "confidence": "confirmed",
+          "ruleId": "slice-context-accumulation",
+          "category": "data_integrity",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 820,
+            "startCol": 1,
+            "endLine": 820,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "In buildSliceContext, the slice content is not truncated, so very large slices can still exceed token limits.",
+          "line": 748,
+          "fixSuggestion": "Apply clampText to slice.content to ensure max size.",
+          "confidence": "confirmed",
+          "ruleId": "slice-size-limit",
+          "category": "performance",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 748,
+            "startCol": 1,
+            "endLine": 748,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The MIN_PROGRESS calculation uses Math.floor(1050*0.1)=105, but the comment says at least 10 lines, causing larger overlap than intended.",
+          "line": 705,
+          "fixSuggestion": "Use Math.max(10, Math.floor(SLICE_SIZE_LINES * 0.1)) but ensure it's <= effective overlap.",
+          "confidence": "confirmed",
+          "ruleId": "min-progress-calc",
+          "category": "bug",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 705,
+            "startCol": 1,
+            "endLine": 705,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "In sliceFileByLines, if SLICE_SIZE_LINES is less than MIN_PROGRESS, effectiveOverlap becomes negative (NaN) leading to infinite loop.",
+          "line": 710,
+          "fixSuggestion": "Clamp effectiveOverlap to be at least 0 and ensure start progresses.",
+          "confidence": "confirmed",
+          "ruleId": "overlap-negative",
+          "category": "bug",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 710,
+            "startCol": 1,
+            "endLine": 710,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "The cached result may contain sensitive data from previous run, and DiskCache.set serializes whole result without redaction.",
+          "line": 1155,
+          "fixSuggestion": "Redact sensitive fields before caching.",
+          "confidence": "likely",
+          "ruleId": "cache-redaction",
+          "category": "security",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 1155,
+            "startCol": 1,
+            "endLine": 1155,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "In logValidation, result.issues can be undefined if issues is not array, causing crash in .length check.",
+          "line": 1750,
+          "fixSuggestion": "Guard with Array.isArray(result.issues) before using length.",
+          "confidence": "confirmed",
+          "ruleId": "undefined-issues",
+          "category": "bug",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 1750,
+            "startCol": 1,
+            "endLine": 1750,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "The validateSelectionRange logs warning but still proceeds with full file, which may hide user error.",
+          "line": 400,
+          "fixSuggestion": "Consider throwing a clear error for invalid ranges.",
+          "confidence": "confirmed",
+          "ruleId": "invalid-range-handling",
+          "category": "error_handling",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 400,
+            "startCol": 1,
+            "endLine": 400,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "In buildVillaAiInput, if selectionRanges and selectionLineRange both provided, selectionRanges is used but warning logged; no handling for empty selectionRanges array.",
+          "line": 470,
+          "fixSuggestion": "Fallback to selectionLineRange if selectionRanges empty.",
+          "confidence": "confirmed",
+          "ruleId": "dual-selection",
+          "category": "bug",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 470,
+            "startCol": 1,
+            "endLine": 470,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "In resolveLocalImport, path traversal via spec like '../../etc/passwd' is not blocked, but only used for reading local files.",
+          "line": 230,
+          "fixSuggestion": "Restrict imports to workspace root to prevent reading arbitrary files.",
+          "confidence": "confirmed",
+          "ruleId": "path-traversal-import",
+          "category": "security",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 230,
+            "startCol": 1,
+            "endLine": 230,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "In buildTruthPack, JSON.stringify of truth pack may include resolved paths that reveal workspace structure.",
+          "line": 260,
+          "fixSuggestion": "Use relative paths only and avoid full paths.",
+          "confidence": "confirmed",
+          "ruleId": "info-exposure",
+          "category": "security",
+          "fileName": "index.ts",
+          "range": {
+            "startLine": 260,
+            "startCol": 1,
+            "endLine": 260,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"critical\",\n      \"message\": \"Sensitive data (API key) is included in cache salt, potentially persisted in cache key logs.\",\n      \"line\": 1070,\n      \"fixSuggestion\": \"Do not include API key in cache salt; hash only non-secret params.\",\n      \"confidence\": \"likely\",\n      \"ruleId\": \"cache-key-leak\",\n      \"category\": \"security\"\n    },\n    {\n      \"severity\": \"critical\",\n      \"message\": \"HMAC signature validation uses timingSafeEqual on buffers of differe",
+    "timestamp": "2026-08-16T18:29:53.709Z"
+  }
+]

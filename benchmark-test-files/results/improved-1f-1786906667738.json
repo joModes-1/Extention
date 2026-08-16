@@ -1,0 +1,350 @@
+[
+  {
+    "file": {
+      "name": "ChunkManager.ts",
+      "lines": 412,
+      "bytes": 11639
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 14499,
+      "wallTimeSec": "14.50"
+    },
+    "tokens": {
+      "prompt": 3447,
+      "completion": 1492,
+      "total": 4939,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.00051705,
+      "output": 0.0008952,
+      "total": 0.0014122499999999999
+    },
+    "issues": {
+      "count": 20,
+      "bySeverity": {
+        "major": 2,
+        "minor": 5,
+        "info": 13
+      },
+      "byCategory": {
+        "bug": 10,
+        "error_handling": 4,
+        "style": 3,
+        "data_integrity": 1,
+        "api": 2
+      },
+      "byConfidence": {
+        "confirmed": 12,
+        "likely": 2,
+        "speculative": 6
+      },
+      "items": [
+        {
+          "severity": "major",
+          "message": "createChunks uses Math.random() for slice IDs, risking collisions and non-uniqueness.",
+          "line": 41,
+          "fixSuggestion": "Use a UUID or sequential counter instead of Math.random().",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 41,
+            "startCol": 1,
+            "endLine": 41,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "createChunks uses Date.now() for chunk ID in last chunk, which can collide under high concurrency.",
+          "line": 71,
+          "fixSuggestion": "Use randomUUID() for chunk ID consistency.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 71,
+            "startCol": 1,
+            "endLine": 71,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "totalChunks is set to 0 initially then updated; a missing update could leave it incorrect.",
+          "line": 44,
+          "fixSuggestion": "Calculate totalChunks upfront and set during creation.",
+          "confidence": "likely",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 44,
+            "startCol": 1,
+            "endLine": 44,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "completeChunk does not check if chunk already completed, allowing double processing.",
+          "line": 145,
+          "fixSuggestion": "Guard against status !== 'processing'.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 145,
+            "startCol": 1,
+            "endLine": 145,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "failChunk does not verify chunk status, could fail a completed chunk.",
+          "line": 167,
+          "fixSuggestion": "Guard against status !== 'processing'.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 167,
+            "startCol": 1,
+            "endLine": 167,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "notifyComplete does not clear callbacks, causing possible double notification.",
+          "line": 258,
+          "fixSuggestion": "Clear completeCallbacks after notifying to prevent repeats.",
+          "confidence": "speculative",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 258,
+            "startCol": 1,
+            "endLine": 258,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "chunk ID uses underscore prefix in createChunks, inconsistent with other IDs.",
+          "line": 38,
+          "fixSuggestion": "Use consistent ID format without underscores.",
+          "confidence": "confirmed",
+          "category": "style",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 38,
+            "startCol": 1,
+            "endLine": 38,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "groupSlicesByFunction does not sort function groups, leading to non-deterministic ordering.",
+          "line": 107,
+          "fixSuggestion": "Sort functionMap entries by key for deterministic output.",
+          "confidence": "speculative",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 107,
+            "startCol": 1,
+            "endLine": 107,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "getProgress divides by zero if totalChunks is 0, but percentComplete defaults safely.",
+          "line": 217,
+          "fixSuggestion": "Add early return if total is 0.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 217,
+            "startCol": 1,
+            "endLine": 217,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "estimatedTimeRemaining uses startTime that is not reset on retry, skewing estimates.",
+          "line": 220,
+          "fixSuggestion": "Reset startTime when chunks are recreated or retried.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 220,
+            "startCol": 1,
+            "endLine": 220,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "retryChunk does not remove chunk from activeChunks set if it was processing.",
+          "line": 341,
+          "fixSuggestion": "Delete chunkId from activeChunks if present.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 341,
+            "startCol": 1,
+            "endLine": 341,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "onProgress returns a removal function that may be called multiple times without guard.",
+          "line": 232,
+          "fixSuggestion": "Guard against already-removed or add a flag.",
+          "confidence": "speculative",
+          "category": "error_handling",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 232,
+            "startCol": 1,
+            "endLine": 232,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "notifyProgress calls notifyComplete only when pending+processing=0, but race conditions exist.",
+          "line": 255,
+          "fixSuggestion": "Use a counter or guard flag to prevent multiple notifications.",
+          "confidence": "speculative",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 255,
+            "startCol": 1,
+            "endLine": 255,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "getAggregatedResults uses _chunkId metadata prefix which could conflict with actual properties.",
+          "line": 282,
+          "fixSuggestion": "Use Symbol or non-prefixed key with separate field.",
+          "confidence": "likely",
+          "category": "data_integrity",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 282,
+            "startCol": 1,
+            "endLine": 282,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "getAggregatedResults passes chunk.result.issues even if not array, risking type mismatch.",
+          "line": 289,
+          "fixSuggestion": "Normalise to array or skip non-array results.",
+          "confidence": "confirmed",
+          "category": "api",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 289,
+            "startCol": 1,
+            "endLine": 289,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "isComplete checks progress but does not guard against empty chunks list creating false complete.",
+          "line": 313,
+          "fixSuggestion": "Also ensure totalChunks > 0 before concluding.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 313,
+            "startCol": 1,
+            "endLine": 313,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "getStatistics averages using startedAt and completedAt that may be undefined, risking NaN.",
+          "line": 371,
+          "fixSuggestion": "Use 0 as fallback for undefined timestamps.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 371,
+            "startCol": 1,
+            "endLine": 371,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "logger import uses relative path '../config/logger' that may be invalid in some setups.",
+          "line": 1,
+          "fixSuggestion": "Verify logger path exists or use absolute import.",
+          "confidence": "speculative",
+          "category": "api",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "randomUUID imported from 'crypto' but not used; chunk IDs use Date.now or Math.random instead.",
+          "line": 2,
+          "fixSuggestion": "Use randomUUID for all chunk IDs or remove unused import.",
+          "confidence": "confirmed",
+          "category": "style",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 2,
+            "startCol": 1,
+            "endLine": 2,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "createChunks logs two parameters in template literal but uses object style for others.",
+          "line": 91,
+          "fixSuggestion": "Standardise logging style across the class.",
+          "confidence": "speculative",
+          "category": "style",
+          "fileName": "ChunkManager.ts",
+          "range": {
+            "startLine": 91,
+            "startCol": 1,
+            "endLine": 91,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"major\",\n      \"message\": \"createChunks uses Math.random() for slice IDs, risking collisions and non-uniqueness.\",\n      \"line\": 41,\n      \"fixSuggestion\": \"Use a UUID or sequential counter instead of Math.random().\",\n      \"confidence\": \"confirmed\",\n      \"category\": \"bug\"\n    },\n    {\n      \"severity\": \"major\",\n      \"message\": \"createChunks uses Date.now() for chunk ID in last chunk, which can collide under high concurrency.\",\n      \"line\": 71,\n      \"f",
+    "timestamp": "2026-08-16T18:57:47.731Z"
+  }
+]

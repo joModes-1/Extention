@@ -1,0 +1,36 @@
+[
+  {
+    "file": {
+      "name": "extension.ts",
+      "lines": 3263,
+      "bytes": 88720
+    },
+    "mode": "improved",
+    "dryRun": true,
+    "timing": {
+      "wallTimeMs": 0,
+      "wallTimeSec": "0.00"
+    },
+    "tokens": {
+      "prompt": 28664,
+      "completion": 6800,
+      "total": 28664,
+      "estimated": true
+    },
+    "cost": {
+      "input": 0.0042996,
+      "output": 0.004079999999999999,
+      "total": 0.0083796
+    },
+    "issues": {
+      "count": 0,
+      "bySeverity": {},
+      "byCategory": {},
+      "byConfidence": {},
+      "items": []
+    },
+    "response": null,
+    "parseError": null,
+    "timestamp": "2026-08-16T18:40:35.477Z"
+  }
+]

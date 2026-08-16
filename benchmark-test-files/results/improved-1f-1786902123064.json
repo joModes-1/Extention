@@ -1,0 +1,231 @@
+[
+  {
+    "file": {
+      "name": "LocalAIClient.ts",
+      "lines": 240,
+      "bytes": 9189
+    },
+    "mode": "improved",
+    "dryRun": false,
+    "timing": {
+      "wallTimeMs": 11920,
+      "wallTimeSec": "11.92"
+    },
+    "tokens": {
+      "prompt": 2506,
+      "completion": 938,
+      "total": 3444,
+      "estimated": false
+    },
+    "cost": {
+      "input": 0.0003758999999999999,
+      "output": 0.0005627999999999999,
+      "total": 0.0009386999999999998
+    },
+    "issues": {
+      "count": 12,
+      "bySeverity": {
+        "major": 4,
+        "minor": 5,
+        "info": 3
+      },
+      "byCategory": {
+        "error_handling": 3,
+        "security": 1,
+        "bug": 3,
+        "performance": 1,
+        "data_integrity": 1,
+        "api": 3
+      },
+      "byConfidence": {
+        "confirmed": 5,
+        "likely": 6,
+        "speculative": 1
+      },
+      "items": [
+        {
+          "severity": "major",
+          "message": "API key is passed in constructor without validation; empty or undefined key leads to auth failure at runtime.",
+          "line": 10,
+          "fixSuggestion": "Validate apiKey is non-empty in constructor and throw.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 10,
+            "startCol": 1,
+            "endLine": 10,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "User code is interpolated into prompt without escaping, enabling prompt injection via crafted file content.",
+          "line": 168,
+          "fixSuggestion": "Sanitize content or use delimiter to isolate code.",
+          "confidence": "likely",
+          "category": "security",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 168,
+            "startCol": 1,
+            "endLine": 168,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "ParseResponse uses greedy regex /\\{[\\s\\S]*\\}/ which can match multiple JSON objects and take wrong one.",
+          "line": 175,
+          "fixSuggestion": "Use a stricter JSON extraction or try parse full content first.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 175,
+            "startCol": 1,
+            "endLine": 175,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "major",
+          "message": "AI response size is unbounded; malicious response can cause memory exhaustion in parseResponse.",
+          "line": 175,
+          "fixSuggestion": "Limit response size before parsing or set max_tokens.",
+          "confidence": "likely",
+          "category": "performance",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 175,
+            "startCol": 1,
+            "endLine": 175,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "In parseResponse, line and column from AI are not validated; out-of-range values can corrupt diagnostics.",
+          "line": 185,
+          "fixSuggestion": "Clamp line/column to content bounds.",
+          "confidence": "likely",
+          "category": "data_integrity",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 185,
+            "startCol": 1,
+            "endLine": 185,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "In validateMultipleLocally, shouldCancel is checked only at file start, not between files inside worker loop.",
+          "line": 96,
+          "fixSuggestion": "Check shouldCancel inside the loop before each file.",
+          "confidence": "confirmed",
+          "category": "bug",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 96,
+            "startCol": 1,
+            "endLine": 96,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "allIssues is shared across workers without synchronization; race condition on array push in callback.",
+          "line": 111,
+          "fixSuggestion": "Push issues within a mutex or collect per-worker and merge.",
+          "confidence": "likely",
+          "category": "bug",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 111,
+            "startCol": 1,
+            "endLine": 111,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "In validateMultipleLocally, onFileComplete callback exceptions are swallowed; user callback errors hidden.",
+          "line": 131,
+          "fixSuggestion": "Re-throw or expose error to caller.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 131,
+            "startCol": 1,
+            "endLine": 131,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "minor",
+          "message": "Raw AI response content is not included in error output; debugging is hard for invalid JSON.",
+          "line": 193,
+          "fixSuggestion": "Include snippet of response in error message.",
+          "confidence": "confirmed",
+          "category": "error_handling",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 193,
+            "startCol": 1,
+            "endLine": 193,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "HTTP-Referer header is hardcoded to 'https://villacode.site'; may be incorrect for deployment.",
+          "line": 115,
+          "fixSuggestion": "Make referer configurable or derive from settings.",
+          "confidence": "likely",
+          "category": "api",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 115,
+            "startCol": 1,
+            "endLine": 115,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "Model default for openrouter uses 'anthropic/claude-3.5-sonnet' which may be outdated; check current availability.",
+          "line": 19,
+          "fixSuggestion": "Update to latest supported model.",
+          "confidence": "speculative",
+          "category": "api",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 19,
+            "startCol": 1,
+            "endLine": 19,
+            "endCol": 1
+          }
+        },
+        {
+          "severity": "info",
+          "message": "max_tokens is only set for Anthropic call, not for OpenAI/OpenRouter; large code files may hit output limit.",
+          "line": 121,
+          "fixSuggestion": "Set max_tokens for all providers.",
+          "confidence": "likely",
+          "category": "api",
+          "fileName": "LocalAIClient.ts",
+          "range": {
+            "startLine": 121,
+            "startCol": 1,
+            "endLine": 121,
+            "endCol": 1
+          }
+        }
+      ]
+    },
+    "response": "{\n  \"issues\": [\n    {\n      \"severity\": \"major\",\n      \"message\": \"API key is passed in constructor without validation; empty or undefined key leads to auth failure at runtime.\",\n      \"line\": 10,\n      \"fixSuggestion\": \"Validate apiKey is non-empty in constructor and throw.\",\n      \"confidence\": \"confirmed\",\n      \"category\": \"error_handling\"\n    },\n    {\n      \"severity\": \"major\",\n      \"message\": \"User code is interpolated into prompt without escaping, enabling prompt injection via crafted fi",
+    "timestamp": "2026-08-16T17:42:03.063Z"
+  }
+]

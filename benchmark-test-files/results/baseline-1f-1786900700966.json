@@ -1,0 +1,36 @@
+[
+  {
+    "file": {
+      "name": "LocalAIClient.ts",
+      "lines": 240,
+      "bytes": 9189
+    },
+    "mode": "baseline",
+    "dryRun": true,
+    "timing": {
+      "wallTimeMs": 0,
+      "wallTimeSec": "0.00"
+    },
+    "tokens": {
+      "prompt": 2445,
+      "completion": null,
+      "total": 2445,
+      "estimated": true
+    },
+    "cost": {
+      "input": 0.00036674999999999994,
+      "output": 0.0014669999999999998,
+      "total": 0.0018337499999999997
+    },
+    "issues": {
+      "count": 0,
+      "bySeverity": {},
+      "byCategory": {},
+      "byConfidence": {},
+      "items": []
+    },
+    "response": null,
+    "parseError": null,
+    "timestamp": "2026-08-16T17:18:20.965Z"
+  }
+]

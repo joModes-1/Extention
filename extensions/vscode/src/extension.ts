@@ -389,7 +389,7 @@ async function doInitialize(context: vscode.ExtensionContext): Promise<void> {
 
             console.log('AI Validator: Registering sidebar provider during initialization');
 
-            sidebarProvider = new SidebarViewProvider(context.extensionUri, validationClient, authManager, (balance) => { lastKnownCreditBalance = balance; panel?.updateTokenBalance(balance); }, context.globalState);
+            sidebarProvider = new SidebarViewProvider(context.extensionUri, validationClient, authManager, (balance) => { lastKnownCreditBalance = balance; panel?.updateTokenBalance(balance); }, context.globalState, path.join(context.globalStorageUri.fsPath, 'chat-logs'));
 
             context.subscriptions.push(
 
@@ -752,7 +752,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
             console.log('AI Validator: Registering sidebar provider in activate');
 
-            sidebarProvider = new SidebarViewProvider(context.extensionUri, validationClient, authManager, (balance) => { lastKnownCreditBalance = balance; panel?.updateTokenBalance(balance); }, context.globalState);
+            sidebarProvider = new SidebarViewProvider(context.extensionUri, validationClient, authManager, (balance) => { lastKnownCreditBalance = balance; panel?.updateTokenBalance(balance); }, context.globalState, path.join(context.globalStorageUri.fsPath, 'chat-logs'));
 
             context.subscriptions.push(
 

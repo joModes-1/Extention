@@ -2831,11 +2831,30 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             npmRoots.push(path.join(npmPrefix, 'node_modules', 'cline'));
             npmRoots.push(path.join(npmPrefix, 'lib', 'node_modules', 'cline'));
         }
+        // PATH-derived roots. The hardcoded locations above miss every non-default
+        // Node install — nvm4w puts the global root at C:\nvm4w\nodejs\node_modules,
+        // and npm_config_prefix/PREFIX are NOT set inside the extension host, so a
+        // working `npm link` (the documented way to run cline from a local source
+        // checkout — see cli/DEVELOPMENT.md) stayed invisible and every scan reported
+        // "engine not found" forever. npm always drops its shim in a directory that is
+        // on PATH, so the global root is reachable relative to some PATH entry:
+        //   Windows (incl. nvm4w/volta): <pathEntry>\node_modules
+        //   Linux/macOS:                 <pathEntry>/../lib/node_modules
+        for (const entry of String(process.env.PATH || '').split(path.delimiter)) {
+            const dir = entry.trim();
+            if (!dir) continue;
+            npmRoots.push(path.join(dir, 'node_modules', 'cline'));
+            npmRoots.push(path.join(dir, '..', 'lib', 'node_modules', 'cline'));
+        }
         npmRoots.push('/usr/local/lib/node_modules/cline');
         npmRoots.push('/usr/lib/node_modules/cline');
 
         // 1) Prefer the platform binary directly — spawning IT with windowsHide
         //    avoids the console window that pops up when the Node launcher runs it.
+        //    Only the PUBLISHED package ships one of these (@cline/cli-<plat>-<arch>);
+        //    an `npm link`'d local build (cli/package.json bin -> ./dist/cli.mjs) never
+        //    does, so missing here is expected for a dev/linked install, not a fault —
+        //    tier 3 below is what resolves that case.
         const plat = process.platform === 'win32' ? 'windows' : process.platform;
         const arch = process.arch;
         const ext = process.platform === 'win32' ? '.exe' : '';
@@ -2843,10 +2862,30 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             const exe = path.join(root, 'node_modules', '@cline', `cli-${plat}-${arch}`, 'bin', `cline${ext}`);
             if (fs.existsSync(exe)) return { command: exe, prefixArgs: [] };
         }
-        // 2) Fallback: the Node launcher (may flash a console window on Windows).
+        // 2) A plain `bin/cline` launcher script at the guessed conventional path.
         for (const root of npmRoots) {
             const launcher = path.join(root, 'bin', 'cline');
             if (fs.existsSync(launcher)) return { command: process.execPath, prefixArgs: [launcher] };
+        }
+        // 3) Resolve via the package's OWN package.json "bin" field instead of
+        //    guessing a fixed layout — this is the tier that matches `npm link`: no
+        //    platform binary, no bin/cline script, just package.json's
+        //    bin.cline -> "./dist/cli.mjs". Spawn the resolved script via node rather
+        //    than the .cmd/.ps1 shim npm also creates: Node's child_process.spawn
+        //    refuses to run a .cmd file at all (EINVAL) unless shell:true, and every
+        //    OTHER spawn in this file passes prompt text as a single quoted argv
+        //    element — shell:true would hand a live prompt string to cmd.exe's own
+        //    quoting/metacharacter rules, which nothing here was written to survive.
+        for (const root of npmRoots) {
+            const pkgJsonPath = path.join(root, 'package.json');
+            if (!fs.existsSync(pkgJsonPath)) continue;
+            try {
+                const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf-8'));
+                const rel = typeof pkg?.bin === 'string' ? pkg.bin : pkg?.bin?.cline;
+                if (typeof rel !== 'string' || !rel) continue;
+                const entry = path.join(root, rel);
+                if (fs.existsSync(entry)) return { command: process.execPath, prefixArgs: [entry] };
+            } catch { /* malformed package.json — try the next root */ }
         }
         return null;
     }

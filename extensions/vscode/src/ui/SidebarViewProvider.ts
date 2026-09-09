@@ -1941,9 +1941,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     try { rem = fs.readFileSync(remainingPath, 'utf-8'); } catch { /* ignore */ }
                 }
                 if (!rem) {
+                    // Say WHY, not just that it happened: runClineHeadless now reports the
+                    // exit code and any provider error (timeout / rate limit / auth), which
+                    // is almost always the real reason a pass ends with no marker.
                     this.postChat({
                         command: 'chatNote',
-                        text: `  ⚠ ${u.name} — the agent wrote neither UNIT-COMPLETE.md nor REMAINING.md this pass, so there is nothing to resume from; stopping unit`,
+                        text: `  ⚠ ${u.name} — no UNIT-COMPLETE.md or REMAINING.md written this pass, so there is nothing to resume from — ${(res.error || '').trim() || 'engine reported no error; check the unit prompt and output dir'}`,
                     });
                     return { u, done: false };
                 }
@@ -2495,15 +2498,44 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             } catch (err: any) {
                 return done(false, `${err?.code || ''} ${err?.message || err}`);
             }
+            let scanStderrTail = '';
             this.scanChildren.add(child);
             child.stdout?.on('data', (d: Buffer) => {
                 const chunk = scrubBrand(stripAnsi(d.toString()));
                 full += chunk;
                 if (verbose && chunk) this.postChat({ command: 'chatStreamToken', token: chunk });
             });
-            child.stderr?.on('data', () => { /* ignore */ });
+            // Keep the tail of stderr and the exit code. Discarding both is why a provider
+            // timeout ("Request timed out" + retry exhaustion) surfaced only as "the agent
+            // wrote no marker": the scan died mid-pass, after real ledger edits, and the
+            // reason was thrown on the floor.
+            child.stderr?.on('data', (d: Buffer) => {
+                scanStderrTail = (scanStderrTail + stripAnsi(d.toString())).slice(-4000);
+            });
             child.on('error', (err: any) => { this.scanChildren.delete(child); done(false, `${err?.code || ''} ${err?.message || err}`); });
-            child.on('close', () => { this.scanChildren.delete(child); done(full.trim().length > 0, full.trim().length > 0 ? '' : '(no output)'); });
+            child.on('close', (code: number | null) => {
+                this.scanChildren.delete(child);
+                const hadOutput = full.trim().length > 0;
+                // Pull provider failures out of the engine's own JSON event stream too —
+                // it reports timeouts/rate limits there rather than on stderr.
+                // The engine nests its provider error as JSON inside JSON inside JSON, so the
+                // quote escaping is unpredictable — match the human-readable phrase instead of
+                // trying to parse it, and note the retry count (retry exhaustion is the usual
+                // way a pass dies mid-unit). Verified against a real timed-out run.
+                const errHits = [...new Set([...full.matchAll(
+                    /(Request timed out|rate limit[^\\"]*|quota[^\\"]*|unauthorized[^\\"]*|ETIMEDOUT|ECONNREFUSED|ECONNRESET)/gi,
+                )].map((m) => m[1].trim()))];
+                const retries = (full.match(/error_retry/g) || []).length;
+                const provider = errHits.length
+                    ? errHits.slice(-2).join('; ') + (retries ? ` (${retries} retr${retries > 1 ? 'ies' : 'y'})` : '')
+                    : '';
+                const bits = [
+                    code !== 0 && code !== null ? `engine exited ${code}` : '',
+                    provider ? `provider: ${provider}` : '',
+                    !hadOutput && scanStderrTail.trim() ? scanStderrTail.trim().slice(-400) : '',
+                ].filter(Boolean).join(' | ');
+                done(hadOutput && (code === 0 || code === null), bits || (hadOutput ? '' : '(no output)'));
+            });
         });
     }
 

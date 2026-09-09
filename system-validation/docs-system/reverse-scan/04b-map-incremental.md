@@ -78,17 +78,37 @@ editing the right lines, not looking at more things.
    flaws in unchanged code. Do not report Tier 6 advisory categories (Naming, Style,
    Readability, Code Quality, Maintainability, Documentation, Refactoring, Best Practice).
 
-6. **Append one row per changed file** to the "Incremental Update Summary" table in
-   `{{OUTPUT_DIR}}/UNIT-COMPLETE.md`, saying what you did.
-   **Do NOT touch the totals table** (files read / functions documented / flaw counts) — the
-   orchestrator maintains those. Never recount, and never run a script that walks the ledger
-   to tally anything. Write this file once, at the end.
+6. **Write the progress marker. This is not optional and it is not bookkeeping.**
+   The orchestrator learns what happened to this unit ONLY from the two files below. A pass
+   that writes neither is recorded as zero progress and the whole unit is abandoned — the
+   ledger edits you just made are left orphaned and no synthesis will trust them. Exactly one
+   of these must exist before you submit:
+
+   - **You amended every path in the CHANGED / DELETED lists → write
+     `{{OUTPUT_DIR}}/UNIT-COMPLETE.md`.** Append one row per changed file to its "Incremental
+     Update Summary" table, saying what you did. **If that file does not exist yet, create it**
+     containing just that table — a missing or empty file is never a reason to skip this step.
+     **Do NOT touch the totals table** (files read / functions documented / flaw counts) — the
+     orchestrator maintains those. Never recount, and never run a script that walks the ledger
+     to tally anything. Write this file once, at the end.
+
+   - **You could NOT finish every path — context filled, a command failed twice, anything →
+     write `{{OUTPUT_DIR}}/REMAINING.md` instead, and do NOT write `UNIT-COMPLETE.md`.**
+     List one still-unamended CHANGED / DELETED path per line, exactly as given to you, under
+     a `## REMAINING` heading. Keep the entries you did finish; they stay on disk and must not
+     be redone. The orchestrator will run you again with only those remaining paths, so the
+     list must shrink every pass. A truthful "4 of 11 amended" resumes and finishes; writing
+     nothing throws away everything you did.
 
 ## 7. Final output — REQUIRED
 
 End your submission with EXACTLY this block, so the orchestrator knows whether any synthesis
 work is needed. Be honest: claiming changes you did not make causes a pointless extra pass,
 and claiming none when you found a flaw loses it from the bug register permanently.
+
+This block is a report, not the progress marker — it does not replace step 6. Either
+`UNIT-COMPLETE.md` or `REMAINING.md` must be written to disk as well, or this pass counts for
+nothing no matter what you say here.
 
 ```
 ===== FLAW DELTA =====

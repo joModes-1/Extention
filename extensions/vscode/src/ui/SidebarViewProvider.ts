@@ -1764,6 +1764,22 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     }
                 }
                 unitsToRun = units.filter((u) => affected.has(u.name));
+                // A unit that failed a previous run still owes work, but the baseline moved on
+                // without it — so this diff can never list its files again. Carry it forward
+                // explicitly. It gets no incrementalByUnit entry, so it runs the FULL map
+                // prompt, which is right: an unfinished unit needs a real pass, not an amend.
+                const pending = new Set(prevState.pendingUnits || []);
+                if (pending.size) {
+                    const extra = units.filter((u) => pending.has(u.name) && !affected.has(u.name));
+                    if (extra.length) {
+                        unitsToRun = [...unitsToRun, ...extra];
+                        for (const u of extra) affected.add(u.name);
+                        this.postChat({
+                            command: 'chatNote',
+                            text: `↻ Re-queuing ${extra.length} unit(s) that did not finish last run: ${extra.map((u) => u.name).join(', ')}`,
+                        });
+                    }
+                }
                 const shortPrev = prevState.commit.slice(0, 7);
                 const shortHead = head.slice(0, 7);
                 const dirty = diff.uncommitted;
@@ -1867,6 +1883,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     try { fs.rmSync(path.join(outDir, d), { recursive: true, force: true }); } catch { /* ignore */ }
                 }
                 try { fs.mkdirSync(path.join(outDir, 'file-ledger'), { recursive: true }); } catch { /* ignore */ }
+            } else {
+                // Incremental keeps the unit's docs (that's the point) but the CHECKPOINT is
+                // per-run bookkeeping: a REMAINING.md left behind by a previous run's failure
+                // would be read back as this run's progress and burn a resume pass re-doing
+                // paths that are not even in this diff.
+                try { fs.rmSync(remainingPath, { force: true }); } catch { /* ignore */ }
             }
 
             for (let pass = 1; pass <= MAX_UNIT_PASSES && !this.scanCancelled; pass++) {
@@ -1901,15 +1923,28 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 // wrote off disk instead and post their actual content.
                 if (SCAN_VERBOSE_STREAMING) await this.postWrittenFiles(outDir, passStart);
 
-                if (fs.existsSync(completePath)) {
+                // A marker only counts if THIS pass wrote it. An incremental unit already has
+                // UNIT-COMPLETE.md on disk from the scan that first documented it, so a plain
+                // existsSync would report "complete" for a pass that did nothing at all — and
+                // conversely a unit that was never fully scanned has neither file, which is how
+                // every unit came back "no progress marker" while real ledger edits were made.
+                const writtenThisPass = (p: string): boolean => {
+                    try { return fs.statSync(p).mtimeMs >= passStart - 1000; } catch { return false; }
+                };
+                if (writtenThisPass(completePath)) {
                     this.postChat({ command: 'chatNote', text: `  ✓ ${u.name} complete${pass > 1 ? ` (${pass} passes)` : ''}` });
                     return { u, done: true, delta: this.parseFlawDelta(res.text) };
                 }
-                // No completion marker — we need a checkpoint to resume from.
+                // No fresh completion marker — we need a checkpoint written this pass to resume from.
                 let rem = '';
-                try { rem = fs.readFileSync(remainingPath, 'utf-8'); } catch { /* ignore */ }
+                if (writtenThisPass(remainingPath)) {
+                    try { rem = fs.readFileSync(remainingPath, 'utf-8'); } catch { /* ignore */ }
+                }
                 if (!rem) {
-                    this.postChat({ command: 'chatNote', text: `  ⚠ ${u.name} — no progress marker; stopping unit` });
+                    this.postChat({
+                        command: 'chatNote',
+                        text: `  ⚠ ${u.name} — the agent wrote neither UNIT-COMPLETE.md nor REMAINING.md this pass, so there is nothing to resume from; stopping unit`,
+                    });
                     return { u, done: false };
                 }
                 // Stall guard: if the checkpoint didn't change, resume isn't advancing.
@@ -1967,6 +2002,26 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 return;
             }
         }
+        // ── Nothing completed → refuse to fake a result ────────────────────────────
+        // Synthesis reads the per-unit evidence on disk. With zero units done that evidence
+        // is whatever the LAST run left there, so REDUCE would re-stamp old documentation as
+        // this run's output, and advancing the baseline would mark every changed file in this
+        // diff as validated forever — they would never be offered again. Stop, keep the
+        // baseline where it is, and say plainly that nothing was captured.
+        if (completedUnits.length === 0) {
+            const failed = unitsToRun.map((u) => u.name).join(', ');
+            this.postChat({
+                command: 'chatNote',
+                text:
+                    `✖ Deep validation failed — 0 of ${unitsToRun.length} unit(s) completed (${failed}).\n` +
+                    `No synthesis was run, because there is no new evidence to synthesise from. The baseline ` +
+                    `stays at ${prevState.commit ? prevState.commit.slice(0, 7) : '(none)'}, so these changes are still ` +
+                    `queued and will be picked up by the next run rather than being marked validated.`,
+            });
+            endRun();
+            return;
+        }
+
         if (incremental && completedUnits.length < unitsToRun.length) {
             this.postChat({ command: 'chatNote', text: `⚠ ${unitsToRun.length - completedUnits.length} unit(s) did not complete; running full synthesis for consistency.` });
         } else if (incremental) {
@@ -2026,8 +2081,25 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         if (SCAN_VERBOSE_STREAMING) await this.postWrittenFiles(scanRoot, reduceStart, 6, 1200);
 
         // Advance the baseline to the commit we just validated, so the NEXT run is
-        // incremental (diff from here) instead of starting over.
-        if (head) this.writeScanState(scanRoot, { commit: head, timestamp: new Date().toISOString() });
+        // incremental (diff from here) instead of starting over. Any unit that did NOT finish
+        // is recorded as pending: the baseline is about to move past its files, so without
+        // this the next diff would never mention them and they would go unvalidated forever.
+        const stillPending = unitsToRun
+            .filter((u) => !completedUnits.some((r) => r.u.name === u.name))
+            .map((u) => u.name);
+        if (stillPending.length) {
+            this.postChat({
+                command: 'chatNote',
+                text: `↻ ${stillPending.length} unit(s) still incomplete (${stillPending.join(', ')}) — queued for the next run.`,
+            });
+        }
+        if (head) {
+            this.writeScanState(scanRoot, {
+                commit: head,
+                timestamp: new Date().toISOString(),
+                pendingUnits: stillPending.length ? stillPending : undefined,
+            });
+        }
         this.postChat({ command: 'chatNote', text: `✓ Deep validation complete → ${path.relative(root, scanRoot).replace(/\\/g, '/')}${head ? ` · baseline @ ${head.slice(0, 7)}` : ''}` });
         // Only report incremental runs — a first/full scan covers the whole system, not a
         // specific commit, so there's nothing commit-focused to evaluate against.
@@ -2117,12 +2189,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     }
 
     /** Read the persisted validation baseline (last validated commit). */
-    private readScanState(scanRoot: string): { commit?: string; timestamp?: string } {
+    private readScanState(scanRoot: string): { commit?: string; timestamp?: string; pendingUnits?: string[] } {
         try { return JSON.parse(fs.readFileSync(path.join(scanRoot, '.validation-state.json'), 'utf-8')); } catch { return {}; }
     }
 
     /** Persist the validated commit as the new baseline for the next incremental run. */
-    private writeScanState(scanRoot: string, state: { commit?: string; timestamp?: string }): void {
+    private writeScanState(scanRoot: string, state: { commit?: string; timestamp?: string; pendingUnits?: string[] }): void {
         try { fs.writeFileSync(path.join(scanRoot, '.validation-state.json'), JSON.stringify(state, null, 2), 'utf-8'); } catch { /* ignore */ }
     }
 

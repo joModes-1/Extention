@@ -1,4 +1,5 @@
 import { DeviceFingerprint } from '../models/DeviceFingerprint';
+import { DeviceCount } from '../models/DeviceCount';
 import crypto from 'crypto';
 
 export interface FingerprintData {
@@ -116,21 +117,58 @@ export class AbuseProtectionService {
   }
 
   /**
-   * CRITICAL FIX #29/30/33: Atomic check-and-register to prevent TOCTOU race
-   * Checks device limit AND registers in one atomic flow
-   * Returns true if device was registered (either new or existing), false if limit exceeded
+   * Make sure a DeviceCount document exists for this user before we try to gate on it.
+   * Seeded from the REAL current DeviceFingerprint count (not 0) so existing users who
+   * already had devices registered before this counter existed aren't suddenly granted
+   * a free extra slot. Uses a pure-equality upsert (no range condition in the filter),
+   * which MongoDB can upsert safely; if two requests race to create it for the first
+   * time, one wins and the other's E11000 just means the document is already there.
+   */
+  private static async ensureDeviceCounter(userId: string): Promise<void> {
+    const exists = await DeviceCount.exists({ userId });
+    if (exists) return;
+
+    const currentCount = await DeviceFingerprint.countDocuments({ userId });
+    try {
+      await DeviceCount.updateOne(
+        { userId },
+        { $setOnInsert: { userId, count: currentCount } },
+        { upsert: true }
+      );
+    } catch (error: any) {
+      if (error?.code !== 11000) throw error;
+      // Lost the race to create it — someone else's insert already succeeded, which is fine.
+    }
+  }
+
+  /**
+   * Atomic check-and-register to prevent TOCTOU race.
+   *
+   * The previous version of this method (see TASK-019 / R-04 / SEC-P1-03) replaced the
+   * separate checkAbuse()+registerDevice() calls with this single method, but the method's
+   * own body still did findOne() -> countDocuments() -> create() as three independent
+   * operations. Two concurrent requests for two DIFFERENT new devices on the same user
+   * could each read "4 of 5 used", both pass the check, and both create — landing the user
+   * on 6+ devices. Fixing the call site alone never closed that window.
+   *
+   * This version closes it with a transaction-free atomic counter: reserve a slot with a
+   * single findOneAndUpdate({ count: { $lt: MAX } }, { $inc: { count: 1 } }) — one
+   * document-level operation MongoDB executes atomically without needing a multi-document
+   * transaction — and only create the DeviceFingerprint after the reservation succeeds. If
+   * anything after that point fails (including discovering, via a duplicate-key error, that
+   * another request already created this exact device), the reservation is given back so the
+   * counter never drifts out of sync with what's actually in the database.
    */
   static async checkAndRegisterDevice(data: FingerprintData): Promise<{ allowed: boolean; reason?: string }> {
     const deviceId = this.generateFingerprint(data);
 
-    // First check if this device already exists for this user
+    // Existing device: no slot to reserve, just bump lastSeen.
     const existingDevice = await DeviceFingerprint.findOne({
       userId: data.userId,
       deviceId
     });
 
     if (existingDevice) {
-      // Device already registered - just update lastSeen
       await DeviceFingerprint.findOneAndUpdate(
         { userId: data.userId, deviceId },
         { lastSeen: new Date() }
@@ -138,26 +176,47 @@ export class AbuseProtectionService {
       return { allowed: true };
     }
 
-    // New device - check limit BEFORE registering
-    const userDevices = await DeviceFingerprint.countDocuments({
-      userId: data.userId
-    });
+    // New device: atomically claim one of the MAX_DEVICES_PER_USER slots BEFORE creating
+    // anything. This single update is the fix — the $lt check and the $inc happen as one
+    // server-side operation, so two concurrent "new device" requests cannot both observe
+    // room for a slot and both take it.
+    await this.ensureDeviceCounter(data.userId);
+    const reserved = await DeviceCount.findOneAndUpdate(
+      { userId: data.userId, count: { $lt: this.MAX_DEVICES_PER_USER } },
+      { $inc: { count: 1 } },
+      { new: true }
+    );
 
-    if (userDevices >= this.MAX_DEVICES_PER_USER) {
+    if (!reserved) {
       return {
         allowed: false,
         reason: `Maximum devices (${this.MAX_DEVICES_PER_USER}) reached. Logout from other devices.`
       };
     }
 
-    // Register the new device
-    await DeviceFingerprint.create({
-      userId: data.userId,
-      deviceId,
-      ipAddress: data.ipAddress,
-      userAgent: data.userAgent,
-      lastSeen: new Date()
-    });
+    try {
+      await DeviceFingerprint.create({
+        userId: data.userId,
+        deviceId,
+        ipAddress: data.ipAddress,
+        userAgent: data.userAgent,
+        lastSeen: new Date()
+      });
+    } catch (error: any) {
+      // Give the slot back — either this failed outright, or (E11000) another request
+      // registered this exact same device in the tiny window between our findOne() above
+      // and this create(), in which case it isn't actually a new device and shouldn't
+      // have consumed a slot.
+      await DeviceCount.updateOne(
+        { userId: data.userId, count: { $gt: 0 } },
+        { $inc: { count: -1 } }
+      ).catch(() => { /* best-effort compensation; do not mask the original error */ });
+
+      if (error?.code === 11000) {
+        return { allowed: true };
+      }
+      throw error;
+    }
 
     return { allowed: true };
   }
@@ -194,10 +253,20 @@ export class AbuseProtectionService {
   /**
    * Remove device for user
    * MAJOR FIX #20: Add error handling for DB operations
+   *
+   * Also decrements the DeviceCount slot counter used by checkAndRegisterDevice(), so
+   * removing a device actually frees up a slot instead of the cap only ever ratcheting
+   * upward. Only decrements when a document was actually deleted, and never below 0.
    */
   static async removeDevice(userId: string, deviceId: string): Promise<void> {
     try {
-      await DeviceFingerprint.deleteOne({ userId, deviceId });
+      const result = await DeviceFingerprint.deleteOne({ userId, deviceId });
+      if (result.deletedCount > 0) {
+        await DeviceCount.updateOne(
+          { userId, count: { $gt: 0 } },
+          { $inc: { count: -1 } }
+        );
+      }
     } catch (error) {
       console.error('Database error in removeDevice:', error);
       throw new Error('Failed to remove device');

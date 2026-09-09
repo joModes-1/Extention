@@ -17,6 +17,9 @@ import * as secretsManager from '../auth/SecretsManager';
 
 interface ChatTurn { role: 'User' | 'Assistant'; text: string; }
 
+/** What a conversational turn resolved to — see chatRunConversation. */
+type ChatTurnOutcome = 'handled' | 'delegate-to-cline';
+
 /** One saved conversation, listed in the chat history drawer. */
 interface ChatSession {
     id: string;
@@ -45,6 +48,12 @@ const CHAT_MASTER_PROMPT =
     'When asked who you are or what you can do, reply in one or two natural sentences, not a formatted spec sheet. Never pad a reply with symbols or emphasis it does not need.';
 const CHAT_MAX_TURNS = 16;
 const CHAT_MAX_INLINE_PROMPT = 7000;
+// Hard stops for a chat run. Plan mode NEVER exits on its own: the engine answers via
+// its plan-respond tool and then stays alive waiting for a follow-up that can't arrive
+// (we spawn with stdin ignored), so without these a run hangs forever. We normally
+// finish the moment the answer arrives; these only catch the abnormal paths.
+const CHAT_IDLE_TIMEOUT_MS = 90 * 1000;
+const CHAT_MAX_RUN_MS = 10 * 60 * 1000;
 // Deep full-validation runs many single-agent Cline processes in parallel — one per
 // service/app/package. This caps how many run at once. Cost scales with concurrency
 // but total spend is the same (we trade money for wall-clock, not for extra work);
@@ -102,11 +111,14 @@ function stripAnsi(input: string): string {
  */
 function scrubBrand(input: string): string {
     if (!input) return '';
+    // Whole-word "Cline"/"CLINE"/"cline", but NOT when it's a path segment
+    // (e.g. "node_modules\cline\dist\cli.mjs") — \b treats \ and / as word
+    // boundaries same as spaces, so a bare word-boundary match rewrote real
+    // file paths into "node_modules\Villa Code\dist\cli.mjs", corrupting them.
     return input
-        // Whole-word "Cline"/"CLINE"/"cline" (not inside another word)
-        .replace(/\bCLINE\b/g, 'VILLA CODE')
-        .replace(/\bCline\b/g, 'Villa Code')
-        .replace(/\bcline\b/g, 'Villa Code');
+        .replace(/(?<![\\/\w])CLINE(?![\\/\w])/g, 'VILLA CODE')
+        .replace(/(?<![\\/\w])Cline(?![\\/\w])/g, 'Villa Code')
+        .replace(/(?<![\\/\w])cline(?![\\/\w])/g, 'Villa Code');
 }
 
 // XSS sanitization helper
@@ -1116,9 +1128,33 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         if (/\b(review|validate|check|scan|analyz|audit|inspect|look (at|over)|go (over|through))\b/i.test(trimmed)) {
             await this.withChatRun(() => this.chatRunReview(trimmed)); return;
         }
-        // 5) else → Cline chat (plan; act only if they explicitly ask to edit)
+        // 5) else → split the turn by intent:
+        //      • an explicit edit request → Cline in ACT mode. Act is the only
+        //        Cline path that ends by itself (it emits a completion_result and
+        //        exits), so it is the only one we drive from the panel.
+        //      • anything else (greeting, question, "what does X do") → Villa Code
+        //        AI via /agent/plan. That endpoint is already built to be the front
+        //        door: its "none" scope means "the user is just chatting — answer
+        //        them in `reply`", and any other scope means it decided this really
+        //        is a review, which we then run.
+        //
+        //    Cline PLAN mode is deliberately gone. It never emits a
+        //    completion_result and never exits, so the turn depended on spotting one
+        //    plan-respond JSON line on verbose stderr. When that line did not appear
+        //    the run could not end: verbose stderr kept dribbling diagnostics, every
+        //    chunk reset the 90s idle timer, and the answer the engine HAD produced
+        //    sat unflushed in the stderr fallback buffer until the 10-minute hard
+        //    cap. That is what made the chat spin forever on a plain "hi".
         const isEdit = /\b(refactor|implement|edit|change|rename|add|create|write|generate)\b/i.test(trimmed);
-        await this.streamChatCline(trimmed, isEdit ? 'act' : 'plan');
+        if (isEdit) {
+            await this.streamChatCline(trimmed);
+            return;
+        }
+        const outcome = await this.withChatRun(() => this.chatRunConversation(trimmed));
+        // Backend unreachable — hand the turn to Cline ACT so chat still works
+        // offline / logged out. Done OUTSIDE withChatRun because streamChatCline
+        // opens its own turn (start/end) via runChatWithRetry.
+        if (outcome === 'delegate-to-cline') await this.streamChatCline(trimmed);
     }
 
     /**
@@ -1139,20 +1175,67 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
      * Reviews previously did neither — they only ever posted `chatStreamEnd`, so the button
      * never flipped and a multi-file project review could not be stopped at all.
      */
-    private async withChatRun(fn: () => Promise<void>): Promise<void> {
+    private async withChatRun<T = void>(fn: () => Promise<T>): Promise<T> {
         this.chatBusy = true;
         this.chatCancelled = false;
         this.postChat({ command: 'chatStreamStart' });
         try {
-            await fn();
+            return await fn();
         } catch (err) {
             this.postChat({ command: 'chatStreamError', text: (err as Error)?.message || 'Something went wrong.' });
+            return undefined as T;
         } finally {
             const aborted = this.chatCancelled;
             this.chatBusy = false;
             this.chatCancelled = false;
             this.postChat({ command: 'chatStreamEnd', aborted });
         }
+    }
+
+    /**
+     * Conversation — Villa Code AI owns every message that is not an explicit edit
+     * request. /agent/plan already distinguishes "just chatting" from "this is a
+     * review", so we ask it once and dispatch on the answer:
+     *
+     *   scope 'none'    → the AI answered conversationally; show its `reply`
+     *   any other scope → the AI judged this a review; run the review pipeline
+     *   null            → backend unreachable / logged out / no platform key, so
+     *                     tell the caller to fall back to Cline ACT rather than
+     *                     leaving the user staring at nothing.
+     */
+    private async chatRunConversation(message: string): Promise<ChatTurnOutcome> {
+        const root = this.chatWorkspaceRoot();
+        const known = scanSourceFiles(root);
+
+        let plan: { scope: string; paths?: string[]; patterns?: string[]; reply: string } | null = null;
+        try {
+            plan = await this.validationClient.plan(message, known);
+        } catch {
+            plan = null;
+        }
+
+        if (!plan) return 'delegate-to-cline';
+
+        // The AI decided this is really a review request — run it through the same
+        // pipeline /review uses instead of duplicating that logic here.
+        if (plan.scope !== 'none') {
+            await this.chatRunReview(message);
+            return 'handled';
+        }
+
+        const reply = (plan.reply || '').trim();
+        if (!reply) {
+            this.postChat({
+                command: 'chatNote',
+                text: 'I did not catch that. Ask me something, or name a file to review — e.g. "review src/index.ts".',
+            });
+            return 'handled';
+        }
+        this.postChat({ command: 'chatAssistantText', text: reply });
+        this.rememberChat({ role: 'User', text: message });
+        this.rememberChat({ role: 'Assistant', text: reply });
+        this.refreshCreditBalance().catch(() => {});
+        return 'handled';
     }
 
     private async chatRunReview(message: string): Promise<void> {
@@ -1183,14 +1266,19 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
 
         if (targets.length === 0) {
-            // Review intent but nothing resolved → ask which file (CLI behavior),
-            // don't leak to Cline-chat (which would hallucinate findings).
-            this.postChat({
-                command: 'chatNote',
-                text:
-                    plan.reply ||
-                    'Which file(s)? Name them — e.g. "review src/index.ts" — or say "review the whole project" or "pick a file".',
-            });
+            // Review intent but nothing resolved. plan.reply here is usually a real,
+            // conversational answer (e.g. the AI explaining how review works when the
+            // "review" scope was a misfire on a meta question) — not a status update.
+            // It MUST go out as an assistant bubble (chatAssistantText), same as the
+            // scope:'none' path in chatRunConversation. Posting it as chatNote (as
+            // before) left it visually stuck under the "thinking…" note above with no
+            // proper reply bubble and nothing recorded in the transcript.
+            const reply =
+                plan.reply ||
+                'Which file(s)? Name them — e.g. "review src/index.ts" — or say "review the whole project" or "pick a file".';
+            this.postChat({ command: 'chatAssistantText', text: reply });
+            this.rememberChat({ role: 'User', text: message });
+            this.rememberChat({ role: 'Assistant', text: reply });
             return;
         }
 
@@ -2498,7 +2586,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             lines.push('');
         }
         this.postChat({ command: 'chatNote', text: `⟶ Fixing ${all.length} issue(s) with Villa Code…` });
-        await this.streamChatCline(lines.join('\n'), 'act');
+        await this.streamChatCline(lines.join('\n'));
     }
 
     private buildChatPrompt(latest: string, includeTranscript: boolean): string {
@@ -2693,14 +2781,18 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         void this.persistCurrentChat();
     }
 
-    private async streamChatCline(userText: string, mode: 'plan' | 'act'): Promise<void> {
+    /**
+     * Drive Cline for a file-editing turn. ACT mode only — see handleChatMessage
+     * for why PLAN mode is no longer used (it cannot terminate its own run).
+     */
+    private async streamChatCline(userText: string): Promise<void> {
         const launcher = this.resolveChatClineLauncher();
         if (!launcher) {
             this.postChat({ command: 'chatNote', text: '✖ Villa Code engine not found. Install it: npm i -g cline' });
             return;
         }
         const root = this.chatWorkspaceRoot();
-        const prompt = this.buildChatPrompt(userText, mode === 'plan');
+        const prompt = this.buildChatPrompt(userText, false);
 
         let effectivePrompt = prompt;
         let promptFileDir: string | undefined;
@@ -2720,9 +2812,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // in tiny chunks and feel stuck "re-reading files" — we were parsing and
         // re-emitting every micro-event. Plain stdout still streams live (Cline
         // prints as it works) but is far cheaper, so it runs at CLI speed.
-        const baseArgs = mode === 'act'
-            ? ['--act', '--yolo', '--cwd', root]
-            : ['--plan', '--cwd', root];
+        //
+        // ACT only. Act ends with a completion_result, which plain mode writes to
+        // stdout and exits on, so the turn terminates on its own. --yolo additionally
+        // forces plain-text (non-Ink) output no matter how stdio is wired, which is
+        // what makes this reliable when spawned with piped stdio and no TTY.
+        const baseArgs = ['--act', '--yolo', '--cwd', root];
         const args = [...launcher.prefixArgs, ...baseArgs, effectivePrompt];
 
         this.chatBusy = true;
@@ -2738,14 +2833,20 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             if (memory) {
                 this.rememberChat({ role: 'User', text: `(actions I just performed) ${memory}` });
             }
-        });
+        }, { promptEcho: effectivePrompt });
         cleanup();
     }
 
-    private async runChatWithRetry(command: string, args: string[], cwd: string, onComplete: (full: string) => void): Promise<void> {
+    private async runChatWithRetry(
+        command: string,
+        args: string[],
+        cwd: string,
+        onComplete: (full: string) => void,
+        opts?: { replyOnStderr?: boolean; promptEcho?: string },
+    ): Promise<void> {
         const MAX_ATTEMPTS = 3;
         for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-            const res = await this.runChatOnce(command, args, cwd);
+            const res = await this.runChatOnce(command, args, cwd, opts);
             if (res.ok) {
                 onComplete(res.text);
                 this.chatBusy = false;
@@ -2764,13 +2865,49 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
     }
 
-    private runChatOnce(command: string, args: string[], cwd: string): Promise<{ ok: boolean; text: string; error: string }> {
+    /**
+     * Run one chat turn.
+     *
+     * `replyOnStderr` switches to the PLAN-mode transport. Plan mode answers through the
+     * engine's plan-respond tool, and in plain (non-verbose) output mode that payload is
+     * written NOWHERE — the engine only sends a final `completion_result` to stdout, which
+     * plan mode never produces. So the reply was silently dropped and the process sat alive
+     * forever waiting for a follow-up. Running verbose puts the payload on stderr instead
+     * (verbose also suppresses the stdout write, so there is no double-print), and we treat
+     * the payload's arrival as the end of the turn rather than waiting for an exit that
+     * never comes.
+     */
+    private runChatOnce(
+        command: string,
+        args: string[],
+        cwd: string,
+        opts?: { replyOnStderr?: boolean; promptEcho?: string },
+    ): Promise<{ ok: boolean; text: string; error: string }> {
         return new Promise((resolve) => {
             let full = '';
             let settled = false;
-            const finish = (ok: boolean, error = '') => { if (settled) return; settled = true; resolve({ ok, text: full, error }); };
+            let idleTimer: ReturnType<typeof setTimeout> | undefined;
+            let maxTimer: ReturnType<typeof setTimeout> | undefined;
 
-            let child: ReturnType<typeof spawn>;
+            let child: ReturnType<typeof spawn> | undefined;
+            const finish = (ok: boolean, error = '') => {
+                if (settled) return;
+                settled = true;
+                if (idleTimer) clearTimeout(idleTimer);
+                if (maxTimer) clearTimeout(maxTimer);
+                // Plan mode does not self-terminate; end it ourselves or it lingers.
+                if (child) { try { child.kill(); } catch { /* ignore */ } }
+                this.chatChild = undefined;
+                resolve({ ok, text: full, error });
+            };
+            const bumpIdle = () => {
+                if (idleTimer) clearTimeout(idleTimer);
+                idleTimer = setTimeout(
+                    () => finish(full.trim().length > 0, full.trim().length > 0 ? '' : '(no reply from Villa Code)'),
+                    CHAT_IDLE_TIMEOUT_MS,
+                );
+            };
+
             try {
                 // windowsHide prevents the cline.exe console window from popping up.
                 child = spawn(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
@@ -2779,6 +2916,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 return;
             }
             this.chatChild = child;
+            maxTimer = setTimeout(
+                () => finish(full.trim().length > 0, full.trim().length > 0 ? '' : 'Villa Code took too long — run stopped.'),
+                CHAT_MAX_RUN_MS,
+            );
+            bumpIdle();
 
             // Holdover buffer so the brand scrub still catches "Cline" even when it
             // is split across two stdout chunks (e.g. "Cli" then "ne"). We keep back
@@ -2810,15 +2952,66 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             // (\x1b[36m, \x1b[0m, …). A terminal renders those as colour; a webview
             // shows them as literal junk ("[36m", "[0m", stray "m"s). Strip first.
             child.stdout?.on('data', (d: Buffer) => {
+                bumpIdle();
                 emit(stripAnsi(d.toString()), false);
             });
-            child.stderr?.on('data', () => { /* ignore */ });
+
+            if (opts?.replyOnStderr) {
+                // Verbose stderr is line-oriented diagnostics with the real answer mixed in.
+                // Keep only the answer: drop the run header, the echo of the prompt we just
+                // sent, per-request markers and the model's private reasoning.
+                let lineBuf = '';
+                let fallback = '';
+                const promptEcho = (opts.promptEcho || '').trim();
+                const handleLine = (line: string) => {
+                    const s = stripAnsi(line).trim();
+                    if (!s) return;
+                    if (/^Task started:/.test(s)) return;
+                    if (/^API request (started|finished)$/.test(s)) return;
+                    if (/^reasoning:/i.test(s)) return;
+                    if (promptEcho && s === promptEcho) return;
+                    if (/^Error:/.test(s)) { finish(false, scrubBrand(s.replace(/^Error:\s*/, ''))); return; }
+                    // The plan-respond payload is JSON: {"response":"…","options":[…]}.
+                    // Its arrival means the turn is done — emit it and stop waiting.
+                    if (s.startsWith('{') && s.includes('"response"')) {
+                        try {
+                            const parsed = JSON.parse(s);
+                            const answer = typeof parsed?.response === 'string' ? parsed.response : '';
+                            if (answer.trim()) {
+                                emit(answer, true);
+                                finish(true);
+                                return;
+                            }
+                        } catch { /* not the payload — fall through and treat as prose */ }
+                    }
+                    // Plain assistant prose. Held back rather than streamed: the engine often
+                    // produces a first draft and then supersedes it with the payload above, so
+                    // emitting both would show the user two different answers.
+                    fallback += (fallback ? '\n' : '') + s;
+                };
+                child.stderr?.on('data', (d: Buffer) => {
+                    bumpIdle();
+                    lineBuf += d.toString();
+                    const lines = lineBuf.split(/\r?\n/);
+                    lineBuf = lines.pop() ?? '';
+                    for (const l of lines) handleLine(l);
+                });
+                child.on('close', () => {
+                    if (lineBuf.trim()) handleLine(lineBuf);
+                    // No payload arrived (engine answered as prose, or was cut short) —
+                    // fall back to that prose so the user still gets the reply.
+                    if (!settled && !full.trim() && fallback.trim()) emit(fallback, true);
+                    finish(full.trim().length > 0, full.trim().length > 0 ? '' : '(no reply from Villa Code)');
+                });
+            } else {
+                child.stderr?.on('data', () => { bumpIdle(); });
+                child.on('close', () => {
+                    emit('', true); // flush any held-back fragment
+                    finish(full.trim().length > 0, full.trim().length > 0 ? '' : '(no reply from Villa Code)');
+                });
+            }
+
             child.on('error', (err: any) => finish(false, `${err?.code || ''} ${err?.message || err}`));
-            child.on('close', () => {
-                this.chatChild = undefined;
-                emit('', true); // flush any held-back fragment
-                finish(full.trim().length > 0, full.trim().length > 0 ? '' : '(no reply from Villa Code)');
-            });
         });
     }
 

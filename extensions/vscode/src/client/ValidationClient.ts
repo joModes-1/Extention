@@ -847,19 +847,21 @@ export class ValidationClient {
 
     /**
      * Wait for a job result using WebSocket "Hooks" or Polling Fallback.
-     * Hard timeout after 3 minutes — AI validators take 30–120s, so anything beyond
-     * that means the worker is down, Redis is stuck, or the job was dropped.
+     * (The WebSocket push path isn't actually wired up server-side yet — this
+     * always falls through to polling in practice; see apps/api/src/websocket/index.ts.)
      *
      * Auth-fatal HTTP codes (401/403/404) stop polling immediately instead of looping —
      * a JWT that has expired mid-validation will keep returning 401 forever otherwise,
      * because the catch block used to swallow every error.
      */
     private async waitForJobResult(jobId: string): Promise<ValidationResult> {
-        // 10 min. Server-side timeouts are disabled and large files are validated
-        // in sequential AI slices (~100s each), so a multi-slice file can take
-        // 3–5 min. The old 3-min cap rejected with "Validation timed out" while
-        // the worker was still running — and the job actually COMPLETED moments
-        // later — which is why a finished review showed up as a timeout error.
+        // 10 min. The server now enforces a 90s-per-validator timeout by default
+        // (VALIDATOR_TIMEOUT_MS, apps/api/src/orchestrator/runner.ts — previously
+        // disabled entirely, which let a stuck AI call hang a job forever). Large
+        // files still validate in sequential AI slices (~100s each), so a
+        // multi-slice file can legitimately take a few minutes — this client-side
+        // cap is a last resort if the worker (apps/worker, polling MongoDB via
+        // Agenda — no Redis involved) is down or the job was dropped.
         const TIMEOUT_MS = 10 * 60 * 1000;
         // 3s was the original; lowered to 1s so users see the completion
         // status within ~1s of the worker finishing instead of up to 3s later.
@@ -977,7 +979,9 @@ export class ValidationClient {
                 safeReject(new Error(
                     `Validation timed out after ${Math.round(TIMEOUT_MS / 1000)}s ` +
                     `(job ${jobId} last status: ${stuckStatus}). ` +
-                    `The backend worker may be down, or Redis isn't processing the queue. ` +
+                    `The backend worker (apps/worker, polling MongoDB via Agenda — this ` +
+                    `project doesn't use Redis) may be down, stuck on this job, or an AI ` +
+                    `provider call never returned. Check the worker's logs for job ${jobId}. ` +
                     `If you have your own AI API key, configure BYOK to validate locally instead.`
                 ));
             }, TIMEOUT_MS);

@@ -123,13 +123,13 @@
       "properties": {
         "aiValidator.apiUrl": {
           "type": "string",
-          "default": "https://api.villacode.site",
-          "description": "API server URL. Point this at http://localhost:3000 for local development."
+          "default": "http://localhost:3000",
+          "description": "API server URL"
         },
         "aiValidator.dashboardUrl": {
           "type": "string",
-          "default": "https://villacode.site",
-          "description": "Dashboard/frontend URL for browser login. Point this at http://localhost:3002 for local development."
+          "default": "http://localhost:3002",
+          "description": "Dashboard/frontend URL for browser login"
         },
         "aiValidator.productionDashboardUrl": {
           "type": "string",

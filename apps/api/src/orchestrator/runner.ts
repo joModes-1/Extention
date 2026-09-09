@@ -38,8 +38,10 @@ export async function runValidators(
 
   const envTimeoutRaw = process.env.VALIDATOR_TIMEOUT_MS;
   const envTimeoutMs = envTimeoutRaw ? Number(envTimeoutRaw) : NaN;
-  // No timeout - let validators run as long as needed
-  const DEFAULT_TIMEOUT_MS = 0;
+  // Default to a real timeout so a stalled AI-provider call can't hang a job
+  // forever — VALIDATOR_TIMEOUT_MS (env) or an explicit caller-supplied
+  // `timeout` option still take precedence over this default.
+  const DEFAULT_TIMEOUT_MS = 90_000;
   const effectiveTimeout =
     !Number.isNaN(envTimeoutMs) && envTimeoutMs > 0 && envTimeoutMs <= MAX_TIMEOUT_MS ? envTimeoutMs :
     timeout > 0 ? timeout : DEFAULT_TIMEOUT_MS;

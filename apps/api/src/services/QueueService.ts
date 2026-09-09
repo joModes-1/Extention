@@ -100,8 +100,12 @@ export class QueueService {
     const jobs = await this.agenda.jobs({ 'data.requestId': jobId });
     if (!jobs || jobs.length === 0) return null;
     const j = jobs[0];
-    if (j.attrs.failedAt) return 'failed';
+    // Check lastFinishedAt BEFORE failedAt: Agenda's own retry mechanism (see
+    // agenda.on('fail:ai-validation', ...) in worker.ts) never clears failedAt
+    // after a later retry succeeds, so a job that failed once and then
+    // completed on retry must still be reported as completed, not failed.
     if (j.attrs.lastFinishedAt) return 'completed';
+    if (j.attrs.failedAt) return 'failed';
     if (j.attrs.lockedAt) return 'active';
     return 'waiting';
   }
@@ -113,11 +117,14 @@ export class QueueService {
     const jobs = await this.agenda.jobs({ 'data.requestId': jobId });
     if (!jobs || jobs.length === 0) return null;
     const j = jobs[0];
-    if (j.attrs.failedAt) {
-      return { success: false, error: (j.attrs as any).failReason || 'Job failed' };
-    }
+    // Same ordering fix as getJobStatus: a job that failed on an earlier
+    // attempt but succeeded on retry has both lastFinishedAt and a stale
+    // failedAt set — lastFinishedAt must win so the real result is returned.
     if (j.attrs.lastFinishedAt) {
       return j.attrs.data?.result ?? null;
+    }
+    if (j.attrs.failedAt) {
+      return { success: false, error: (j.attrs as any).failReason || 'Job failed' };
     }
     return null;
   }
@@ -154,8 +161,11 @@ export class QueueService {
     } as any);
     const stats = { waiting: 0, active: 0, completed: 0, failed: 0 };
     for (const j of jobs) {
-      if (j.attrs.failedAt) stats.failed++;
-      else if (j.attrs.lastFinishedAt) stats.completed++;
+      // Same ordering fix as getJobStatus/getJobResult above: a retry that
+      // later succeeded still carries a stale failedAt from the earlier
+      // attempt, so lastFinishedAt must be checked first.
+      if (j.attrs.lastFinishedAt) stats.completed++;
+      else if (j.attrs.failedAt) stats.failed++;
       else if (j.attrs.lockedAt) stats.active++;
       else stats.waiting++;
     }

@@ -1,0 +1,12 @@
+[1mdiff --git a/.gitignore b/.gitignore[m
+[1mindex 169882dd..4d0e0ac9 100644[m
+[1m--- a/.gitignore[m
+[1m+++ b/.gitignore[m
+[36m@@ -101,3 +101,6 @@[m [mcertificates/[m
+ [m
+ # Bundled at build time from ../../system-validation/docs-system — generated, not source[m
+ docs-system/[m
+[32m+[m
+[32m+[m
+[32m+[m[32m.history/[m
+\ No newline at end of file[m

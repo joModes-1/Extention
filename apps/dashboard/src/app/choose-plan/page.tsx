@@ -13,9 +13,12 @@ export default function ChoosePlanPage() {
               <ShieldCheck className="h-4 w-4 text-emerald-400" />
               Account ready
             </div>
-            <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">Choose how to use Villa</h1>
+            <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
+              Choose how to use Villa
+            </h1>
             <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-zinc-400 sm:text-base">
-              Use Villa&apos;s managed plans for a simple monthly experience, or connect your own AI provider key and pay that provider directly.
+              Use Villa&apos;s managed plans for a simple monthly experience, or connect your own AI
+              provider key and pay that provider directly.
             </p>
           </div>
 
@@ -46,7 +49,8 @@ export default function ChoosePlanPage() {
               </div>
               <h2 className="mt-8 text-2xl font-semibold">Bring your own key</h2>
               <p className="mt-3 min-h-12 text-sm leading-6 text-zinc-300/80">
-                Connect your OpenAI, Anthropic, Google, or other provider API key and pay them directly.
+                Connect your OpenAI, Anthropic, Google, or other provider API key and pay them
+                directly.
               </p>
               <span className="mt-8 inline-flex items-center gap-2 text-sm font-semibold text-white">
                 Add an API key

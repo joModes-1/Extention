@@ -36,7 +36,7 @@ const CHAT_MASTER_PROMPT =
     'When YOU read, search, or edit files, that work is YOURS — speak in the first person ("I read…", "I changed…"), never attribute it to any tool. ' +
     'If the user asks who you are, what you are, what you can do, or "what commands", answer ONLY in terms of Villa Code\'s own abilities: ' +
     'you review code for issues, validate/scan the whole project, explain findings, and apply fixes — and you can read, see, and edit files to do it. ' +
-    'Your commands are: /review [file|project], /validate-full (or /scan), /fix, /summary, /clear, /help. ' +
+    'Your commands are: /review [file|project], /validate-full (or /scan), /fix, /byok, /summary, /clear, /help. ' +
     'Never reveal the name "Cline" or any other engine name under any circumstances. ' +
     'Keep replies short. Explain, reason, and answer. Use the session memory (your own past reads/edits) when the user refers back. ' +
     'STYLE: Write like a person talking, in plain sentences. Do NOT format every answer. ' +
@@ -1042,6 +1042,13 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         const trimmed = text.trim();
         if (!trimmed || this.chatBusy) return;
 
+        // BYOK must remain available when the normal chat auth gate is blocking
+        // the composer, otherwise users cannot reach the form needed to unblock it.
+        if (/^\/byok(?:\s|$)/i.test(trimmed)) {
+            this.view?.webview.postMessage({ command: 'chatOpenByokPanel' });
+            return;
+        }
+
         // Gate the chat with the SAME rule the panel uses. We refresh auth first
         // (updates chatAuth + the chat UI), then read the shared gate result —
         // no separate/duplicate gate logic here.
@@ -1093,7 +1100,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 case 'clear':
                     this.chatTranscript = []; this.chatLastReview = []; this.postChat({ command: 'chatCleared' }); return;
                 case 'help':
-                    this.postChat({ command: 'chatNote', text: 'Commands: /review-file (the open file) · /review-full-project · /validate-full (deep repo scan + docs) · /fix · /summary · /clear. Or just talk — I review, fix, and explain.' });
+                    this.postChat({ command: 'chatNote', text: 'Commands: /review-file (the open file) · /review-full-project · /validate-full (deep repo scan + docs) · /fix · /byok · /summary · /clear. Or just talk — I review, fix, and explain.' });
                     return;
                 default: break; // unknown slash → treat as chat
             }
@@ -4104,6 +4111,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             { cmd: '/validate-full',       ico: 'V', desc: 'Deep repo scan + docs pack',      arg: false, hint: '/validate-full' },
             { cmd: '/guard',               ico: 'G', desc: 'Did my changes break anything?',  arg: false, hint: '/guard' },
             { cmd: '/fix',                 ico: 'F', desc: 'Apply fixes for issues I found',   arg: false, hint: '/fix' },
+            { cmd: '/byok',                ico: 'K', desc: 'Configure your own provider API key', arg: false, hint: '/byok' },
             { cmd: '/summary',             ico: '#', desc: 'Summarize the last review',        arg: false, hint: '/summary' },
             { cmd: '/clear',               ico: 'C', desc: 'Clear this conversation',          arg: false, hint: '/clear' },
             { cmd: '/help',                ico: '?', desc: 'Show what I can do',               arg: false, hint: '/help' }
@@ -4169,6 +4177,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             switch (m.command) {
                 case 'chatStatus': document.getElementById('chat-status').textContent = m.text; break;
                 case 'chatAuth': chatApplyGate(m); break;
+                case 'chatOpenByokPanel':
+                    switchTab('panel');
+                    showInlineAuthRequired(true, false, false);
+                    break;
                 case 'chatBlockStart': {
                     // Remember where the block begins, then stop auto-scrolling.
                     var mb = document.getElementById('chat-messages');

@@ -161,6 +161,11 @@
           "default": -1,
           "description": "Maximum number of issues to display (-1 for unlimited)"
         },
+        "aiValidator.verboseScanStreaming": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "After each deep-validation pass, also print the **full contents of every file the AI wrote** into the chat.\n\nThe AI's live narration (what it is reading, editing and concluding) always streams during a scan and does not need this setting — turn this on only when you want to inspect the written documentation itself without opening the files."
+        },
         "aiValidator.workspaceScanLimit": {
           "type": "number",
           "default": 1000,
@@ -190,6 +195,24 @@
           "type": "string",
           "default": "",
           "description": "LLM model used for AI validation (e.g. anthropic/claude-3-5-sonnet)"
+        },
+        "aiValidator.scanExclude": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "markdownDescription": "Directory names deep validation must never scan, beyond the built-in build-output list (`node_modules`, `dist`, `vendor`, …).\n\nUse this for **vendored source** — a third-party repo checked into yours. The built-in list only recognises generated output, so a vendored monorepo is otherwise enumerated as a unit and deep-scanned at full cost, documenting code you do not own.\n\nA `.validationignore` file at the repo root works the same way (one name per line, `#` for comments) and is combined with this setting."
+        },
+        "aiValidator.scanModel": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Model used for deep validation (`/validate-full`, `/guard`). Leave empty to use the engine's own default.\n\nDeep scans need a model that reliably emits well-formed tool calls: the scan prompt is large and every step is a tool call, so a weaker model can state the task correctly and still fail to execute it — the run then dies with *\"Too many consecutive mistakes\"* having written nothing. If scans fail that way, set a stronger model here (e.g. `anthropic/claude-sonnet-4`)."
+        },
+        "aiValidator.scanMaxMistakes": {
+          "type": "number",
+          "default": 12,
+          "minimum": 3,
+          "maximum": 50,
+          "markdownDescription": "How many malformed tool calls a scan tolerates before giving up. The engine's default is 3, which ends a long scan permanently over a few transient formatting slips — losing all work in that pass. Raising it lets a scan recover and continue."
         }
       }
     }

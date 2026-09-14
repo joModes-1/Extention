@@ -29,7 +29,10 @@ new code have already been reported by the review pass. Your ONLY question is:
 ## Inputs
 - Repository: `{{REPO_ROOT}}`
 - Known-good baseline (git ref): `{{BASELINE}}`
-- Existing documentation of the whole system: `{{SCAN_ROOT}}/services/<unit>/file-ledger/`
+- Existing documentation of the whole system — these are the REAL ledger directories on
+  disk. Use these exact paths; do NOT assume documentation lives under one shared root,
+  because each service keeps its own:
+{{UNIT_DOC_DIRS}}
 - Previous findings (already-known bugs): `{{SCAN_ROOT}}/MASTER-BUG-REGISTER.md` (if present)
 
 CHANGED FILES:

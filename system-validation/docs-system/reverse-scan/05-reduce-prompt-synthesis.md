@@ -17,7 +17,11 @@ The orchestrator substitutes:
 ===== BEGIN PROMPT =====
 
 You are synthesizing a whole-system documentation pack from per-unit scan evidence.
-You read the evidence under `{{SCAN_ROOT}}/services/<unit>/` for each of `{{UNIT_LIST}}`.
+You read the evidence in these EXACT directories — the real per-unit documentation on disk.
+Each service keeps its own, so do not assume a single shared root:
+
+{{UNIT_DOC_DIRS}}
+
 Do NOT re-read application source — the per-unit ledgers are your source of truth. If a
 unit's evidence is missing a fact you need, record it as a gap; do not invent it.
 

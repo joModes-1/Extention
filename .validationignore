@@ -1,0 +1,15 @@
+# Directories deep validation must never scan (one name per line).
+# These are VENDORED SOURCE — third-party repos checked into this one. The built-in skip
+# list only knows about generated output (node_modules, dist, vendor), so without this
+# each of these is enumerated as a unit and deep-scanned at full cost, documenting code
+# this project does not own and cannot fix.
+
+cline-main
+deepseek_v4_source_code
+
+# Test fixtures and benchmark inputs — copies of real files kept for measurement, not
+# code that ships.
+benchmark-test-files
+test-full-repo
+outputs
+scan-results

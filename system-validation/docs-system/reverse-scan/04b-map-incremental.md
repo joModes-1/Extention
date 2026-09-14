@@ -47,13 +47,9 @@ editing the right lines, not looking at more things.
    entirely**. No ledger entry, no reading the file, no investigation. They were excluded by
    the original scan and they stay excluded. Creating a document for one is a failure.
 
-   The ONE exception, and only if a stylesheet is actually in the `CHANGED` list: run a
-   single case-insensitive search over the changed stylesheets for a selector whose NAME
-   signals privilege (`admin`, `role`, `permission`, `superuser`, `staff`, `owner`,
-   `moderator`, `internal`, `debug`) hidden via `display:none` / `visibility:hidden` /
-   `opacity:0`. A hit is a **P0** client-side-only permission check. No hit — the normal
-   case — means one line saying stylesheets were checked and clear, and nothing more.
-   **If no stylesheet changed, skip this entirely.** One command, no follow-up reads, ever.
+   The privilege check on changed stylesheets has **already been run for you in code** —
+   its result is stated in the `===== STYLESHEET PRIVILEGE CHECK =====` section below.
+   Act on that result; never open or search a stylesheet yourself.
 
 3. **DELETED files** — remove their ledger entries.
 

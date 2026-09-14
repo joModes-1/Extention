@@ -20,6 +20,87 @@ interface ChatTurn { role: 'User' | 'Assistant'; text: string; }
 /** What a conversational turn resolved to — see chatRunConversation. */
 type ChatTurnOutcome = 'handled' | 'delegate-to-cline';
 
+/**
+ * THE command registry — one source for the slash menu, `/help`, the dispatcher and the
+ * typo hint.
+ *
+ * There used to be three separate lists that had already drifted: the menu showed eight
+ * commands, /help listed a different seven (omitting /guard, advertising /verbose which the
+ * menu did not show), and the dispatcher quietly accepted a dozen more that appeared in
+ * neither. Three lists cannot disagree if there is only one.
+ *
+ * `local: true` means the command needs no network, no API key and no credits, so it is
+ * dispatched BEFORE the auth gate.
+ */
+const SLASH_COMMAND_SPECS: Array<{ cmd: string; aliases?: string[]; ico: string; desc: string; menu: boolean; local?: boolean }> = [
+    { cmd: 'review-file',         aliases: ['reviewfile'],                 ico: 'R', desc: 'Review the file currently open',        menu: true },
+    { cmd: 'review-full-project', aliases: ['review-project', 'reviewproject'], ico: 'P', desc: 'Review the whole project',        menu: true },
+    { cmd: 'review',              aliases: ['validate'],                   ico: 'r', desc: 'Review specific files or the project',  menu: false },
+    { cmd: 'validate-full',       aliases: ['fullvalidate', 'scan'],       ico: 'V', desc: 'Deep repo scan + docs pack',            menu: true },
+    { cmd: 'rescan',              aliases: ['revalidate'],                 ico: 'v', desc: 'Deep scan again from scratch',          menu: false },
+    { cmd: 'guard',               aliases: ['impact', 'check-changes'],    ico: 'G', desc: 'Did my changes break anything?',        menu: true },
+    { cmd: 'fix',                                                          ico: 'F', desc: 'Apply fixes for issues I found',        menu: true },
+    { cmd: 'verbose',                                                      ico: 'E', desc: 'Show the AI\'s work during deep scans', menu: true,  local: true },
+    { cmd: 'summary',                                                      ico: '#', desc: 'Summarize the last review',             menu: true,  local: true },
+    { cmd: 'topup',               aliases: ['pay', 'addcredit'],           ico: '$', desc: 'Add validation credit',                 menu: false, local: true },
+    { cmd: 'clear',                                                        ico: 'C', desc: 'Clear this conversation',               menu: true,  local: true },
+    { cmd: 'help',                                                         ico: '?', desc: 'Show what I can do',                    menu: true,  local: true },
+];
+
+/** Every accepted spelling → its canonical command. */
+const SLASH_ALIAS_MAP: Map<string, string> = new Map(
+    SLASH_COMMAND_SPECS.flatMap((s) => [s.cmd, ...(s.aliases || [])].map((a) => [a, s.cmd] as [string, string])),
+);
+/** Canonical names of commands that need no network/credits (dispatched before the gate). */
+const LOCAL_SLASH_COMMANDS: Set<string> = new Set(
+    SLASH_COMMAND_SPECS.filter((s) => s.local).flatMap((s) => [s.cmd, ...(s.aliases || [])]),
+);
+
+/** `/help` text, rendered from the same registry the menu and dispatcher use. */
+function renderSlashHelp(): string {
+    const lines = SLASH_COMMAND_SPECS.map((s) => {
+        const names = [s.cmd, ...(s.aliases || [])].map((n) => `/${n}`).join(' · ');
+        return `  ${names} — ${s.desc}`;
+    });
+    return 'Commands:\n' + lines.join('\n') + '\nOr just talk — I review, fix, and explain.';
+}
+
+/** Closest known command to a mistyped one, by simple edit distance. */
+function nearestSlashCommand(typed: string): string | null {
+    const all = [...SLASH_ALIAS_MAP.keys()];
+    const dist = (a: string, b: string): number => {
+        const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+        for (let j = 0; j <= b.length; j++) d[0][j] = j;
+        for (let i = 1; i <= a.length; i++) {
+            for (let j = 1; j <= b.length; j++) {
+                d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+            }
+        }
+        return d[a.length][b.length];
+    };
+    let best: string | null = null;
+    let bestD = Infinity;
+    for (const c of all) {
+        const dd = dist(typed.toLowerCase(), c);
+        if (dd < bestD) { bestD = dd; best = c; }
+    }
+    // Only suggest a genuinely close match — otherwise treat the text as chat.
+    return best !== null && bestD <= Math.max(2, Math.floor(typed.length / 3)) ? best : null;
+}
+
+/**
+ * What a deep-validation run actually achieved — so a caller can tell "documented" apart
+ * from "returned early".
+ *
+ * chatRunFullValidation used to return void while having six ways to end without writing
+ * anything (no docs-system, no prompts, no units, empty wallet, nothing to re-scan, or
+ * zero units completed). /guard awaited it and checked only the cancel flags, so every
+ * silent exit looked exactly like success — guard then ran its review and impact steps and
+ * printed a verdict derived from documentation that was never produced. An empty wallet in
+ * particular showed the pay card and then still announced "Impact verdict: SAFE".
+ */
+type ScanOutcome = { documented: boolean; reason?: string };
+
 /** One saved conversation, listed in the chat history drawer. */
 interface ChatSession {
     id: string;
@@ -47,7 +128,11 @@ const CHAT_MASTER_PROMPT =
     'Reserve backticks for actual code, file paths, or commands; use a short bullet list only when listing 3+ distinct items, otherwise answer in prose. ' +
     'When asked who you are or what you can do, reply in one or two natural sentences, not a formatted spec sheet. Never pad a reply with symbols or emphasis it does not need.';
 const CHAT_MAX_TURNS = 16;
-const CHAT_MAX_INLINE_PROMPT = 7000;
+// Prompts up to this size go INLINE on argv. Only beyond it do we fall back to a temp
+// file, because the "read this file" indirection makes the agent loop on re-reading the
+// instructions instead of doing the work (measured against the real engine: 5 re-reads and
+// 0 files documented via a file, versus 0 re-reads and 10 of 13 documented inline).
+// Windows caps a command line near 32767 chars, so this stays well under it.
 // Hard stops for a chat run. Plan mode NEVER exits on its own: the engine answers via
 // its plan-respond tool and then stays alive waiting for a follow-up that can't arrive
 // (we spawn with stdin ignored), so without these a run hangs forever. We normally
@@ -69,14 +154,45 @@ const SCAN_CONCURRENCY = 4;
 //  - Cline runs in plain mode (no --json), so per-run $ cost cannot be extracted and
 //    wallet deduction is skipped for scans — a chat note says so up front.
 // Default FALSE: quiet parallel headless mode (--json), real cost extracted, and the
-// dollar validation wallet IS billed for every scan pass. Flip to true ONLY while
-// diagnosing a specific unit, then flip back.
-const SCAN_VERBOSE_STREAMING = false;
+// dollar validation wallet IS billed for every scan pass.
+//
+// Read from the `aiValidator.verboseScanStreaming` setting so it can be toggled from the
+// Settings UI without editing source and rebuilding. Read through a function (not a
+// module-level const) so flipping the setting takes effect on the NEXT run — a const was
+// captured once at module load, which meant the toggle did nothing until a window reload.
+const scanVerboseStreaming = (): boolean =>
+    vscode.workspace.getConfiguration('aiValidator').get<boolean>('verboseScanStreaming') ?? false;
 // Max MAP passes for one oversized unit before we accept it as incomplete. A unit
 // finishes by writing UNIT-COMPLETE.md; big units (e.g. a 600-file frontend) checkpoint
 // via REMAINING.md and resume next pass, so this bounds "loop until done" so a broken
 // unit can't loop forever. ~15 passes × ~60 files/pass covers ~900 files per unit.
 const MAX_UNIT_PASSES = 15;
+// A layer bigger than this is split further (see splitUnitIntoLayers). One agent works in
+// one context window; a layer it cannot finish burns every pass, holds a pool slot for the
+// whole run, and by never completing forces the expensive full-synthesis path instead of
+// the cheap incremental merge. ~120 files is roughly what one unit finished reliably in
+// end-to-end runs.
+const LAYER_MAX_FILES = 120;
+// Bound on how deep the splitter may descend. Without it a deeply nested tree could
+// produce thousands of one-file layers, each paying full per-agent startup cost.
+const LAYER_MAX_DEPTH = 3;
+// Scan-pass timeouts. Deliberately much larger than the chat equivalents (90s idle / 10 min
+// cap): a deep pass legitimately runs long, and a pass killed early loses that unit's work
+// for the run. These exist only to stop a WEDGED child from holding a pool slot forever —
+// previously runClineHeadless had no timer at all and only Stop could recover.
+// Idle is rearmed by every stdout/stderr chunk, so a slow-but-alive pass is never cut.
+const SCAN_IDLE_TIMEOUT_MS = 8 * 60 * 1000;
+const SCAN_MAX_PASS_MS = 45 * 60 * 1000;
+// How much of a unit's ledger must be filled in before its baseline may advance. Below 1.0
+// because a pass may legitimately checkpoint a few entries for the next run; high enough
+// that a unit which filled 1 of 500 stubs cannot mark all 500 files validated forever.
+const LEDGER_COMPLETE_RATIO = 0.9;
+// Bumped whenever scan behaviour changes. The panel prints it at the start of every deep
+// validation so a STALE Extension Development Host is obvious immediately: VS Code keeps
+// running the bundle it loaded at launch, so editing and rebuilding the source changes
+// nothing until the host is reloaded — and the resulting run looks like a code bug while
+// actually being old code. If this number is not the current one, press Ctrl+R.
+const SCAN_BUILD_ID = 'scan-7';
 
 /**
  * Strip ANSI/VT control sequences from terminal output.
@@ -179,6 +295,19 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     // Deep full-validation pool: every in-flight per-unit Cline process, so a Stop can
     // kill the whole fleet, plus a cancel flag the pool loop checks between units.
     private scanChildren = new Set<ReturnType<typeof spawn>>();
+    /** True while one concurrent scan agent holds the live-narration slot. */
+    private scanStreamBusy = false;
+    /** Nesting depth of withChatRun, so only the outermost start/end reaches the webview. */
+    private chatRunDepth = 0;
+    /** Baseline that step ① wants to record, held until /guard's step ③ succeeds (see G1). */
+    private pendingGuardBaseline: { dir: string; state: { commit?: string; timestamp?: string; pendingUnits?: string[] } } | null = null;
+    /** Take and clear the held baseline. A method so narrowing at the call site can't
+     *  collapse the field's type — it is assigned from a different method. */
+    private takePendingGuardBaseline(): { dir: string; state: { commit?: string; timestamp?: string; pendingUnits?: string[] } } | null {
+        const v = this.pendingGuardBaseline;
+        this.pendingGuardBaseline = null;
+        return v;
+    }
     private scanCancelled = false;
     private chatCreditBalance: number | null = null;
     // Dollar validation-wallet balance, shown live in the chat status line.
@@ -923,6 +1052,14 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     // ════════════════════════════════════════════════════════════════════
 
     private postChat(msg: unknown): void {
+        // Exactly ONE chatStreamStart/End pair may reach the webview per turn. Inner steps
+        // of a long run post their own (a review renderer, each scan pass, guard's steps),
+        // and the webview flips Stop back to Send on the first End it sees — while the host
+        // still has chatBusy === true, so the user's next message is silently dropped.
+        // Suppress the inner pairs; the outermost withChatRun owns the real boundary.
+        const cmd = (msg as { command?: string } | null)?.command;
+        if (cmd === 'chatStreamStart' && this.chatRunDepth > 1) { this.captureChatRunLog(msg); return; }
+        if (cmd === 'chatStreamEnd' && this.chatRunDepth > 1) { this.captureChatRunLog(msg); return; }
         this.view?.webview.postMessage(msg);
         this.captureChatRunLog(msg);
     }
@@ -1052,7 +1189,45 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
     private async handleChatMessage(text: string): Promise<void> {
         const trimmed = text.trim();
-        if (!trimmed || this.chatBusy) return;
+        if (!trimmed) return;
+        // Never drop a message in silence. A run in progress used to swallow the next send
+        // entirely — no echo, no error — which reads as the extension being broken.
+        if (this.chatBusy) {
+            this.postChat({
+                command: 'chatNote',
+                text: '⏳ A run is still in progress — press the Stop button to interrupt it, then send this again.',
+            });
+            return;
+        }
+
+        // LOCAL commands answer without the network, so they must not sit behind the
+        // login / API-key / credits gate: a user who is logged out or out of credits could
+        // not read /help or clear the transcript — the two things most likely to help them.
+        if (trimmed.startsWith('/')) {
+            const localCmd = trimmed.slice(1).split(/\s+/)[0].toLowerCase();
+            const localArg = trimmed.slice(1).split(/\s+/).slice(1).join(' ').trim();
+            if (LOCAL_SLASH_COMMANDS.has(localCmd)) {
+                this.postChat({ command: 'chatUserMessage', text: trimmed });
+                switch (localCmd) {
+                    case 'help':
+                        this.postChat({ command: 'chatNote', text: renderSlashHelp() });
+                        return;
+                    case 'clear':
+                        this.chatTranscript = []; this.chatLastReview = [];
+                        this.postChat({ command: 'chatCleared' });
+                        return;
+                    case 'summary':
+                        this.chatShowSummary();
+                        return;
+                    case 'verbose':
+                        await this.chatToggleVerbose(localArg);
+                        return;
+                    case 'topup': case 'pay': case 'addcredit':
+                        await this.openValidationPayForm();
+                        return;
+                }
+            }
+        }
 
         // Gate the chat with the SAME rule the panel uses. We refresh auth first
         // (updates chatAuth + the chat UI), then read the shared gate result —
@@ -1089,7 +1264,14 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 case 'guard': case 'impact': case 'check-changes':
                     // Wrapped so ONE stop control covers all three steps — guard previously
                     // had none of its own, relying on whatever step ① happened to post.
-                    await this.withChatRun(() => this.chatRunGuard()); return;
+                    // finally-clear the held baseline: chatRunGuard has many early returns
+                    // (cancel, missing prompt, impact failure) and a baseline left pending
+                    // must never be picked up by a later, unrelated run.
+                    await this.withChatRun(async () => {
+                        try { await this.chatRunGuard(); }
+                        finally { this.pendingGuardBaseline = null; }
+                    });
+                    return;
                 case 'rescan': case 'revalidate':
                     await this.chatRunFullValidation({ fresh: true }); return;
                 case 'topup': case 'pay': case 'addcredit':
@@ -1104,10 +1286,25 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     this.chatShowSummary(); return;
                 case 'clear':
                     this.chatTranscript = []; this.chatLastReview = []; this.postChat({ command: 'chatCleared' }); return;
+                case 'verbose':
+                    await this.chatToggleVerbose(arg); return;
                 case 'help':
-                    this.postChat({ command: 'chatNote', text: 'Commands: /review-file (the open file) · /review-full-project · /validate-full (deep repo scan + docs) · /fix · /summary · /clear. Or just talk — I review, fix, and explain.' });
+                    this.postChat({ command: 'chatNote', text: renderSlashHelp() });
                     return;
-                default: break; // unknown slash → treat as chat
+                default: {
+                    // A mistyped command used to fall through to the planner and the engine
+                    // as prose — a paid turn that produces nothing useful and never says the
+                    // command was wrong. Answer locally and spend nothing.
+                    const near = nearestSlashCommand(cmd);
+                    if (near) {
+                        this.postChat({
+                            command: 'chatNote',
+                            text: `Unknown command /${cmd} — did you mean \`/${near}\`? (\`/help\` lists them all.)`,
+                        });
+                        return;
+                    }
+                    break; // genuinely not command-like → treat as chat
+                }
             }
         }
 
@@ -1178,6 +1375,13 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     private async withChatRun<T = void>(fn: () => Promise<T>): Promise<T> {
         this.chatBusy = true;
         this.chatCancelled = false;
+        // Depth counter, not a boolean. Steps inside a run (renderMultiReviewToChat,
+        // runClineHeadless, chatRunGuard) each post their own chatStreamEnd; the webview
+        // flipped Stop back to Send on the FIRST one while chatBusy was still true, so the
+        // next message the user sent hit the `if (this.chatBusy) return` drop and vanished
+        // with no error. postChat now suppresses nested start/end pairs so exactly one
+        // reaches the webview: the outermost one, which really does bound the turn.
+        this.chatRunDepth++;
         this.postChat({ command: 'chatStreamStart' });
         try {
             return await fn();
@@ -1186,10 +1390,44 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             return undefined as T;
         } finally {
             const aborted = this.chatCancelled;
-            this.chatBusy = false;
-            this.chatCancelled = false;
+            // Decrement BEFORE posting so the outermost End is the one that gets through.
+            this.chatRunDepth = Math.max(0, this.chatRunDepth - 1);
+            if (this.chatRunDepth === 0) {
+                this.chatBusy = false;
+                this.chatCancelled = false;
+            }
             this.postChat({ command: 'chatStreamEnd', aborted });
         }
+    }
+
+    /**
+     * `/verbose [on|off]` — show or hide the AI's live output during deep scans.
+     *
+     * Writes the real `aiValidator.verboseScanStreaming` setting (Global scope, so it
+     * survives a window reload and is visible in the Settings UI) rather than an in-memory
+     * flag, so the panel and Settings can never disagree about what mode a run is in.
+     * With no argument it toggles and reports the new state.
+     */
+    private async chatToggleVerbose(arg: string): Promise<void> {
+        const cfg = vscode.workspace.getConfiguration('aiValidator');
+        const current = cfg.get<boolean>('verboseScanStreaming') ?? false;
+        const want = /^(on|true|yes|1|show)$/i.test(arg) ? true
+            : /^(off|false|no|0|hide|quiet)$/i.test(arg) ? false
+            : !current;
+        try {
+            await cfg.update('verboseScanStreaming', want, vscode.ConfigurationTarget.Global);
+        } catch (err) {
+            this.postChat({ command: 'chatNote', text: `✖ Could not change the setting: ${(err as Error)?.message || err}` });
+            return;
+        }
+        this.postChat({
+            command: 'chatNote',
+            text: want
+                ? '👁 Verbose mode ON — after each pass, the FULL CONTENTS of every file the AI wrote will also be printed.\n' +
+                  '   (The AI\'s live narration always shows during a scan — that no longer needs this setting.)'
+                : '🔇 Verbose mode OFF — file contents will no longer be dumped after each pass.\n' +
+                  '   The AI\'s live narration still shows during scans, as always.',
+        });
     }
 
     /**
@@ -1299,14 +1537,19 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         const perFile: Array<{ fileName: string; issues: any[] }> = [];
         let nextIndex = 0;
         const CONCURRENT = 3;
-        const next = (): string | undefined => {
+        const next = (): { rel: string; idx: number } | undefined => {
             if (this.chatCancelled) return undefined;
             if (nextIndex >= targets.length) return undefined;
-            return targets[nextIndex++];
+            const i = nextIndex++;
+            return { rel: targets[i], idx: i };
         };
         const worker = async (): Promise<void> => {
-            for (let rel = next(); rel !== undefined; rel = next()) {
-                const idx = nextIndex - 1; // already incremented by next()
+            // next() returns its OWN index. Recomputing it from the shared nextIndex after
+            // the fact let three concurrent workers read the same value, so the progress
+            // line printed a number twice and skipped another.
+            for (let item = next(); item !== undefined; item = next()) {
+                const rel = item.rel;
+                const idx = item.idx;
                 if (this.chatCancelled) break;
                 const abs = path.resolve(root, rel);
                 this.postChat({ command: 'chatNote', text: `⟶ reviewing ${rel} (${idx + 1}/${targets.length})` });
@@ -1409,6 +1652,27 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             return;
         }
 
+        // A recorded commit is NOT proof of documentation. Steps ② and ③ reason over the
+        // per-unit ledgers; with none on disk, the impact pass has nothing to work from and
+        // degrades into a plain code grep while still charging the wallet and printing a
+        // verdict that reads as authoritative. /validate-full already refuses to trust a
+        // baseline with no evidence behind it in three places — guard never got the same
+        // check, so it would answer confidently about documentation that does not exist.
+        const gateDocDirs = this.existingUnitDocDirs(root, scanRoot);
+        const gateDocumented = gateDocDirs.filter((d) => this.unitHasLedgerEvidence(d));
+        if (gateDocumented.length === 0) {
+            this.postChat({
+                command: 'chatNote',
+                text:
+                    `✖ The recorded baseline (${state.commit.slice(0, 7)}) has NO documentation behind it — ` +
+                    `${gateDocDirs.length} ledger director${gateDocDirs.length === 1 ? 'y is' : 'ies are'} present but empty.\n` +
+                    `   Guard's review and impact steps read those ledgers, so any verdict now would describe ` +
+                    `evidence that does not exist. Run \`/validate-full\` first, confirm it reports units complete, ` +
+                    `then run \`/guard\`.`,
+            });
+            return;
+        }
+
         const diff = await this.gitChangedFiles(root, state.commit);
         const changed = diff?.changed ?? [];
         const deleted = diff?.deleted ?? [];
@@ -1433,7 +1697,15 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         if (dirty.length) {
             this.postChat({
                 command: 'chatNote',
-                text: `⚠ Skipping ${dirty.length} file(s) with uncommitted edits — /guard only checks committed work. Commit them to include them.`
+                // Be concrete about what is being left out and how to include it. "Did my
+                // changes break anything?" answering about someone else's changes — because
+                // yours are uncommitted — is the most misleading thing this command can do.
+                text:
+                    `⚠ ${dirty.length} file(s) have uncommitted edits and are NOT part of this check:\n` +
+                    dirty.slice(0, 8).map((f) => `  • ${f}`).join('\n') +
+                    (dirty.length > 8 ? `\n  • …and ${dirty.length - 8} more` : '') +
+                    `\n   /guard compares COMMITS, so today's uncommitted work is invisible to it. ` +
+                    `Commit first (\`git add -A && git commit -m "wip"\`) and re-run to have these checked.`
             });
         }
 
@@ -1448,7 +1720,23 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // FIRST — the impact pass must diff against the pre-change known-good ref.
         const baseline = state.commit;
         this.postChat({ command: 'chatNote', text: '① Documenting the changed files…' });
-        await this.chatRunFullValidation({ asSubStep: true });
+        this.pendingGuardBaseline = null;
+        const docOutcome = await this.chatRunFullValidation({ asSubStep: true, deferBaseline: true });
+        // Step ① is the FOUNDATION of steps ② and ③: the impact pass reads the per-unit
+        // documentation to work out what the changed code breaks. If nothing was documented,
+        // continuing produces a verdict computed from evidence that does not exist — and the
+        // wallet-empty case made that a confidently wrong "SAFE" right after showing the pay
+        // card. Stop here and say which step failed and why.
+        if (!docOutcome.documented && docOutcome.reason !== 'stopped') {
+            this.postChat({
+                command: 'chatNote',
+                text:
+                    `■ Guard stopped after step ① — nothing was documented (${docOutcome.reason || 'reason not reported'}).\n` +
+                    `   Steps ② review and ③ impact were NOT run: they read the documentation step ① produces, ` +
+                    `so any verdict from them would describe evidence that does not exist.`,
+            });
+            return;
+        }
         if (this.scanCancelled || this.chatCancelled) {
             this.postChat({ command: 'chatNote', text: '■ Guard stopped during documentation.' });
             return;
@@ -1463,9 +1751,24 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             const cap = 30;
             const targets = reviewable.slice(0, cap);
             this.postChat({ command: 'chatNote', text: `② Reviewing ${targets.length} changed file(s)${reviewable.length > cap ? ` (first ${cap} of ${reviewable.length})` : ''}…` });
-            const perFile: Array<{ fileName: string; issues: any[] }> = [];
-            for (const rel of targets) {
-                if (this.scanCancelled) break;
+            // Name what the cap dropped. Silently reviewing 30 of 84 files and then printing
+            // a verdict reads as "all clear" for 54 files nothing ever looked at.
+            if (reviewable.length > cap) {
+                const skipped = reviewable.slice(cap);
+                this.postChat({
+                    command: 'chatNote',
+                    text:
+                        `⚠ ${skipped.length} changed file(s) were NOT reviewed in this step (cap is ${cap}):\n` +
+                        skipped.slice(0, 8).map((f) => `  • ${f}`).join('\n') +
+                        (skipped.length > 8 ? `\n  • …and ${skipped.length - 8} more` : '') +
+                        `\n   Review them directly with \`/review <path>\` — the verdict below does not cover them.`,
+                });
+            }
+            // Reviewed 3-at-a-time, matching chatRunReview. This loop was sequential — the
+            // same bottleneck that measured 7.5 min vs 33s for three files there — because
+            // guard never received that fix.
+            const results = await this.runScanPool(targets, 3, async (rel: string) => {
+                if (this.scanCancelled) return null;
                 try {
                     const content = fs.readFileSync(path.resolve(root, rel), 'utf-8');
                     const result = await this.validationClient.validateSync({
@@ -1474,14 +1777,34 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                         language: this.languageForFile(rel),
                         source: 'manual',
                     });
-                    perFile.push({ fileName: rel, issues: this.filterReviewIssues(result.issues ?? []) });
+                    return { fileName: rel, issues: this.filterReviewIssues(result.issues ?? []) };
                 } catch (err: any) {
                     this.postChat({ command: 'chatNote', text: `✖ ${rel} — ${err?.message || err}` });
+                    return null;
                 }
+            });
+            const perFile = results.filter(Boolean) as Array<{ fileName: string; issues: any[] }>;
+            // runScanPool stops handing out work when scanCancelled flips, leaving holes.
+            // Rendering the survivors without saying so reads as "these are the results for
+            // your change" when most files were never looked at.
+            if (perFile.length < targets.length) {
+                this.postChat({
+                    command: 'chatNote',
+                    text: `⚠ ② Review covered ${perFile.length} of ${targets.length} file(s)${this.scanCancelled ? ' (stopped early)' : ''} — the rest were not checked.`,
+                });
             }
             if (perFile.length) this.renderMultiReviewToChat(perFile);
         } else {
             this.postChat({ command: 'chatNote', text: '② No reviewable source files in the change set — skipping review.' });
+        }
+
+        // Stop means stop. Without this check a Stop during step ② still launched the impact
+        // pass — runClineHeadless spawns its child AFTER killChatChild has already cleared
+        // scanChildren, so that child is not killed either, and guard went on to print
+        // "✓ Impact verdict: SAFE" for a run the user had cancelled.
+        if (this.scanCancelled || this.chatCancelled) {
+            this.postChat({ command: 'chatNote', text: '■ Guard stopped during review — the impact pass was not run.' });
+            return;
         }
 
         // ── 3. IMPACT: the regression pass — what did the change BREAK?
@@ -1497,8 +1820,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
 
         this.postChat({ command: 'chatNote', text: '③ Checking what this change may have broken (dependents + past fixes)…' });
+        const docDirs = this.existingUnitDocDirs(root, scanRoot);
         const impactPrompt = impactBody
             .replace(/\{\{SCAN_ROOT\}\}/g, scanRoot.replace(/\\/g, '/'))
+            .replace(/\{\{UNIT_DOC_DIRS\}\}/g, docDirs.length
+                ? docDirs.map((d) => `- ${d}/file-ledger/`).join('\n')
+                : '- (none — no unit documentation exists yet)')
             .replace(/\{\{REPO_ROOT\}\}/g, root.replace(/\\/g, '/'))
             .replace(/\{\{BASELINE\}\}/g, baseline)
             .replace(/\{\{CHANGED\}\}/g, changed.map((f) => `- ${f}`).join('\n') || '- (none)')
@@ -1510,22 +1837,77 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             // ever truthy when docsSystem was non-null when it was computed.
             .replace(/\{\{RULES_DIR\}\}/g, path.join(docsSystem!, 'reverse-scan').replace(/\\/g, '/'));
 
+        const impactStart = Date.now();
         const res = await this.runClineHeadless(impactPrompt, root, 'guard impact analysis');
         await this.meterScanCost(res.costUsd, 'impact');
+        // runClineHeadless builds a real diagnostic (model-capability bail, exit code,
+        // provider timeout/rate-limit, stderr tail) and this step used to discard all of it,
+        // keeping only costUsd. A failed impact pass then looked like a silent one.
+        if (!res.ok) {
+            this.postChat({
+                command: 'chatNote',
+                text: `✖ ③ Impact analysis failed — ${(res.error || '').trim() || 'engine reported no error'}`,
+            });
+        }
 
         // Surface the verdict + breakages inline instead of only writing a file.
         const reportPath = path.join(scanRoot, 'IMPACT-REPORT.md');
         let report = '';
-        try { report = fs.readFileSync(reportPath, 'utf-8'); } catch { /* ignore */ }
+        // FRESHNESS: only THIS run's report counts. A plain read meant that when the impact
+        // pass died, guard printed the PREVIOUS run's verdict as if it were current — the
+        // same stale-reuse bug already fixed for unit markers via writtenThisPass().
+        try {
+            if (fs.statSync(reportPath).mtimeMs >= impactStart - 1000) {
+                report = fs.readFileSync(reportPath, 'utf-8');
+            } else {
+                this.postChat({
+                    command: 'chatNote',
+                    text: '⚠ ③ No impact report was written this run — ignoring the one on disk (it is from an earlier run, not this one).',
+                });
+            }
+        } catch { /* no report at all */ }
         if (report) {
-            const verdict = (report.match(/\b(BREAKING|RISKY|SAFE)\b/) || [])[1] || 'see report';
-            const icon = verdict === 'BREAKING' ? '⛔' : verdict === 'RISKY' ? '⚠' : '✓';
-            this.postChat({ command: 'chatNote', text: `${icon} Impact verdict: ${verdict}` });
-            const head2 = report.split(/\r?\n/).slice(0, 60).join('\n');
-            this.postChat({ command: 'chatAssistantText', text: head2 });
-            this.postChat({ command: 'chatNote', text: `Full report → ${path.relative(root, reportPath).replace(/\\/g, '/')}` });
+            // Anchor to the report's own Verdict LINE. A bare /\b(BREAKING|RISKY|SAFE)\b/
+            // matches anywhere — including the legend the prompt tells the agent to print,
+            // which lists all three words in order. A genuinely BREAKING report was therefore
+            // announced as SAFE simply because "SAFE" appeared first in that list.
+            const verdictLine = report.match(/^\s*(?:[-*\d.]+\s*)?\**\s*Verdict\**\s*[:\-—]?[^A-Za-z]*\b(BREAKING|RISKY|SAFE)\b/mi);
+            const verdict = verdictLine ? verdictLine[1].toUpperCase() : '';
+            if (!verdict) {
+                this.postChat({
+                    command: 'chatNote',
+                    text: '⚠ Impact report has no "Verdict: BREAKING|RISKY|SAFE" line — not guessing one from the text. Read the report below.',
+                });
+            } else {
+                const icon = verdict === 'BREAKING' ? '⛔' : verdict === 'RISKY' ? '⚠' : '✓';
+                this.postChat({ command: 'chatNote', text: `${icon} Impact verdict: ${verdict}` });
+            }
+            const allLines = report.split(/\r?\n/);
+            const shown = allLines.slice(0, 60);
+            this.postChat({ command: 'chatAssistantText', text: shown.join('\n') });
+            // Say when there is more. A 200-line BREAKING report and a 12-line SAFE one
+            // looked identical in the chat, both ending under a verdict that reads as final.
+            this.postChat({
+                command: 'chatNote',
+                text: allLines.length > shown.length
+                    ? `(showing first ${shown.length} of ${allLines.length} lines) Full report → ${path.relative(root, reportPath).replace(/\\/g, '/')}`
+                    : `Full report → ${path.relative(root, reportPath).replace(/\\/g, '/')}`,
+            });
+            // Step ③ produced a fresh report, so the documentation from step ① is now backed
+            // by a completed regression check — record the baseline that was held back.
+            // Read through the getter so TS doesn't narrow this to `null` from the
+            // `= null` above — the value is assigned inside chatRunFullValidation.
+            const held = this.takePendingGuardBaseline();
+            if (held) this.writeScanState(held.dir, held.state);
         } else {
-            this.postChat({ command: 'chatNote', text: '⚠ Impact pass produced no report file.' });
+            this.postChat({
+                command: 'chatNote',
+                text:
+                    '⚠ Impact pass produced no report file — the baseline was NOT advanced, so this ' +
+                    'check can be re-run once the cause above is fixed. (Had it advanced, the next ' +
+                    '/guard would have compared HEAD against HEAD and reported "no changes".)',
+            });
+            this.pendingGuardBaseline = null;
         }
         this.submitChatRunReport({ root, head, baseline: state.commit, changed, deleted });
         this.postChat({ command: 'chatStreamEnd' });
@@ -1666,12 +2048,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
      *      docs, master bug register, and a depth-aware manifest
      * Depth is now structural (the loop guarantees it), not left to the model's judgment.
      */
-    private async chatRunFullValidation(opts?: { fresh?: boolean; asSubStep?: boolean }): Promise<void> {
+    private async chatRunFullValidation(opts?: { fresh?: boolean; asSubStep?: boolean; deferBaseline?: boolean }): Promise<ScanOutcome> {
         const root = this.chatWorkspaceRoot();
         const docsSystem = this.findChatDocsSystem(root);
         if (!docsSystem) {
             this.postChat({ command: 'chatNote', text: '✖ docs-system framework not found (system-validation/docs-system). Cannot run full validation.' });
-            return;
+            return { documented: false, reason: 'the docs-system framework was not found' };
         }
 
         const reverseDir = path.join(docsSystem, 'reverse-scan');
@@ -1687,16 +2069,75 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         const mergeBody = this.loadPromptBody(path.join(reverseDir, '05b-reduce-incremental.md'));
         if (!mapBody || !reduceBody) {
             this.postChat({ command: 'chatNote', text: '✖ MAP/REDUCE prompts not found (reverse-scan/04-*, 05-*). Cannot run deep validation.' });
-            return;
+            return { documented: false, reason: 'the MAP/REDUCE scan prompts were not found' };
         }
 
         const scanRoot = path.join(root, 'scan-results', 'full-validation');
         try { fs.mkdirSync(scanRoot, { recursive: true }); } catch { /* ignore */ }
-        const units = this.enumerateScanUnits(root);
-        if (units.length === 0) {
-            this.postChat({ command: 'chatNote', text: '✖ No scan units found in this workspace.' });
-            return;
+        const services = this.enumerateScanUnits(root);
+        if (services.length === 0) {
+            // Distinguish "this workspace has no code" from "your excludes removed it all" —
+            // excluding a container like `apps` silently eliminates every unit under it.
+            const excl = [...this.scanExcludes(root)];
+            this.postChat({
+                command: 'chatNote',
+                text: excl.length
+                    ? `✖ No scan units found. ${excl.length} exclude(s) are active (${excl.join(', ')}) — if one of these names a directory that CONTAINS your code (e.g. "apps"), everything under it was skipped. Check .validationignore / aiValidator.scanExclude.`
+                    : '✖ No scan units found in this workspace.',
+            });
+            return { documented: false, reason: 'no scan units were found in this workspace' };
         }
+        // Split each service into layers so several agents work inside it at once. One agent
+        // per 300+ file service cannot fit that in a context window — which is exactly why
+        // backend died writing nothing. See splitUnitIntoLayers.
+        const units = services.flatMap((s) => this.splitUnitIntoLayers(s, root));
+        if (units.length > services.length) {
+            const perService = new Map<string, number>();
+            for (const u of units) {
+                const svc = u.name.split('/')[0];
+                perService.set(svc, (perService.get(svc) || 0) + 1);
+            }
+            this.postChat({
+                command: 'chatNote',
+                text: `⛶ ${services.length} service(s) split into ${units.length} layers — ` +
+                      [...perService].map(([s, n]) => `${s}: ${n}`).join(', ') +
+                      `. Up to ${SCAN_CONCURRENCY} agents work in parallel.`,
+            });
+        }
+
+        // ── Per-unit scan homes ───────────────────────────────────────────────────────
+        // A unit's documentation lives INSIDE that unit (frontend/scan-results/…), so each
+        // service carries its own docs: they commit with that service's code, travel with
+        // its repo, and its team reviews them in that repo's PRs instead of in a shared
+        // folder none of them owns. Each home keeps its own .validation-state.json, so
+        // frontend and backend track independent baselines and one can be re-validated
+        // without touching the other.
+        //
+        // A unit that IS the workspace root (single-service repo) keeps the root layout,
+        // so nothing changes for the simple case.
+        // A layer's docs belong to its SERVICE, not to the layer folder — otherwise
+        // backend/app/Http would grow its own scan-results/ deep inside the source tree.
+        // The service is the first segment of the layer name (`backend/app/Http` → the
+        // `backend` service directory), so every layer of one service shares one home and
+        // one baseline, and the whole service's docs commit together.
+        const serviceDirOf = new Map<string, string>();
+        for (const s of services) serviceDirOf.set(s.name, s.path);
+        const unitServiceDir = (u: { name: string; path: string }): string =>
+            serviceDirOf.get(u.name.split('/')[0]) || u.path;
+        const unitHome = (u: { name: string; path: string }): string => {
+            const svcDir = unitServiceDir(u);
+            return path.resolve(svcDir) === path.resolve(root)
+                ? scanRoot
+                : path.join(svcDir, 'scan-results', 'full-validation');
+        };
+        // Layer names carry '/' (backend/app/Http) — that is deliberate: it mirrors the
+        // source tree under services/, so the docs are laid out the way the code is.
+        const unitOutDir = (u: { name: string; path: string }): string =>
+            path.join(unitHome(u), 'services', ...u.name.split('/'));
+        // Which git repo each unit answers to. In a polyrepo (frontend/.git + backend/.git)
+        // these differ, and each unit's baseline must be a commit from ITS OWN repo.
+        const unitRepo = new Map<string, string>();
+        for (const u of units) unitRepo.set(u.name, (await this.gitRootFor(unitServiceDir(u))) || root);
 
         // ── Billing gate: deep validation draws down the dollar validation wallet.
         // If the balance is empty, offer the pay form ($2–$8) and wait for payment.
@@ -1704,7 +2145,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         if (bal && !bal.hasBalance) {
             this.postChat({ command: 'chatNote', text: `💳 Validate Full runs on validation credit. Your balance is $${bal.displayBalanceUsd.toFixed(2)}. Add credit to start.` });
             this.postShowValidationPay(bal.displayBalanceUsd);
-            return;
+            return { documented: false, reason: 'the validation wallet is empty — add credit and run again' };
         } else if (bal) {
             this.postChat({ command: 'chatNote', text: `💳 Validation balance: $${bal.displayBalanceUsd.toFixed(2)}.` });
         }
@@ -1714,6 +2155,17 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // to merge) posts chatStreamEnd and clears chatBusy while guard is still going on to
         // review and impact, so the composer flips back to Send mid-run.
         const asSubStep = !!opts?.asSubStep;
+        // When /guard drives this as step ①, the baseline must NOT move until step ③ has
+        // produced a fresh impact report. Otherwise a failed impact pass (engine missing,
+        // provider timeout, rate limit) leaves the baseline already at HEAD, so the next
+        // /guard diffs HEAD..HEAD, finds nothing, and reports "✓ No changes since the last
+        // validated commit" — the regression check becomes unrepeatable until someone
+        // hand-edits the state file. Guard writes it itself once ③ succeeds.
+        const deferBaseline = !!opts?.deferBaseline;
+        const writeBaseline = (dir: string, st: { commit?: string; timestamp?: string; pendingUnits?: string[] }) => {
+            if (deferBaseline) { this.pendingGuardBaseline = { dir, state: st }; return; }
+            this.writeScanState(dir, st);
+        };
         const endRun = (aborted?: boolean) => {
             if (asSubStep) return;
             this.postChat(aborted ? { command: 'chatStreamEnd', aborted: true } : { command: 'chatStreamEnd' });
@@ -1733,15 +2185,51 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // ledgers instead of starting from zero. `fresh` forces a full re-scan.
         const head = await this.gitHead(root);
         const prevState = this.readScanState(scanRoot);
-        const incrementalByUnit = new Map<string, { changed: string[]; deleted: string[] }>();
+        const incrementalByUnit = new Map<string, { changed: string[]; deleted: string[]; ranges: Map<string, string[]> }>();
         let unitsToRun = units;
         let incremental = false;
         // Diff summary for the run report (the commit this run validated).
         let runChanged: string[] = [];
         let runDeleted: string[] = [];
 
-        if (!opts?.fresh && prevState.commit && head) {
-            const diff = await this.gitChangedFiles(root, prevState.commit);
+        // Each unit that owns its own scan home also owns its own baseline, so ask that
+        // unit's state file — not the shared one — whether it has been validated before.
+        // A unit whose own baseline is missing is simply not incremental: it gets a full
+        // pass while its sibling does a small incremental one, which is exactly right the
+        // first time a service is added to an already-validated project.
+        const unitBaseline = new Map<string, string | undefined>();
+        let adopted = 0;
+        for (const u of units) {
+            const home = unitHome(u);
+            let commit = home === scanRoot ? prevState.commit : this.readScanState(home).commit;
+            // MIGRATION: per-unit homes are newer than the root state file. A unit whose own
+            // home has no state yet, but which HAS documentation on disk from the old
+            // root-level layout, has genuinely been validated before — it just predates the
+            // per-unit split. Treating it as brand new forced a full re-scan of every unit on
+            // every run, no matter how small the diff. Adopt the root baseline once; the
+            // unit writes its own from then on.
+            if (!commit && home !== scanRoot && prevState.commit) {
+                const legacyDir = path.join(scanRoot, 'services', ...u.name.split('/'));
+                if (this.unitHasLedgerEvidence(legacyDir) || this.unitHasLedgerEvidence(unitOutDir(u))) {
+                    commit = prevState.commit;
+                    adopted++;
+                }
+            }
+            unitBaseline.set(u.name, commit);
+        }
+        if (adopted) {
+            this.postChat({
+                command: 'chatNote',
+                text: `↺ Adopted the existing baseline (${(prevState.commit || '').slice(0, 7)}) for ${adopted} unit(s) already documented under the old layout — they amend instead of re-scanning from scratch.`,
+            });
+        }
+
+        // Incremental is possible when the shared baseline exists OR any unit carries its
+        // own — a multi-service project keeps its baselines per unit, so requiring only the
+        // shared one would force a full re-scan of every service on every run.
+        const anyBaseline = prevState.commit || [...unitBaseline.values()].find(Boolean);
+        if (!opts?.fresh && anyBaseline && head) {
+            const diff = await this.gitChangedFiles(root, prevState.commit || anyBaseline);
             if (diff) {
                 incremental = true;
                 runChanged = diff.changed;
@@ -1749,7 +2237,21 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 const affected = new Set<string>();
                 for (const u of units) {
                     const rel = path.relative(root, u.path).replace(/\\/g, '/');
-                    const inUnit = (f: string) => f === rel || f.startsWith(rel + '/');
+                    // A `<x>/(root)` layer owns ONLY the files sitting DIRECTLY in <x> — its
+                    // sibling layers own the subdirectories. Its `path` is the parent dir, so
+                    // a plain prefix test made it claim the entire subtree: one changed file
+                    // was assigned to the layer that really owns it AND to every (root) layer
+                    // above it (measured: 4 owners for one file). Each then seeded its own
+                    // ledger entry and ran its own concurrent agent over the same file —
+                    // duplicated cost, duplicated documentation, and the (root) agents
+                    // re-scanning a whole service is the context exhaustion the layer split
+                    // exists to prevent.
+                    const isRootLayer = /\/\(root\)$/.test(u.name);
+                    const inUnit = (f: string) => {
+                        if (f === rel) return true;
+                        if (!f.startsWith(rel + '/')) return false;
+                        return isRootLayer ? !f.slice(rel.length + 1).includes('/') : true;
+                    };
                     // Paths stay REPO-relative. Stripping the unit prefix turned
                     // `src/pages/OrderDetails.js` into `pages/OrderDetails.js`, which git does
                     // not recognise — the agent burned 7 commands on empty results and a
@@ -1758,8 +2260,22 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     // repo-relative path (`file-ledger/src/pages/OrderDetails.js.md`).
                     const changed = diff.changed.filter(inUnit);
                     const deleted = diff.deleted.filter(inUnit);
+                    // A unit that has never been validated must do a FULL pass even if only
+                    // two of its files appear in this diff — there is no existing ledger to
+                    // amend, so an incremental pass would document those two files and leave
+                    // the rest of the service permanently undocumented.
+                    const neverValidated = !unitBaseline.get(u.name);
+                    if (neverValidated) {
+                        affected.add(u.name);
+                        continue;
+                    }
                     if (changed.length || deleted.length) {
-                        incrementalByUnit.set(u.name, { changed, deleted });
+                        const ranges = new Map<string, string[]>();
+                        for (const f of changed) {
+                            const spans = diff.ranges.get(f);
+                            if (spans?.length) ranges.set(f, spans);
+                        }
+                        incrementalByUnit.set(u.name, { changed, deleted, ranges });
                         affected.add(u.name);
                     }
                 }
@@ -1780,7 +2296,9 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                         });
                     }
                 }
-                const shortPrev = prevState.commit.slice(0, 7);
+                // May be a per-unit baseline rather than the shared one — with per-unit
+                // scan homes the shared state file can legitimately be absent.
+                const shortPrev = (prevState.commit || anyBaseline || '').slice(0, 7) || '(none)';
                 const shortHead = head.slice(0, 7);
                 const dirty = diff.uncommitted;
                 const dirtyList = dirty.slice(0, 8).map((f) => `  • ${f}`).join('\n') + (dirty.length > 8 ? `\n  • …and ${dirty.length - 8} more` : '');
@@ -1801,9 +2319,27 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     }
                     // Only advance the baseline when there is genuinely nothing outstanding —
                     // moving it past uncommitted work would make those edits invisible forever.
-                    if (!dirty.length) this.writeScanState(scanRoot, { commit: head, timestamp: new Date().toISOString() });
+                    //
+                    // AND only when documentation actually exists on disk. "No changes since
+                    // the last validation" is only true if that previous validation really
+                    // produced something. If every ledger is empty, the baseline was advanced
+                    // by a run that documented nothing, and re-stamping it here would keep
+                    // that lie alive forever — each run diffing X→X, finding nothing, and
+                    // confirming a validation that never happened.
+                    const haveEvidence = units.some((u) => this.unitHasLedgerEvidence(unitOutDir(u)));
+                    if (!dirty.length && haveEvidence) {
+                        writeBaseline(scanRoot, { commit: head, timestamp: new Date().toISOString() });
+                    } else if (!dirty.length && !haveEvidence) {
+                        this.postChat({
+                            command: 'chatNote',
+                            text:
+                                `⚠ The baseline says ${shortPrev} is validated, but there is NO documentation on disk ` +
+                                `for any unit — the run that set it wrote nothing. Not re-confirming it. ` +
+                                `Run \`/validate-full fresh\` to document the repo from scratch.`,
+                        });
+                    }
                     endRun();
-                    return;
+                    return { documented: false, reason: 'nothing to re-scan (no committed changes since the baseline)' };
                 }
                 // Count only files that actually reach a unit. The raw git diff also
                 // contains generated scan output, docs and root-level files that belong to
@@ -1824,8 +2360,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
         if (!incremental) {
             const why = opts?.fresh ? 'fresh full re-scan' : (prevState.commit ? 'full re-scan' : (head ? 'first full validation — baseline' : 'full validation (not a git repo)'));
-            const pace = SCAN_VERBOSE_STREAMING ? 'one at a time (verbose diagnostic mode)' : `up to ${SCAN_CONCURRENCY} at a time`;
-            this.postChat({ command: 'chatNote', text: `⟶ Deep validation — ${why}: ${units.length} unit(s), ${pace}. Thorough, not fast; this runs long.` });
+            // Must match the real pool size — it said "one at a time" while four agents ran,
+            // which is the kind of small lie that makes the rest of the output untrustworthy.
+            const pace = `up to ${SCAN_CONCURRENCY} at a time (one streams live)`;
+            this.postChat({ command: 'chatNote', text: `⟶ Deep validation [${SCAN_BUILD_ID}] — ${why}: ${units.length} unit(s), ${pace}. Thorough, not fast; this runs long.` });
             // A full scan reads the working tree, so it necessarily includes uncommitted
             // edits — it can't do otherwise without checking out a commit. Say so, because
             // the baseline recorded afterwards is HEAD, which does not contain them.
@@ -1839,8 +2377,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 }
             }
         }
-        if (SCAN_VERBOSE_STREAMING) {
-            this.postChat({ command: 'chatNote', text: '🔎 Verbose diagnostic mode — showing Cline\'s live output per unit so you can trace what it does. Validation-wallet deduction is paused for this run (resumes when this mode is turned off).' });
+        if (scanVerboseStreaming()) {
+            this.postChat({ command: 'chatNote', text: '🔎 Verbose mode also ON — after each pass, the full contents of every file the AI wrote will be printed too.' });
         }
 
         // ── MAP: per-unit deep scan, pooled. Each unit LOOPS until it writes
@@ -1849,7 +2387,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // checkpoint. Small units finish in a single pass. A stall guard bails if
         // resume stops advancing, and MAX_UNIT_PASSES bounds the loop.
         const runUnitToCompletion = async (u: { name: string; path: string }) => {
-            const outDir = path.join(scanRoot, 'services', u.name);
+            const outDir = unitOutDir(u);
+            const home = unitHome(u);
             try { fs.mkdirSync(path.join(outDir, 'file-ledger'), { recursive: true }); } catch { /* ignore */ }
             const completePath = path.join(outDir, 'UNIT-COMPLETE.md');
             const remainingPath = path.join(outDir, 'REMAINING.md');
@@ -1866,7 +2405,16 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                   `BASELINE:  ${prevState.commit || '(unknown)'}\n` +
                   `Paths below are REPO-relative — use them verbatim with git and to locate ` +
                   `ledger entries (file-ledger/<path>.md). Do not add or remove a path prefix.\n\n` +
-                  `CHANGED (${inc.changed.length}):\n${inc.changed.map((f) => `- ${f}`).join('\n') || '- (none)'}\n\n` +
+                  `A ledger entry ALREADY EXISTS on disk for every path below — it was created ` +
+                  `for you before this pass started, and each one ends with a "Changed lines:" ` +
+                  `block and the line "Documented: NO". Open that entry, replace that line with ` +
+                  `your findings for the listed line ranges, and tick the file's box in ` +
+                  `SCAN-MANIFEST.md. Do NOT create ledger entries from scratch and do NOT ` +
+                  `re-read whole files: the line ranges below are the only regions that changed.\n\n` +
+                  `CHANGED (${inc.changed.length}):\n${inc.changed.map((f) => {
+                      const spans = inc.ranges.get(f) || [];
+                      return `- ${f}${spans.length ? ` — changed lines: ${spans.join(', ')}` : ''}`;
+                  }).join('\n') || '- (none)'}\n\n` +
                   `DELETED (${inc.deleted.length}):\n${inc.deleted.map((f) => `- ${f}`).join('\n') || '- (none)'}\n`
                 : '';
             // Fall back to the full prompt only if the incremental one is missing from disk.
@@ -1891,6 +2439,96 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 try { fs.rmSync(remainingPath, { force: true }); } catch { /* ignore */ }
             }
 
+            // ── SEED THE LEDGER FIRST ─────────────────────────────────────────────────
+            // Before the agent is asked to track anything, write the thing it tracks. A
+            // full run seeds a stub per source file in the unit; an incremental run seeds
+            // only the changed files, each carrying its git hunk line spans. Without this
+            // the agent was told to update ledger entries that had never been created —
+            // it wrote nothing, no marker appeared, and the run reported "no progress"
+            // while the baseline advanced anyway, marking those files validated forever.
+            // Ledger paths are relative to the repo the docs will be COMMITTED to. In a
+            // polyrepo that is the service's own repo (so `src/App.js`, which git and a
+            // reviewer in that repo both understand); in a single repo it stays relative to
+            // the workspace root, matching the existing incremental diff paths.
+            const seedPathBase = (unitRepo.get(u.name) || root);
+            // A `<service>/(root)` layer owns ONLY the loose files sitting directly in the
+            // service directory — its sibling layers own the subfolders, so recursing here
+            // would seed every file twice and have two agents writing the same ledger entry.
+            const rootOnly = /\/\(root\)$/.test(u.name);
+            const SEED_FILE_CAP = 2000;
+            const unitFilesForSeed = inc
+                ? []
+                : (rootOnly ? this.listLooseSourceFiles(u.path) : scanSourceFiles(u.path, SEED_FILE_CAP))
+                      .map((f) => path.relative(seedPathBase, path.resolve(u.path, f)).replace(/\\/g, '/'))
+                      .filter((f) => f && !f.startsWith('..'));
+            // scanSourceFiles stops silently at its limit. Layers are capped near
+            // LAYER_MAX_FILES so this should never trigger, but a silent truncation would
+            // seed a partial ledger and then report the unit "complete" over files nobody
+            // ever looked at — exactly the class of lie this whole pass is meant to remove.
+            if (!inc && !rootOnly && unitFilesForSeed.length >= SEED_FILE_CAP) {
+                this.postChat({
+                    command: 'chatNote',
+                    text: `⚠ ${u.name} — hit the ${SEED_FILE_CAP}-file seeding cap; files beyond it are NOT documented in this run. Split this area or add an exclude.`,
+                });
+            }
+            // Stamp the stub with THIS unit's own repo/baseline, so a polyrepo service's
+            // ledger cites a commit that exists in the repo the docs are committed to.
+            const seedRepo = unitRepo.get(u.name) || root;
+            const seedHead = (seedRepo === root ? head : await this.gitHead(seedRepo)) || head || '';
+            const seedBase = unitBaseline.get(u.name) || prevState.commit || '';
+            const seededCount = this.seedUnitLedger(outDir, u.name, seedBase, seedHead, inc, unitFilesForSeed);
+
+            // Stylesheet privilege check — done HERE, in code, so the prompt states a result
+            // instead of assigning a task (see scanStylesheetPrivilege).
+            const cssIncoming = inc ? inc.changed.map((f) => path.relative(u.path, path.resolve(seedPathBase, f)).replace(/\\/g, '/')) : undefined;
+            const css = this.scanStylesheetPrivilege(u.path, cssIncoming);
+            const cssNote = css.hits.length
+                ? `\n\n===== STYLESHEET PRIVILEGE CHECK (already performed for you) =====\n` +
+                  `${css.checked} stylesheet(s) were scanned in code. The following selector(s) NAME a\n` +
+                  `privileged role and are hidden purely in CSS — report each as a P0 client-side-only\n` +
+                  `permission check IF the corresponding API has no server-side guard (verify that in the\n` +
+                  `code you are already reading; do NOT open the stylesheet):\n` +
+                  css.hits.map((h) => `  - ${h}`).join('\n') + '\n'
+                : `\n\n===== STYLESHEET PRIVILEGE CHECK (already performed for you) =====\n` +
+                  `${css.checked} stylesheet(s) were scanned in code and are CLEAR — no privileged selector is\n` +
+                  `hidden via CSS. This check is DONE. Do not open, read, search or reason about any\n` +
+                  `stylesheet, and do not write a ledger entry for one. Record one line: "stylesheets\n` +
+                  `checked and clear".\n`;
+            if (seededCount) {
+                this.postChat({
+                    command: 'chatNote',
+                    text: `  📝 ${u.name} — seeded ${seededCount} ledger entr${seededCount === 1 ? 'y' : 'ies'}${inc ? ' (changed files + line ranges)' : ''}`,
+                });
+            }
+            // A `(root)` layer's UNIT_PATH is the PARENT directory, because that is where its
+            // loose files live — but the MAP prompt's completeness contract then reads as
+            // "every source file under <parent> must appear in the ledger", i.e. the whole
+            // service. Left unsaid, the agent writes hundreds of unsolicited entries, which
+            // also inflates the ledger total so unitIsSufficientlyDocumented can never reach
+            // its ratio and the layer is re-queued forever. Override the scope explicitly.
+            const rootScopeNote = rootOnly
+                ? `\n\n===== SCOPE OVERRIDE FOR THIS LAYER =====\n` +
+                  `This layer is "${u.name}". It owns ONLY the source files sitting DIRECTLY in\n` +
+                  `${u.path.replace(/\\/g, '/')} — NOT anything in its subdirectories. Every subdirectory is a\n` +
+                  `separate layer, already assigned to another agent, and is OUT OF SCOPE for you.\n` +
+                  `The completeness contract above applies only to those direct files, which are exactly\n` +
+                  `the ones already seeded in your ledger. Do NOT create ledger entries for files in\n` +
+                  `subdirectories; doing so duplicates another agent's work.\n`
+                : '';
+            // Full runs need the same "the entries already exist" instruction the
+            // incremental note carries — otherwise the agent treats a seeded stub as
+            // someone else's file and writes its own alongside it.
+            const seedNote = (!inc && seededCount)
+                ? `\n\n===== LEDGER ALREADY SEEDED =====\n` +
+                  `${seededCount} ledger entr${seededCount === 1 ? 'y has' : 'ies have'} been created for you at ` +
+                  `${path.join(outDir, 'file-ledger').replace(/\\/g, '/')}/<repo-relative-path>.md, one per source file ` +
+                  `in this unit. Each currently says "Documented: NO". Your job is to FILL THEM IN — open each entry, ` +
+                  `replace that line with your findings for that file, and tick its box in SCAN-MANIFEST.md ` +
+                  `(${path.join(outDir, 'SCAN-MANIFEST.md').replace(/\\/g, '/')}). Do not invent a different ledger layout. ` +
+                  `Write UNIT-COMPLETE.md only once every box in SCAN-MANIFEST.md is ticked; if you run out of room, ` +
+                  `write REMAINING.md listing the paths still saying "Documented: NO".\n`
+                : '';
+
             for (let pass = 1; pass <= MAX_UNIT_PASSES && !this.scanCancelled; pass++) {
                 // Surgical resume: after pass 1, feed the prior checkpoint back so the
                 // agent CONTINUES with the files still remaining instead of redoing the
@@ -1912,8 +2550,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     .replace(/\{\{OUTPUT_DIR\}\}/g, outDir.replace(/\\/g, '/'))
                     // Framework files (07-issue-taxonomy.md) live in reverseDir, NOT in the
                     // unit being scanned — without this the agent guesses and never finds them.
-                    .replace(/\{\{RULES_DIR\}\}/g, reverseDir.replace(/\\/g, '/')) + incNote + resumeNote;
-                this.postChat({ command: 'chatNote', text: `  ▸ ${u.name}${pass > 1 ? ` (pass ${pass})` : ''}…` });
+                    .replace(/\{\{RULES_DIR\}\}/g, reverseDir.replace(/\\/g, '/')) + rootScopeNote + incNote + seedNote + cssNote + resumeNote;
+                // No "▸ unit…" placeholder here: runClineHeadless posts its own header and
+                // then streams the AI's real narration, so a second static line before it
+                // was just noise sitting above a spinner.
                 const passStart = Date.now();
                 const res = await this.runClineHeadless(prompt, root, `${u.name}${pass > 1 ? ` pass ${pass}` : ''}`);
                 await this.meterScanCost(res.costUsd, u.name);
@@ -1921,7 +2561,31 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 // write ("{"path":"...LRE..."), never the actual content — defeating the point
                 // of verbose mode for the thing that matters most. Read the real files it just
                 // wrote off disk instead and post their actual content.
-                if (SCAN_VERBOSE_STREAMING) await this.postWrittenFiles(outDir, passStart);
+                if (scanVerboseStreaming()) await this.postWrittenFiles(outDir, passStart);
+
+                // WRONG-TASK DETECTOR. If the agent never got the scan prompt — the failure
+                // mode where a stale Extension Host passes the CLI's own path as the task —
+                // it does not fail loudly. It improvises: reads package.json and README,
+                // invents work from architecture docs, and burns money for many minutes
+                // writing nothing. The tell is unmistakable: it never touched this unit's
+                // ledger, and it talked about the engine binary. Catch it on pass 1 and stop,
+                // instead of repeating it for MAX_UNIT_PASSES across every unit.
+                if (pass === 1 && !inc) {
+                    const touchedLedger = this.unfilledLedgerPaths(outDir).length < seededCount;
+                    const readEngine = /cline[\\/]dist[\\/]cli\.mjs|node_modules[\\/]cline/i.test(res.text);
+                    if (!touchedLedger && readEngine) {
+                        this.postChat({
+                            command: 'chatNote',
+                            text:
+                                `✖ ${u.name} — the agent did not receive the scan prompt (it read the engine's own file instead) ` +
+                                `and wrote nothing. Stopping this unit rather than burning ${MAX_UNIT_PASSES} passes on it.\n` +
+                                `   The prompt is handed over on stdin (build ${SCAN_BUILD_ID}). If this still appears, the ` +
+                                `engine is not reading piped stdin — turn on aiValidator.verboseScanStreaming and re-run: ` +
+                                `the "⚙ launch:" line will show the exact command and the prompt size that was sent.`,
+                        });
+                        return { u, done: false };
+                    }
+                }
 
                 // A marker only counts if THIS pass wrote it. An incremental unit already has
                 // UNIT-COMPLETE.md on disk from the scan that first documented it, so a plain
@@ -1932,7 +2596,32 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     try { return fs.statSync(p).mtimeMs >= passStart - 1000; } catch { return false; }
                 };
                 if (writtenThisPass(completePath)) {
-                    this.postChat({ command: 'chatNote', text: `  ✓ ${u.name} complete${pass > 1 ? ` (${pass} passes)` : ''}` });
+                    // Stamp THIS unit's own baseline next to its own docs, using a commit
+                    // from the repo that owns it. Done per-unit and only on real completion,
+                    // so frontend and backend advance independently and a unit that failed
+                    // keeps its old baseline (its files stay queued) even when the other
+                    // unit in the same run succeeded.
+                    if (home !== scanRoot) {
+                        const repo = unitRepo.get(u.name) || root;
+                        const unitHead = await this.gitHead(repo);
+                        // Stricter than "wrote something": advancing a baseline marks every
+                        // file in this unit validated forever, so most of the ledger must
+                        // actually be filled in. See unitIsSufficientlyDocumented.
+                        const doc = this.unitIsSufficientlyDocumented(outDir);
+                        if (!doc.ok) {
+                            this.postChat({
+                                command: 'chatNote',
+                                text: `  ⚠ ${u.name} — only ${doc.filled} of ${doc.total} ledger entries documented; baseline NOT advanced (the remaining ${doc.total - doc.filled} stay queued for the next run).`,
+                            });
+                        }
+                        if (unitHead && doc.ok) {
+                            this.writeScanState(home, { commit: unitHead, timestamp: new Date().toISOString() });
+                        }
+                    }
+                    this.postChat({
+                        command: 'chatNote',
+                        text: `  ✓ ${u.name} complete${pass > 1 ? ` (${pass} passes)` : ''} → ${path.relative(root, outDir).replace(/\\/g, '/')}`,
+                    });
                     return { u, done: true, delta: this.parseFlawDelta(res.text) };
                 }
                 // No fresh completion marker — we need a checkpoint written this pass to resume from.
@@ -1941,14 +2630,43 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     try { rem = fs.readFileSync(remainingPath, 'utf-8'); } catch { /* ignore */ }
                 }
                 if (!rem) {
-                    // Say WHY, not just that it happened: runClineHeadless now reports the
-                    // exit code and any provider error (timeout / rate limit / auth), which
-                    // is almost always the real reason a pass ends with no marker.
-                    this.postChat({
-                        command: 'chatNote',
-                        text: `  ⚠ ${u.name} — no UNIT-COMPLETE.md or REMAINING.md written this pass, so there is nothing to resume from — ${(res.error || '').trim() || 'engine reported no error; check the unit prompt and output dir'}`,
-                    });
-                    return { u, done: false };
+                    // The agent may have documented real files and then died before writing
+                    // any marker (context exhaustion, a provider drop, a kill). Treating that
+                    // as "nothing to resume from" THREW AWAY completed work and re-did it
+                    // from zero next pass. Reconstruct the checkpoint ourselves from the
+                    // ledger — we seeded it, so we know exactly which entries are still
+                    // unfilled — and let the loop resume on those.
+                    const stillTodo = this.unfilledLedgerPaths(outDir);
+                    const anyDone = this.unitHasLedgerEvidence(outDir);
+                    if (anyDone && stillTodo.length) {
+                        rem = `# REMAINING (reconstructed by the orchestrator)\n\n` +
+                              `The previous pass ended without writing a checkpoint, but these ledger entries ` +
+                              `are still marked "Documented: NO":\n\n` +
+                              stillTodo.map((p) => `- ${p}`).join('\n') + '\n';
+                        try { fs.writeFileSync(remainingPath, rem, 'utf-8'); } catch { /* ignore */ }
+                        this.postChat({
+                            command: 'chatNote',
+                            text: `  ↻ ${u.name} — pass ended without a checkpoint, but ${stillTodo.length} entr${stillTodo.length === 1 ? 'y is' : 'ies are'} still undocumented; resuming on those (work already done is kept).`,
+                        });
+                    } else if (anyDone && !stillTodo.length) {
+                        // Everything is documented; the agent just never wrote the marker.
+                        try {
+                            fs.writeFileSync(completePath,
+                                `# UNIT-COMPLETE (written by the orchestrator)\n\n` +
+                                `Every ledger entry for this unit is filled in, but the agent ended without ` +
+                                `writing this marker itself. Counts were not recomputed.\n`, 'utf-8');
+                        } catch { /* ignore */ }
+                        this.postChat({ command: 'chatNote', text: `  ✓ ${u.name} complete (all entries documented; marker written for it)` });
+                        return { u, done: true, delta: this.parseFlawDelta(res.text) };
+                    } else {
+                        // Genuinely nothing was produced — say WHY. runClineHeadless reports
+                        // the exit code, provider errors, and model-capability aborts.
+                        this.postChat({
+                            command: 'chatNote',
+                            text: `  ⚠ ${u.name} — the pass wrote nothing at all — ${(res.error || '').trim() || 'engine reported no error; check the unit prompt and output dir'}`,
+                        });
+                        return { u, done: false };
+                    }
                 }
                 // Stall guard: if the checkpoint didn't change, resume isn't advancing.
                 if (rem === lastRemaining) {
@@ -1968,12 +2686,19 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
         // Verbose diagnostic mode shows one live stream at a time, so units run
         // sequentially in that mode regardless of SCAN_CONCURRENCY.
-        const mapResults = await this.runScanPool(unitsToRun, SCAN_VERBOSE_STREAMING ? 1 : SCAN_CONCURRENCY, runUnitToCompletion);
+        // Four agents at once. With layers this is the whole point: backend/app/Http,
+        // backend/app/Models, backend/database and backend/tests are independent slices,
+        // so they scan simultaneously instead of one 323-file agent doing everything.
+        //
+        // Live narration is kept for ONE agent at a time (the others post progress notes),
+        // because a chat can only render one stream coherently — four interleaved streams
+        // are unreadable. Which agent streams is whichever claims the slot first.
+        const mapResults = await this.runScanPool(unitsToRun, SCAN_CONCURRENCY, runUnitToCompletion);
 
         if (this.scanCancelled) {
             this.postChat({ command: 'chatNote', text: '■ Deep validation stopped.' });
             endRun(true);
-            return;
+            return { documented: false, reason: 'stopped' };
         }
 
         // ── REDUCE: one synthesis pass over the per-unit evidence ──
@@ -1999,10 +2724,19 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             const nothingToMerge = allReported && deltas.every((d) => !d.hasNew && !d.hasResolved && !d.surfaces);
             if (nothingToMerge) {
                 this.postChat({ command: 'chatNote', text: '✓ No new or resolved findings — bug register already current. Skipping synthesis.' });
-                this.writeScanState(scanRoot, { commit: head || undefined, timestamp: new Date().toISOString() });
+                // Same evidence gate as every other baseline advance: a unit can only report
+                // "nothing changed" credibly if it has documentation backing that claim.
+                if (completedUnits.every((r) => this.unitIsSufficientlyDocumented(unitOutDir(r.u)).ok)) {
+                    writeBaseline(scanRoot, { commit: head || undefined, timestamp: new Date().toISOString() });
+                } else {
+                    this.postChat({
+                        command: 'chatNote',
+                        text: '⚠ Baseline NOT advanced — a unit reported no findings but wrote no ledger entries, so there is nothing backing that claim.',
+                    });
+                }
                 if (!asSubStep) this.submitChatRunReport({ root, head, baseline: prevState.commit, changed: runChanged, deleted: runDeleted });
                 endRun();
-                return;
+                return { documented: true };
             }
         }
         // ── Nothing completed → refuse to fake a result ────────────────────────────
@@ -2022,7 +2756,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     `queued and will be picked up by the next run rather than being marked validated.`,
             });
             endRun();
-            return;
+            return { documented: false, reason: `0 of ${unitsToRun.length} unit(s) completed` };
         }
 
         if (incremental && completedUnits.length < unitsToRun.length) {
@@ -2055,12 +2789,20 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // docs or manifest. Fall back to the full synthesis when the small prompt is missing
         // or when a unit failed (a partial ledger must not be trusted to resolve findings).
         const useMergeOnly = !!reduceIncNote && !!mergeBody;
+        // Where the per-unit docs REALLY are — see existingUnitDocDirs. Without this the
+        // synthesis prompt reads empty directories under scanRoot and merges nothing.
+        const reduceDocDirs = this.existingUnitDocDirs(root, scanRoot);
+        const docDirList = reduceDocDirs.length
+            ? reduceDocDirs.map((d) => `- ${d}/`).join('\n')
+            : '- (none — no unit documentation exists yet)';
         const reducePrompt = useMergeOnly
             ? mergeBody!
                   .replace(/\{\{SCAN_ROOT\}\}/g, scanRoot.replace(/\\/g, '/'))
+                  .replace(/\{\{UNIT_DOC_DIRS\}\}/g, docDirList)
                   .replace(/\{\{RULES_DIR\}\}/g, reverseDir.replace(/\\/g, '/')) + reduceIncNote
             : reduceBody
                   .replace(/\{\{SCAN_ROOT\}\}/g, scanRoot.replace(/\\/g, '/'))
+                  .replace(/\{\{UNIT_DOC_DIRS\}\}/g, docDirList)
                   .replace(/\{\{UNIT_LIST\}\}/g,
                       reduceIncNote
                           ? completedUnits.map((r) => r.u.name).join(', ')
@@ -2081,7 +2823,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         await this.meterScanCost(reduceRes.costUsd, 'synthesis');
         // REDUCE can touch 30+ files (26 docs, tasks, register) — tighter caps than a MAP
         // unit so it doesn't flood the chat, but still shows real content, not just names.
-        if (SCAN_VERBOSE_STREAMING) await this.postWrittenFiles(scanRoot, reduceStart, 6, 1200);
+        if (scanVerboseStreaming()) await this.postWrittenFiles(scanRoot, reduceStart, 6, 1200);
 
         // Advance the baseline to the commit we just validated, so the NEXT run is
         // incremental (diff from here) instead of starting over. Any unit that did NOT finish
@@ -2096,19 +2838,45 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 text: `↻ ${stillPending.length} unit(s) still incomplete (${stillPending.join(', ')}) — queued for the next run.`,
             });
         }
-        if (head) {
-            this.writeScanState(scanRoot, {
-                commit: head,
-                timestamp: new Date().toISOString(),
-                pendingUnits: stillPending.length ? stillPending : undefined,
+        // A unit that "completed" but left no filled ledger entry did not really document
+        // anything — carry it forward as pending rather than letting the baseline move past
+        // its files, which would make them invisible to every future diff.
+        const undocumented = completedUnits
+            .filter((r) => !this.unitIsSufficientlyDocumented(unitOutDir(r.u)).ok)
+            .map((r) => r.u.name);
+        if (undocumented.length) {
+            this.postChat({
+                command: 'chatNote',
+                text: `⚠ ${undocumented.length} unit(s) finished without writing any ledger entries (${undocumented.join(', ')}) — re-queued for the next run.`,
             });
         }
-        this.postChat({ command: 'chatNote', text: `✓ Deep validation complete → ${path.relative(root, scanRoot).replace(/\\/g, '/')}${head ? ` · baseline @ ${head.slice(0, 7)}` : ''}` });
+        const carryForward = [...new Set([...stillPending, ...undocumented])];
+        if (head) {
+            writeBaseline(scanRoot, {
+                commit: head,
+                timestamp: new Date().toISOString(),
+                pendingUnits: carryForward.length ? carryForward : undefined,
+            });
+        }
+        // Name where each service's docs landed. With per-unit homes the output is spread
+        // across the services rather than sitting in one folder, so a single path would be
+        // misleading — and these are the paths the user is about to `git add`.
+        const homes = [...new Set(completedUnits.map((r) => path.relative(root, unitOutDir(r.u)).replace(/\\/g, '/')))];
+        this.postChat({
+            command: 'chatNote',
+            text: homes.length
+                ? `✓ Deep validation complete${head ? ` · baseline @ ${head.slice(0, 7)}` : ''}\n` +
+                  homes.map((h) => `   • ${h}`).join('\n') +
+                  (homes.length > 1 ? '\n   Each service keeps its own docs and baseline — commit them with that service.' : '')
+                : `✓ Deep validation complete → ${path.relative(root, scanRoot).replace(/\\/g, '/')}${head ? ` · baseline @ ${head.slice(0, 7)}` : ''}`,
+        });
         // Only report incremental runs — a first/full scan covers the whole system, not a
         // specific commit, so there's nothing commit-focused to evaluate against.
         if (!asSubStep && incremental) this.submitChatRunReport({ root, head, baseline: prevState.commit, changed: runChanged, deleted: runDeleted });
         endRun();
         this.refreshCreditBalance().catch(() => {});
+        // Reached only after at least one unit completed and synthesis ran.
+        return { documented: true };
     }
 
     /** Slice the body of a prompt file between its BEGIN/END PROMPT markers. */
@@ -2142,6 +2910,23 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     }
 
     /**
+     * The git repo that actually owns `dir`, or null if it is not in one.
+     *
+     * Per-unit scan output lives inside the unit (frontend/scan-results/…) so a team can
+     * commit it with that service. That only works if the baseline recorded beside it is a
+     * commit from the SAME repo: a polyrepo layout (project/frontend/.git and
+     * project/backend/.git) has two independent commit histories, and stamping the parent's
+     * HEAD into a sub-repo's state file would produce a baseline that repo has never heard
+     * of — every later `git diff <baseline>` would fail and silently force a full re-scan.
+     * With a single repo containing both services this just returns that one root for both.
+     */
+    private async gitRootFor(dir: string): Promise<string | null> {
+        const out = await this.runGit(['rev-parse', '--show-toplevel'], dir);
+        const top = out ? out.trim() : '';
+        return top ? path.normalize(top) : null;
+    }
+
+    /**
      * Files changed since `baseline`: committed diff (baseline..HEAD) PLUS uncommitted
      * working-tree changes, so a validation also covers work not yet committed. Returns
      * repo-relative forward-slashed paths split into changed vs deleted, or null if git
@@ -2164,7 +2949,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         return [...out].filter((f) => !GENERATED.test(f));
     }
 
-    private async gitChangedFiles(root: string, baseline: string): Promise<{ changed: string[]; deleted: string[]; uncommitted: string[] } | null> {
+    private async gitChangedFiles(root: string, baseline: string): Promise<{ changed: string[]; deleted: string[]; uncommitted: string[]; ranges: Map<string, string[]> } | null> {
         const diff = await this.runGit(['diff', '--name-status', baseline, 'HEAD'], root);
         if (diff === null) return null;
         const changed = new Set<string>();
@@ -2175,6 +2960,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             const file = m[2].trim();
             if (m[1] === 'D') deleted.add(file); else changed.add(file);
         }
+        // Which LINES changed, per file. The agent was previously told only "this file
+        // changed", so an incremental pass re-read whole files to find the delta itself.
+        // Hunk headers (@@ -a,b +c,d @@) give the post-image spans directly, so the ledger
+        // can record "L120-L146" and a re-scan can go straight to the changed region.
+        const ranges = await this.gitChangedRanges(root, baseline);
         // Working-tree edits are reported but NEVER validated. The baseline we record is a
         // COMMIT, so documenting uncommitted work would describe code that exists in no
         // commit — and once it is committed the diff would not list it again, so it would
@@ -2188,7 +2978,330 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // docs it just wrote. Excluding here means projects don't have to gitignore it.
         const GENERATED = /(^|\/)(scan-results|node_modules|dist|build|coverage|\.next|\.nuxt|\.turbo|logs|outputs)(\/|$)/;
         const keep = (f: string) => !GENERATED.test(f);
-        return { changed: [...changed].filter(keep), deleted: [...deleted].filter(keep), uncommitted };
+        return { changed: [...changed].filter(keep), deleted: [...deleted].filter(keep), uncommitted, ranges };
+    }
+
+    /**
+     * Post-image line spans per changed file, parsed from unified-diff hunk headers.
+     *
+     * `@@ -12,7 +12,9 @@` means the NEW file has 9 lines starting at line 12, so the span
+     * is L12-L20. A zero-length count (`+40,0`) is a pure deletion at that point — recorded
+     * as a single-line marker so the ledger still points at where content was removed.
+     * Returns an empty map (never null) so a git failure degrades to "no ranges known"
+     * rather than breaking the run.
+     */
+    private async gitChangedRanges(root: string, baseline: string): Promise<Map<string, string[]>> {
+        const out = new Map<string, string[]>();
+        const raw = await this.runGit(['diff', '--unified=0', '--no-color', baseline, 'HEAD'], root);
+        if (raw === null) return out;
+        let current = '';
+        for (const line of raw.split(/\r?\n/)) {
+            const fileMatch = line.match(/^\+\+\+ (?:b\/)?(.+)$/);
+            if (fileMatch) {
+                const f = fileMatch[1].trim();
+                current = f === '/dev/null' ? '' : f;
+                continue;
+            }
+            if (!current) continue;
+            const hunk = line.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/);
+            if (!hunk) continue;
+            const start = parseInt(hunk[1], 10);
+            const count = hunk[2] === undefined ? 1 : parseInt(hunk[2], 10);
+            const span = count === 0 ? `L${start}` : `L${start}-L${start + count - 1}`;
+            const list = out.get(current) || [];
+            list.push(span);
+            out.set(current, list);
+        }
+        return out;
+    }
+
+    /**
+     * Seed the unit's ledger BEFORE the agent runs, so it always has a real file to amend.
+     *
+     * The tracking bug this fixes: the extension created `file-ledger/` empty (mkdirSync),
+     * then handed the agent a prompt saying "update file-ledger/<path>.md" for entries that
+     * had never been authored. The agent was asked to amend documents that did not exist —
+     * so it wrote nothing, no UNIT-COMPLETE.md/REMAINING.md appeared, and the run reported
+     * "no progress marker" while the baseline advanced anyway. The changed-file list lived
+     * only inside the prompt string and was never persisted, so nothing on disk ever proved
+     * a file had been looked at.
+     *
+     * Now every changed file gets a stub carrying its path and the exact changed line spans
+     * (from git hunk headers). The agent's job becomes "fill in this entry", which is a
+     * thing it can actually do, and the seeded stub is itself the durable record of what
+     * this run was asked to cover — readable even if the pass dies mid-way.
+     *
+     * Returns how many entries were seeded/refreshed.
+     */
+    private seedUnitLedger(
+        outDir: string,
+        unitName: string,
+        baseline: string,
+        head: string,
+        inc: { changed: string[]; deleted: string[]; ranges: Map<string, string[]> } | undefined,
+        allFiles: string[],
+    ): number {
+        const ledgerDir = path.join(outDir, 'file-ledger');
+        try { fs.mkdirSync(ledgerDir, { recursive: true }); } catch { /* ignore */ }
+
+        const stamp = new Date().toISOString();
+        const files = inc ? inc.changed : allFiles;
+        let seeded = 0;
+
+        for (const rel of files) {
+            const entryPath = path.join(ledgerDir, `${rel}.md`);
+            try { fs.mkdirSync(path.dirname(entryPath), { recursive: true }); } catch { /* ignore */ }
+            const spans = inc?.ranges.get(rel) || [];
+            // An entry already filled in by a previous run is evidence we must not destroy —
+            // append this run's changed-lines block to it instead of overwriting the findings.
+            let existing = '';
+            try { existing = fs.readFileSync(entryPath, 'utf-8'); } catch { /* not yet seeded */ }
+            const header = existing
+                ? existing.replace(/\n*$/, '\n')
+                : `# ${rel}\n\nUnit: ${unitName}\nStatus: PENDING — not yet documented by the agent.\n`;
+            const block =
+                `\n## Changed @ ${head.slice(0, 7)} (baseline ${baseline ? baseline.slice(0, 7) : 'none'})\n` +
+                `Recorded: ${stamp}\n` +
+                (spans.length ? `Changed lines: ${spans.join(', ')}\n` : `Changed lines: (full file — no hunk data)\n`) +
+                `Documented: NO — replace this line with your findings for the lines above.\n`;
+            try { fs.writeFileSync(entryPath, header + block, 'utf-8'); seeded++; } catch { /* ignore */ }
+        }
+
+        // Deletions get a tombstone rather than a silent disappearance, so the next run can
+        // see that a file was removed on purpose instead of treating it as never-documented.
+        for (const rel of inc?.deleted || []) {
+            const entryPath = path.join(ledgerDir, `${rel}.md`);
+            try { fs.mkdirSync(path.dirname(entryPath), { recursive: true }); } catch { /* ignore */ }
+            try {
+                fs.writeFileSync(
+                    entryPath,
+                    `# ${rel}\n\nUnit: ${unitName}\nStatus: DELETED @ ${head.slice(0, 7)}\nRecorded: ${stamp}\n\n` +
+                    `This file was removed from the repo. Resolve any findings that pointed at it.\n`,
+                    'utf-8',
+                );
+                seeded++;
+            } catch { /* ignore */ }
+        }
+
+        // A manifest of exactly what this pass was asked to cover — the "what I must track"
+        // list, written by US before the agent starts, so completeness can be checked
+        // against something we authored rather than something we hoped the agent wrote.
+        try {
+            fs.writeFileSync(
+                path.join(outDir, 'SCAN-MANIFEST.md'),
+                `# Scan manifest — ${unitName}\n\n` +
+                `Mode: ${inc ? 'INCREMENTAL' : 'FULL'}\n` +
+                `Baseline: ${baseline || '(none — first run)'}\n` +
+                `Head: ${head || '(not a git repo)'}\n` +
+                `Generated: ${stamp}\n\n` +
+                `## Files to document (${files.length})\n` +
+                (files.length
+                    ? files.map((f) => {
+                        const spans = inc?.ranges.get(f) || [];
+                        return `- [ ] ${f}${spans.length ? ` — ${spans.join(', ')}` : ''}`;
+                    }).join('\n')
+                    : '- (none)') +
+                `\n\n## Deleted (${inc?.deleted.length || 0})\n` +
+                ((inc?.deleted.length ? inc.deleted.map((f) => `- ${f}`).join('\n') : '- (none)')) +
+                `\n\nEvery box above must be ticked in this file before writing UNIT-COMPLETE.md.\n`,
+                'utf-8',
+            );
+        } catch { /* ignore */ }
+
+        return seeded;
+    }
+
+    /**
+     * The stylesheet privilege check, done in code instead of asked for in the prompt.
+     *
+     * The MAP prompt spends ~25 lines on this one check — the rule itself, then six "do NOT"
+     * clauses fighting the model's urge to turn it into a CSS audit (don't read stylesheets,
+     * don't cross-reference classes, don't report unused rules, don't investigate individual
+     * display:none). All of that exists because the instruction is a request, not a
+     * guarantee: the model could skip the check, or blow the budget doing far more than it.
+     *
+     * The check is a single regex over files we can already enumerate, so code does it
+     * exactly once, in milliseconds, for zero tokens, with a result that cannot vary. The
+     * prompt then carries a stated FACT ("stylesheets were checked; here is the result")
+     * rather than a task, and the AI never opens a stylesheet at all.
+     *
+     * Looks for a selector whose NAME signals privilege that is hidden purely in CSS — the
+     * real finding being "permission enforced client-side only", which is a P0 if the
+     * matching API has no server guard.
+     */
+    private scanStylesheetPrivilege(unitPath: string, onlyFiles?: string[]): { checked: number; hits: string[] } {
+        const PRIVILEGE = /\b(admin|role|permission|superuser|staff|owner|moderator|internal|debug)\b/i;
+        const HIDDEN = /(display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?![.\d]))/i;
+        const SHEET = /\.(css|scss|sass|less)$/i;
+        const skip = new Set(['node_modules', 'dist', 'build', '.git', 'coverage', '.next', '.nuxt', 'scan-results']);
+
+        const files: string[] = [];
+        if (onlyFiles) {
+            for (const f of onlyFiles) if (SHEET.test(f)) files.push(path.resolve(unitPath, f));
+        } else {
+            const walk = (dir: string, depth = 0) => {
+                if (depth > 8) return;
+                let entries: fs.Dirent[];
+                try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+                for (const e of entries) {
+                    if (e.name.startsWith('.') || skip.has(e.name)) continue;
+                    const p = path.join(dir, e.name);
+                    if (e.isDirectory()) walk(p, depth + 1);
+                    else if (SHEET.test(e.name)) files.push(p);
+                }
+            };
+            walk(unitPath);
+        }
+
+        const hits: string[] = [];
+        for (const f of files) {
+            let css = '';
+            try { css = fs.readFileSync(f, 'utf-8'); } catch { continue; }
+            // Split into rule blocks so a privilege NAME only counts when the hiding
+            // declaration is in that same block — not merely elsewhere in the file.
+            for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+                const selector = m[1].trim().split(/\r?\n/).pop()?.trim() || '';
+                if (!PRIVILEGE.test(selector) || !HIDDEN.test(m[2])) continue;
+                const line = css.slice(0, m.index ?? 0).split(/\r?\n/).length;
+                const rel = path.relative(unitPath, f).replace(/\\/g, '/') || path.basename(f);
+                hits.push(`${rel}:${line} — ${selector.replace(/\s+/g, ' ').slice(0, 120)}`);
+            }
+        }
+        return { checked: files.length, hits };
+    }
+
+    /**
+     * Every per-unit documentation directory that actually EXISTS on disk, as absolute
+     * forward-slashed paths.
+     *
+     * The per-unit-homes refactor moved a unit's docs from
+     * `<root>/scan-results/full-validation/services/<unit>/` to
+     * `<service>/scan-results/full-validation/services/<unit>/`, but only the MAP prompt was
+     * updated (it receives {{OUTPUT_DIR}} per unit). REDUCE and IMPACT are still handed
+     * {{SCAN_ROOT}} and told to read `{{SCAN_ROOT}}/services/<unit>/file-ledger/` — which in
+     * a multi-service repo now holds empty directories. The impact pass therefore lost its
+     * single best input (the reverse-dependency evidence) and silently degraded into a plain
+     * code grep. This enumerates where the docs really are so both prompts can be told.
+     */
+    private existingUnitDocDirs(root: string, scanRoot: string): string[] {
+        const seen = new Set<string>();
+        const out: string[] = [];
+        // The prompt introduces this list as "the REAL ledger directories on disk", so it
+        // must contain only directories that (a) the user has not excluded and (b) actually
+        // hold documentation. Listing empty folders and vendored units the user excluded
+        // sends the impact agent hunting through nothing — it was handed 13 empty dirs and
+        // 4 excluded ones on this very repo.
+        const excluded = this.scanExcludes(root);
+        const collect = (servicesDir: string) => {
+            let entries: fs.Dirent[];
+            try { entries = fs.readdirSync(servicesDir, { withFileTypes: true }); } catch { return; }
+            for (const e of entries) {
+                if (!e.isDirectory()) continue;
+                if (excluded.has(e.name)) continue;
+                const p = path.join(servicesDir, e.name);
+                // A unit dir either holds the ledger itself, or nests further (layers).
+                if (fs.existsSync(path.join(p, 'file-ledger'))) {
+                    if (!this.unitHasLedgerEvidence(p)) continue;   // present but empty
+                    const abs = p.replace(/\\/g, '/');
+                    if (!seen.has(abs)) { seen.add(abs); out.push(abs); }
+                } else {
+                    collect(p);
+                }
+            }
+        };
+        collect(path.join(scanRoot, 'services'));
+        for (const svc of this.enumerateScanUnits(root)) {
+            collect(path.join(svc.path, 'scan-results', 'full-validation', 'services'));
+        }
+        return out;
+    }
+
+    /**
+     * Ledger entries still carrying the seeded "Documented: NO" marker — i.e. the files the
+     * agent has NOT yet documented. Because we seeded the ledger ourselves, this is an exact
+     * to-do list, which lets a pass that died without a checkpoint be resumed precisely
+     * instead of restarted from zero.
+     */
+    private unfilledLedgerPaths(outDir: string): string[] {
+        const ledgerDir = path.join(outDir, 'file-ledger');
+        const out: string[] = [];
+        const walk = (dir: string) => {
+            let entries: fs.Dirent[];
+            try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+            for (const e of entries) {
+                const p = path.join(dir, e.name);
+                if (e.isDirectory()) { walk(p); continue; }
+                if (!e.name.endsWith('.md')) continue;
+                let body = '';
+                try { body = fs.readFileSync(p, 'utf-8'); } catch { continue; }
+                if (/Documented:\s*NO/i.test(body) && !/Status:\s*DELETED/i.test(body)) {
+                    out.push(path.relative(ledgerDir, p).replace(/\\/g, '/').replace(/\.md$/, ''));
+                }
+            }
+        };
+        walk(ledgerDir);
+        return out;
+    }
+
+    /**
+     * Does this unit have real documentation on disk? Used as the gate before the baseline
+     * may advance. An empty `file-ledger/` means nothing was ever documented, so treating
+     * the commit as validated would mark every changed file validated forever.
+     * Seeded-but-unfilled stubs do NOT count — we look for entries the agent actually filled.
+     */
+    /**
+     * Is this unit documented ENOUGH to advance its baseline?
+     *
+     * unitHasLedgerEvidence answers "did the agent write anything at all", which is the right
+     * question for "should we keep this work / can we resume". It is the WRONG question for
+     * advancing a baseline: a unit that seeded 500 stubs and filled 1 passed that check,
+     * moved its baseline past all 500 files, and the other 499 were marked validated forever
+     * because no future diff would ever mention them again.
+     *
+     * This requires most of the ledger to be filled in. The threshold is not 100% because a
+     * pass may legitimately leave a few entries for the next run (that is what REMAINING.md
+     * is for) — but it must be high enough that a near-empty unit cannot claim completion.
+     */
+    private unitIsSufficientlyDocumented(outDir: string): { ok: boolean; filled: number; total: number } {
+        const todo = this.unfilledLedgerPaths(outDir).length;
+        let total = 0;
+        const walk = (dir: string) => {
+            let entries: fs.Dirent[];
+            try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+            for (const e of entries) {
+                const p = path.join(dir, e.name);
+                if (e.isDirectory()) { walk(p); continue; }
+                if (e.name.endsWith('.md')) total++;
+            }
+        };
+        walk(path.join(outDir, 'file-ledger'));
+        const filled = Math.max(0, total - todo);
+        // Nothing to document. This is a legitimate state — a layer whose files were all
+        // deleted, or whose only direct files are non-code. Treating it as "not documented"
+        // blocked its baseline forever and re-queued it on every run while reporting the
+        // nonsense "only 0/0 entries documented". There is no work outstanding, so it passes.
+        if (total === 0) return { ok: true, filled: 0, total: 0 };
+        return { ok: filled / total >= LEDGER_COMPLETE_RATIO, filled, total };
+    }
+
+    private unitHasLedgerEvidence(outDir: string): boolean {
+        const ledgerDir = path.join(outDir, 'file-ledger');
+        const walk = (dir: string): boolean => {
+            let entries: fs.Dirent[];
+            try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return false; }
+            for (const e of entries) {
+                const p = path.join(dir, e.name);
+                if (e.isDirectory()) { if (walk(p)) return true; continue; }
+                if (!e.name.endsWith('.md')) continue;
+                let body = '';
+                try { body = fs.readFileSync(p, 'utf-8'); } catch { continue; }
+                // A stub we seeded still says "Documented: NO". Anything else means the
+                // agent wrote into it.
+                if (!/Documented:\s*NO/i.test(body) || /Status:\s*DELETED/i.test(body)) return true;
+            }
+            return false;
+        };
+        return walk(ledgerDir);
     }
 
     /** Read the persisted validation baseline (last validated commit). */
@@ -2327,8 +3440,44 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
      * Empty/non-source dirs (e.g. an "another" folder with no code) are dropped so
      * junk never becomes a unit; scan-output dirs are excluded by name.
      */
+    /**
+     * Directory names this workspace must never deep-scan, beyond the built-in build/output
+     * list. Sources, in order: the `aiValidator.scanExclude` setting, then a
+     * `.validationignore` file at the repo root (one name or glob-ish prefix per line,
+     * `#` comments allowed).
+     *
+     * Why this exists: the built-in skip list only knows about GENERATED output
+     * (node_modules, dist, vendor). It has no way to recognise VENDORED SOURCE — a
+     * third-party repo checked into yours. In this very workspace that meant `cline-main`
+     * (a complete copy of the Cline monorepo, 1225 source files), `deepseek_v4_source_code`,
+     * `benchmark-test-files` and `test-full-repo` were each enumerated as units and
+     * deep-scanned at full cost, documenting code the user does not own and cannot fix.
+     */
+    private scanExcludes(root: string): Set<string> {
+        const out = new Set<string>();
+        const add = (v: string) => {
+            const name = v.trim().replace(/^[./]+|[/\\]+$/g, '');
+            if (!name || name.startsWith('#')) return;
+            // Entries are matched against a single DIRECTORY NAME, never a path. A user who
+            // writes `apps/vendored` would otherwise get silence (no directory is ever named
+            // "apps/vendored"), while shortening it to `apps` would remove the whole
+            // container and leave zero scan units. Take the last segment so a path-shaped
+            // entry excludes the thing the user actually named.
+            const last = name.split(/[/\\]/).filter(Boolean).pop();
+            if (last) out.add(last);
+        };
+        const configured = vscode.workspace.getConfiguration('aiValidator').get<string[]>('scanExclude');
+        if (Array.isArray(configured)) for (const v of configured) add(String(v));
+        try {
+            const txt = fs.readFileSync(path.join(root, '.validationignore'), 'utf-8');
+            for (const line of txt.split(/\r?\n/)) add(line);
+        } catch { /* no ignore file — fine */ }
+        return out;
+    }
+
     private enumerateScanUnits(root: string): Array<{ name: string; path: string }> {
         const skip = new Set(['node_modules', 'vendor', 'dist', '.next', '.nuxt', '.git', '.turbo', 'scan-results', 'system-validation', 'logs', 'outputs', 'coverage', 'build', 'storage']);
+        for (const e of this.scanExcludes(root)) skip.add(e);
         const CONTAINERS = ['services', 'apps', 'packages'];
         const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|vue|php|py|go|rb|java|cs|rs|kt|swift)$/i;
 
@@ -2385,6 +3534,92 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         return units;
     }
 
+    /** Source files sitting DIRECTLY in a directory — no recursion. Used by a `(root)`
+     *  layer, whose siblings already own every subfolder. */
+    private listLooseSourceFiles(dir: string): string[] {
+        const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|vue|php|py|go|rb|java|cs|rs|kt|swift)$/i;
+        try {
+            return fs.readdirSync(dir, { withFileTypes: true })
+                .filter((e) => e.isFile() && CODE.test(e.name))
+                .map((e) => path.join(dir, e.name));
+        } catch { return []; }
+    }
+
+    /**
+     * Split each service into its own LAYERS, one level down, so several agents can work
+     * inside one service at once.
+     *
+     * Why: a unit is one agent in one context window. `backend` here is 323 files — far
+     * more than any single context can hold, so the pass died with nothing written, which
+     * is exactly the "0 of 2 units completed" failure. Laravel and Nuxt already express
+     * their architecture as top-level folders (app, database, routes, tests / components,
+     * pages, stores), so splitting one level yields real layers rather than arbitrary
+     * chunks: each agent gets a coherent slice it can actually finish, and four run at once.
+     *
+     * Layers stay SCOPED to their service: the unit name is `backend/app`, its docs land
+     * under that service's own scan-results, and its baseline is that service's commit.
+     * A layer that is still too big to finish is split again (bounded by LAYER_MAX_DEPTH),
+     * because one level was not enough for a vendored monorepo with a single top-level dir.
+     *
+     * Files sitting directly in the service root (backend/artisan, frontend/app.vue) are
+     * collected into a `<service>/(root)` layer so nothing is dropped.
+     */
+    private splitUnitIntoLayers(unit: { name: string; path: string }, root?: string, depth = 0): Array<{ name: string; path: string }> {
+        const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|vue|php|py|go|rb|java|cs|rs|kt|swift)$/i;
+        const skip = new Set([
+            'node_modules', 'vendor', 'dist', '.next', '.nuxt', '.git', '.turbo', 'scan-results',
+            'system-validation', 'logs', 'outputs', 'coverage', 'build', 'storage', '.idea', '.vscode',
+        ]);
+        if (root) for (const e of this.scanExcludes(root)) skip.add(e);
+        const countSource = (dir: string, depth = 0): number => {
+            if (depth > 8) return 0;
+            let entries: fs.Dirent[];
+            try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return 0; }
+            let n = 0;
+            for (const e of entries) {
+                if (e.name.startsWith('.') || skip.has(e.name)) continue;
+                if (e.isDirectory()) n += countSource(path.join(dir, e.name), depth + 1);
+                else if (CODE.test(e.name)) n++;
+            }
+            return n;
+        };
+
+        let entries: fs.Dirent[];
+        try { entries = fs.readdirSync(unit.path, { withFileTypes: true }); } catch { return [unit]; }
+
+        const layers: Array<{ name: string; path: string }> = [];
+        let looseFiles = 0;
+        for (const e of entries) {
+            if (e.name.startsWith('.') || skip.has(e.name)) continue;
+            if (e.isDirectory()) {
+                const p = path.join(unit.path, e.name);
+                const n = countSource(p);
+                if (n === 0) continue;
+                const child = { name: `${unit.name}/${e.name}`, path: p };
+                // Splitting exactly ONE level is not enough when a child is itself huge:
+                // a vendored monorepo with a single top-level folder collapsed back into one
+                // layer holding ~1200 files. One agent cannot finish that, so it burned all
+                // MAX_UNIT_PASSES, held a pool slot for the whole run, and — by never
+                // completing — forced the expensive full-synthesis fallback instead of the
+                // cheap merge. Keep descending while a layer is too big to finish, bounded
+                // by depth so a deep tree cannot explode into thousands of layers.
+                if (n > LAYER_MAX_FILES && depth < LAYER_MAX_DEPTH) {
+                    const sub = this.splitUnitIntoLayers(child, root, depth + 1);
+                    // Only accept the split if it actually divided the work.
+                    if (sub.length > 1) { layers.push(...sub); continue; }
+                }
+                layers.push(child);
+            } else if (CODE.test(e.name)) {
+                looseFiles++;
+            }
+        }
+
+        // Nothing to split (a flat service, or only loose files) — keep the unit whole.
+        if (layers.length === 0) return [unit];
+        if (looseFiles > 0) layers.push({ name: `${unit.name}/(root)`, path: unit.path });
+        return layers;
+    }
+
     /** Run worker(item) over all items, at most `limit` in flight. Never rejects. */
     private async runScanPool<T, R>(items: T[], limit: number, worker: (item: T, index: number) => Promise<R>): Promise<R[]> {
         const out: R[] = new Array(items.length);
@@ -2405,13 +3640,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
      * Pool-safe: tracked in scanChildren (not the single chatChild). Large scan prompts
      * are always passed via a temp file (same trick as streamChatCline).
      *
-     * Two modes, switched by SCAN_VERBOSE_STREAMING:
-     *  - quiet (default off-flag state): --json, no chat output, cost extracted from the
-     *    JSON event stream for wallet metering. The caller posts its own short notes.
-     *  - verbose (diagnostic, user-requested): plain mode, live-streams into the chat
-     *    exactly like a normal chat turn (chatStreamStart/Token/End) so you can watch
-     *    Cline's actual output per unit. Cost extraction is skipped in this mode (plain
-     *    text has no structured cost field) — the caller is responsible for warning once.
+     * ALWAYS runs --json and ALWAYS streams the engine's narration into the chat
+     * (chatStreamStart/Token/End), rendered from the JSON events by renderScanEvent.
+     * Cost is extracted from the same stdout, so live output and wallet metering are no
+     * longer mutually exclusive — the old plain-mode "verbose" path traded one for the
+     * other and in fact showed nothing, because plain mode narrates on stderr.
      */
     /**
      * Parse the `===== FLAW DELTA =====` block an incremental MAP pass is required to emit.
@@ -2457,59 +3690,271 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         };
     }
 
+    /**
+     * Write a PreToolUse hook that REFUSES the commands a validator must never run, and
+     * return its directory for `--hooks-dir`.
+     *
+     * Why this is code and not prompt text: the MAP prompt carries a 15-line "FORBIDDEN"
+     * table (npm/jest/tsc/rm/git-write/curl/…) that merely *asks* the model not to run
+     * them. Scans spawn with `--yolo`, which auto-approves every command — so a model that
+     * ignores that table can `npm install`, start a dev server that never exits, or
+     * `git reset --hard` the repo being documented. A request is not an enforcement
+     * mechanism. This hook is: Cline runs it before each tool call, and `{"cancel":true}`
+     * blocks the call outright, whatever the model intended.
+     *
+     * Returns null if the hook could not be written (then the run proceeds as before —
+     * degraded to prompt-only, never blocked by our own safety net failing).
+     */
+    private ensureScanGuardHooks(): string | null {
+        try {
+            const dir = path.join(os.tmpdir(), 'villa-scan-guard');
+            fs.mkdirSync(dir, { recursive: true });
+            // Cline resolves a hook by exact filename (PreToolUse) and runs it via the
+            // shell, so a Node shebang keeps this portable across Windows/macOS/Linux
+            // without depending on bash or jq being present.
+            const script = `#!/usr/bin/env node
+// Villa Code scan guard — blocks commands a validator must never run.
+// Generated automatically; edits are overwritten on the next scan.
+let raw = '';
+process.stdin.on('data', (d) => { raw += d; });
+process.stdin.on('end', () => {
+  let cmd = '';
+  try {
+    const input = JSON.parse(raw || '{}');
+    const p = (input.preToolUse && input.preToolUse.parameters) || input.parameters || {};
+    cmd = String(p.command || p.cmd || '');
+  } catch (e) { /* unparsable input: allow, never break the run on our own bug */ }
+
+  const allow = () => { process.stdout.write(JSON.stringify({ cancel: false })); process.exit(0); };
+  const deny = (why) => {
+    process.stdout.write(JSON.stringify({
+      cancel: true,
+      errorMessage: why + ' You are a validator: read code and write documentation. Do not build, run, test, install or modify the project. Record what you cannot determine by reading, and continue.',
+    }));
+    process.exit(0);
+  };
+
+  if (!cmd.trim()) return allow();
+  // Examine every segment, so a denied command cannot hide behind a chain or a pipe.
+  const segments = cmd.split(/\\s*(?:&&|\\|\\||;|\\||\\n)\\s*/).filter(Boolean);
+  const DENY = [
+    { re: /^(?:sudo\\s+)?(?:npm|pnpm|yarn|npx|bun)\\b/i,                      why: 'Package managers are forbidden during a scan.' },
+    { re: /^(?:sudo\\s+)?(?:jest|vitest|pytest|phpunit|mvn|gradle)\\b/i,       why: 'Test runners are forbidden during a scan.' },
+    { re: /\\b(?:go|dotnet|cargo)\\s+(?:test|build|run)\\b/i,                  why: 'Builds and test runs are forbidden during a scan.' },
+    { re: /^(?:sudo\\s+)?(?:tsc|webpack|vite|make)\\b/i,                       why: 'Compilers and bundlers are forbidden during a scan.' },
+    { re: /^(?:sudo\\s+)?(?:node|python|python3|php|ruby|deno)\\b/i,           why: 'Running project code is forbidden during a scan.' },
+    { re: /^(?:sudo\\s+)?(?:rm|rmdir|del|mv|format)\\b/i,                      why: 'Destructive file commands are forbidden.' },
+    { re: /\\b(?:Remove-Item|Move-Item|Rename-Item|Clear-Content)\\b/i,        why: 'Destructive file commands are forbidden.' },
+    { re: /^git\\b(?=[\\s\\S]*\\b(?:add|commit|push|pull|reset|checkout|restore|clean|stash|merge|rebase|rm)\\b)/i,
+      why: 'Git writes are forbidden — a scan must never mutate the repository.' },
+    { re: /^(?:sudo\\s+)?(?:curl|wget)\\b/i,                                   why: 'Network commands are forbidden during a scan.' },
+    { re: /\\b(?:Invoke-WebRequest|Invoke-RestMethod|Start-Process|Stop-Process|taskkill)\\b/i,
+      why: 'Network and process commands are forbidden during a scan.' },
+    { re: /^(?:sudo|chmod|chown|icacls|setx)\\b/i,                             why: 'Permission and environment changes are forbidden.' },
+  ];
+  for (const seg of segments) {
+    const s = seg.trim().replace(/^["']|["']$/g, '');
+    for (const d of DENY) if (d.re.test(s)) return deny(d.why);
+  }
+  return allow();
+});
+`;
+            const file = path.join(dir, 'PreToolUse');
+            fs.writeFileSync(file, script, 'utf-8');
+            // POSIX needs the executable bit; on Windows chmod is a no-op and is ignored.
+            try { fs.chmodSync(file, 0o755); } catch { /* ignore */ }
+            return dir;
+        } catch {
+            return null;
+        }
+    }
+
     private runClineHeadless(prompt: string, cwd: string, label?: string): Promise<{ ok: boolean; text: string; error: string; costUsd: number }> {
         const launcher = this.resolveChatClineLauncher();
-        if (!launcher) return Promise.resolve({ ok: false, text: '', error: 'engine not found', costUsd: 0 });
+        // Same actionable message the chat path gives. A bare "engine not found" left the
+        // user with a failed, already-paid-for run and no idea what to do about it.
+        if (!launcher) return Promise.resolve({ ok: false, text: '', error: 'Villa Code engine not found. Install it: npm i -g cline', costUsd: 0 });
 
-        let dir: string | undefined;
-        let promptArg = prompt;
-        try {
-            dir = fs.mkdtempSync(path.join(os.tmpdir(), 'villa-scan-'));
-            const f = path.join(dir, 'task.md');
-            fs.writeFileSync(f, prompt, 'utf-8');
-            promptArg = `Read the file at the absolute path "${f.replace(/\\/g, '/')}" and follow its instructions exactly. Do not look in the workspace for it.`;
-        } catch { dir = undefined; promptArg = prompt; }
+        // Deliver the scan prompt on STDIN — not as a command-line argument, and not as a
+        // temp file the agent is told to go and read.
+        //
+        // Both earlier mechanisms failed, each in its own way:
+        //
+        //   1. A temp task.md plus "read this file first". Measured on a 13-file unit, the
+        //      agent re-read task.md FIVE times and read ZERO source files: the instructions
+        //      say "read every file in full", so the instruction file itself keeps looking
+        //      like unfinished work and the agent loops on it instead of starting.
+        //
+        //   2. The prompt as the final argv element. This is what produced the runs where
+        //      the engine announced "the actual task isn't clear yet": it reported receiving
+        //      its OWN program path (…/node_modules/cline/dist/cli.mjs) as the task, then
+        //      improvised — reading package.json, README and netlify.toml, running npm build
+        //      and npm start, and writing no ledger at all. Whatever mangles it (the argv
+        //      shape when the launcher is `<execPath> <cli.mjs>`, Windows' quoting of a 14KB
+        //      multi-line argument, or the ~32767-char command-line ceiling), argv is not a
+        //      dependable channel for a prompt this size.
+        //
+        // Stdin has none of those failure modes: no length limit, no quoting rules, no argv
+        // position to get wrong. The engine reads piped stdin and uses it as the task
+        // (cli/src/index.ts → readStdinIfPiped → effectivePrompt). Piping changes nothing
+        // else: `--yolo` and `--json` already select plain-text mode, and `--json` still
+        // drives JSON output, so live narration and cost metering are unaffected.
+        //
+        // No positional prompt is passed at all. If the engine still mis-reads some argv
+        // element as a prompt, stdin content is PREPENDED to it — the real instructions come
+        // first and win.
 
-        const verbose = SCAN_VERBOSE_STREAMING;
-        // --json (quiet mode) so each API request surfaces as an event carrying the REAL
-        // OpenRouter cost, which we sum to meter the dollar wallet. Verbose mode uses
-        // plain mode instead, matching regular chat, so the output is human-readable.
-        const args = verbose
-            ? [...launcher.prefixArgs, '--act', '--yolo', '--cwd', cwd, promptArg]
-            : [...launcher.prefixArgs, '--act', '--yolo', '--json', '--cwd', cwd, promptArg];
+        // ALWAYS --json. It is the only mode where the engine's narration and its cost data
+        // both arrive on stdout: plain mode writes narration to stderr (verified by probing
+        // the real CLI), which this path discards — that is why "verbose" showed a spinner
+        // and nothing else. Parsing the JSON events gives us the readable narration AND
+        // keeps wallet billing working, so there is no longer a tradeoff between the two.
+        // --yolo auto-approves every command, so the deny-list must be enforced rather than
+        // merely requested in the prompt. See ensureScanGuardHooks.
+        const guardDir = this.ensureScanGuardHooks();
+        // Model and mistake tolerance — the two things that decide whether a scan can
+        // finish at all.
+        //
+        // The engine's default model is whatever the user last selected for chat, which may
+        // be a small/fast one. A deep scan is nothing but tool calls over a ~14KB
+        // instruction prompt: a weaker model reads the prompt, narrates the task correctly,
+        // then emits malformed tool XML — and `--yolo` ends the task after only THREE such
+        // slips ("Too many consecutive mistakes"), discarding the whole pass with no ledger,
+        // no UNIT-COMPLETE.md and no REMAINING.md. That is exactly the "0 of N units
+        // completed" failure, and it looks like a prompt bug while being a capability one.
+        //
+        // So: let the user pin a capable model for scans, and raise the tolerance well above
+        // 3 so a transient formatting slip costs one retry instead of the entire unit.
+        const cfg = vscode.workspace.getConfiguration('aiValidator');
+        const scanModel = (cfg.get<string>('scanModel') || '').trim();
+        const maxMistakes = Math.max(3, Math.min(50, Number(cfg.get<number>('scanMaxMistakes') ?? 12)));
+        const args = [
+            ...launcher.prefixArgs, '--act', '--yolo', '--json',
+            ...(scanModel ? ['--model', scanModel] : []),
+            '--max-consecutive-mistakes', String(maxMistakes),
+            ...(guardDir ? ['--hooks-dir', guardDir] : []),
+            '--cwd', cwd,
+        ];
+
+        // Say exactly what is being launched. When a pass misbehaves the first question is
+        // always "what did we actually run, and did the prompt reach it" — and until now
+        // that could only be guessed at, which is how a prompt-delivery fault spent weeks
+        // looking like a prompt-quality one. Flags only: the prompt goes over stdin.
+        if (scanVerboseStreaming()) {
+            const flags = args.slice(launcher.prefixArgs.length).join(' ');
+            const via = launcher.prefixArgs.length
+                ? `${path.basename(launcher.command)} ${launcher.prefixArgs.map((a) => path.basename(a)).join(' ')}`
+                : path.basename(launcher.command);
+            this.postChat({
+                command: 'chatNote',
+                text: `  ⚙ launch: ${via} ${flags} · prompt ${prompt.length} chars on stdin`,
+            });
+        }
 
         return new Promise((resolve) => {
             let full = '';
             let settled = false;
-            if (verbose) {
+            const carry = { buf: '' };
+            // Only ONE concurrent agent may stream its narration — four interleaved streams
+            // render as nonsense. The rest run silently and report when they finish.
+            const streaming = !this.scanStreamBusy;
+            if (streaming) {
+                this.scanStreamBusy = true;
                 this.postChat({ command: 'chatStreamStart' });
-                if (label) this.postChat({ command: 'chatNote', text: `  ▸ ${label} — live output:` });
+                if (label) this.postChat({ command: 'chatNote', text: `  ▸ ${label} — live` });
+            } else if (label) {
+                this.postChat({ command: 'chatNote', text: `  ▸ ${label} — running` });
             }
+            // Declared before `done` so it can clear them; assigned once the child exists.
+            let clearTimers: () => void = () => {};
             const done = (ok: boolean, error = '') => {
                 if (settled) return;
                 settled = true;
-                if (dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ } }
-                if (verbose) this.postChat({ command: 'chatStreamEnd' });
-                resolve({ ok, text: full, error, costUsd: verbose ? 0 : this.extractCostUsd(full) });
+                clearTimers();
+                // Flush any final partial line so a last event is not lost on exit.
+                if (streaming && carry.buf.trim()) {
+                    const tail = this.renderScanEvent(carry.buf);
+                    if (tail) this.postChat({ command: 'chatStreamToken', token: tail });
+                }
+                carry.buf = '';
+                if (streaming) {
+                    this.scanStreamBusy = false;
+                    this.postChat({ command: 'chatStreamEnd' });
+                }
+                resolve({ ok, text: full, error, costUsd: this.extractCostUsd(full) });
             };
             let child: ReturnType<typeof spawn>;
             try {
-                child = spawn(launcher.command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+                child = spawn(launcher.command, args, {
+                    cwd,
+                    // stdin is now the prompt channel, so it must be a pipe.
+                    stdio: ['pipe', 'pipe', 'pipe'],
+                    windowsHide: true,
+                    // When the launcher is this process's own executable, that executable is
+                    // VS Code's Electron binary, NOT node — it only behaves as node while
+                    // ELECTRON_RUN_AS_NODE is set, and VS Code strips that from the extension
+                    // host's environment precisely so children don't inherit it. Set it
+                    // explicitly; it is harmless when the launcher is a real node or a
+                    // platform binary.
+                    env: launcher.command === process.execPath
+                        ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+                        : process.env,
+                });
             } catch (err: any) {
                 return done(false, `${err?.code || ''} ${err?.message || err}`);
             }
             let scanStderrTail = '';
             this.scanChildren.add(child);
+
+            // Hand the prompt over and close the stream — the engine reads stdin until EOF.
+            // An EPIPE here only means the child already died; the close handler reports why,
+            // so it must not be thrown from inside this promise.
+            child.stdin?.on('error', () => { /* child gone — close handler reports it */ });
+            try { child.stdin?.end(prompt, 'utf-8'); } catch { /* ignore */ }
+
+            // Timeouts. runClineHeadless had NONE — a wedged child (provider hang, engine
+            // deadlock) held its pool slot forever and only Stop got the user out, with the
+            // whole run frozen behind it. The chat path has had both of these for a while;
+            // scans need them too, just with far larger limits because a deep pass is
+            // legitimately long-running.
+            //  - idle: no output at all for this long means the child is not working.
+            //    Every stdout/stderr chunk rearms it, so a slow-but-alive pass is never cut.
+            //  - hard cap: an absolute ceiling per pass, so one unit cannot consume a run.
+            let idleTimer: ReturnType<typeof setTimeout> | undefined;
+            const armIdle = () => {
+                if (settled) return;
+                if (idleTimer) clearTimeout(idleTimer);
+                idleTimer = setTimeout(() => {
+                    if (settled) return;
+                    try { child.kill(); } catch { /* ignore */ }
+                    done(full.trim().length > 0, `no output for ${Math.round(SCAN_IDLE_TIMEOUT_MS / 60000)} min — pass stopped (work already written is kept)`);
+                }, SCAN_IDLE_TIMEOUT_MS);
+            };
+            const hardTimer = setTimeout(() => {
+                if (settled) return;
+                try { child.kill(); } catch { /* ignore */ }
+                done(full.trim().length > 0, `pass exceeded ${Math.round(SCAN_MAX_PASS_MS / 60000)} min — stopped (work already written is kept)`);
+            }, SCAN_MAX_PASS_MS);
+            clearTimers = () => {
+                if (idleTimer) clearTimeout(idleTimer);
+                clearTimeout(hardTimer);
+            };
+            armIdle();
             child.stdout?.on('data', (d: Buffer) => {
-                const chunk = scrubBrand(stripAnsi(d.toString()));
+                armIdle();
+                const chunk = stripAnsi(d.toString());
+                // `full` keeps the RAW json (extractCostUsd parses it); the webview gets the
+                // rendered, brand-scrubbed narration.
                 full += chunk;
-                if (verbose && chunk) this.postChat({ command: 'chatStreamToken', token: chunk });
+                const rendered = this.renderScanChunk(chunk, carry);
+                if (rendered && streaming) this.postChat({ command: 'chatStreamToken', token: scrubBrand(rendered) });
             });
             // Keep the tail of stderr and the exit code. Discarding both is why a provider
             // timeout ("Request timed out" + retry exhaustion) surfaced only as "the agent
             // wrote no marker": the scan died mid-pass, after real ledger edits, and the
             // reason was thrown on the floor.
             child.stderr?.on('data', (d: Buffer) => {
+                armIdle();
                 scanStderrTail = (scanStderrTail + stripAnsi(d.toString())).slice(-4000);
             });
             child.on('error', (err: any) => { this.scanChildren.delete(child); done(false, `${err?.code || ''} ${err?.message || err}`); });
@@ -2529,7 +3974,17 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 const provider = errHits.length
                     ? errHits.slice(-2).join('; ') + (retries ? ` (${retries} retr${retries > 1 ? 'ies' : 'y'})` : '')
                     : '';
+                // The MOST common real cause of a unit dying with nothing written: the model
+                // could not emit well-formed tool calls and the engine gave up. The old
+                // regex only looked for network errors, so this surfaced as the useless
+                // "no UNIT-COMPLETE.md or REMAINING.md written this pass" with no reason —
+                // which is what made this bug so hard to see. Name it, and say what to do.
+                const capability = /consecutive mistakes|may not be capable/i.test(full)
+                    ? 'the model could not produce valid tool calls (engine gave up). ' +
+                      'Set a stronger model in the aiValidator.scanModel setting, or raise aiValidator.scanMaxMistakes'
+                    : '';
                 const bits = [
+                    capability ? `MODEL CAPABILITY: ${capability}` : '',
                     code !== 0 && code !== null ? `engine exited ${code}` : '',
                     provider ? `provider: ${provider}` : '',
                     !hadOutput && scanStderrTail.trim() ? scanStderrTail.trim().slice(-400) : '',
@@ -2545,6 +4000,94 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
      * carries the provider `cost`; dedupe by event timestamp so an updated event for
      * the same request isn't counted twice.
      */
+    /**
+     * Turn ONE `--json` event line from the engine into the human sentence to show in chat,
+     * or '' for events the user should not see.
+     *
+     * Why this exists: the engine's narration ("I'll start by analyzing…", "read 1 file:
+     * package.json") is REAL output we were throwing away. In plain mode it goes to stderr,
+     * which the scan path discards — which is why verbose mode showed a spinner and nothing
+     * else. In `--json` mode all of it arrives on stdout as structured events, alongside the
+     * `api_req_started` events that carry cost. So we parse stdout once: the user sees the
+     * narration, and billing keeps working. No more plain/JSON tradeoff.
+     *
+     * Deliberately hidden: `api_req_started` (its text is the ENTIRE prompt — thousands of
+     * chars of system instructions and environment dumps, which is what made raw output
+     * unreadable) and internal bookkeeping events.
+     */
+    private renderScanEvent(line: string): string {
+        const t = line.trim();
+        if (!t || t[0] !== '{') return '';
+        let e: any;
+        try { e = JSON.parse(t); } catch { return ''; }
+        if (!e) return '';
+
+        const kind = e.say || e.type || '';
+        switch (kind) {
+            case 'text': {
+                // The assistant's own narration — the main thing the user wants to see.
+                const s = String(e.text || '').trim();
+                return s ? `${s}\n` : '';
+            }
+            case 'tool': {
+                // A file/command action. `text` is itself a JSON blob describing the tool.
+                let p: any = e.text;
+                if (typeof p === 'string') { try { p = JSON.parse(p); } catch { return ''; } }
+                if (!p) return '';
+                const tool = String(p.tool || '');
+                // Prefer the short repo-relative `path`; `content` is often an absolute path
+                // or the whole file body, neither of which belongs on a status line.
+                const target = String(p.path || '').replace(/\\/g, '/');
+                const label: Record<string, string> = {
+                    readFile: 'read', editedExistingFile: 'edited', newFileCreated: 'created',
+                    listFilesTopLevel: 'listed', listFilesRecursive: 'listed', searchFiles: 'searched',
+                    listCodeDefinitionNames: 'scanned', webFetch: 'fetched',
+                };
+                const verb = label[tool] || tool.replace(/([A-Z])/g, ' $1').toLowerCase().trim();
+                return target ? `  ↳ ${verb} ${target}\n` : `  ↳ ${verb}\n`;
+            }
+            case 'command':
+                return `  $ ${String(e.text || '').trim()}\n`;
+            case 'command_output': {
+                const s = String(e.text || '').trim();
+                return s ? `  │ ${s.split(/\r?\n/).slice(0, 6).join('\n  │ ')}\n` : '';
+            }
+            case 'task_progress': {
+                // The engine's own checklist — genuinely useful for watching a long unit,
+                // and short enough to show in full.
+                const s = String(e.text || '').trim();
+                return s ? `${s}\n` : '';
+            }
+            case 'completion_result': {
+                const s = String(e.text || '').trim();
+                return s ? `\n${s}\n` : '';
+            }
+            case 'error': case 'api_req_failed': {
+                const s = String(e.text || '').trim();
+                return s ? `  ✖ ${s}\n` : '';
+            }
+            case 'task_started': case 'api_req_started': case 'api_req_finished':
+            case 'task': case 'checkpoint_created': case 'task_completed':
+            default:
+                return '';
+        }
+    }
+
+    /**
+     * Feed a raw stdout chunk through the event renderer, keeping any partial trailing line
+     * in `carry` for the next chunk. Returns the text to stream into chat.
+     * Streaming arrives split at arbitrary byte boundaries, so a half-received JSON line
+     * must never be parsed (or dropped) — it is completed by the following chunk.
+     */
+    private renderScanChunk(chunk: string, carry: { buf: string }): string {
+        carry.buf += chunk;
+        const lines = carry.buf.split(/\r?\n/);
+        carry.buf = lines.pop() ?? '';
+        let out = '';
+        for (const line of lines) out += this.renderScanEvent(line);
+        return out;
+    }
+
     private extractCostUsd(jsonStdout: string): number {
         if (!jsonStdout) return 0;
         let total = 0;
@@ -2593,7 +4136,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
      * truth, regardless of how Cline chose to summarize the tool call.
      * Caps total files and per-file length so one unit can't flood the chat.
      */
-    private async postWrittenFiles(dir: string, sinceMs: number, maxFiles = 12, maxCharsPerFile = 2000): Promise<void> {
+    private async postWrittenFiles(dir: string, sinceMs: number, maxFiles = 40, maxCharsPerFile = 20000): Promise<void> {
         const found: string[] = [];
         const walk = (d: string) => {
             let entries: fs.Dirent[];
@@ -2602,7 +4145,18 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 const full = path.join(d, e.name);
                 if (e.isDirectory()) { walk(full); continue; }
                 if (!e.name.endsWith('.md') && !e.name.endsWith('.json')) continue;
-                try { if (fs.statSync(full).mtimeMs >= sinceMs) found.push(full); } catch { /* ignore */ }
+                try { if (fs.statSync(full).mtimeMs < sinceMs) continue; } catch { continue; }
+                // Skip our own seeded-but-unfilled stubs. We write them immediately before
+                // the pass starts, so they all look "written this pass" — without this the
+                // verbose log opens with a wall of identical placeholders and buries the
+                // actual work the agent did.
+                if (e.name.endsWith('.md')) {
+                    try {
+                        const head = fs.readFileSync(full, 'utf-8');
+                        if (/Documented:\s*NO/i.test(head)) continue;
+                    } catch { /* unreadable — fall through and show it */ }
+                }
+                found.push(full);
             }
         };
         walk(dir);
@@ -2898,17 +4452,16 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         const root = this.chatWorkspaceRoot();
         const prompt = this.buildChatPrompt(userText, false);
 
-        let effectivePrompt = prompt;
-        let promptFileDir: string | undefined;
-        if (prompt.length > CHAT_MAX_INLINE_PROMPT) {
-            try {
-                promptFileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'villa-chat-'));
-                const f = path.join(promptFileDir, 'task.md');
-                fs.writeFileSync(f, prompt, 'utf-8');
-                effectivePrompt = `Read the file at the absolute path "${f.replace(/\\/g, '/')}" and follow its instructions exactly. Do not look in the workspace for it.`;
-            } catch { effectivePrompt = prompt; promptFileDir = undefined; }
-        }
-        const cleanup = () => { if (promptFileDir) { try { fs.rmSync(promptFileDir, { recursive: true, force: true }); } catch { /* ignore */ } } };
+        // The prompt goes over STDIN, exactly like the scan path — see runClineHeadless
+        // for the full reasoning. Short version: passing it as the final argv element is
+        // what made the engine announce "the actual task isn't clear yet" and improvise,
+        // because what reached it was its own program path rather than these instructions.
+        // Stdin has no length limit, no quoting rules and no argv position to get wrong,
+        // and the engine already reads it (cli/src/index.ts -> readStdinIfPiped).
+        //
+        // The chat path deliberately runs WITHOUT --json, but that is unaffected: --yolo
+        // alone already selects plain-text mode, and piping stdin selects the same mode,
+        // so the live plain-text streaming this path depends on behaves identically.
 
         // Run Cline in PLAIN mode, exactly like the fast CLI path (runCline):
         // NO --json. The JSON event firehose (content_start / content_block_delta /
@@ -2922,7 +4475,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // forces plain-text (non-Ink) output no matter how stdio is wired, which is
         // what makes this reliable when spawned with piped stdio and no TTY.
         const baseArgs = ['--act', '--yolo', '--cwd', root];
-        const args = [...launcher.prefixArgs, ...baseArgs, effectivePrompt];
+        const args = [...launcher.prefixArgs, ...baseArgs];
 
         this.chatBusy = true;
         this.postChat({ command: 'chatStreamStart' });
@@ -2937,8 +4490,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             if (memory) {
                 this.rememberChat({ role: 'User', text: `(actions I just performed) ${memory}` });
             }
-        }, { promptEcho: effectivePrompt });
-        cleanup();
+        }, { promptEcho: prompt, stdinPrompt: prompt });
     }
 
     private async runChatWithRetry(
@@ -2946,7 +4498,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         args: string[],
         cwd: string,
         onComplete: (full: string) => void,
-        opts?: { replyOnStderr?: boolean; promptEcho?: string },
+        opts?: { replyOnStderr?: boolean; promptEcho?: string; stdinPrompt?: string },
     ): Promise<void> {
         const MAX_ATTEMPTS = 3;
         for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -2985,7 +4537,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         command: string,
         args: string[],
         cwd: string,
-        opts?: { replyOnStderr?: boolean; promptEcho?: string },
+        opts?: { replyOnStderr?: boolean; promptEcho?: string; stdinPrompt?: string },
     ): Promise<{ ok: boolean; text: string; error: string }> {
         return new Promise((resolve) => {
             let full = '';
@@ -3014,12 +4566,32 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
             try {
                 // windowsHide prevents the cline.exe console window from popping up.
-                child = spawn(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+                child = spawn(command, args, {
+                    cwd,
+                    // stdin carries the prompt, so it must be a pipe rather than ignored.
+                    stdio: ['pipe', 'pipe', 'pipe'],
+                    windowsHide: true,
+                    // In the extension host, process.execPath is VS Code's Electron binary,
+                    // which only behaves as node while ELECTRON_RUN_AS_NODE is set — and VS
+                    // Code strips it so children don't inherit it. Harmless otherwise.
+                    env: command === process.execPath
+                        ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+                        : process.env,
+                });
             } catch (err: any) {
                 finish(false, `${err?.code || ''} ${err?.message || err}`);
                 return;
             }
             this.chatChild = child;
+
+            // Hand the prompt over and close the stream; the engine reads stdin to EOF.
+            // EPIPE only means the child already exited — the close handler reports why.
+            child.stdin?.on('error', () => { /* child gone — close handler reports it */ });
+            if (opts?.stdinPrompt) {
+                try { child.stdin?.end(opts.stdinPrompt, 'utf-8'); } catch { /* ignore */ }
+            } else {
+                try { child.stdin?.end(); } catch { /* ignore */ }
+            }
             maxTimer = setTimeout(
                 () => finish(full.trim().length > 0, full.trim().length > 0 ? '' : 'Villa Code took too long — run stopped.'),
                 CHAT_MAX_RUN_MS,
@@ -3193,6 +4765,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Model output and validator issue text flow into this panel. Nothing is exploitable
+         today (chatAddMessage writes through textContent), but the panel renders untrusted
+         strings, so lock it down before anyone adds markdown rendering here. -->
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'none'; img-src data: https:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:;">
     <title>Villa Code</title>
     <style>
         /* ============================================================
@@ -4446,16 +6023,13 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // per-row mousedown listeners rebuilt on every keystroke, and the blur
         // timer. Now: build markup once with data-attrs, one delegated click
         // listener, and every DOM lookup guarded.
-        var SLASH_COMMANDS = [
-            { cmd: '/review-file',         ico: 'R', desc: 'Review the file currently open',  arg: false, hint: '/review-file' },
-            { cmd: '/review-full-project', ico: 'P', desc: 'Review the whole project',        arg: false, hint: '/review-full-project' },
-            { cmd: '/validate-full',       ico: 'V', desc: 'Deep repo scan + docs pack',      arg: false, hint: '/validate-full' },
-            { cmd: '/guard',               ico: 'G', desc: 'Did my changes break anything?',  arg: false, hint: '/guard' },
-            { cmd: '/fix',                 ico: 'F', desc: 'Apply fixes for issues I found',   arg: false, hint: '/fix' },
-            { cmd: '/summary',             ico: '#', desc: 'Summarize the last review',        arg: false, hint: '/summary' },
-            { cmd: '/clear',               ico: 'C', desc: 'Clear this conversation',          arg: false, hint: '/clear' },
-            { cmd: '/help',                ico: '?', desc: 'Show what I can do',               arg: false, hint: '/help' }
-        ];
+        // Generated from SLASH_COMMAND_SPECS on the host side — the menu, /help and the
+        // dispatcher all read one registry, so they cannot drift apart again.
+        var SLASH_COMMANDS = ${JSON.stringify(
+            SLASH_COMMAND_SPECS.filter((s) => s.menu).map((s) => ({
+                cmd: `/${s.cmd}`, ico: s.ico, desc: s.desc, arg: false, hint: `/${s.cmd}`,
+            })),
+        )};
         function slashHide() {
             var menu = document.getElementById('slash-menu');
             if (menu) menu.classList.remove('active');

@@ -68,6 +68,18 @@ async function startServer() {
 
     setupRoutes(app);
     setupSocketHandlers(io);
+    // Terminal 404 — mounted AFTER the route table, BEFORE errorHandler. Without it an
+    // unmatched route fell through to Express's default HTML error page, so a client that
+    // parses `error.code` on every response got a JSON syntax error instead of a clean 404.
+    app.use((req, res) => {
+      res.status(404).json({
+        success: false,
+        error: {
+          code: 'NOT_FOUND',
+          message: `Cannot ${req.method} ${req.path}`,
+        },
+      });
+    });
     app.use(errorHandler);
 
     // Bind port FIRST — before any async I/O — so Render's port scanner succeeds

@@ -37,6 +37,10 @@ const SOURCE_EXTS = new Set([
 const SKIP_DIRS = new Set([
   'node_modules', 'dist', 'build', '.git', 'coverage', '.next', 'out', '.turbo', 'vendor',
   'cline-main', 'scan-results', 'dist-autofix', 'logs',
+  // Framework-generated output, not source. Laravel's storage/ holds compiled Blade views
+  // and framework cache (59 .php files in a typical app) — documenting them produces
+  // findings about generated code that no one can act on. .nuxt is the Nuxt build.
+  'storage', '.nuxt', '.idea', '.vscode', '_ipynb_checkpoints',
 ]);
 
 /** Recursively list source files under `root` (relative POSIX-style paths). */

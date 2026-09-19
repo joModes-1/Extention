@@ -7,25 +7,6 @@ settings:
 importers:
 
   .:
-    dependencies:
-      '@anthropic-ai/sdk':
-        specifier: ^0.39.0
-        version: 0.39.0(encoding@0.1.13)
-      jsonwebtoken:
-        specifier: ^9.0.2
-        version: 9.0.2
-      openai:
-        specifier: ^4.104.0
-        version: 4.104.0(encoding@0.1.13)(zod@3.25.76)
-      tree-sitter:
-        specifier: ^0.21.1
-        version: 0.21.1
-      tree-sitter-javascript:
-        specifier: ^0.21.0
-        version: 0.21.4(tree-sitter@0.21.1)
-      tree-sitter-typescript:
-        specifier: ^0.23.0
-        version: 0.23.2(tree-sitter@0.21.1)
     devDependencies:
       '@netlify/plugin-nextjs':
         specifier: ^5.15.9
@@ -192,10 +173,13 @@ importers:
         version: 10.9.2(@types/node@20.19.17)(typescript@5.9.2)
 
   apps/cli:
-    dependencies:
-      '@ai-validator/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
+    devDependencies:
+      '@types/inquirer':
+        specifier: ^9.0.7
+        version: 9.0.9
+      '@types/node':
+        specifier: ^20.10.0
+        version: 20.19.17
       axios:
         specifier: ^1.6.2
         version: 1.12.2
@@ -208,22 +192,15 @@ importers:
       commander:
         specifier: ^12.0.0
         version: 12.1.0
+      esbuild:
+        specifier: ^0.19.8
+        version: 0.19.12
       inquirer:
         specifier: ^9.2.12
         version: 9.3.8(@types/node@20.19.17)
       ora:
         specifier: ^8.0.1
         version: 8.2.0
-    devDependencies:
-      '@types/inquirer':
-        specifier: ^9.0.7
-        version: 9.0.9
-      '@types/node':
-        specifier: ^20.10.0
-        version: 20.19.17
-      esbuild:
-        specifier: ^0.19.8
-        version: 0.19.12
       rimraf:
         specifier: ^5.0.5
         version: 5.0.10
@@ -5924,31 +5901,6 @@ packages:
   tree-kill@1.2.2:
     resolution: {integrity: sha512-L0Orpi8qGpRG//Nd+H90vFB+3iHnue1zSSGmNOOCh1GLJ7rUKVwV2HvijphGQS2UmhUZewS9VgvxYIdgr+fG1A==}
     hasBin: true
-
-  tree-sitter-javascript@0.21.4:
-    resolution: {integrity: sha512-Lrk8yahebwrwc1sWJE9xPcz1OnnqiEV7Dh5fbN6EN3wNAdu9r06HpTqLqDwUUbnG4EB46Sfk+FJFAOldfoKLOw==}
-    peerDependencies:
-      tree-sitter: ^0.21.1
-      tree_sitter: '*'
-    peerDependenciesMeta:
-      tree_sitter:
-        optional: true
-
-  tree-sitter-javascript@0.23.1:
-    resolution: {integrity: sha512-/bnhbrTD9frUYHQTiYnPcxyHORIw157ERBa6dqzaKxvR/x3PC4Yzd+D1pZIMS6zNg2v3a8BZ0oK7jHqsQo9fWA==}
-    peerDependencies:
-      tree-sitter: ^0.21.1
-    peerDependenciesMeta:
-      tree-sitter:
-        optional: true
-
-  tree-sitter-typescript@0.23.2:
-    resolution: {integrity: sha512-e04JUUKxTT53/x3Uq1zIL45DoYKVfHH4CZqwgZhPg5qYROl5nQjV+85ruFzFGZxu+QeFVbRTPDRnqL9UbU4VeA==}
-    peerDependencies:
-      tree-sitter: ^0.21.0
-    peerDependenciesMeta:
-      tree-sitter:
-        optional: true
 
   tree-sitter@0.21.1:
     resolution: {integrity: sha512-7dxoA6kYvtgWw80265MyqJlkRl4yawIjO7S5MigytjELkX43fV2WsAXzsNfO7sBpPPCF5Gp0+XzHk0DwLCq3xQ==}
@@ -13162,27 +13114,6 @@ snapshots:
       punycode: 2.3.1
 
   tree-kill@1.2.2: {}
-
-  tree-sitter-javascript@0.21.4(tree-sitter@0.21.1):
-    dependencies:
-      node-addon-api: 8.5.0
-      node-gyp-build: 4.8.4
-      tree-sitter: 0.21.1
-
-  tree-sitter-javascript@0.23.1(tree-sitter@0.21.1):
-    dependencies:
-      node-addon-api: 8.5.0
-      node-gyp-build: 4.8.4
-    optionalDependencies:
-      tree-sitter: 0.21.1
-
-  tree-sitter-typescript@0.23.2(tree-sitter@0.21.1):
-    dependencies:
-      node-addon-api: 8.5.0
-      node-gyp-build: 4.8.4
-      tree-sitter-javascript: 0.23.1(tree-sitter@0.21.1)
-    optionalDependencies:
-      tree-sitter: 0.21.1
 
   tree-sitter@0.21.1:
     dependencies:

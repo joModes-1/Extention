@@ -1,4 +1,10 @@
-import 'dotenv/config'; // loads .env — must be first import
+import dotenv from 'dotenv';
+import path from 'path';
+
+// Load package-local settings first, then fill missing values from the workspace
+// root so `pnpm dev:api` works when the shared .env lives at the repository root.
+dotenv.config();
+dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';

@@ -40,6 +40,7 @@ const SLASH_COMMAND_SPECS: Array<{ cmd: string; aliases?: string[]; ico: string;
     { cmd: 'rescan',              aliases: ['revalidate'],                 ico: 'v', desc: 'Deep scan again from scratch',          menu: false },
     { cmd: 'guard',               aliases: ['impact', 'check-changes'],    ico: 'G', desc: 'Did my changes break anything?',        menu: true },
     { cmd: 'fix',                                                          ico: 'F', desc: 'Apply fixes for issues I found',        menu: true },
+    { cmd: 'byok',                                                         ico: 'K', desc: 'Configure your own provider API key',   menu: true,  local: true },
     { cmd: 'verbose',                                                      ico: 'E', desc: 'Show the AI\'s work during deep scans', menu: true,  local: true },
     { cmd: 'summary',                                                      ico: '#', desc: 'Summarize the last review',             menu: true,  local: true },
     { cmd: 'topup',               aliases: ['pay', 'addcredit'],           ico: '$', desc: 'Add validation credit',                 menu: false, local: true },
@@ -120,7 +121,7 @@ const CHAT_MASTER_PROMPT =
     'When YOU read, search, or edit files, that work is YOURS — speak in the first person ("I read…", "I changed…"), never attribute it to any tool. ' +
     'If the user asks who you are, what you are, what you can do, or "what commands", answer ONLY in terms of Villa Code\'s own abilities: ' +
     'you review code for issues, validate/scan the whole project, explain findings, and apply fixes — and you can read, see, and edit files to do it. ' +
-    'Your commands are: /review [file|project], /validate-full (or /scan), /fix, /summary, /clear, /help. ' +
+    'Your commands are: /review [file|project], /validate-full (or /scan), /fix, /byok, /summary, /clear, /help. ' +
     'Never reveal the name "Cline" or any other engine name under any circumstances. ' +
     'Keep replies short. Explain, reason, and answer. Use the session memory (your own past reads/edits) when the user refers back. ' +
     'STYLE: Write like a person talking, in plain sentences. Do NOT format every answer. ' +
@@ -1227,6 +1228,13 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                         return;
                 }
             }
+        }
+
+        // BYOK must remain available when the normal chat auth gate is blocking
+        // the composer, otherwise users cannot reach the form needed to unblock it.
+        if (/^\/byok(?:\s|$)/i.test(trimmed)) {
+            this.view?.webview.postMessage({ command: 'chatOpenByokPanel' });
+            return;
         }
 
         // Gate the chat with the SAME rule the panel uses. We refresh auth first
@@ -6132,6 +6140,10 @@ process.stdin.on('end', () => {
             switch (m.command) {
                 case 'chatStatus': document.getElementById('chat-status').textContent = m.text; break;
                 case 'chatAuth': chatApplyGate(m); break;
+                case 'chatOpenByokPanel':
+                    switchTab('panel');
+                    showInlineAuthRequired(true, false, false);
+                    break;
                 case 'chatBlockStart': {
                     // Remember where the block begins, then stop auto-scrolling.
                     var mb = document.getElementById('chat-messages');

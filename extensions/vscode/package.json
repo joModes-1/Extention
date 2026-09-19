@@ -230,6 +230,7 @@
     "publish": "npm run build && vsce publish --no-dependencies"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "^0.13.1",
     "axios": "^1.6.2",
     "diff": "^8.0.2",
     "eventsource": "^2.0.2",

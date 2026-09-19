@@ -419,7 +419,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     await this.fetchModels(message.provider, message.apiKey);
                     break;
                 case 'saveApiKey':
-                    await this.saveApiKey(message.provider, message.apiKey, message.model);
+                    await this.saveApiKey(message.provider, message.apiKey, message.model, message.source);
                     break;
                 case 'validateFile':
                     await vscode.commands.executeCommand('aiValidator.validateFile');
@@ -982,7 +982,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
     }
 
-    private async saveApiKey(provider: string, apiKey: string, model: string) {
+    private async saveApiKey(provider: string, apiKey: string, model: string, source?: string) {
         if (!this.authManager) {
             vscode.window.showErrorMessage('Not authenticated');
             return;
@@ -1031,8 +1031,14 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
                 vscode.window.showInformationMessage('API key saved successfully!');
 
-                // Dismiss inline auth-required overlay so validate buttons are visible again
-                this.hideInlineAuthRequired();
+                if (source === 'chat') {
+                    // The /byok card lives inline in the chat stream, not the panel's
+                    // auth-required overlay — dismiss that card specifically instead.
+                    this.view?.webview.postMessage({ command: 'chatByokSaved' });
+                } else {
+                    // Dismiss inline auth-required overlay so validate buttons are visible again
+                    this.hideInlineAuthRequired();
+                }
 
                 // Refresh auth status to update UI
                 await this.sendAuthStatus();
@@ -1226,15 +1232,15 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     case 'topup': case 'pay': case 'addcredit':
                         await this.openValidationPayForm();
                         return;
+                    case 'byok':
+                        // Rendered INLINE in the chat stream, not the panel tab — must stay
+                        // reachable when the normal chat auth gate is blocking the composer,
+                        // otherwise users cannot reach the form needed to unblock it. Same
+                        // reasoning as /help and /clear, hence local: true above.
+                        this.view?.webview.postMessage({ command: 'chatByokForm' });
+                        return;
                 }
             }
-        }
-
-        // BYOK must remain available when the normal chat auth gate is blocking
-        // the composer, otherwise users cannot reach the form needed to unblock it.
-        if (/^\/byok(?:\s|$)/i.test(trimmed)) {
-            this.view?.webview.postMessage({ command: 'chatOpenByokPanel' });
-            return;
         }
 
         // Gate the chat with the SAME rule the panel uses. We refresh auth first
@@ -5903,6 +5909,93 @@ process.stdin.on('end', () => {
             if (m && m.done) { var c = document.getElementById('chat-pay-card'); if (c) c.remove(); }
             if (m && m.reenable) { var b = document.getElementById('chat-pay-btn'); if (b) { b.disabled = false; b.textContent = 'Pay'; } }
         }
+
+        // ── /byok inline card — same shape as the pay card above, so BYOK entry
+        // never has to jump the user out of chat into the Panel tab. Reuses the
+        // panel's own fetchModels/saveApiKey round trip (chatFetchByokModels/
+        // chatSaveByokKey below just wrap those with chat-scoped element ids so
+        // the two forms never fight over the same DOM nodes).
+        function renderChatByokCard() {
+            chatRemoveEmpty();
+            var mc = document.getElementById('chat-messages'); if (!mc) return;
+            var old = document.getElementById('chat-byok-card'); if (old) old.remove();
+            var card = document.createElement('div');
+            card.id = 'chat-byok-card';
+            card.className = 'chat-msg assistant';
+            card.innerHTML =
+                '<div class="body" style="background:#1b1f36;border:1px solid rgba(255,255,255,0.14);">' +
+                  '<div style="font-weight:700;margin-bottom:4px;">🔑 Bring your own key</div>' +
+                  '<div style="font-size:11.5px;opacity:0.7;margin-bottom:10px;">Use your own provider so validations do not draw from your Villa credits.</div>' +
+                  '<select id="chat-byok-provider" onchange="chatResetByokModels()" style="width:100%;box-sizing:border-box;margin-bottom:8px;padding:7px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:#0f1120;color:#e6e8f2;">' +
+                    '<option value="openai">OpenAI</option>' +
+                    '<option value="anthropic">Anthropic</option>' +
+                    '<option value="openrouter" selected>OpenRouter</option>' +
+                    '<option value="google">Google</option>' +
+                    '<option value="azure">Azure</option>' +
+                  '</select>' +
+                  '<input id="chat-byok-key" type="password" placeholder="Enter your API key" style="width:100%;box-sizing:border-box;margin-bottom:8px;padding:7px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:#0f1120;color:#e6e8f2;">' +
+                  '<button type="button" id="chat-byok-fetch-btn" onclick="chatFetchByokModels()" style="width:100%;background:linear-gradient(135deg,#8b7bff,#5eead4);color:#0f1120;border:none;border-radius:8px;padding:8px;font-weight:700;cursor:pointer;margin-bottom:8px;">🔍 Fetch Models</button>' +
+                  '<div id="chat-byok-model-row" style="display:none;margin-bottom:8px;">' +
+                    '<select id="chat-byok-model" style="width:100%;box-sizing:border-box;margin-bottom:8px;padding:7px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:#0f1120;color:#e6e8f2;">' +
+                      '<option value="">Select a model...</option>' +
+                    '</select>' +
+                    '<button type="button" id="chat-byok-save-btn" onclick="chatSaveByokKey()" style="width:100%;background:linear-gradient(135deg,#8b7bff,#5eead4);color:#0f1120;border:none;border-radius:8px;padding:8px;font-weight:700;cursor:pointer;">💾 Save & Continue</button>' +
+                  '</div>' +
+                  '<div id="chat-byok-status" style="font-size:11px;opacity:0.85;display:none;"></div>' +
+                '</div>';
+            mc.appendChild(card);
+            chatScroll();
+        }
+        function chatByokStatus(text, isError) {
+            var st = document.getElementById('chat-byok-status');
+            if (!st) return;
+            st.style.display = text ? 'block' : 'none';
+            st.textContent = text || '';
+            st.style.color = isError ? 'var(--vscode-errorForeground)' : '';
+        }
+        function chatResetByokModels() {
+            var row = document.getElementById('chat-byok-model-row'); if (row) row.style.display = 'none';
+            chatByokStatus('');
+        }
+        function chatFetchByokModels() {
+            var provider = document.getElementById('chat-byok-provider').value;
+            var apiKey = (document.getElementById('chat-byok-key').value || '').trim();
+            if (!apiKey) { chatByokStatus('Please enter an API key', true); return; }
+            chatActiveByokRequest = 'fetch';
+            chatByokStatus('⏳ Fetching models…');
+            document.getElementById('chat-byok-model-row').style.display = 'none';
+            vscode.postMessage({ command: 'fetchModels', provider: provider, apiKey: apiKey });
+        }
+        function chatSaveByokKey() {
+            var provider = document.getElementById('chat-byok-provider').value;
+            var apiKey = (document.getElementById('chat-byok-key').value || '').trim();
+            var model = document.getElementById('chat-byok-model').value;
+            if (!apiKey) { chatByokStatus('Please enter an API key', true); return; }
+            if (!model) { chatByokStatus('Please select a model', true); return; }
+            chatActiveByokRequest = 'save';
+            var b = document.getElementById('chat-byok-save-btn'); if (b) { b.disabled = true; b.textContent = 'Saving…'; }
+            chatByokStatus('');
+            vscode.postMessage({ command: 'saveApiKey', provider: provider, apiKey: apiKey, model: model, source: 'chat' });
+        }
+        function chatDisplayByokModels(models) {
+            var row = document.getElementById('chat-byok-model-row');
+            var select = document.getElementById('chat-byok-model');
+            if (!row || !select) return;
+            if (!models || !models.length) { chatByokStatus('No models found. Check your API key.', true); return; }
+            select.innerHTML = '<option value="">Select a model...</option>';
+            models.forEach(function (model) {
+                var opt = document.createElement('option');
+                opt.value = model; opt.textContent = model;
+                select.appendChild(opt);
+            });
+            row.style.display = 'block';
+            chatByokStatus('');
+        }
+        // The panel's inline-auth form posts the SAME 'fetchModels'/'saveApiKey' commands and
+        // gets the SAME 'displayModels'/'modelFetchError' replies back — this flag is which of
+        // the two forms (chat card vs panel) currently owns the in-flight request, so a reply
+        // never gets rendered into the wrong one.
+        var chatActiveByokRequest = null;
         // Animated "reply is coming" indicator — an assistant bubble with three dots.
         function chatShowTyping() {
             chatRemoveTyping();
@@ -6183,6 +6276,13 @@ process.stdin.on('end', () => {
                     const e = document.getElementById('chat-empty'); if (e) { mm.appendChild(e); e.style.display = 'block'; } break;
                 case 'chatHistoryList': chatRenderHistory(m); break;
                 case 'chatRestore': chatRestoreTurns(m); break;
+                case 'chatByokForm': renderChatByokCard(); break;
+                case 'chatByokSaved': {
+                    var byokCard = document.getElementById('chat-byok-card');
+                    if (byokCard) byokCard.remove();
+                    chatAddMessage('assistant', '✓ API key saved. Validations will now use your own provider.', 'note');
+                    break;
+                }
             }
         });
         
@@ -6306,10 +6406,20 @@ process.stdin.on('end', () => {
                     toggleSettings();
                     break;
                 case 'displayModels':
-                    displayModels(msg.models);
+                    if (chatActiveByokRequest === 'fetch') {
+                        chatActiveByokRequest = null;
+                        chatDisplayByokModels(msg.models);
+                    } else {
+                        displayModels(msg.models);
+                    }
                     break;
                 case 'modelFetchError':
-                    showModelFetchError(msg.message);
+                    if (chatActiveByokRequest === 'fetch') {
+                        chatActiveByokRequest = null;
+                        chatByokStatus(msg.message || 'Failed to fetch models. Check your API key.', true);
+                    } else {
+                        showModelFetchError(msg.message);
+                    }
                     break;
                 case 'updateBalance':
                     updateBalance(msg.creditBalance, msg.plan);

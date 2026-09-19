@@ -81,13 +81,29 @@ export function filterByPatterns(files: string[], patterns?: string[]): string[]
   return files.filter((f) => exts.some((e) => f.toLowerCase().endsWith(e)));
 }
 
-/** Git-changed files (working tree + staged) relative to repo root, that still exist. */
-export function gitChangedFiles(root: string): string[] {
+/**
+ * Git-changed files relative to repo root, that still exist.
+ *
+ * "Changed" is ambiguous between two real intents, and they need different git
+ * commands: "review my changes" means uncommitted work (working tree + staged
+ * vs HEAD), while "review the files in my last commit" means a commit that is
+ * already recorded and therefore has ZERO diff against HEAD — `git diff HEAD`
+ * correctly returns nothing for it, which then reads as "no files found" and
+ * silently mis-fires. `lastCommit: true` switches to `git show`, which lists
+ * exactly the files that commit touched regardless of working-tree state.
+ */
+export function gitChangedFiles(root: string, lastCommit = false): string[] {
   try {
-    const out = execSync('git diff --name-only HEAD', { cwd: root, encoding: 'utf-8' });
-    const staged = execSync('git diff --name-only --cached', { cwd: root, encoding: 'utf-8' });
+    let combined: string;
+    if (lastCommit) {
+      combined = execSync('git show --name-only --pretty=format: HEAD', { cwd: root, encoding: 'utf-8' });
+    } else {
+      const out = execSync('git diff --name-only HEAD', { cwd: root, encoding: 'utf-8' });
+      const staged = execSync('git diff --name-only --cached', { cwd: root, encoding: 'utf-8' });
+      combined = `${out}\n${staged}`;
+    }
     const set = new Set(
-      `${out}\n${staged}`
+      combined
         .split('\n')
         .map((s) => s.trim())
         .filter(Boolean),
@@ -151,7 +167,8 @@ export function planHeuristic(message: string, candidateFiles: string[] = []): C
   const lower = message.toLowerCase();
 
   if (GIT_WORDS.some((w) => lower.includes(w))) {
-    return { scope: 'git-changed', reply: 'Reviewing your changed files…' };
+    const reply = LAST_COMMIT_WORDS.test(message) ? 'Reviewing the files from that commit…' : 'Reviewing your changed files…';
+    return { scope: 'git-changed', reply };
   }
 
   // Explicit paths win over everything else.
@@ -212,17 +229,25 @@ function extractPatterns(message: string): string[] | undefined {
 
 const PROJECT_FILE_CAP = 30;
 
+// "last commit" / "1st commit" / "previous commit" phrasing — the user means a
+// commit that is already recorded, not their current uncommitted work. Checked
+// against the ORIGINAL message (not just the planner's scope) because both the
+// AI planner and the heuristic fallback return the same flat 'git-changed'
+// scope for either meaning; only the wording tells them apart.
+const LAST_COMMIT_WORDS = /\b(last|latest|previous|prior|1st|first)\s+commit\b|\bcommit\s+(before|prior)\b/i;
+
 /** Expand a plan into concrete relative file paths (CLI resolveTargets). */
 export function resolveTargets(
   plan: ChatPlan,
   root: string,
   known: string[],
+  message = '',
 ): { targets: string[]; missing: string[] } {
   switch (plan.scope) {
     case 'none':
       return { targets: [], missing: [] };
     case 'git-changed':
-      return { targets: gitChangedFiles(root), missing: [] };
+      return { targets: gitChangedFiles(root, LAST_COMMIT_WORDS.test(message)), missing: [] };
     case 'project': {
       let targets = filterByPatterns(known, plan.patterns);
       if (targets.length > PROJECT_FILE_CAP) targets = targets.slice(0, PROJECT_FILE_CAP);

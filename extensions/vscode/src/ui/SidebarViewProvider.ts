@@ -1348,10 +1348,27 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             return;
         }
         const outcome = await this.withChatRun(() => this.chatRunConversation(trimmed));
-        // Backend unreachable — hand the turn to Cline ACT so chat still works
-        // offline / logged out. Done OUTSIDE withChatRun because streamChatCline
-        // opens its own turn (start/end) via runChatWithRetry.
-        if (outcome === 'delegate-to-cline') await this.streamChatCline(trimmed);
+        // Planner unreachable (offline / logged out / backend down) — chat should still
+        // answer a plain question or greeting, so we still hand those to Cline ACT.
+        // BUT: Villa Code is a receptionist, not the analyst. It routes review/validate
+        // requests to that pipeline; it does not perform the review itself by narrating
+        // through the coding engine — that has no structure, no token accounting, and
+        // is what produced turns that looked like the AI "doing the review itself" and
+        // then stalling. So if the message itself reads as a review/validate/audit ask
+        // and we couldn't route it, say so plainly instead of guessing with Cline.
+        // (This mirrors the regex already used above to route review intent — reused
+        // here only to decide what NOT to hand to Cline, not to route anything itself.)
+        if (outcome === 'delegate-to-cline') {
+            const looksLikeReview = /\b(review|validate|check|scan|analyz|audit|inspect|look (at|over)|go (over|through))\b/i.test(trimmed);
+            if (looksLikeReview) {
+                this.postChat({
+                    command: 'chatNote',
+                    text: "Couldn't reach the AI router to figure out which files you meant — try again in a moment, or name them directly: /review <file>, /review-full-project, or /validate-full.",
+                });
+            } else {
+                await this.streamChatCline(trimmed);
+            }
+        }
     }
 
     /**
@@ -1498,7 +1515,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
 
         // 3) resolve which files to review.
-        const { targets, missing } = resolveTargets(plan, root, known);
+        const { targets, missing } = resolveTargets(plan, root, known, message);
         if (missing.length) {
             this.postChat({ command: 'chatNote', text: `Couldn't find: ${missing.join(', ')}` });
         }
@@ -4452,16 +4469,28 @@ process.stdin.on('end', () => {
         const root = this.chatWorkspaceRoot();
         const prompt = this.buildChatPrompt(userText, false);
 
-        // The prompt goes over STDIN, exactly like the scan path — see runClineHeadless
-        // for the full reasoning. Short version: passing it as the final argv element is
-        // what made the engine announce "the actual task isn't clear yet" and improvise,
-        // because what reached it was its own program path rather than these instructions.
-        // Stdin has no length limit, no quoting rules and no argv position to get wrong,
-        // and the engine already reads it (cli/src/index.ts -> readStdinIfPiped).
+        // The prompt goes over ARGV here, NOT stdin — this is the opposite choice from
+        // the scan path (runClineHeadless), and deliberately so. The two paths run the
+        // engine in different output modes, and that is what decides which transport is
+        // safe:
         //
-        // The chat path deliberately runs WITHOUT --json, but that is unaffected: --yolo
-        // alone already selects plain-text mode, and piping stdin selects the same mode,
-        // so the live plain-text streaming this path depends on behaves identically.
+        //   - The scan path always passes --json, and in --json mode stdin is read
+        //     cleanly as the task with no TUI involved.
+        //   - This chat path deliberately runs WITHOUT --json (see below), and in that
+        //     PLAIN mode, piping the prompt over stdin makes the engine decide no task
+        //     was given on the command line and render its interactive TUI instead —
+        //     which then crashes immediately under piped/non-TTY stdio ("Something went
+        //     wrong. We're sorry.") and produces either ~1.7KB of banner noise or nothing
+        //     at all. Proven with a 5-run repro: 5/5 "successful" (non-empty stdout)
+        //     results were actually just the crash banner, no real reply — this is the
+        //     root cause of the intermittent "(no reply from Villa Code)" turns.
+        //     Switching the SAME plain-mode run to argv delivery produces a real
+        //     "Task started: …" line followed by an actual answer, no TUI, no crash.
+        //
+        // Chat prompts are short user turns (a question, an edit request), nowhere near
+        // the ~14KB scan prompt that made argv unreliable there, so the Windows
+        // command-line ceiling is not a concern here.
+        const chatModel = (vscode.workspace.getConfiguration('aiValidator').get<string>('chatModel') || '').trim();
 
         // Run Cline in PLAIN mode, exactly like the fast CLI path (runCline):
         // NO --json. The JSON event firehose (content_start / content_block_delta /
@@ -4470,11 +4499,23 @@ process.stdin.on('end', () => {
         // re-emitting every micro-event. Plain stdout still streams live (Cline
         // prints as it works) but is far cheaper, so it runs at CLI speed.
         //
+        // A model pin matters here for the same reason it does for scans: the engine's
+        // default (whatever chat model was last selected, which may be a small/fast one)
+        // frequently emits a malformed final tool call (attempt_completion without its
+        // required 'result' parameter), which after retries lands the turn back on
+        // "(no reply from Villa Code)" even though argv delivery worked. Pin a model
+        // proven to answer cleanly in plain mode when the user hasn't chosen one.
+        //
         // ACT only. Act ends with a completion_result, which plain mode writes to
         // stdout and exits on, so the turn terminates on its own. --yolo additionally
         // forces plain-text (non-Ink) output no matter how stdio is wired, which is
         // what makes this reliable when spawned with piped stdio and no TTY.
-        const baseArgs = ['--act', '--yolo', '--cwd', root];
+        const baseArgs = [
+            '--act', '--yolo',
+            ...(chatModel ? ['--model', chatModel] : []),
+            '--cwd', root,
+            prompt,
+        ];
         const args = [...launcher.prefixArgs, ...baseArgs];
 
         this.chatBusy = true;
@@ -4490,7 +4531,7 @@ process.stdin.on('end', () => {
             if (memory) {
                 this.rememberChat({ role: 'User', text: `(actions I just performed) ${memory}` });
             }
-        }, { promptEcho: prompt, stdinPrompt: prompt });
+        }, { promptEcho: prompt });
     }
 
     private async runChatWithRetry(

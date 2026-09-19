@@ -2,7 +2,7 @@
   "name": "villa-code",
   "displayName": "Villa Code : AI Code Review",
   "description": "Villa Code is a code Reviewer is a VS Code extension that automatically reviews code to catch bugs early and ensure best practices are followed. It helps developers reduce review noise and maintain code quality across fast-moving projects. The extension allows developers to run self-reviews on local code changes and resolve issues before committing code.",
-  "version": "1.1.11",
+  "version": "1.1.12",
   "publisher": "ai-validator",
   "license": "UNLICENSED",
   "repository": {
@@ -206,6 +206,11 @@
           "type": "string",
           "default": "",
           "markdownDescription": "Model used for deep validation (`/validate-full`, `/guard`). Leave empty to use the engine's own default.\n\nDeep scans need a model that reliably emits well-formed tool calls: the scan prompt is large and every step is a tool call, so a weaker model can state the task correctly and still fail to execute it — the run then dies with *\"Too many consecutive mistakes\"* having written nothing. If scans fail that way, set a stronger model here (e.g. `anthropic/claude-sonnet-4`)."
+        },
+        "aiValidator.chatModel": {
+          "type": "string",
+          "default": "deepseek/deepseek-v3.1-terminus",
+          "markdownDescription": "Model used for chat turns (asking a question, requesting a file edit). Leave empty to use the engine's own default.\n\nThe default chat model can emit a malformed final reply (`attempt_completion` without its `result`), which after retries shows up as *\"(no reply from Villa Code)\"* even though the request reached the engine. This is set to a model verified to reply cleanly; change it only if you want a different one."
         },
         "aiValidator.scanMaxMistakes": {
           "type": "number",

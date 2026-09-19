@@ -446,6 +446,13 @@ Per issue: keep explanation to 2–3 focused sentences — name the variable/fun
             { role: 'user', content: prompt }
           ]
         };
+        // Request explicit reasoning effort on OpenRouter (ignored by providers/models
+        // that don't support it, per OpenRouter's own param-passthrough behavior — no
+        // fallback needed the way json_object mode requires one below).
+        const reasoningEffort = (process.env.PLATFORM_REASONING_EFFORT || '').trim();
+        if (reasoningEffort) {
+          params.reasoning = { effort: reasoningEffort };
+        }
         // json_object mode forces the model to return valid JSON without markdown wrapping.
         // Not all OpenRouter-routed models support it, so fall back gracefully.
         if (useJsonMode) {

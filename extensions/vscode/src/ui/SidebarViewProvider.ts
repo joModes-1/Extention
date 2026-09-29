@@ -4664,7 +4664,27 @@ process.stdin.on('end', () => {
         });
     }
 
+    /**
+     * TEST BRANCH (extension-upgrade-direct-cline): a `bun`-run source checkout of the
+     * engine, resolved from an explicit env var so this test setup doesn't have to
+     * masquerade as an npm-installed package the way the old node-launched build did.
+     * Set VILLA_CLINE_ENTRY to the engine's real entry file (its package.json "bin"
+     * target) and VILLA_CLINE_RUNTIME to the bun executable, and this is tried BEFORE
+     * any of the npm-layout guessing below — which assumes a Node-executable output
+     * (dist/cli.mjs) that a bun-run TypeScript source checkout never produces.
+     */
+    private resolveBunClineLauncher(): { command: string; prefixArgs: string[] } | null {
+        const entry = process.env.VILLA_CLINE_ENTRY;
+        if (!entry || !fs.existsSync(entry)) return null;
+        const bun = process.env.VILLA_CLINE_RUNTIME;
+        if (!bun || !fs.existsSync(bun)) return null;
+        return { command: bun, prefixArgs: ['run', entry] };
+    }
+
     private resolveChatClineLauncher(): { command: string; prefixArgs: string[] } | null {
+        const bunLauncher = this.resolveBunClineLauncher();
+        if (bunLauncher) return bunLauncher;
+
         const npmRoots: string[] = [];
         const appData = process.env.APPDATA;
         if (appData) npmRoots.push(path.join(appData, 'npm', 'node_modules', 'cline'));

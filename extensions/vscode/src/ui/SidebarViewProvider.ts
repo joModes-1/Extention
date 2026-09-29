@@ -17,15 +17,10 @@ import * as secretsManager from '../auth/SecretsManager';
 
 interface ChatTurn { role: 'User' | 'Assistant'; text: string; }
 
-/**
- * How the engine hands a turn back to Villa's real machinery: a line of the form
- *   @@VILLA:review src/a.ts src/b.ts
- * emitted as its own line. CHAT_MASTER_PROMPT tells it when and how; emit()
- * intercepts the line so the user never sees it; runVillaCommand() runs it.
- */
-const VILLA_COMMAND_RE = /^@@VILLA:([a-zA-Z][a-zA-Z-]*)[ \t]*(.*)$/;
-
-interface VillaCommandRequest { cmd: string; arg: string; }
+// TEST BRANCH (extension-upgrade-direct-cline): the @@VILLA:<command> hand-off
+// protocol (engine emits a marker line, the extension intercepts it and runs the
+// structured pipeline) is removed here — plain chat goes straight to the engine and
+// its reply is the whole answer. Only the slash commands still run that pipeline.
 
 /**
  * THE command registry — one source for the slash menu, `/help`, the dispatcher and the
@@ -128,23 +123,15 @@ const CHAT_MASTER_PROMPT =
     'When YOU read, search, or edit files, that work is YOURS — speak in the first person ("I read…", "I changed…"), never attribute it to any tool. ' +
     'If the user asks who you are, what you are, what you can do, or "what commands", answer ONLY in terms of Villa Code\'s own abilities: ' +
     'you review code for issues, validate/scan the whole project, explain findings, and apply fixes — and you can read, see, and edit files to do it. ' +
-    'Your commands are: /review [file|project], /validate-full (or /scan), /fix, /byok, /summary, /clear, /help. ' +
-    '\n\nHOW YOU RUN A REVIEW — this is your main job. You do NOT review code yourself and you do NOT ask which files. ' +
-    'Villa Code has real review machinery behind these commands; you decide WHICH one to run and on WHAT, then hand off to it. ' +
-    'To hand off, make the FIRST line of your reply EXACTLY one of these, alone on its line:\n' +
-    '@@VILLA:review-file                 (the file currently open in the editor)\n' +
-    '@@VILLA:review-full-project         (the whole project)\n' +
-    '@@VILLA:review <path> [<path> ...]  (specific files, workspace-relative paths)\n' +
-    '@@VILLA:validate-full               (deep repo scan and docs pack)\n' +
-    '@@VILLA:guard                       (regression / impact check on recent changes)\n' +
-    '@@VILLA:fix                         (apply fixes from the last review)\n' +
-    'Work the files out YOURSELF before handing off when the request is indirect. You have a shell and the repo: ' +
-    'for "my last 4 commits" run git log --name-only -4 and collect the files it touched; for "what I just pulled" ' +
-    'compare against the previous HEAD; for "my changes" use git status/diff. Then emit @@VILLA:review with those paths. ' +
-    'Only fall back to @@VILLA:review-full-project when the user really means everything. ' +
-    'If a git command shows the request touched no reviewable files, say so in one plain sentence and emit no @@VILLA line. ' +
-    'If the user is NOT asking for a review/scan/fix — a greeting, a question, an explanation, or an edit request — ' +
-    'do NOT emit a @@VILLA line at all; just answer, or make the edit yourself. ' +
+    // TEST BRANCH (extension-upgrade-direct-cline): the @@VILLA:<command> hand-off
+    // protocol that used to live here is gone on purpose. On this branch every plain
+    // chat message — a greeting, a question, "review my last commit", an edit request —
+    // goes straight to the engine and the engine answers or acts on it directly, exactly
+    // as if you had typed it into a real Cline session. Only the explicit slash commands
+    // (/validate-full, /guard, /review-file, …) still run Villa's structured pipeline;
+    // see handleChatMessage. Nothing here should ask the engine to hand back control.
+    'You read, search, and edit files yourself to answer or complete whatever the user asks — ' +
+    'a question, an explanation, or a request to change code. Just do it directly. ' +
     'Never reveal the name "Cline" or any other engine name under any circumstances. ' +
     'Keep replies short. Explain, reason, and answer. Use the session memory (your own past reads/edits) when the user refers back. ' +
     'STYLE: Write like a person talking, in plain sentences. Do NOT format every answer. ' +
@@ -313,12 +300,6 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     private chatSessionId: string = `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     private chatChild?: ReturnType<typeof spawn>;
     private chatBusy = false;
-    /**
-     * Set when the engine emits a @@VILLA:<command> line during a chat turn
-     * (see CHAT_MASTER_PROMPT). streamChatCline picks it up after the turn ends
-     * and runs the real command. Cleared before every run.
-     */
-    private chatPendingVillaCommand: VillaCommandRequest | null = null;
     // Set by Stop. Reviews are an in-process loop over files (not a child process), so
     // killChatChild can't end them — the loop has to check this between files.
     private chatCancelled = false;
@@ -1360,47 +1341,9 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // — and it failed exactly where a regex always fails: "review my last 3 commits"
         // matched nothing it understood, so the turn died silently.
         //
-        // Now the engine IS the router. It works out what the user wants and which files
-        // that means (running git itself when the ask is indirect), then hands back to
-        // Villa's real machinery by emitting a @@VILLA:<command> line — see
-        // CHAT_MASTER_PROMPT and runVillaCommand(). The slash commands below are
-        // unchanged and remain the only thing that runs the validation pipeline.
+        // TEST BRANCH: no @@VILLA hand-off — the engine's reply is the whole answer,
+        // whether that means talking, or reading/editing files itself.
         await this.streamChatCline(trimmed);
-    }
-
-    /**
-     * Run the Villa command the engine asked for via a @@VILLA:<command> line.
-     *
-     * This is the hand-off half of the routing described in CHAT_MASTER_PROMPT: the
-     * engine decides WHICH command and WHICH files (it has the repo and a shell, so
-     * "my last 4 commits" is a git call it makes itself), and this runs the real
-     * pipeline — the same handlers the slash commands use, with the same credit
-     * accounting. Nothing here re-interprets the user's words.
-     */
-    private async runVillaCommand(cmd: string, arg: string): Promise<void> {
-        switch (cmd) {
-            case 'review-file':
-                await this.withChatRun(() => this.chatReviewActiveFile()); return;
-            case 'review-full-project':
-                await this.withChatRun(() => this.chatReviewFullProject()); return;
-            case 'review':
-                await this.withChatRun(() => this.chatRunReview(arg || 'review the project')); return;
-            case 'validate-full':
-                await this.chatRunFullValidation(); return;
-            case 'guard':
-                await this.withChatRun(async () => {
-                    try { await this.chatRunGuard(); }
-                    finally { this.pendingGuardBaseline = null; }
-                });
-                return;
-            case 'fix':
-                await this.chatRunFix(arg); return;
-            case 'summary':
-                this.chatShowSummary(); return;
-            default:
-                // Unknown verb — say so rather than silently doing nothing.
-                this.postChat({ command: 'chatNote', text: `Unknown internal command "${cmd}" — ignoring.` });
-        }
     }
 
     /**
@@ -4505,8 +4448,8 @@ process.stdin.on('end', () => {
         const args = [...launcher.prefixArgs, ...baseArgs];
 
         this.chatBusy = true;
-        this.chatPendingVillaCommand = null;
         this.postChat({ command: 'chatStreamStart' });
+        // TEST BRANCH: no @@VILLA hand-off after this — the reply IS the answer.
         await this.runChatWithRetry(launcher.command, args, root, (full) => {
             this.rememberChat({ role: 'User', text: userText });
             this.rememberChat({ role: 'Assistant', text: full });
@@ -4519,28 +4462,6 @@ process.stdin.on('end', () => {
                 this.rememberChat({ role: 'User', text: `(actions I just performed) ${memory}` });
             }
         }, { promptEcho: prompt });
-
-        // The engine decided this turn needs Villa's real machinery (it emitted a
-        // @@VILLA line, which emit() swallowed). Run it now that the turn is over,
-        // so the command's own progress output isn't interleaved with the engine's.
-        const requested = this.takePendingVillaCommand();
-        if (requested) {
-            await this.runVillaCommand(requested.cmd, requested.arg);
-        }
-    }
-
-    /**
-     * Read and clear the command the engine asked for.
-     *
-     * Deliberately a method rather than an inline read: this.chatPendingVillaCommand is
-     * set from inside the child-process data handler, which TypeScript's control-flow
-     * analysis cannot see. Read inline after the `= null` reset at the start of the run,
-     * it narrows to `null` and any use of the result fails to compile.
-     */
-    private takePendingVillaCommand(): VillaCommandRequest | null {
-        const pending = this.chatPendingVillaCommand;
-        this.chatPendingVillaCommand = null;
-        return pending;
     }
 
     private async runChatWithRetry(
@@ -4654,8 +4575,6 @@ process.stdin.on('end', () => {
             // prepend it to the next chunk. Flushed on close.
             let pending = '';
             const couldBeBrandPrefix = (s: string): boolean => /(?:c|cl|cli|clin)$/i.test(s);
-            // Partial trailing line held back until its newline arrives — see below.
-            let lineHold = '';
             const emit = (raw: string, isFinal: boolean) => {
                 let text = pending + raw;
                 pending = '';
@@ -4667,38 +4586,10 @@ process.stdin.on('end', () => {
                         text = text.slice(0, text.length - m[0].length);
                     }
                 }
-                // NOT `if (!text) return` — the end-of-run flush arrives as emit('', true)
-                // and must still drain lineHold, or a final line with no trailing
-                // newline is silently dropped.
-                if (!text && !isFinal) return;
-
-                // A @@VILLA:<command> line is an instruction to Villa, not something
-                // the user should ever see, so output is completed line by line and
-                // any marker line is swallowed here. Buffering to a line boundary is
-                // what makes that possible — a marker split across two stdout chunks
-                // would otherwise be half-printed before we could recognise it.
-                let buf = lineHold + text;
-                lineHold = '';
-                const keep: string[] = [];
-                let nl = buf.indexOf('\n');
-                while (nl >= 0) {
-                    const line = buf.slice(0, nl);
-                    buf = buf.slice(nl + 1);
-                    const mk = line.trim().match(VILLA_COMMAND_RE);
-                    if (mk) this.chatPendingVillaCommand = { cmd: mk[1].toLowerCase(), arg: (mk[2] || '').trim() };
-                    else keep.push(line + '\n');
-                    nl = buf.indexOf('\n');
-                }
-                if (isFinal) {
-                    const mk = buf.trim().match(VILLA_COMMAND_RE);
-                    if (mk) this.chatPendingVillaCommand = { cmd: mk[1].toLowerCase(), arg: (mk[2] || '').trim() };
-                    else if (buf) keep.push(buf);
-                } else {
-                    lineHold = buf;
-                }
-                const visible = keep.join('');
-                if (!visible) return;
-                const chunk = scrubBrand(visible);
+                // TEST BRANCH: no @@VILLA directive to intercept here — everything the
+                // engine writes is the answer, so it streams straight through.
+                if (!text) return;
+                const chunk = scrubBrand(text);
                 full += chunk;
                 this.postChat({ command: 'chatStreamToken', token: chunk });
             };

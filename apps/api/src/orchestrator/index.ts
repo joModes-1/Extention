@@ -75,6 +75,14 @@ interface RunnerContext {
   apiKey?: string;
   preferences?: any;
   privacyMode?: 'local-only' | 'third-party-allowed' | 'enterprise';
+  /**
+   * Whether this run is using a caller-supplied provider key. runner.ts reads
+   * it off the context to decide if AI validators may run for a free-plan user
+   * (BYOK costs the platform nothing). It was previously computed at the call
+   * site and only ever logged — never placed on the context — so the gate in
+   * runner.ts always read undefined and skipped every AI validator.
+   */
+  isByok?: boolean;
 }
 
 const VILLA_MAX_CHUNK_CHARS = 40_000;  // used only for selection-range (partial) validation
@@ -1224,7 +1232,8 @@ export async function orchestrateValidation(
             model: storedModel,
             provider: storedProvider,
             baseUrl: storedBaseUrl,
-            apiKey: storedApiKey
+            apiKey: storedApiKey,
+            isByok: !!storedApiKey
           };
           
           logger.info(`Running ${instancesToRun.length} validators on ${file.name}`);
@@ -1286,7 +1295,8 @@ export async function orchestrateValidation(
         baseUrl: storedBaseUrl,
         apiKey: storedApiKey,
         preferences: options.preferences,
-        privacyMode: effectivePrivacyMode
+        privacyMode: effectivePrivacyMode,
+        isByok: !!storedApiKey
       } as RunnerContext;
 
       const isByok = !!storedApiKey;

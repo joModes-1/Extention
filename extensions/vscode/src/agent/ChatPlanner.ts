@@ -32,6 +32,11 @@ export interface ChatPlan {
 const SOURCE_EXTS = new Set([
   '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs',
   '.py', '.java', '.go', '.rs', '.rb', '.php', '.cs', '.cpp', '.c', '.h',
+  // Single-file-component and mobile sources. Without these, a Vue/Nuxt or
+  // Svelte frontend is invisible BOTH to the candidate list handed to the
+  // planner and to git-changed results — so on a .vue-heavy repo "review my
+  // changes" resolved zero files and the review stopped without saying why.
+  '.vue', '.svelte', '.kt', '.swift', '.scala',
 ]);
 
 const SKIP_DIRS = new Set([
@@ -81,34 +86,142 @@ export function filterByPatterns(files: string[], patterns?: string[]): string[]
   return files.filter((f) => exts.some((e) => f.toLowerCase().endsWith(e)));
 }
 
+const MAX_COMMIT_LOOKBACK = 20;
+const DEFAULT_RECENT_COMMITS = 3;
+const WORD_NUMBERS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5,
+  six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+};
+
 /**
- * Git-changed files relative to repo root, that still exist.
+ * How many commits back the user is asking about, or 0 for "my current
+ * uncommitted work".
  *
- * "Changed" is ambiguous between two real intents, and they need different git
- * commands: "review my changes" means uncommitted work (working tree + staged
- * vs HEAD), while "review the files in my last commit" means a commit that is
- * already recorded and therefore has ZERO diff against HEAD — `git diff HEAD`
- * correctly returns nothing for it, which then reads as "no files found" and
- * silently mis-fires. `lastCommit: true` switches to `git show`, which lists
- * exactly the files that commit touched regardless of working-tree state.
+ * This replaces a boolean regex that only matched the exact singular phrase
+ * ("last commit"). Every plural or counted phrasing — "last 3 commits", "my
+ * recent commits", "the last two commits" — fell through to the working-tree
+ * diff, which for already-committed work is empty BY DEFINITION. The review
+ * then resolved zero files and stopped silently, which is exactly what "it
+ * says it will review and then does nothing" looked like from the chat.
+ *
+ * "uncommitted" deliberately does NOT match (no word boundary after "commit"),
+ * so "review my uncommitted changes" still means the working tree.
  */
-export function gitChangedFiles(root: string, lastCommit = false): string[] {
+export function parseCommitScope(message: string): number {
+  const lower = message.toLowerCase();
+  if (!/\bcommits?\b/.test(lower)) return 0;
+
+  // "last 3 commits" / "previous two commits" / "past 5 commits"
+  const counted = lower.match(
+    /\b(?:last|latest|previous|prior|past|recent|final)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\s+commits?\b/,
+  );
+  if (counted) {
+    const n = WORD_NUMBERS[counted[1]] ?? parseInt(counted[1], 10);
+    if (Number.isFinite(n) && n > 0) return Math.min(n, MAX_COMMIT_LOOKBACK);
+  }
+
+  // A bare count: "3 commits", "my 2 commits"
+  const bare = lower.match(/\b(\d{1,2})\s+commits?\b/);
+  if (bare) {
+    const n = parseInt(bare[1], 10);
+    if (n > 0) return Math.min(n, MAX_COMMIT_LOOKBACK);
+  }
+
+  // "the commit before/prior" — include HEAD and its parent so the one they
+  // mean is definitely in range. Checked BEFORE the singular case below, which
+  // would otherwise swallow it on the leading "the commit".
+  if (/\bcommit\s+(before|prior)\b/.test(lower)) return 2;
+
+  // Singular with no count: "my last commit", "the previous commit"
+  if (/\b(last|latest|previous|prior|recent|this|my|the)\s+commit\b/.test(lower)) return 1;
+
+  // Plural with no number at all: "review my commits", "recent commits".
+  if (/\bcommits\b/.test(lower)) return DEFAULT_RECENT_COMMITS;
+
+  return 1;
+}
+
+/** Human label for a commit scope, for chat messages. */
+export function commitScopeLabel(commits: number): string {
+  if (commits <= 0) return 'your uncommitted changes';
+  return commits === 1 ? 'your last commit' : `your last ${commits} commits`;
+}
+
+/** Raw (unfiltered) file names for a commit scope. Empty array on git failure. */
+function rawGitFiles(root: string, commits: number): string[] | null {
   try {
     let combined: string;
-    if (lastCommit) {
-      combined = execSync('git show --name-only --pretty=format: HEAD', { cwd: root, encoding: 'utf-8' });
+    if (commits > 0) {
+      // `git log --name-only -n N` rather than `HEAD~N..HEAD`: a repo with
+      // fewer than N commits still works instead of failing with
+      // "unknown revision".
+      combined = execSync(
+        `git log --name-only --pretty=format: -n ${Math.max(1, Math.floor(commits))} HEAD`,
+        // stdio: git's own "fatal: not a git repository" would otherwise leak
+        // to the extension host's stderr on every non-repo folder.
+        { cwd: root, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] },
+      );
     } else {
-      const out = execSync('git diff --name-only HEAD', { cwd: root, encoding: 'utf-8' });
-      const staged = execSync('git diff --name-only --cached', { cwd: root, encoding: 'utf-8' });
+      const out = execSync('git diff --name-only HEAD', { cwd: root, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] });
+      const staged = execSync('git diff --name-only --cached', { cwd: root, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] });
       combined = `${out}\n${staged}`;
     }
-    const set = new Set(
-      combined
-        .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean),
-    );
-    return [...set].filter((f) => {
+    return [...new Set(combined.split('\n').map((s) => s.trim()).filter(Boolean))];
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Explain, in one sentence the user can act on, why a git-scoped review found
+ * nothing to review. Replaces the old behaviour of echoing the planner's
+ * "Reviewing your last 3 commits…" acknowledgement and then silently stopping.
+ */
+export function describeEmptyGitScope(root: string, message: string): string {
+  const commits = parseCommitScope(message);
+  const label = commitScopeLabel(commits);
+  const files = rawGitFiles(root, commits);
+
+  if (files === null) {
+    return `I couldn't read git history in this folder, so I can't resolve ${label}. Is this folder a git repository?`;
+  }
+  if (files.length === 0) {
+    return commits > 0
+      ? `${label[0].toUpperCase()}${label.slice(1)} didn't touch any files, so there's nothing for me to review.`
+      : 'You have no uncommitted changes right now — nothing to review. Ask for "my last 3 commits" if you meant committed work.';
+  }
+
+  const present = files.filter((f) => fs.existsSync(path.resolve(root, f)));
+  const deleted = files.length - present.length;
+  const counts = new Map<string, number>();
+  for (const f of present) {
+    const ext = path.extname(f).toLowerCase() || '(no extension)';
+    if (!SOURCE_EXTS.has(ext)) counts.set(ext, (counts.get(ext) ?? 0) + 1);
+  }
+  const breakdown = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([ext, n]) => `${n} ${ext}`)
+    .join(', ');
+
+  const parts = [
+    `${label[0].toUpperCase()}${label.slice(1)} touched ${files.length} file(s), but none of them are source files I can review`,
+  ];
+  if (breakdown) parts.push(` (${breakdown})`);
+  if (deleted > 0) parts.push(`${breakdown ? ',' : ''} and ${deleted} were deleted`);
+  parts.push('. Name a file directly, or say "review the whole project".');
+  return parts.join('');
+}
+
+/**
+ * Files for a git scope, filtered to reviewable source files that still exist.
+ * `commits` is 0 for uncommitted work, or N for the last N commits.
+ */
+export function gitChangedFiles(root: string, commits = 0): string[] {
+  try {
+    const all = rawGitFiles(root, commits);
+    if (all === null) return [];
+    return all.filter((f) => {
       const ext = path.extname(f).toLowerCase();
       return SOURCE_EXTS.has(ext) && fs.existsSync(path.resolve(root, f));
     });
@@ -160,14 +273,20 @@ export function resolvePaths(
 // ── ChatAgent.planHeuristic port ─────────────────────────────────────────────
 
 const PROJECT_WORDS = ['project', 'whole', 'entire', 'everything', 'all files', 'codebase', 'repo', 'repository'];
-const GIT_WORDS = ['git', 'changed', 'staged', 'diff', 'uncommitted', 'modified files'];
+// 'commit' matters: without it the heuristic fallback (used whenever the
+// backend planner is unreachable or returns fallback:true) classified
+// "review my last 3 commits" as scope 'none' and never reviewed anything.
+const GIT_WORDS = ['git', 'changed', 'staged', 'diff', 'uncommitted', 'modified files', 'commit'];
 
 /** Deterministic intent parsing — no AI required (CLI ChatAgent.planHeuristic). */
 export function planHeuristic(message: string, candidateFiles: string[] = []): ChatPlan {
   const lower = message.toLowerCase();
 
   if (GIT_WORDS.some((w) => lower.includes(w))) {
-    const reply = LAST_COMMIT_WORDS.test(message) ? 'Reviewing the files from that commit…' : 'Reviewing your changed files…';
+    const commits = parseCommitScope(message);
+    const reply = commits > 0
+      ? `Reviewing the files from ${commitScopeLabel(commits)}…`
+      : 'Reviewing your changed files…';
     return { scope: 'git-changed', reply };
   }
 
@@ -229,12 +348,11 @@ function extractPatterns(message: string): string[] | undefined {
 
 const PROJECT_FILE_CAP = 30;
 
-// "last commit" / "1st commit" / "previous commit" phrasing — the user means a
-// commit that is already recorded, not their current uncommitted work. Checked
-// against the ORIGINAL message (not just the planner's scope) because both the
-// AI planner and the heuristic fallback return the same flat 'git-changed'
-// scope for either meaning; only the wording tells them apart.
-const LAST_COMMIT_WORDS = /\b(last|latest|previous|prior|1st|first)\s+commit\b|\bcommit\s+(before|prior)\b/i;
+// How many commits the user means is read from the ORIGINAL message (not just
+// the planner's scope), because both the AI planner and the heuristic fallback
+// return the same flat 'git-changed' scope whether the user meant uncommitted
+// work or already-recorded commits — only the wording tells them apart.
+// See parseCommitScope() above.
 
 /** Expand a plan into concrete relative file paths (CLI resolveTargets). */
 export function resolveTargets(
@@ -247,7 +365,7 @@ export function resolveTargets(
     case 'none':
       return { targets: [], missing: [] };
     case 'git-changed':
-      return { targets: gitChangedFiles(root, LAST_COMMIT_WORDS.test(message)), missing: [] };
+      return { targets: gitChangedFiles(root, parseCommitScope(message)), missing: [] };
     case 'project': {
       let targets = filterByPatterns(known, plan.patterns);
       if (targets.length > PROJECT_FILE_CAP) targets = targets.slice(0, PROJECT_FILE_CAP);
@@ -261,6 +379,24 @@ export function resolveTargets(
     default:
       return { targets: [], missing: [] };
   }
+}
+
+/**
+ * Safety net for the backend planner misclassifying an explicit commit-review
+ * request as small talk. The planner's own scope list has no notion of
+ * "commits" (only 'git-changed'), so "review my last 3 commits" can come back
+ * as scope 'none' with a chatty reply — after which nothing is ever reviewed.
+ * When the message plainly asks to review commits, upgrade it.
+ */
+export function applyCommitOverride(plan: ChatPlan, message: string): ChatPlan {
+  if (plan.scope !== 'none') return plan;
+  const commits = parseCommitScope(message);
+  if (commits <= 0) return plan;
+  if (!/\b(review|check|audit|analy[sz]e|inspect|go through|look at|explain)\b/i.test(message)) return plan;
+  return {
+    scope: 'git-changed',
+    reply: `Reviewing the files from ${commitScopeLabel(commits)}…`,
+  };
 }
 
 export { PROJECT_FILE_CAP };

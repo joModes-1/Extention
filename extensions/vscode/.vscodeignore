@@ -16,7 +16,10 @@ pnpm-lock.yaml
 launch.json.example
 tasks.json.example
 test.ts
+test/
+out/
 tsconfig.json
+tsconfig.test.json
 webpack.config.js
 build.js
 build-vsix.js

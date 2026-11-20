@@ -77,13 +77,43 @@ export function scanSourceFiles(root: string, limit = 400): string[] {
   return out;
 }
 
-/** Files matching include extensions/patterns (e.g. "*.ts"), capped. */
+/** A glob ("*.ts", "**\/*.js", "src/**", "src/*.vue") as a case-insensitive regex. */
+function globToRegExp(glob: string): RegExp {
+  let re = '';
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === '*') {
+      if (glob[i + 1] === '*') {
+        // "**/" matches zero or more directories; a bare "**" matches anything.
+        if (glob[i + 2] === '/') { re += '(?:.*/)?'; i += 2; } else { re += '.*'; i += 1; }
+      } else {
+        re += '[^/]*';
+      }
+    } else if (c === '?') {
+      re += '[^/]';
+    } else {
+      re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    }
+  }
+  return new RegExp(`^${re}$`, 'i');
+}
+
+/**
+ * Files matching the planner's include patterns.
+ *
+ * Patterns are real globs. This used to strip one leading "*" and suffix-match, which
+ * handled only "*.ts": "*" and "**\/*" became "" and were dropped, "**\/*.js" became
+ * "*\/*.js" and matched nothing — so "review the whole project" with patterns ["*"]
+ * resolved to ZERO files, and the turn ended on the planner's "Reviewing the entire
+ * project…" with nothing reviewed. A pattern without "/" matches the file name in any
+ * folder (as "*.ts" always did); a match-everything pattern means no filter at all.
+ */
 export function filterByPatterns(files: string[], patterns?: string[]): string[] {
-  if (!patterns || patterns.length === 0) return files;
-  const exts = patterns
-    .map((p) => p.trim().replace(/^\*/, '').toLowerCase())
-    .filter(Boolean);
-  return files.filter((f) => exts.some((e) => f.toLowerCase().endsWith(e)));
+  const globs = (patterns || []).map((p) => p.trim().replace(/\\/g, '/').replace(/^\.\//, '')).filter(Boolean);
+  if (globs.length === 0) return files;
+  if (globs.some((g) => /^(\*\*\/)*\*{1,2}(\.\*)?$/.test(g))) return files;   // "*", "**", "**/*", "*.*"
+  const matchers = globs.map((g) => ({ re: globToRegExp(g), byName: !g.includes('/') }));
+  return files.filter((f) => matchers.some(({ re, byName }) => re.test(byName ? f.split('/').pop() || f : f)));
 }
 
 const MAX_COMMIT_LOOKBACK = 20;

@@ -61,7 +61,6 @@
     }
   },
   "scripts": {
-    "predev": "node scripts/free-port.js",
     "dev": "nodemon --watch src --watch .env -e ts,js,json,env --exec \"node scripts/free-port.js && ts-node src/server.ts\"",
     "build": "tsc",
     "start": "node dist/server.js",

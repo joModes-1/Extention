@@ -1,8 +1,9 @@
 /**
- * Pre-dev guard: free the API's port before nodemon binds it.
+ * Dev guard: free the API's port before the server binds it. `npm run dev` runs this
+ * before every start and every nodemon restart.
  *
  * A previous `npm run dev` (or a crashed nodemon child) frequently leaves a
- * process holding the port, producing `EADDRINUSE :::3100` on the next start.
+ * process holding the port, producing `EADDRINUSE` on the next start.
  * This script finds and kills that listener so `dev` always starts cleanly.
  *
  * Cross-platform: uses `netstat` on Windows and `lsof` on macOS/Linux.
@@ -14,18 +15,34 @@ const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
+const API_ROOT = path.join(__dirname, '..');
+
+/**
+ * The port the server will actually listen on — resolved the same way the server does:
+ * PORT from the environment, then PORT from .env, then the default written in
+ * src/config/index.ts (`process.env.PORT || '3000'`).
+ *
+ * The default is read from that file rather than repeated here. This script used to
+ * hard-code 3100 while the server defaults to 3000, so with no PORT set it checked and
+ * "freed" 3100 and the server still crashed with EADDRINUSE on 3000.
+ */
 function resolvePort() {
-  // Prefer an explicit PORT env, then .env, then the project default 3100.
   if (process.env.PORT && /^\d+$/.test(process.env.PORT)) return process.env.PORT;
   try {
-    const envPath = path.join(__dirname, '..', '.env');
-    const raw = fs.readFileSync(envPath, 'utf-8');
-    const m = raw.match(/^\s*PORT\s*=\s*(\d+)/m);
+    const raw = fs.readFileSync(path.join(API_ROOT, '.env'), 'utf-8');
+    const m = raw.match(/^\s*PORT\s*=\s*["']?(\d+)/m);
     if (m) return m[1];
   } catch {
     /* no .env — fall through */
   }
-  return '3100';
+  try {
+    const cfg = fs.readFileSync(path.join(API_ROOT, 'src', 'config', 'index.ts'), 'utf-8');
+    const m = cfg.match(/port:\s*parseInt\(\s*process\.env\.PORT\s*\|\|\s*['"](\d+)['"]/);
+    if (m) return m[1];
+  } catch {
+    /* config moved — fall through */
+  }
+  return '3000';
 }
 
 function pidsOnPortWindows(port) {
@@ -57,22 +74,26 @@ function main() {
     const isWin = process.platform === 'win32';
     const pids = isWin ? pidsOnPortWindows(port) : pidsOnPortUnix(port);
     if (pids.length === 0) {
-      console.log(`[predev] port ${port} is free`);
+      console.log(`[dev] API starting on port ${port} (port is free)`);
       return;
     }
     for (const pid of pids) {
       try {
         if (isWin) execSync(`taskkill /PID ${pid} /F /T`, { stdio: 'ignore' });
         else execSync(`kill -9 ${pid}`, { stdio: 'ignore' });
-        console.log(`[predev] freed port ${port} (killed PID ${pid})`);
+        console.log(`[dev] freed port ${port} (stopped old process PID ${pid})`);
       } catch {
-        console.log(`[predev] could not kill PID ${pid} on port ${port} (continuing)`);
+        console.log(`[dev] could not stop PID ${pid} on port ${port} (continuing)`);
       }
     }
+    console.log(`[dev] API starting on port ${port}`);
   } catch (err) {
     // Never block dev startup on this guard.
-    console.log(`[predev] port check skipped: ${err && err.message ? err.message : err}`);
+    console.log(`[dev] port check skipped: ${err && err.message ? err.message : err}`);
   }
 }
 
-main();
+module.exports = { resolvePort };
+
+// Only act when run as a script, so resolvePort can be checked without killing anything.
+if (require.main === module) main();

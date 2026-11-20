@@ -41,7 +41,14 @@ export async function runValidators(
   // Default to a real timeout so a stalled AI-provider call can't hang a job
   // forever — VALIDATOR_TIMEOUT_MS (env) or an explicit caller-supplied
   // `timeout` option still take precedence over this default.
-  const DEFAULT_TIMEOUT_MS = 90_000;
+  //
+  // 4 min, not 90s. The review model (PLATFORM_MODEL, deepseek-v4-flash) reasons
+  // before answering: measured on a 14 KB file it spent ~12.5k reasoning tokens and
+  // 130s, so a 90s cap discarded the AI review of every normal-sized file and the
+  // user got only lint findings, after minutes of waiting. Keep the worker's
+  // Agenda lockLifetime (apps/worker/src/worker.ts) well above this, or a long call
+  // outlives its lock and the job is run again.
+  const DEFAULT_TIMEOUT_MS = 240_000;
   const effectiveTimeout =
     !Number.isNaN(envTimeoutMs) && envTimeoutMs > 0 && envTimeoutMs <= MAX_TIMEOUT_MS ? envTimeoutMs :
     timeout > 0 ? timeout : DEFAULT_TIMEOUT_MS;

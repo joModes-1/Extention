@@ -52,7 +52,14 @@ const agenda = new Agenda({
 // eslint-disable-next-line prefer-const
 let validatorsInitPromise!: Promise<void>;
 
-agenda.define('ai-validation', { lockLifetime: 1000 * 60 * 2 }, async (job: any) => {
+// lockLifetime must outlast the longest job. Agenda treats a lock older than this as
+// abandoned and hands the job to another slot, so a job still running gets run AGAIN —
+// and billed again. At 2 min that happened to every review whose AI call took longer
+// (one file ran three times). 10 min sits above the 4-min validator timeout
+// (apps/api/src/orchestrator/runner.ts) plus queueing and lint, matches the
+// extension's 10-min wait for a result, and stays under the 12-min concurrency
+// lease (LEASE_TTL_MS in UserConcurrencyService, which already assumed 10 min).
+agenda.define('ai-validation', { lockLifetime: 1000 * 60 * 10 }, async (job: any) => {
   const data = job.attrs.data || {};
   const userId: string = data.userId || 'anonymous';
   const isByok: boolean = !!data.isByok;

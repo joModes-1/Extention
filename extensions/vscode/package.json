@@ -226,6 +226,8 @@
     "build": "node build.js",
     "compile": "tsc -p ./",
     "watch": "webpack --mode development --watch",
+    "test": "tsc -p tsconfig.test.json && node --test out/tests/test/villaProtocol.test.js",
+    "test:engine": "tsc -p tsconfig.test.json && node --test --test-reporter=spec out/tests/test/engine.live.test.js",
     "package": "npm run build && vsce package --allow-missing-repository --no-dependencies",
     "publish": "npm run build && vsce publish --no-dependencies"
   },

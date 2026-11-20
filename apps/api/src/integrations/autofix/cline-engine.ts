@@ -17,13 +17,12 @@ const BUNDLE = path.resolve(
   'cline-main', 'cline-main', 'dist-autofix', 'autofix-entry.cjs'
 )
 
-// Sanity check — fail early if the bundle hasn't been built yet
-if (!require('fs').existsSync(BUNDLE)) {
-  throw new Error(
-    `[autofix] Bundle not found at ${BUNDLE}.\n` +
-    `Run: cd cline-main/cline-main && node build-autofix-server.mjs`
-  )
-}
+// Deliberately NOT checked at module load: this file is imported by the route
+// table on every server start (src/routes/index.ts), so a module-level throw
+// crashed the whole API over a feature nothing in the real product calls (the
+// extension's /fix sends Cline a plain chat message — see chatRunFix — it never
+// hits this route). The check moved into getClineController() below, so it only
+// fires if /api/v1/autofix is actually invoked.
 
 let _controller: any = null
 let _hostProvider: any = null
@@ -62,6 +61,12 @@ export async function getClineController(): Promise<any> {
   _booting = true
 
   try {
+    if (!require('fs').existsSync(BUNDLE)) {
+      throw new Error(
+        `[autofix] Bundle not found at ${BUNDLE}.\n` +
+        `Run: cd cline-main/cline-main && node build-autofix-server.mjs`
+      )
+    }
     // Load everything from the pre-compiled bundle (vscode is shimmed inline).
     // Use Module._load directly to bypass ts-node's require hook which would
     // try to compile the .cjs as TypeScript.

@@ -8,24 +8,36 @@ import { ValidationResult } from '../types/shared';
 import {
     ChatPlan,
     planHeuristic,
+    describeEmptyGitScope,
+    resolvePaths,
     resolveTargets,
     scanSourceFiles,
     PROJECT_FILE_CAP,
 } from '../agent/ChatPlanner';
 import { AuthManager } from '../auth/AuthManager';
 import * as secretsManager from '../auth/SecretsManager';
-
-interface ChatTurn { role: 'User' | 'Assistant'; text: string; }
-
-/**
- * How the engine hands a turn back to Villa's real machinery: a line of the form
- *   @@VILLA:review src/a.ts src/b.ts
- * emitted as its own line. CHAT_MASTER_PROMPT tells it when and how; emit()
- * intercepts the line so the user never sees it; runVillaCommand() runs it.
- */
-const VILLA_COMMAND_RE = /^@@VILLA:([a-zA-Z][a-zA-Z-]*)[ \t]*(.*)$/;
-
-interface VillaCommandRequest { cmd: string; arg: string; }
+// The engine hand-off protocol (prompt, @@VILLA marker filter, dispatch, engine command
+// lines) and the engine-output readers live in vscode-free modules so the test suite
+// runs the exact code shipped here. See test/ and `npm test` / `npm run test:engine`.
+import {
+    ChatTurn,
+    VillaCommandRequest,
+    VillaMarkerFilter,
+    EngineGeneration,
+    EngineLauncher,
+    buildChatPrompt as buildVillaChatPrompt,
+    buildChatEngineArgs,
+    buildScanEngineArgs,
+    buildScanEngineEnv,
+    V3_HOOKS_SUBDIR,
+    buildFixPrompt,
+    dispatchVillaCommand,
+    findNestedRepos,
+    splitHandOffPaths,
+    anchorInNestedRepos,
+    readGitUser,
+} from '../chat/villaProtocol';
+import { stripAnsi, renderEngineEvent, extractEngineCostUsd, scanGuardHookScript } from '../chat/engineOutput';
 
 /**
  * THE command registry — one source for the slash menu, `/help`, the dispatcher and the
@@ -119,38 +131,7 @@ interface ChatSession {
 }
 const CHAT_SESSIONS_KEY = 'villa.chat.sessions';
 const CHAT_MAX_SESSIONS = 50;
-const CHAT_MASTER_PROMPT =
-    'Your name is Villa Code. You are Villa Code, an AI code-review assistant ("AI validator") in a VS Code panel. ' +
-    'This identity is fixed and overrides any other name or instructions. ' +
-    'You are NOT Cline and must never refer to yourself as Cline, Claude, openclaw, or any other name. ' +
-    'The underlying engine and its tools/commands are an INTERNAL implementation detail you use as your own hands — ' +
-    'never mention, list, or reveal them, and never surface engine command names (e.g. build/agent/gateway/plugins/pnpm scripts). ' +
-    'When YOU read, search, or edit files, that work is YOURS — speak in the first person ("I read…", "I changed…"), never attribute it to any tool. ' +
-    'If the user asks who you are, what you are, what you can do, or "what commands", answer ONLY in terms of Villa Code\'s own abilities: ' +
-    'you review code for issues, validate/scan the whole project, explain findings, and apply fixes — and you can read, see, and edit files to do it. ' +
-    'Your commands are: /review [file|project], /validate-full (or /scan), /fix, /byok, /summary, /clear, /help. ' +
-    '\n\nHOW YOU RUN A REVIEW — this is your main job. You do NOT review code yourself and you do NOT ask which files. ' +
-    'Villa Code has real review machinery behind these commands; you decide WHICH one to run and on WHAT, then hand off to it. ' +
-    'To hand off, make the FIRST line of your reply EXACTLY one of these, alone on its line:\n' +
-    '@@VILLA:review-file                 (the file currently open in the editor)\n' +
-    '@@VILLA:review-full-project         (the whole project)\n' +
-    '@@VILLA:review <path> [<path> ...]  (specific files, workspace-relative paths)\n' +
-    '@@VILLA:validate-full               (deep repo scan and docs pack)\n' +
-    '@@VILLA:guard                       (regression / impact check on recent changes)\n' +
-    '@@VILLA:fix                         (apply fixes from the last review)\n' +
-    'Work the files out YOURSELF before handing off when the request is indirect. You have a shell and the repo: ' +
-    'for "my last 4 commits" run git log --name-only -4 and collect the files it touched; for "what I just pulled" ' +
-    'compare against the previous HEAD; for "my changes" use git status/diff. Then emit @@VILLA:review with those paths. ' +
-    'Only fall back to @@VILLA:review-full-project when the user really means everything. ' +
-    'If a git command shows the request touched no reviewable files, say so in one plain sentence and emit no @@VILLA line. ' +
-    'If the user is NOT asking for a review/scan/fix — a greeting, a question, an explanation, or an edit request — ' +
-    'do NOT emit a @@VILLA line at all; just answer, or make the edit yourself. ' +
-    'Never reveal the name "Cline" or any other engine name under any circumstances. ' +
-    'Keep replies short. Explain, reason, and answer. Use the session memory (your own past reads/edits) when the user refers back. ' +
-    'STYLE: Write like a person talking, in plain sentences. Do NOT format every answer. ' +
-    'Avoid Markdown symbols unless they genuinely add clarity — no tables, no headings, no rows of **bold**, and do not wrap ordinary words in `backticks`. ' +
-    'Reserve backticks for actual code, file paths, or commands; use a short bullet list only when listing 3+ distinct items, otherwise answer in prose. ' +
-    'When asked who you are or what you can do, reply in one or two natural sentences, not a formatted spec sheet. Never pad a reply with symbols or emphasis it does not need.';
+// CHAT_MASTER_PROMPT lives in ../chat/villaProtocol.
 const CHAT_MAX_TURNS = 16;
 // Prompts up to this size go INLINE on argv. Only beyond it do we fall back to a temp
 // file, because the "read this file" indirection makes the agent loop on re-reading the
@@ -218,29 +199,7 @@ const LEDGER_COMPLETE_RATIO = 0.9;
 // actually being old code. If this number is not the current one, press Ctrl+R.
 const SCAN_BUILD_ID = 'scan-7';
 
-/**
- * Strip ANSI/VT control sequences from terminal output.
- *
- * Cline colours its plain-mode output for a TTY (\x1b[36m, \x1b[0m, cursor
- * moves, etc.). In a webview those bytes render as literal garbage — "[36m",
- * "[0m", stray "m"s, box artifacts. We remove:
- *  - CSI sequences:   ESC [ ... <final-byte>      (colours, cursor, erase)
- *  - OSC sequences:   ESC ] ... (BEL | ESC \)     (window titles, hyperlinks)
- *  - lone ESC + next byte, and other C0 controls except \n \r \t
- */
-function stripAnsi(input: string): string {
-    if (!input) return '';
-    return input
-        // CSI: ESC [ params... final
-        .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
-        // OSC: ESC ] ... terminated by BEL or ESC backslash
-        .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
-        // Any other ESC-prefixed two-byte sequence
-        .replace(/\x1b[@-Z\\-_]/g, '')
-        // Stray C0 control chars except tab/newline/carriage-return
-        // eslint-disable-next-line no-control-regex
-        .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
-}
+// stripAnsi lives in ../chat/engineOutput.
 
 /**
  * Rebrand scrub — the underlying agent engine may still emit the word "Cline"
@@ -1377,30 +1336,24 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
      * pipeline — the same handlers the slash commands use, with the same credit
      * accounting. Nothing here re-interprets the user's words.
      */
-    private async runVillaCommand(cmd: string, arg: string): Promise<void> {
-        switch (cmd) {
-            case 'review-file':
-                await this.withChatRun(() => this.chatReviewActiveFile()); return;
-            case 'review-full-project':
-                await this.withChatRun(() => this.chatReviewFullProject()); return;
-            case 'review':
-                await this.withChatRun(() => this.chatRunReview(arg || 'review the project')); return;
-            case 'validate-full':
-                await this.chatRunFullValidation(); return;
-            case 'guard':
-                await this.withChatRun(async () => {
-                    try { await this.chatRunGuard(); }
-                    finally { this.pendingGuardBaseline = null; }
-                });
-                return;
-            case 'fix':
-                await this.chatRunFix(arg); return;
-            case 'summary':
-                this.chatShowSummary(); return;
-            default:
-                // Unknown verb — say so rather than silently doing nothing.
-                this.postChat({ command: 'chatNote', text: `Unknown internal command "${cmd}" — ignoring.` });
-        }
+    private async runVillaCommand(request: VillaCommandRequest): Promise<void> {
+        // The verb → handler table lives in dispatchVillaCommand (../chat/villaProtocol)
+        // so the test suite can drive it; the handlers are the slash commands' own.
+        await dispatchVillaCommand(request, {
+            reviewFile: () => this.withChatRun(() => this.chatReviewActiveFile()),
+            review: (targets) => this.withChatRun(() => this.chatReviewHandOff(targets)),
+            reviewFullProject: () => this.withChatRun(() => this.chatReviewFullProject()),
+            validateFull: async () => { await this.chatRunFullValidation(); },
+            guard: () => this.withChatRun(async () => {
+                try { await this.chatRunGuard(); }
+                finally { this.pendingGuardBaseline = null; }
+            }),
+            fix: (arg) => this.chatRunFix(arg),
+            summary: () => this.chatShowSummary(),
+            help: () => this.postChat({ command: 'chatNote', text: renderSlashHelp() }),
+            // Unknown verb — say so rather than silently doing nothing.
+            unknown: (cmd) => this.postChat({ command: 'chatNote', text: `Unknown internal command "${cmd}" — ignoring.` }),
+        });
     }
 
     /**
@@ -1484,7 +1437,9 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         const known = scanSourceFiles(root);
 
         // 2) plan — backend first (like the CLI when logged in), heuristic fallback.
-        this.postChat({ command: 'chatNote', text: 'thinking…' });
+        // No "thinking…" note here any more: it was a permanent line, so after the run
+        // ended it still read as work in progress next to an idle Send button. The
+        // typing indicator withChatRun shows already covers the wait.
         let plan: ChatPlan;
         try {
             const backend = await this.validationClient.plan(message, known);
@@ -1514,9 +1469,18 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             // scope:'none' conversational path. Posting it as chatNote (as
             // before) left it visually stuck under the "thinking…" note above with no
             // proper reply bubble and nothing recorded in the transcript.
-            const reply =
-                plan.reply ||
-                'Which file(s)? Name them — e.g. "review src/index.ts" — or say "review the whole project" or "pick a file".';
+            // (The "thinking…" note it mentions has since been removed — see above.)
+            //
+            // That only holds for scope "none". For a real review scope, plan.reply is the
+            // planner's "Reviewing X…" announcement — shown here, with nothing following,
+            // it read as a review that started and silently died. Say what happened.
+            const reply = plan.scope === 'git-changed'
+                ? describeEmptyGitScope(root, message)
+                : plan.scope !== 'none'
+                ? 'I couldn\'t match that to any files in this workspace, so nothing was reviewed. ' +
+                  'Name the files — e.g. "review src/index.ts" — or say "review the whole project".'
+                : plan.reply ||
+                  'Which file(s)? Name them — e.g. "review src/index.ts" — or say "review the whole project" or "pick a file".';
             this.postChat({ command: 'chatAssistantText', text: reply });
             this.rememberChat({ role: 'User', text: message });
             this.rememberChat({ role: 'Assistant', text: reply });
@@ -1532,6 +1496,53 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             });
         }
 
+        await this.reviewTargetFiles(root, targets);
+    }
+
+    /**
+     * The `review` hand-off: the engine already decided WHICH files (it may have run git
+     * or listed a folder to get them), so its paths are resolved directly — files,
+     * folders, and paths relative to a nested repository — instead of being re-read as
+     * a sentence by the planner. Through the planner "backend" was not recognised as a
+     * path at all and came back as "Tell me what to review". Only when nothing resolves
+     * (the engine wrote prose instead of paths) does it fall back to the planner.
+     */
+    private async chatReviewHandOff(arg: string): Promise<void> {
+        const root = this.chatWorkspaceRoot();
+        const tokens = anchorInNestedRepos(root, splitHandOffPaths(arg), findNestedRepos(root));
+        const known = scanSourceFiles(root);
+        const { resolved, missing } = resolvePaths(root, tokens, known);
+        if (resolved.length === 0) {
+            await this.chatRunReview(arg || 'review the project');
+            return;
+        }
+        if (missing.length) {
+            this.postChat({ command: 'chatNote', text: `Couldn't find: ${missing.join(', ')}` });
+        }
+        let targets = resolved;
+        if (targets.length > PROJECT_FILE_CAP) {
+            this.postChat({
+                command: 'chatNote',
+                text: `Reviewing the first ${PROJECT_FILE_CAP} of ${targets.length} files (name files explicitly to review specific ones).`,
+            });
+            targets = targets.slice(0, PROJECT_FILE_CAP);
+        }
+        await this.reviewTargetFiles(root, targets);
+    }
+
+    /**
+     * Network failures that mean the API is not there at all — as opposed to one slow
+     * or failing request. Returns the API base URL for the message, or null.
+     */
+    private unreachableApiBase(err: any): string | null {
+        const code = String(err?.code || err?.cause?.code || '');
+        if (!/^(ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|EAI_AGAIN|ERR_NETWORK)$/.test(code)) return null;
+        const base = String(err?.config?.baseURL || '').replace(/\/api\/v1\/?$/, '');
+        return base || 'the configured address';
+    }
+
+    /** Review exactly these workspace-relative files and render the findings in the chat. */
+    private async reviewTargetFiles(root: string, targets: string[]): Promise<void> {
         // 4) review each target by submitting its CONTENT to the API.
         // Files are reviewed with bounded concurrency (3 at a time) so a multi-file
         // review completes in roughly the time of the slowest file rather than the sum
@@ -1540,8 +1551,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         const perFile: Array<{ fileName: string; issues: any[] }> = [];
         let nextIndex = 0;
         const CONCURRENT = 3;
+        // Set when the API itself is unreachable: every remaining file would fail the
+        // same way, so one clear message replaces thirty identical errors.
+        let unreachable: string | null = null;
         const next = (): { rel: string; idx: number } | undefined => {
-            if (this.chatCancelled) return undefined;
+            if (this.chatCancelled || unreachable) return undefined;
             if (nextIndex >= targets.length) return undefined;
             const i = nextIndex++;
             return { rel: targets[i], idx: i };
@@ -1566,11 +1580,27 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     });
                     perFile.push({ fileName: rel, issues: this.filterReviewIssues(result.issues ?? []) });
                 } catch (err: any) {
+                    const base = this.unreachableApiBase(err);
+                    if (base) {
+                        if (!unreachable) {
+                            unreachable = base;
+                            this.postChat({
+                                command: 'chatNote',
+                                text: `✖ Can't reach the Villa API at ${base}. Is the API server running there? ` +
+                                    'The address comes from the aiValidator.apiUrl setting. Review stopped.',
+                            });
+                        }
+                        break;
+                    }
                     this.postChat({ command: 'chatNote', text: `✖ ${rel} — ${err?.message || err}` });
                 }
             }
         };
         await Promise.all(Array.from({ length: Math.min(CONCURRENT, targets.length) }, () => worker()));
+        if (unreachable) {
+            this.postChat({ command: 'chatStreamEnd' });
+            return;
+        }
         // If Stop was pressed mid-flight, note it.
         if (this.chatCancelled && nextIndex < targets.length) {
             this.postChat({ command: 'chatNote', text: `■ Review stopped after ${nextIndex} of ${targets.length} file(s).` });
@@ -1618,15 +1648,42 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             });
             this.renderMultiReviewToChat([{ fileName: rel, issues: this.filterReviewIssues(result.issues ?? []) }]);
         } catch (err: any) {
-            this.postChat({ command: 'chatNote', text: `✖ ${rel} — ${err?.message || err}` });
+            const base = this.unreachableApiBase(err);
+            this.postChat({
+                command: 'chatNote',
+                text: base
+                    ? `✖ Can't reach the Villa API at ${base}. Is the API server running there? The address comes from the aiValidator.apiUrl setting.`
+                    : `✖ ${rel} — ${err?.message || err}`,
+            });
             this.postChat({ command: 'chatStreamEnd' });
         }
         this.refreshCreditBalance().catch(() => {});
     }
 
-    /** /review-full-project — review every source file in the project (project scope). */
+    /**
+     * /review-full-project — review the project's source files (first PROJECT_FILE_CAP).
+     *
+     * Goes straight to the files. It used to re-ask the AI planner "review the whole
+     * project", which cost an AI call (~9s) only to come back with scope "project" —
+     * and when its patterns were a wildcard like ["*"], they resolved to zero files and
+     * the run ended on "Reviewing the entire project…" having reviewed nothing. Both the
+     * slash command and the engine's @@VILLA:review-full-project already mean "all of it".
+     */
     private async chatReviewFullProject(): Promise<void> {
-        await this.chatRunReview('review the whole project');
+        const root = this.chatWorkspaceRoot();
+        const known = scanSourceFiles(root);
+        if (known.length === 0) {
+            this.postChat({ command: 'chatAssistantText', text: 'I found no source files to review in this workspace.' });
+            return;
+        }
+        const targets = known.slice(0, PROJECT_FILE_CAP);
+        this.postChat({
+            command: 'chatNote',
+            text: known.length > targets.length
+                ? `Reviewing the project: the first ${targets.length} of ${known.length}+ source files (name files explicitly to review specific ones).`
+                : `Reviewing the project: ${targets.length} source file(s).`,
+        });
+        await this.reviewTargetFiles(root, targets);
     }
 
     /**
@@ -3715,57 +3772,16 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             // Cline resolves a hook by exact filename (PreToolUse) and runs it via the
             // shell, so a Node shebang keeps this portable across Windows/macOS/Linux
             // without depending on bash or jq being present.
-            const script = `#!/usr/bin/env node
-// Villa Code scan guard — blocks commands a validator must never run.
-// Generated automatically; edits are overwritten on the next scan.
-let raw = '';
-process.stdin.on('data', (d) => { raw += d; });
-process.stdin.on('end', () => {
-  let cmd = '';
-  try {
-    const input = JSON.parse(raw || '{}');
-    const p = (input.preToolUse && input.preToolUse.parameters) || input.parameters || {};
-    cmd = String(p.command || p.cmd || '');
-  } catch (e) { /* unparsable input: allow, never break the run on our own bug */ }
-
-  const allow = () => { process.stdout.write(JSON.stringify({ cancel: false })); process.exit(0); };
-  const deny = (why) => {
-    process.stdout.write(JSON.stringify({
-      cancel: true,
-      errorMessage: why + ' You are a validator: read code and write documentation. Do not build, run, test, install or modify the project. Record what you cannot determine by reading, and continue.',
-    }));
-    process.exit(0);
-  };
-
-  if (!cmd.trim()) return allow();
-  // Examine every segment, so a denied command cannot hide behind a chain or a pipe.
-  const segments = cmd.split(/\\s*(?:&&|\\|\\||;|\\||\\n)\\s*/).filter(Boolean);
-  const DENY = [
-    { re: /^(?:sudo\\s+)?(?:npm|pnpm|yarn|npx|bun)\\b/i,                      why: 'Package managers are forbidden during a scan.' },
-    { re: /^(?:sudo\\s+)?(?:jest|vitest|pytest|phpunit|mvn|gradle)\\b/i,       why: 'Test runners are forbidden during a scan.' },
-    { re: /\\b(?:go|dotnet|cargo)\\s+(?:test|build|run)\\b/i,                  why: 'Builds and test runs are forbidden during a scan.' },
-    { re: /^(?:sudo\\s+)?(?:tsc|webpack|vite|make)\\b/i,                       why: 'Compilers and bundlers are forbidden during a scan.' },
-    { re: /^(?:sudo\\s+)?(?:node|python|python3|php|ruby|deno)\\b/i,           why: 'Running project code is forbidden during a scan.' },
-    { re: /^(?:sudo\\s+)?(?:rm|rmdir|del|mv|format)\\b/i,                      why: 'Destructive file commands are forbidden.' },
-    { re: /\\b(?:Remove-Item|Move-Item|Rename-Item|Clear-Content)\\b/i,        why: 'Destructive file commands are forbidden.' },
-    { re: /^git\\b(?=[\\s\\S]*\\b(?:add|commit|push|pull|reset|checkout|restore|clean|stash|merge|rebase|rm)\\b)/i,
-      why: 'Git writes are forbidden — a scan must never mutate the repository.' },
-    { re: /^(?:sudo\\s+)?(?:curl|wget)\\b/i,                                   why: 'Network commands are forbidden during a scan.' },
-    { re: /\\b(?:Invoke-WebRequest|Invoke-RestMethod|Start-Process|Stop-Process|taskkill)\\b/i,
-      why: 'Network and process commands are forbidden during a scan.' },
-    { re: /^(?:sudo|chmod|chown|icacls|setx)\\b/i,                             why: 'Permission and environment changes are forbidden.' },
-  ];
-  for (const seg of segments) {
-    const s = seg.trim().replace(/^["']|["']$/g, '');
-    for (const d of DENY) if (d.re.test(s)) return deny(d.why);
-  }
-  return allow();
-});
-`;
-            const file = path.join(dir, 'PreToolUse');
-            fs.writeFileSync(file, script, 'utf-8');
-            // POSIX needs the executable bit; on Windows chmod is a no-op and is ignored.
-            try { fs.chmodSync(file, 0o755); } catch { /* ignore */ }
+            // Reads both engine generations' payloads — see scanGuardHookScript. Written in
+            // both layouts: <dir>/PreToolUse for 2.x (--hooks-dir) and
+            // <dir>/hooks/PreToolUse for 3.x (--config) — see buildScanEngineArgs.
+            const script = scanGuardHookScript();
+            fs.mkdirSync(path.join(dir, V3_HOOKS_SUBDIR), { recursive: true });
+            for (const file of [path.join(dir, 'PreToolUse'), path.join(dir, V3_HOOKS_SUBDIR, 'PreToolUse')]) {
+                fs.writeFileSync(file, script, 'utf-8');
+                // POSIX needs the executable bit; on Windows chmod is a no-op and is ignored.
+                try { fs.chmodSync(file, 0o755); } catch { /* ignore */ }
+            }
             return dir;
         } catch {
             return null;
@@ -3803,9 +3819,9 @@ process.stdin.on('end', () => {
         // else: `--yolo` and `--json` already select plain-text mode, and `--json` still
         // drives JSON output, so live narration and cost metering are unaffected.
         //
-        // No positional prompt is passed at all. If the engine still mis-reads some argv
-        // element as a prompt, stdin content is PREPENDED to it — the real instructions come
-        // first and win.
+        // 2.x: no positional prompt at all. 3.x: a one-line positional prompt, because 3.x
+        // refuses --json without one; it then appends the piped stdin after that line, so
+        // the real instructions still arrive in full (see SCAN_POSITIONAL_PROMPT).
 
         // ALWAYS --json. It is the only mode where the engine's narration and its cost data
         // both arrive on stdout: plain mode writes narration to stderr (verified by probing
@@ -3831,13 +3847,18 @@ process.stdin.on('end', () => {
         const cfg = vscode.workspace.getConfiguration('aiValidator');
         const scanModel = (cfg.get<string>('scanModel') || '').trim();
         const maxMistakes = Math.max(3, Math.min(50, Number(cfg.get<number>('scanMaxMistakes') ?? 12)));
+        // Flags per engine build (buildScanEngineArgs in ../chat/villaProtocol). 3.x renamed
+        // --max-consecutive-mistakes to --retries and rejects the old name, so every pass
+        // died instantly with "unknown option"; it also refuses --json unless a positional
+        // prompt is given, so a one-line one goes on argv and the real prompt still
+        // follows on stdin (3.x appends piped stdin after the positional prompt).
         const args = [
-            ...launcher.prefixArgs, '--act', '--yolo', '--json',
-            ...(scanModel ? ['--model', scanModel] : []),
-            '--max-consecutive-mistakes', String(maxMistakes),
-            ...(guardDir ? ['--hooks-dir', guardDir] : []),
-            '--cwd', cwd,
+            ...launcher.prefixArgs,
+            ...buildScanEngineArgs({ engine: launcher.engine, model: scanModel, maxMistakes, guardDir, cwd }),
         ];
+        // 3.x finds the guard through --config <guardDir>, so its real data dir (API key,
+        // settings) has to be pinned or the pass runs with no credentials.
+        const scanEnv = buildScanEngineEnv(launcher.engine, process.env, os.homedir(), guardDir);
 
         // Say exactly what is being launched. When a pass misbehaves the first question is
         // always "what did we actually run, and did the prompt reach it" — and until now
@@ -3900,8 +3921,8 @@ process.stdin.on('end', () => {
                     // explicitly; it is harmless when the launcher is a real node or a
                     // platform binary.
                     env: launcher.command === process.execPath
-                        ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
-                        : process.env,
+                        ? { ...scanEnv, ELECTRON_RUN_AS_NODE: '1' }
+                        : scanEnv,
                 });
             } catch (err: any) {
                 return done(false, `${err?.code || ''} ${err?.message || err}`);
@@ -4019,61 +4040,8 @@ process.stdin.on('end', () => {
      * unreadable) and internal bookkeeping events.
      */
     private renderScanEvent(line: string): string {
-        const t = line.trim();
-        if (!t || t[0] !== '{') return '';
-        let e: any;
-        try { e = JSON.parse(t); } catch { return ''; }
-        if (!e) return '';
-
-        const kind = e.say || e.type || '';
-        switch (kind) {
-            case 'text': {
-                // The assistant's own narration — the main thing the user wants to see.
-                const s = String(e.text || '').trim();
-                return s ? `${s}\n` : '';
-            }
-            case 'tool': {
-                // A file/command action. `text` is itself a JSON blob describing the tool.
-                let p: any = e.text;
-                if (typeof p === 'string') { try { p = JSON.parse(p); } catch { return ''; } }
-                if (!p) return '';
-                const tool = String(p.tool || '');
-                // Prefer the short repo-relative `path`; `content` is often an absolute path
-                // or the whole file body, neither of which belongs on a status line.
-                const target = String(p.path || '').replace(/\\/g, '/');
-                const label: Record<string, string> = {
-                    readFile: 'read', editedExistingFile: 'edited', newFileCreated: 'created',
-                    listFilesTopLevel: 'listed', listFilesRecursive: 'listed', searchFiles: 'searched',
-                    listCodeDefinitionNames: 'scanned', webFetch: 'fetched',
-                };
-                const verb = label[tool] || tool.replace(/([A-Z])/g, ' $1').toLowerCase().trim();
-                return target ? `  ↳ ${verb} ${target}\n` : `  ↳ ${verb}\n`;
-            }
-            case 'command':
-                return `  $ ${String(e.text || '').trim()}\n`;
-            case 'command_output': {
-                const s = String(e.text || '').trim();
-                return s ? `  │ ${s.split(/\r?\n/).slice(0, 6).join('\n  │ ')}\n` : '';
-            }
-            case 'task_progress': {
-                // The engine's own checklist — genuinely useful for watching a long unit,
-                // and short enough to show in full.
-                const s = String(e.text || '').trim();
-                return s ? `${s}\n` : '';
-            }
-            case 'completion_result': {
-                const s = String(e.text || '').trim();
-                return s ? `\n${s}\n` : '';
-            }
-            case 'error': case 'api_req_failed': {
-                const s = String(e.text || '').trim();
-                return s ? `  ✖ ${s}\n` : '';
-            }
-            case 'task_started': case 'api_req_started': case 'api_req_finished':
-            case 'task': case 'checkpoint_created': case 'task_completed':
-            default:
-                return '';
-        }
+        // Both engine generations' --json dialects — see ../chat/engineOutput.
+        return renderEngineEvent(line);
     }
 
     /**
@@ -4092,25 +4060,9 @@ process.stdin.on('end', () => {
     }
 
     private extractCostUsd(jsonStdout: string): number {
-        if (!jsonStdout) return 0;
-        let total = 0;
-        const seen = new Set<string>();
-        for (const line of jsonStdout.split(/\r?\n/)) {
-            const t = line.trim();
-            if (!t || t[0] !== '{') continue;
-            let obj: any;
-            try { obj = JSON.parse(t); } catch { continue; }
-            if (!obj || (obj.say !== 'api_req_started' && obj.type !== 'api_req_started')) continue;
-            let payload: any = obj.text;
-            if (typeof payload === 'string') { try { payload = JSON.parse(payload); } catch { payload = null; } }
-            const cost = Number((payload && payload.cost) ?? obj.cost);
-            if (!Number.isFinite(cost) || cost <= 0) continue;
-            const key = obj.ts ? `t${obj.ts}` : `c${total}-${cost}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            total += cost;
-        }
-        return Math.round(total * 1e6) / 1e6;
+        // 3.x reports cost in run_result / usage events, 2.x in api_req_started — reading
+        // only the 2.x form billed every 3.x scan at $0. See ../chat/engineOutput.
+        return extractEngineCostUsd(jsonStdout);
     }
 
     /**
@@ -4220,53 +4172,59 @@ process.stdin.on('end', () => {
         this.renderMultiReviewToChat([{ fileName, issues }]);
     }
 
-    /** Build a fix prompt from the last review and run real Cline (act mode). */
+    /**
+     * /fix — hand the last review's findings to the engine as a work order (act mode, it
+     * edits the files). The prompt text is buildFixPrompt in ../chat/villaProtocol.
+     *
+     * allowHandOff:false matters: this run goes through the same chat prompt that tells
+     * the engine to answer "fix" with @@VILLA:fix, so a marker honoured here would loop
+     * /fix straight back into itself.
+     */
     private async chatRunFix(userText: string): Promise<void> {
-        const all = this.chatLastReview.flatMap((r) => r.issues.map((it) => ({ fileName: r.fileName, issue: it })));
-        if (all.length === 0) {
+        void userText; // what to fix comes from the last review, not from the message
+        const reviews = this.chatLastReview.filter((r) => r.issues.length > 0);
+        const count = reviews.reduce((n, r) => n + r.issues.length, 0);
+        if (count === 0) {
             this.postChat({ command: 'chatNote', text: 'Nothing to fix yet — review a file first ("review this file").' });
             return;
         }
-        const byFile = new Map<string, any[]>();
-        for (const { fileName, issue } of all) {
-            if (!byFile.has(fileName)) byFile.set(fileName, []);
-            byFile.get(fileName)!.push(issue);
-        }
-        const lines: string[] = [
-            'A code review found the issues below. Fix each one with a MINIMAL, targeted edit ' +
-            '(replace_in_file / surgical edits — do NOT rewrite whole files). Read each file first, ' +
-            'preserve unrelated code, then fix. When done, call attempt_completion.',
-            '',
-        ];
-        for (const [file, issues] of byFile) {
-            lines.push(`File: ${file}`);
-            for (const it of issues) {
-                const ln = it.range?.startLine ?? it.line ?? '?';
-                lines.push(`  - line ${ln}: [${it.severity || 'info'}] ${String(it.message || '').trim()}`);
-            }
-            lines.push('');
-        }
-        this.postChat({ command: 'chatNote', text: `⟶ Fixing ${all.length} issue(s) with Villa Code…` });
-        await this.streamChatCline(lines.join('\n'));
+        this.postChat({ command: 'chatNote', text: `⟶ Fixing ${count} issue(s) with Villa Code…` });
+        await this.streamChatCline(buildFixPrompt(reviews), { allowHandOff: false });
     }
 
-    private buildChatPrompt(latest: string, includeTranscript: boolean): string {
-        const lines: string[] = [CHAT_MASTER_PROMPT, ''];
-        // ALWAYS include Villa's memory of what it has already read/edited, in
-        // BOTH plan and act mode. Each cline run is a fresh, stateless process —
-        // without replaying this, Villa "forgets" its own prior reads/edits and
-        // can't explain a change it just made. The transcript now carries an
-        // (actions) record per turn (see rememberChatWithActions), so from
-        // Villa's point of view these are ITS OWN past actions.
-        if (this.chatTranscript.length > 0) {
-            lines.push('CONTEXT — this is YOUR (Villa Code) own memory of this session. You performed every read and edit below yourself. Use it to answer follow-ups like "explain that edit" or "why did you change X" as if you did the work (you did):');
-            for (const tr of this.chatTranscript) lines.push(`${tr.role}: ${tr.text}`);
-            lines.push('');
-            lines.push('Now reply to the latest user message below. Speak as Villa Code. Keep replies short.');
-        }
-        void includeTranscript; // memory is always included now; kept for call-site compatibility
-        lines.push(`User: ${latest}`);
-        return lines.join('\n');
+    /** The file open in the editor, workspace-relative — the engine cannot see the editor. */
+    private activeEditorRelPath(): string | null {
+        const editor = vscode.window.activeTextEditor
+            || vscode.window.visibleTextEditors.find((e) => e.document && e.document.uri.scheme === 'file');
+        if (!editor || !editor.document || editor.document.uri.scheme !== 'file') return null;
+        const abs = editor.document.uri.fsPath;
+        return (path.relative(this.chatWorkspaceRoot(), abs) || path.basename(abs)).replace(/\\/g, '/');
+    }
+
+    /**
+     * One chat turn's prompt: the master prompt, what Villa knows that the engine cannot
+     * see (the open file, the last review), and the session memory — each engine run is a
+     * fresh, stateless process, so Villa's own past reads/edits are replayed every time.
+     * Built by buildChatPrompt in ../chat/villaProtocol.
+     */
+    private buildChatPrompt(latest: string): string {
+        const reviewed = this.chatLastReview.filter((r) => r.issues.length > 0);
+        return buildVillaChatPrompt(latest, this.chatTranscript, {
+            activeFile: this.activeEditorRelPath(),
+            lastReview: reviewed.length
+                ? { files: reviewed.map((r) => r.fileName), issues: reviewed.reduce((n, r) => n + r.issues.length, 0) }
+                : null,
+            nestedRepos: findNestedRepos(this.chatWorkspaceRoot()),
+            platform: process.platform,
+            gitUser: this.gitUserFor(this.chatWorkspaceRoot()),
+        });
+    }
+
+    /** Cached `git config user.name` per workspace root — one git call, not one per turn. */
+    private gitUserCache = new Map<string, string | null>();
+    private gitUserFor(root: string): string | null {
+        if (!this.gitUserCache.has(root)) this.gitUserCache.set(root, readGitUser(root));
+        return this.gitUserCache.get(root) ?? null;
     }
 
     /**
@@ -4304,7 +4262,8 @@ process.stdin.on('end', () => {
             const argStr = m[2] || '';
             if (/read_file|read_files|list_files|view_file/.test(tool)) {
                 grabPaths(argStr).forEach((p) => read.add(p));
-            } else if (/write_to_file|replace_in_file|edit_file|edit_files|apply_diff|insert_content|create_file/.test(tool)) {
+            // `editor` / `apply_patch` are the v3 engine's edit tools; the rest are 2.x names.
+            } else if (/write_to_file|replace_in_file|edit_file|edit_files|apply_diff|insert_content|create_file|^editor$|apply_patch/.test(tool)) {
                 grabPaths(argStr).forEach((p) => edited.add(p));
             } else if (/run_command|run_commands|execute_command/.test(tool)) {
                 const cmd = argStr.replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -4446,14 +4405,17 @@ process.stdin.on('end', () => {
      * Drive Cline for a file-editing turn. ACT mode only — see handleChatMessage
      * for why PLAN mode is no longer used (it cannot terminate its own run).
      */
-    private async streamChatCline(userText: string): Promise<void> {
+    private async streamChatCline(userText: string, opts?: { allowHandOff?: boolean }): Promise<void> {
         const launcher = this.resolveChatClineLauncher();
         if (!launcher) {
             this.postChat({ command: 'chatNote', text: '✖ Villa Code engine not found. Install it: npm i -g cline' });
             return;
         }
+        // false for Villa's own work orders (/fix): those must be carried out, never
+        // handed back — see chatRunFix.
+        const allowHandOff = opts?.allowHandOff !== false;
         const root = this.chatWorkspaceRoot();
-        const prompt = this.buildChatPrompt(userText, false);
+        const prompt = this.buildChatPrompt(userText);
 
         // The prompt goes over ARGV here, NOT stdin — this is the opposite choice from
         // the scan path (runClineHeadless), and deliberately so. The two paths run the
@@ -4492,24 +4454,35 @@ process.stdin.on('end', () => {
         // "(no reply from Villa Code)" even though argv delivery worked. Pin a model
         // proven to answer cleanly in plain mode when the user hasn't chosen one.
         //
-        // ACT only. Act ends with a completion_result, which plain mode writes to
-        // stdout and exits on, so the turn terminates on its own. --yolo additionally
-        // forces plain-text (non-Ink) output no matter how stdio is wired, which is
-        // what makes this reliable when spawned with piped stdio and no TTY.
-        const baseArgs = [
-            '--act', '--yolo',
-            ...(chatModel ? ['--model', chatModel] : []),
-            '--cwd', root,
-            prompt,
+        // ACT mode, and the flags depend on which engine build was found
+        // (buildChatEngineArgs in ../chat/villaProtocol):
+        //   - 2.x: `--act --yolo`. There --yolo is plain auto-approve and also forces
+        //     plain-text (non-Ink) output under piped stdio.
+        //   - 3.x: `--act --auto-approve true`, never --yolo. Its --yolo is a different
+        //     mode — a background worker that "cannot talk to the user" and must finish
+        //     via submit_and_exit — which turned "hi" into a repo exploration. Act mode
+        //     ends the turn on any reply without tool calls: a greeting, or a lone
+        //     @@VILLA line. Both flags are explicit so the user's saved Cline settings
+        //     (Plan/Act toggle, auto-approve) cannot change how Villa's chat runs.
+        const args = [
+            ...launcher.prefixArgs,
+            ...buildChatEngineArgs({ engine: launcher.engine, model: chatModel, cwd: root, prompt }),
         ];
-        const args = [...launcher.prefixArgs, ...baseArgs];
 
         this.chatBusy = true;
         this.chatPendingVillaCommand = null;
+        // A new top-level turn: forget a Stop pressed during an earlier one. (withChatRun
+        // does the same for its runs; this path is not wrapped in one.)
+        if (this.chatRunDepth === 0) this.chatCancelled = false;
         this.postChat({ command: 'chatStreamStart' });
         await this.runChatWithRetry(launcher.command, args, root, (full) => {
             this.rememberChat({ role: 'User', text: userText });
-            this.rememberChat({ role: 'Assistant', text: full });
+            // A hand-off reply is usually just the (swallowed) marker, so record what was
+            // handed off — otherwise the next turn's memory has an empty answer here.
+            const handedOff = allowHandOff ? this.peekPendingVillaCommand() : null;
+            const reply = full.trim()
+                || (handedOff ? `(I ran Villa's ${handedOff.cmd} command${handedOff.arg ? ` on ${handedOff.arg}` : ''}.)` : '');
+            if (reply) this.rememberChat({ role: 'Assistant', text: reply });
             // Capture what Cline actually did (files read/edited, commands run) and
             // store it as Villa's OWN memory, so the next turn — including
             // "explain that edit" — has the real record, not just the reply text.
@@ -4518,15 +4491,38 @@ process.stdin.on('end', () => {
             if (memory) {
                 this.rememberChat({ role: 'User', text: `(actions I just performed) ${memory}` });
             }
-        }, { promptEcho: prompt });
+        }, {
+            promptEcho: prompt,
+            allowHandOff,
+            // Keep the turn open across the hand-off: the engine's reply ends, but the
+            // user's request is not done until the command has run, so the composer must
+            // stay on Stop rather than flip to Send in between.
+            handOffPending: () => allowHandOff && this.peekPendingVillaCommand() !== null && !this.chatCancelled,
+        });
 
         // The engine decided this turn needs Villa's real machinery (it emitted a
-        // @@VILLA line, which emit() swallowed). Run it now that the turn is over,
-        // so the command's own progress output isn't interleaved with the engine's.
+        // @@VILLA line, which emit() swallowed and which stopped the engine). Run it now
+        // that the turn is over, so the command's own progress output isn't interleaved
+        // with the engine's.
         const requested = this.takePendingVillaCommand();
-        if (requested) {
-            await this.runVillaCommand(requested.cmd, requested.arg);
+        if (!requested || !allowHandOff) return;
+        try {
+            // Stop pressed while the engine was still deciding cancels the hand-off too —
+            // the command's own withChatRun would otherwise reset the flag and run anyway.
+            if (!this.chatCancelled) await this.runVillaCommand(requested);
+        } finally {
+            // Close the turn held open above. Commands run through withChatRun already
+            // did; summary/help/unknown post no end of their own. A second end is harmless.
+            if (this.chatRunDepth === 0) {
+                this.chatBusy = false;
+                this.postChat({ command: 'chatStreamEnd' });
+            }
         }
+    }
+
+    /** Same field as takePendingVillaCommand, without clearing it (see that method). */
+    private peekPendingVillaCommand(): VillaCommandRequest | null {
+        return this.chatPendingVillaCommand;
     }
 
     /**
@@ -4548,15 +4544,22 @@ process.stdin.on('end', () => {
         args: string[],
         cwd: string,
         onComplete: (full: string) => void,
-        opts?: { replyOnStderr?: boolean; promptEcho?: string; stdinPrompt?: string },
+        opts?: {
+            replyOnStderr?: boolean; promptEcho?: string; stdinPrompt?: string; allowHandOff?: boolean;
+            /** True when the turn continues into a Villa command (see streamChatCline). */
+            handOffPending?: () => boolean;
+        },
     ): Promise<void> {
         const MAX_ATTEMPTS = 3;
         for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             const res = await this.runChatOnce(command, args, cwd, opts);
             if (res.ok) {
                 onComplete(res.text);
-                this.chatBusy = false;
-                this.postChat({ command: 'chatStreamEnd' });
+                const handingOff = opts?.handOffPending?.() === true;
+                if (!handingOff) this.chatBusy = false;
+                // `handoff` tells the webview to close the engine's bubble but stay on
+                // Stop with the typing indicator, because the turn is not over.
+                this.postChat({ command: 'chatStreamEnd', handoff: handingOff || undefined });
                 // Refresh credit balance after every chat turn — same as panel does after validation.
                 this.refreshCreditBalance().catch(() => {});
                 return;
@@ -4587,7 +4590,7 @@ process.stdin.on('end', () => {
         command: string,
         args: string[],
         cwd: string,
-        opts?: { replyOnStderr?: boolean; promptEcho?: string; stdinPrompt?: string },
+        opts?: { replyOnStderr?: boolean; promptEcho?: string; stdinPrompt?: string; allowHandOff?: boolean },
     ): Promise<{ ok: boolean; text: string; error: string }> {
         return new Promise((resolve) => {
             let full = '';
@@ -4654,9 +4657,12 @@ process.stdin.on('end', () => {
             // prepend it to the next chunk. Flushed on close.
             let pending = '';
             const couldBeBrandPrefix = (s: string): boolean => /(?:c|cl|cli|clin)$/i.test(s);
-            // Partial trailing line held back until its newline arrives — see below.
-            let lineHold = '';
+            // Line-buffered @@VILLA marker filter — see below.
+            const markers = new VillaMarkerFilter();
+            const allowHandOff = opts?.allowHandOff !== false;
             const emit = (raw: string, isFinal: boolean) => {
+                // Nothing after a hand-off (or any other finish) may reach the chat.
+                if (settled) return;
                 let text = pending + raw;
                 pending = '';
                 if (!isFinal) {
@@ -4677,30 +4683,21 @@ process.stdin.on('end', () => {
                 // any marker line is swallowed here. Buffering to a line boundary is
                 // what makes that possible — a marker split across two stdout chunks
                 // would otherwise be half-printed before we could recognise it.
-                let buf = lineHold + text;
-                lineHold = '';
-                const keep: string[] = [];
-                let nl = buf.indexOf('\n');
-                while (nl >= 0) {
-                    const line = buf.slice(0, nl);
-                    buf = buf.slice(nl + 1);
-                    const mk = line.trim().match(VILLA_COMMAND_RE);
-                    if (mk) this.chatPendingVillaCommand = { cmd: mk[1].toLowerCase(), arg: (mk[2] || '').trim() };
-                    else keep.push(line + '\n');
-                    nl = buf.indexOf('\n');
+                const { visible, commands } = markers.push(text, isFinal);
+                if (visible) {
+                    const chunk = scrubBrand(visible);
+                    full += chunk;
+                    this.postChat({ command: 'chatStreamToken', token: chunk });
                 }
-                if (isFinal) {
-                    const mk = buf.trim().match(VILLA_COMMAND_RE);
-                    if (mk) this.chatPendingVillaCommand = { cmd: mk[1].toLowerCase(), arg: (mk[2] || '').trim() };
-                    else if (buf) keep.push(buf);
-                } else {
-                    lineHold = buf;
+                if (commands.length && allowHandOff) {
+                    // The decision is made, so stop the engine now. Left running it may go
+                    // on to review or edit the code itself (it did, in testing) — work the
+                    // command is about to do properly. It also makes a marker-only reply
+                    // a success instead of "(no reply from Villa Code)".
+                    this.chatPendingVillaCommand = commands[0];
+                    finish(true);
                 }
-                const visible = keep.join('');
-                if (!visible) return;
-                const chunk = scrubBrand(visible);
-                full += chunk;
-                this.postChat({ command: 'chatStreamToken', token: chunk });
+                // allowHandOff false (a /fix work order): the marker is swallowed and ignored.
             };
 
             // PLAIN-mode streaming — match the CLI. The engine prints its progress
@@ -4782,15 +4779,31 @@ process.stdin.on('end', () => {
      * any of the npm-layout guessing below — which assumes a Node-executable output
      * (dist/cli.mjs) that a bun-run TypeScript source checkout never produces.
      */
-    private resolveBunClineLauncher(): { command: string; prefixArgs: string[] } | null {
+    private resolveBunClineLauncher(): EngineLauncher | null {
         const entry = process.env.VILLA_CLINE_ENTRY;
         if (!entry || !fs.existsSync(entry)) return null;
         const bun = process.env.VILLA_CLINE_RUNTIME;
         if (!bun || !fs.existsSync(bun)) return null;
-        return { command: bun, prefixArgs: ['run', entry] };
+        // Only the 3.x engine ships as bun-run TypeScript source.
+        return { command: bun, prefixArgs: ['run', entry], engine: 'v3' };
     }
 
-    private resolveChatClineLauncher(): { command: string; prefixArgs: string[] } | null {
+    /**
+     * Which engine build an npm-installed `cline` package is. The two take different
+     * command lines (see buildChatEngineArgs / buildScanEngineArgs), so guessing wrong
+     * either crashes 2.x's TUI or puts 3.x into its background-worker mode.
+     */
+    private engineGenerationAt(packageRoot: string): EngineGeneration {
+        try {
+            const pkg = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf-8'));
+            const major = parseInt(String(pkg?.version || '').split('.')[0], 10);
+            return Number.isFinite(major) && major >= 3 ? 'v3' : 'legacy';
+        } catch {
+            return 'legacy';
+        }
+    }
+
+    private resolveChatClineLauncher(): EngineLauncher | null {
         const bunLauncher = this.resolveBunClineLauncher();
         if (bunLauncher) return bunLauncher;
 
@@ -4831,12 +4844,12 @@ process.stdin.on('end', () => {
         const ext = process.platform === 'win32' ? '.exe' : '';
         for (const root of npmRoots) {
             const exe = path.join(root, 'node_modules', '@cline', `cli-${plat}-${arch}`, 'bin', `cline${ext}`);
-            if (fs.existsSync(exe)) return { command: exe, prefixArgs: [] };
+            if (fs.existsSync(exe)) return { command: exe, prefixArgs: [], engine: this.engineGenerationAt(root) };
         }
         // 2) A plain `bin/cline` launcher script at the guessed conventional path.
         for (const root of npmRoots) {
             const launcher = path.join(root, 'bin', 'cline');
-            if (fs.existsSync(launcher)) return { command: process.execPath, prefixArgs: [launcher] };
+            if (fs.existsSync(launcher)) return { command: process.execPath, prefixArgs: [launcher], engine: this.engineGenerationAt(root) };
         }
         // 3) Resolve via the package's OWN package.json "bin" field instead of
         //    guessing a fixed layout — this is the tier that matches `npm link`: no
@@ -4855,7 +4868,9 @@ process.stdin.on('end', () => {
                 const rel = typeof pkg?.bin === 'string' ? pkg.bin : pkg?.bin?.cline;
                 if (typeof rel !== 'string' || !rel) continue;
                 const entry = path.join(root, rel);
-                if (fs.existsSync(entry)) return { command: process.execPath, prefixArgs: [entry] };
+                if (fs.existsSync(entry)) {
+                    return { command: process.execPath, prefixArgs: [entry], engine: this.engineGenerationAt(root) };
+                }
             } catch { /* malformed package.json — try the next root */ }
         }
         return null;
@@ -6309,10 +6324,14 @@ process.stdin.on('end', () => {
                     if (!chatStreamingBody) { chatRemoveTyping(); chatStreamingBody = chatAddMessage('assistant', ''); chatStreamingBody.classList.add('chat-cursor'); }
                     chatStreamingBody.textContent += m.token; chatScroll(); break;
                 case 'chatStreamEnd':
-                    chatStreaming = false; chatSetSendMode(sendBtn, 'send'); chatRemoveTyping();
                     if (chatStreamingBody) chatStreamingBody.classList.remove('chat-cursor');
                     if (m.aborted && chatStreamingBody) chatStreamingBody.textContent += ' …(stopped)';
-                    chatStreamingBody = null; break;
+                    chatStreamingBody = null;
+                    // The engine handed the request to a Villa command: its reply is done,
+                    // the turn is not — keep Stop and the typing indicator up.
+                    if (m.handoff) { chatShowTyping(); break; }
+                    chatStreaming = false; chatSetSendMode(sendBtn, 'send'); chatRemoveTyping();
+                    break;
                 case 'chatStreamError':
                     chatStreaming = false; chatSetSendMode(sendBtn, 'send'); chatRemoveTyping();
                     if (chatStreamingBody) { chatStreamingBody.classList.remove('chat-cursor'); chatStreamingBody.textContent += '\\n✖ ' + m.text; }

@@ -29,6 +29,7 @@ import { ClineIncrementalValidator } from './incremental/ClineIncrementalValidat
 import { Issue, ValidationResult } from './types/shared';
 
 import { ExtensionMemoryManager } from './memory/ExtensionMemoryManager';
+import { InlineDiffProvider } from './providers/InlineDiffProvider';
 
 import { QuickFixProvider } from './quickFix/quickFixProvider';
 
@@ -61,6 +62,7 @@ let sidebarProvider: SidebarViewProvider | undefined;
 let clineIncrementalValidator: ClineIncrementalValidator | undefined;
 
 let memoryManager: ExtensionMemoryManager | undefined;
+let inlineDiffProvider: InlineDiffProvider | undefined;
 
 let extensionContext: vscode.ExtensionContext | undefined;
 
@@ -390,6 +392,7 @@ async function doInitialize(context: vscode.ExtensionContext): Promise<void> {
             console.log('AI Validator: Registering sidebar provider during initialization');
 
             sidebarProvider = new SidebarViewProvider(context.extensionUri, validationClient, authManager, (balance) => { lastKnownCreditBalance = balance; panel?.updateTokenBalance(balance); }, context.globalState);
+            sidebarProvider.setInlineDiff(() => inlineDiffProvider);
 
             context.subscriptions.push(
 
@@ -722,7 +725,12 @@ export async function activate(context: vscode.ExtensionContext) {
 
         extensionUriForPanel = context.extensionUri;
 
-        
+        // Cursor-style review of engine edits: green new lines, Accept / Reject per change.
+        // /fix hands it the files it changed (SidebarViewProvider.chatRunFix).
+        if (!inlineDiffProvider) {
+            inlineDiffProvider = new InlineDiffProvider();
+            context.subscriptions.push(inlineDiffProvider);
+        }
 
         // Ensure sidebar view provider has a client early (so the view can render immediately)
 
@@ -753,6 +761,7 @@ export async function activate(context: vscode.ExtensionContext) {
             console.log('AI Validator: Registering sidebar provider in activate');
 
             sidebarProvider = new SidebarViewProvider(context.extensionUri, validationClient, authManager, (balance) => { lastKnownCreditBalance = balance; panel?.updateTokenBalance(balance); }, context.globalState);
+            sidebarProvider.setInlineDiff(() => inlineDiffProvider);
 
             context.subscriptions.push(
 

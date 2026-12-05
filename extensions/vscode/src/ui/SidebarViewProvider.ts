@@ -15,7 +15,10 @@ import {
     PROJECT_FILE_CAP,
 } from '../agent/ChatPlanner';
 import { AuthManager } from '../auth/AuthManager';
+import type { InlineDiffProvider } from '../providers/InlineDiffProvider';
 import * as secretsManager from '../auth/SecretsManager';
+import { runAgent, type AgentModel, type ReasoningLevel } from '../agent/villaAgent';
+import { resolveAgentModel, isMaskedKey } from '../agent/agentModel';
 // The engine hand-off protocol (prompt, @@VILLA marker filter, dispatch, engine command
 // lines) and the engine-output readers live in vscode-free modules so the test suite
 // runs the exact code shipped here. See test/ and `npm test` / `npm run test:engine`.
@@ -165,6 +168,26 @@ const SCAN_CONCURRENCY = 4;
 // Settings UI without editing source and rebuilding. Read through a function (not a
 // module-level const) so flipping the setting takes effect on the NEXT run — a const was
 // captured once at module load, which meant the toggle did nothing until a window reload.
+/** How many validate-full units run at once (aiValidator.scanConcurrency, 1-12, default 6). */
+const scanConcurrency = (): number => {
+    const n = Number(vscode.workspace.getConfiguration('aiValidator').get<number>('scanConcurrency') ?? 6);
+    return Math.max(1, Math.min(12, Number.isFinite(n) ? Math.round(n) : 6));
+};
+
+/**
+ * Hidden reasoning level (aiValidator.agentReasoning). Scans default to the model's own level:
+ * benchmarked on a 6-file unit, lowering it was 2-5x faster but reported about half the flaws
+ * (it missed a fail-open webhook secret and a paid-before-fulfilled ordering bug). Chat turns
+ * default to 'low' — a quick answer matters more there. An explicit setting applies to both.
+ */
+const agentReasoning = (kind: 'scan' | 'chat'): ReasoningLevel => {
+    const levels = ['default', 'off', 'low', 'medium', 'high'];
+    const cfg = vscode.workspace.getConfiguration('aiValidator').inspect<string>('agentReasoning');
+    const set = String(cfg?.workspaceFolderValue ?? cfg?.workspaceValue ?? cfg?.globalValue ?? '').toLowerCase();
+    if (levels.includes(set)) return set as ReasoningLevel;
+    return kind === 'scan' ? 'default' : 'low';
+};
+
 const scanVerboseStreaming = (): boolean =>
     vscode.workspace.getConfiguration('aiValidator').get<boolean>('verboseScanStreaming') ?? false;
 // Max MAP passes for one oversized unit before we accept it as incomplete. A unit
@@ -284,6 +307,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     // Deep full-validation pool: every in-flight per-unit Cline process, so a Stop can
     // kill the whole fleet, plus a cancel flag the pool loop checks between units.
     private scanChildren = new Set<ReturnType<typeof spawn>>();
+    /** Running agent turns/passes (chat and scans), aborted by Stop. */
+    private agentControllers = new Set<AbortController>();
     /** True while one concurrent scan agent holds the live-narration slot. */
     private scanStreamBusy = false;
     /** Nesting depth of withChatRun, so only the outermost start/end reaches the webview. */
@@ -312,6 +337,13 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     private chatAwaitingReview = false;
     // Findings from the last chat-triggered review, so "fix" can use them (CLI way).
     private chatLastReview: Array<{ fileName: string; issues: any[] }> = [];
+    // Inline review of engine edits (Accept / Reject per change); set by extension.ts.
+    private inlineDiff: () => InlineDiffProvider | undefined = () => undefined;
+
+    /** Called by extension.ts right after construction. */
+    setInlineDiff(get: () => InlineDiffProvider | undefined): void {
+        this.inlineDiff = get;
+    }
 
     constructor(
         private readonly _extensionUri: vscode.Uri,
@@ -800,9 +832,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
             if (data.success && Array.isArray(data.data) && data.data.length > 0 && data.data[0].apiKey) {
                 const provider = data.data[0];
-                // Key → SecretStorage (never in settings.json). Provider/model are
-                // non-sensitive metadata and stay in regular config.
-                await secretsManager.setByokApiKey(provider.apiKey);
+                // The server only ever returns the key MASKED ("...9c10"); the real one stays
+                // encrypted server-side. Storing that mask over the real local key broke every
+                // call ("Missing Authentication header"). Keep the key the user entered; only
+                // a real, unmasked key from the server may replace it.
+                if (!isMaskedKey(provider.apiKey)) await secretsManager.setByokApiKey(provider.apiKey);
+                else if (isMaskedKey(secretsManager.getByokApiKey())) await secretsManager.clearByokApiKey();
                 await config.update('provider', provider.provider, vscode.ConfigurationTarget.Global);
                 await config.update('model', provider.defaultModel, vscode.ConfigurationTarget.Global);
 
@@ -1145,6 +1180,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         this.scanCancelled = true;
         for (const c of this.scanChildren) { try { c.kill(); } catch { /* ignore */ } }
         this.scanChildren.clear();
+        for (const c of this.agentControllers) { try { c.abort(); } catch { /* ignore */ } }
+        this.agentControllers.clear();
         this.chatBusy = false;
     }
 
@@ -2161,7 +2198,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 command: 'chatNote',
                 text: `⛶ ${services.length} service(s) split into ${units.length} layers — ` +
                       [...perService].map(([s, n]) => `${s}: ${n}`).join(', ') +
-                      `. Up to ${SCAN_CONCURRENCY} agents work in parallel.`,
+                      `. Up to ${scanConcurrency()} agents work in parallel.`,
             });
         }
 
@@ -2422,7 +2459,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             const why = opts?.fresh ? 'fresh full re-scan' : (prevState.commit ? 'full re-scan' : (head ? 'first full validation — baseline' : 'full validation (not a git repo)'));
             // Must match the real pool size — it said "one at a time" while four agents ran,
             // which is the kind of small lie that makes the rest of the output untrustworthy.
-            const pace = `up to ${SCAN_CONCURRENCY} at a time (one streams live)`;
+            const pace = `up to ${scanConcurrency()} at a time (one streams live)`;
             this.postChat({ command: 'chatNote', text: `⟶ Deep validation [${SCAN_BUILD_ID}] — ${why}: ${units.length} unit(s), ${pace}. Thorough, not fast; this runs long.` });
             // A full scan reads the working tree, so it necessarily includes uncommitted
             // edits — it can't do otherwise without checking out a commit. Say so, because
@@ -2615,7 +2652,15 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 // then streams the AI's real narration, so a second static line before it
                 // was just noise sitting above a spinner.
                 const passStart = Date.now();
-                const res = await this.runClineHeadless(prompt, root, `${u.name}${pass > 1 ? ` pass ${pass}` : ''}`);
+                // Hand the agent its unit's source up front: one request instead of one round
+                // trip per file. Pass 1 gets every file; resume passes only what is still undone.
+                const unitFiles = inc ? inc.changed : unitFilesForSeed;
+                const undone = pass > 1 ? new Set(this.unfilledLedgerPaths(outDir)) : null;
+                const preload = [
+                    path.join(reverseDir, '07-issue-taxonomy.md'),
+                    ...unitFiles.filter((f) => !undone || undone.has(f)).map((f) => path.resolve(seedPathBase, f)),
+                ];
+                const res = await this.runClineHeadless(prompt, root, `${u.name}${pass > 1 ? ` pass ${pass}` : ''}`, { preload });
                 await this.meterScanCost(res.costUsd, u.name);
                 // The live token stream shows Cline's OWN truncated one-line summary of each
                 // write ("{"path":"...LRE..."), never the actual content — defeating the point
@@ -2753,7 +2798,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // Live narration is kept for ONE agent at a time (the others post progress notes),
         // because a chat can only render one stream coherently — four interleaved streams
         // are unreadable. Which agent streams is whichever claims the slot first.
-        const mapResults = await this.runScanPool(unitsToRun, SCAN_CONCURRENCY, runUnitToCompletion);
+        const mapResults = await this.runScanPool(unitsToRun, scanConcurrency(), runUnitToCompletion);
 
         if (this.scanCancelled) {
             this.postChat({ command: 'chatNote', text: '■ Deep validation stopped.' });
@@ -3788,233 +3833,113 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
     }
 
-    private runClineHeadless(prompt: string, cwd: string, label?: string): Promise<{ ok: boolean; text: string; error: string; costUsd: number }> {
-        const launcher = this.resolveChatClineLauncher();
-        // Same actionable message the chat path gives. A bare "engine not found" left the
-        // user with a failed, already-paid-for run and no idea what to do about it.
-        if (!launcher) return Promise.resolve({ ok: false, text: '', error: 'Villa Code engine not found. Install it: npm i -g cline', costUsd: 0 });
+    /**
+     * Run one scan pass (guard impact, a validate-full MAP unit, or REDUCE) with Villa's own
+     * agent: it lists, reads and searches the repository and writes its docs itself. Writes are
+     * confined to scan-results/ — a scan can never touch source files. Same result shape the
+     * old engine path returned, so every caller works unchanged.
+     */
+    private async runClineHeadless(prompt: string, cwd: string, label?: string, opts?: { preload?: string[] }): Promise<{ ok: boolean; text: string; error: string; costUsd: number }> {
+        const model = await this.agentModelFor('scan');
+        if ('error' in model) return { ok: false, text: '', error: model.error, costUsd: 0 };
 
-        // Deliver the scan prompt on STDIN — not as a command-line argument, and not as a
-        // temp file the agent is told to go and read.
-        //
-        // Both earlier mechanisms failed, each in its own way:
-        //
-        //   1. A temp task.md plus "read this file first". Measured on a 13-file unit, the
-        //      agent re-read task.md FIVE times and read ZERO source files: the instructions
-        //      say "read every file in full", so the instruction file itself keeps looking
-        //      like unfinished work and the agent loops on it instead of starting.
-        //
-        //   2. The prompt as the final argv element. This is what produced the runs where
-        //      the engine announced "the actual task isn't clear yet": it reported receiving
-        //      its OWN program path (…/node_modules/cline/dist/cli.mjs) as the task, then
-        //      improvised — reading package.json, README and netlify.toml, running npm build
-        //      and npm start, and writing no ledger at all. Whatever mangles it (the argv
-        //      shape when the launcher is `<execPath> <cli.mjs>`, Windows' quoting of a 14KB
-        //      multi-line argument, or the ~32767-char command-line ceiling), argv is not a
-        //      dependable channel for a prompt this size.
-        //
-        // Stdin has none of those failure modes: no length limit, no quoting rules, no argv
-        // position to get wrong. The engine reads piped stdin and uses it as the task
-        // (cli/src/index.ts → readStdinIfPiped → effectivePrompt). Piping changes nothing
-        // else: `--yolo` and `--json` already select plain-text mode, and `--json` still
-        // drives JSON output, so live narration and cost metering are unaffected.
-        //
-        // 2.x: no positional prompt at all. 3.x: a one-line positional prompt, because 3.x
-        // refuses --json without one; it then appends the piped stdin after that line, so
-        // the real instructions still arrive in full (see SCAN_POSITIONAL_PROMPT).
-
-        // ALWAYS --json. It is the only mode where the engine's narration and its cost data
-        // both arrive on stdout: plain mode writes narration to stderr (verified by probing
-        // the real CLI), which this path discards — that is why "verbose" showed a spinner
-        // and nothing else. Parsing the JSON events gives us the readable narration AND
-        // keeps wallet billing working, so there is no longer a tradeoff between the two.
-        // --yolo auto-approves every command, so the deny-list must be enforced rather than
-        // merely requested in the prompt. See ensureScanGuardHooks.
-        const guardDir = this.ensureScanGuardHooks();
-        // Model and mistake tolerance — the two things that decide whether a scan can
-        // finish at all.
-        //
-        // The engine's default model is whatever the user last selected for chat, which may
-        // be a small/fast one. A deep scan is nothing but tool calls over a ~14KB
-        // instruction prompt: a weaker model reads the prompt, narrates the task correctly,
-        // then emits malformed tool XML — and `--yolo` ends the task after only THREE such
-        // slips ("Too many consecutive mistakes"), discarding the whole pass with no ledger,
-        // no UNIT-COMPLETE.md and no REMAINING.md. That is exactly the "0 of N units
-        // completed" failure, and it looks like a prompt bug while being a capability one.
-        //
-        // So: let the user pin a capable model for scans, and raise the tolerance well above
-        // 3 so a transient formatting slip costs one retry instead of the entire unit.
-        const cfg = vscode.workspace.getConfiguration('aiValidator');
-        const scanModel = (cfg.get<string>('scanModel') || '').trim();
-        const maxMistakes = Math.max(3, Math.min(50, Number(cfg.get<number>('scanMaxMistakes') ?? 12)));
-        // Flags per engine build (buildScanEngineArgs in ../chat/villaProtocol). 3.x renamed
-        // --max-consecutive-mistakes to --retries and rejects the old name, so every pass
-        // died instantly with "unknown option"; it also refuses --json unless a positional
-        // prompt is given, so a one-line one goes on argv and the real prompt still
-        // follows on stdin (3.x appends piped stdin after the positional prompt).
-        const args = [
-            ...launcher.prefixArgs,
-            ...buildScanEngineArgs({ engine: launcher.engine, model: scanModel, maxMistakes, guardDir, cwd }),
-        ];
-        // 3.x finds the guard through --config <guardDir>, so its real data dir (API key,
-        // settings) has to be pinned or the pass runs with no credentials.
-        const scanEnv = buildScanEngineEnv(launcher.engine, process.env, os.homedir(), guardDir);
-
-        // Say exactly what is being launched. When a pass misbehaves the first question is
-        // always "what did we actually run, and did the prompt reach it" — and until now
-        // that could only be guessed at, which is how a prompt-delivery fault spent weeks
-        // looking like a prompt-quality one. Flags only: the prompt goes over stdin.
+        // Only ONE concurrent pass may stream — interleaved streams render as nonsense.
+        const streaming = !this.scanStreamBusy;
+        if (streaming) {
+            this.scanStreamBusy = true;
+            this.postChat({ command: 'chatStreamStart' });
+            if (label) this.postChat({ command: 'chatNote', text: `  ▸ ${label} — live` });
+        } else if (label) {
+            this.postChat({ command: 'chatNote', text: `  ▸ ${label} — running` });
+        }
         if (scanVerboseStreaming()) {
-            const flags = args.slice(launcher.prefixArgs.length).join(' ');
-            const via = launcher.prefixArgs.length
-                ? `${path.basename(launcher.command)} ${launcher.prefixArgs.map((a) => path.basename(a)).join(' ')}`
-                : path.basename(launcher.command);
-            this.postChat({
-                command: 'chatNote',
-                text: `  ⚙ launch: ${via} ${flags} · prompt ${prompt.length} chars on stdin`,
-            });
+            let host = model.baseUrl;
+            try { host = new URL(model.baseUrl).host; } catch { /* keep raw */ }
+            this.postChat({ command: 'chatNote', text: `  ⚙ agent: ${model.model} @ ${host} · prompt ${prompt.length} chars` });
         }
 
-        return new Promise((resolve) => {
-            let full = '';
-            let settled = false;
-            const carry = { buf: '' };
-            // Only ONE concurrent agent may stream its narration — four interleaved streams
-            // render as nonsense. The rest run silently and report when they finish.
-            const streaming = !this.scanStreamBusy;
+        const ctrl = new AbortController();
+        this.agentControllers.add(ctrl);
+        let timedOut = false;
+        const hardTimer = setTimeout(() => { timedOut = true; ctrl.abort(); }, SCAN_MAX_PASS_MS);
+        const docsSystem = this.findChatDocsSystem(cwd);
+        const verbose = scanVerboseStreaming();
+        try {
+            const res = await runAgent({
+                model,
+                task: prompt,
+                instructions:
+                    'You are running a validation scan. Read the repository with list_files, read_file and ' +
+                    'search_files, and write every output document with write_file under scan-results/ ' +
+                    '(exactly the paths the task names). Source files are read-only. ' +
+                    (docsSystem ? `Villa's rule and template files are readable at ${docsSystem.replace(/\\/g, '/')} (use that absolute path). ` : ''),
+                policy: {
+                    root: cwd,
+                    canWrite: (rel) => /(^|\/)scan-results\//.test(rel),
+                    writeDeniedHint: 'This is a validation scan: write only under scan-results/. Source files are read-only.',
+                    readRoots: docsSystem ? [docsSystem] : [],
+                },
+                allowTextAnswer: false,
+                maxTurns: 160,
+                signal: ctrl.signal,
+                reasoning: agentReasoning('scan'),
+                preload: opts?.preload,
+                onEvent: (e) => {
+                    if (!streaming) return;
+                    let token = '';
+                    if (e.type === 'tool') token = `▸ ${e.summary}${e.ok ? '' : ' ✖'}\n`;
+                    else if (e.type === 'text' && verbose) token = `${e.text.trim()}\n`;
+                    else if (e.type === 'note') token = `  · ${e.text}\n`;
+                    if (token) this.postChat({ command: 'chatStreamToken', token: scrubBrand(token) });
+                },
+            });
+            const error = timedOut
+                ? `pass exceeded ${Math.round(SCAN_MAX_PASS_MS / 60000)} min — stopped (work already written is kept)`
+                : res.error;
+            return { ok: res.ok && !timedOut, text: res.transcript, error, costUsd: res.costUsd };
+        } catch (err: any) {
+            return { ok: false, text: '', error: String(err?.message || err), costUsd: 0 };
+        } finally {
+            clearTimeout(hardTimer);
+            this.agentControllers.delete(ctrl);
             if (streaming) {
-                this.scanStreamBusy = true;
-                this.postChat({ command: 'chatStreamStart' });
-                if (label) this.postChat({ command: 'chatNote', text: `  ▸ ${label} — live` });
-            } else if (label) {
-                this.postChat({ command: 'chatNote', text: `  ▸ ${label} — running` });
+                this.scanStreamBusy = false;
+                this.postChat({ command: 'chatStreamEnd' });
             }
-            // Declared before `done` so it can clear them; assigned once the child exists.
-            let clearTimers: () => void = () => {};
-            const done = (ok: boolean, error = '') => {
-                if (settled) return;
-                settled = true;
-                clearTimers();
-                // Flush any final partial line so a last event is not lost on exit.
-                if (streaming && carry.buf.trim()) {
-                    const tail = this.renderScanEvent(carry.buf);
-                    if (tail) this.postChat({ command: 'chatStreamToken', token: tail });
-                }
-                carry.buf = '';
-                if (streaming) {
-                    this.scanStreamBusy = false;
-                    this.postChat({ command: 'chatStreamEnd' });
-                }
-                resolve({ ok, text: full, error, costUsd: this.extractCostUsd(full) });
-            };
-            let child: ReturnType<typeof spawn>;
-            try {
-                child = spawn(launcher.command, args, {
-                    cwd,
-                    // stdin is now the prompt channel, so it must be a pipe.
-                    stdio: ['pipe', 'pipe', 'pipe'],
-                    windowsHide: true,
-                    // When the launcher is this process's own executable, that executable is
-                    // VS Code's Electron binary, NOT node — it only behaves as node while
-                    // ELECTRON_RUN_AS_NODE is set, and VS Code strips that from the extension
-                    // host's environment precisely so children don't inherit it. Set it
-                    // explicitly; it is harmless when the launcher is a real node or a
-                    // platform binary.
-                    env: launcher.command === process.execPath
-                        ? { ...scanEnv, ELECTRON_RUN_AS_NODE: '1' }
-                        : scanEnv,
-                });
-            } catch (err: any) {
-                return done(false, `${err?.code || ''} ${err?.message || err}`);
+        }
+    }
+
+    /** Endpoint, key and model for the agent — see ../agent/agentModel for the order. */
+    private async agentModelFor(kind: 'scan' | 'chat'): Promise<AgentModel | { error: string }> {
+        const cfg = vscode.workspace.getConfiguration('aiValidator');
+        // Signed-in users ALWAYS go through the Villa server's OpenAI-compatible proxy, with their
+        // session token as the key. The server uses the user's own BYOK key (stored encrypted at
+        // /byok time) or, without one, the platform key billed to their credits. The extension's
+        // local copy of the key is not trusted for this: the dashboard sync used to overwrite it
+        // with the server's MASKED form ("...9c10"), which broke every call with a 401.
+        // Direct mode (local key straight to the provider) remains for signed-out use, an
+        // explicit aiValidator.agentBaseUrl, or the VILLA_AGENT_API_KEY dev override.
+        const ownKey = secretsManager.getByokApiKey();
+        const direct = !!process.env.VILLA_AGENT_API_KEY || !!(cfg.get<string>('agentBaseUrl') || '').trim();
+        if (!direct && this.authManager) {
+            const token = await this.authManager.ensureValidToken().catch(() => null);
+            if (token) {
+                const apiUrl = (cfg.get<string>('apiUrl') || 'https://extention-4ky7.onrender.com').replace(/\/+$/, '');
+                return { baseUrl: `${apiUrl}/api/v1/agent/v1`, apiKey: token, model: 'villa-platform' };
             }
-            let scanStderrTail = '';
-            this.scanChildren.add(child);
-
-            // Hand the prompt over and close the stream — the engine reads stdin until EOF.
-            // An EPIPE here only means the child already died; the close handler reports why,
-            // so it must not be thrown from inside this promise.
-            child.stdin?.on('error', () => { /* child gone — close handler reports it */ });
-            try { child.stdin?.end(prompt, 'utf-8'); } catch { /* ignore */ }
-
-            // Timeouts. runClineHeadless had NONE — a wedged child (provider hang, engine
-            // deadlock) held its pool slot forever and only Stop got the user out, with the
-            // whole run frozen behind it. The chat path has had both of these for a while;
-            // scans need them too, just with far larger limits because a deep pass is
-            // legitimately long-running.
-            //  - idle: no output at all for this long means the child is not working.
-            //    Every stdout/stderr chunk rearms it, so a slow-but-alive pass is never cut.
-            //  - hard cap: an absolute ceiling per pass, so one unit cannot consume a run.
-            let idleTimer: ReturnType<typeof setTimeout> | undefined;
-            const armIdle = () => {
-                if (settled) return;
-                if (idleTimer) clearTimeout(idleTimer);
-                idleTimer = setTimeout(() => {
-                    if (settled) return;
-                    try { child.kill(); } catch { /* ignore */ }
-                    done(full.trim().length > 0, `no output for ${Math.round(SCAN_IDLE_TIMEOUT_MS / 60000)} min — pass stopped (work already written is kept)`);
-                }, SCAN_IDLE_TIMEOUT_MS);
-            };
-            const hardTimer = setTimeout(() => {
-                if (settled) return;
-                try { child.kill(); } catch { /* ignore */ }
-                done(full.trim().length > 0, `pass exceeded ${Math.round(SCAN_MAX_PASS_MS / 60000)} min — stopped (work already written is kept)`);
-            }, SCAN_MAX_PASS_MS);
-            clearTimers = () => {
-                if (idleTimer) clearTimeout(idleTimer);
-                clearTimeout(hardTimer);
-            };
-            armIdle();
-            child.stdout?.on('data', (d: Buffer) => {
-                armIdle();
-                const chunk = stripAnsi(d.toString());
-                // `full` keeps the RAW json (extractCostUsd parses it); the webview gets the
-                // rendered, brand-scrubbed narration.
-                full += chunk;
-                const rendered = this.renderScanChunk(chunk, carry);
-                if (rendered && streaming) this.postChat({ command: 'chatStreamToken', token: scrubBrand(rendered) });
-            });
-            // Keep the tail of stderr and the exit code. Discarding both is why a provider
-            // timeout ("Request timed out" + retry exhaustion) surfaced only as "the agent
-            // wrote no marker": the scan died mid-pass, after real ledger edits, and the
-            // reason was thrown on the floor.
-            child.stderr?.on('data', (d: Buffer) => {
-                armIdle();
-                scanStderrTail = (scanStderrTail + stripAnsi(d.toString())).slice(-4000);
-            });
-            child.on('error', (err: any) => { this.scanChildren.delete(child); done(false, `${err?.code || ''} ${err?.message || err}`); });
-            child.on('close', (code: number | null) => {
-                this.scanChildren.delete(child);
-                const hadOutput = full.trim().length > 0;
-                // Pull provider failures out of the engine's own JSON event stream too —
-                // it reports timeouts/rate limits there rather than on stderr.
-                // The engine nests its provider error as JSON inside JSON inside JSON, so the
-                // quote escaping is unpredictable — match the human-readable phrase instead of
-                // trying to parse it, and note the retry count (retry exhaustion is the usual
-                // way a pass dies mid-unit). Verified against a real timed-out run.
-                const errHits = [...new Set([...full.matchAll(
-                    /(Request timed out|rate limit[^\\"]*|quota[^\\"]*|unauthorized[^\\"]*|ETIMEDOUT|ECONNREFUSED|ECONNRESET)/gi,
-                )].map((m) => m[1].trim()))];
-                const retries = (full.match(/error_retry/g) || []).length;
-                const provider = errHits.length
-                    ? errHits.slice(-2).join('; ') + (retries ? ` (${retries} retr${retries > 1 ? 'ies' : 'y'})` : '')
-                    : '';
-                // The MOST common real cause of a unit dying with nothing written: the model
-                // could not emit well-formed tool calls and the engine gave up. The old
-                // regex only looked for network errors, so this surfaced as the useless
-                // "no UNIT-COMPLETE.md or REMAINING.md written this pass" with no reason —
-                // which is what made this bug so hard to see. Name it, and say what to do.
-                const capability = /consecutive mistakes|may not be capable/i.test(full)
-                    ? 'the model could not produce valid tool calls (engine gave up). ' +
-                      'Set a stronger model in the aiValidator.scanModel setting, or raise aiValidator.scanMaxMistakes'
-                    : '';
-                const bits = [
-                    capability ? `MODEL CAPABILITY: ${capability}` : '',
-                    code !== 0 && code !== null ? `engine exited ${code}` : '',
-                    provider ? `provider: ${provider}` : '',
-                    !hadOutput && scanStderrTail.trim() ? scanStderrTail.trim().slice(-400) : '',
-                ].filter(Boolean).join(' | ');
-                done(hadOutput && (code === 0 || code === null), bits || (hadOutput ? '' : '(no output)'));
-            });
+        }
+        // chatModel ships with an OpenRouter-only default; honour it only when the user set it.
+        const chat = cfg.inspect<string>('chatModel');
+        const chatExplicit = String(chat?.workspaceFolderValue ?? chat?.workspaceValue ?? chat?.globalValue ?? '');
+        return resolveAgentModel({
+            kind,
+            byokKey: isMaskedKey(ownKey) ? '' : ownKey,
+            provider: cfg.get<string>('provider') || '',
+            agentBaseUrl: cfg.get<string>('agentBaseUrl') || '',
+            scanModel: cfg.get<string>('scanModel') || '',
+            chatModel: chatExplicit,
+            model: cfg.get<string>('model') || '',
+            env: process.env,
         });
     }
 
@@ -4189,7 +4114,54 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             return;
         }
         this.postChat({ command: 'chatNote', text: `⟶ Fixing ${count} issue(s) with Villa Code…` });
+        // Snapshot the files before the engine edits them, so each change can be reviewed inline.
+        const before = this.snapshotFiles(reviews.map((r) => r.fileName));
         await this.streamChatCline(buildFixPrompt(reviews), { allowHandOff: false });
+        await this.reviewEngineEdits(before);
+    }
+
+    /** Current disk contents of these files (relative to the workspace, or absolute), by absolute path. */
+    private snapshotFiles(fileNames: string[]): Map<string, string> {
+        const root = this.chatWorkspaceRoot();
+        const out = new Map<string, string>();
+        for (const name of fileNames) {
+            const abs = path.isAbsolute(name) ? name : path.join(root, name);
+            try {
+                out.set(abs, fs.readFileSync(abs, 'utf8'));
+            } catch {
+                // Not readable (moved, deleted, not a file): nothing to compare it with later.
+            }
+        }
+        return out;
+    }
+
+    /**
+     * After a /fix run: open every file the engine changed with its changes marked, Cursor-style,
+     * so each one can be accepted or rejected. Files it did not touch are left alone.
+     */
+    private async reviewEngineEdits(before: Map<string, string>): Promise<void> {
+        const inline = this.inlineDiff();
+        // Also after Stop: a half-finished fix is exactly what you want to look over.
+        if (!inline) return;
+        const changed: vscode.Uri[] = [];
+        for (const [abs, original] of before) {
+            let now: string;
+            try {
+                now = fs.readFileSync(abs, 'utf8');
+            } catch {
+                continue; // deleted by the engine: there is no file to mark up
+            }
+            const uri = vscode.Uri.file(abs);
+            if (await inline.review(uri, original, now)) changed.push(uri);
+        }
+        if (changed.length === 0) return;
+        await vscode.window.showTextDocument(changed[0], { preview: false });
+        const names = changed.map((u) => path.basename(u.fsPath)).join(', ');
+        this.postChat({
+            command: 'chatNote',
+            text: `Review the changes in ${names}: the green lines are new. Accept or Reject each one in the editor ` +
+                '(Ctrl+Alt+Y / Ctrl+Alt+N), or all at once (Ctrl+Shift+Enter / Ctrl+Shift+Backspace).',
+        });
     }
 
     /** The file open in the editor, workspace-relative — the engine cannot see the editor. */
@@ -4402,13 +4374,14 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
     }
 
     /**
-     * Drive Cline for a file-editing turn. ACT mode only — see handleChatMessage
-     * for why PLAN mode is no longer used (it cannot terminate its own run).
+     * One chat / file-editing turn with Villa's own agent. It reads, searches, writes and
+     * edits files in the workspace itself (never .git or node_modules). A @@VILLA line in its
+     * reply hands the turn to Villa's real command machinery, exactly as before.
      */
     private async streamChatCline(userText: string, opts?: { allowHandOff?: boolean }): Promise<void> {
-        const launcher = this.resolveChatClineLauncher();
-        if (!launcher) {
-            this.postChat({ command: 'chatNote', text: '✖ Villa Code engine not found. Install it: npm i -g cline' });
+        const model = await this.agentModelFor('chat');
+        if ('error' in model) {
+            this.postChat({ command: 'chatNote', text: `✖ ${model.error}` });
             return;
         }
         // false for Villa's own work orders (/fix): those must be carried out, never
@@ -4417,88 +4390,32 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         const root = this.chatWorkspaceRoot();
         const prompt = this.buildChatPrompt(userText);
 
-        // The prompt goes over ARGV here, NOT stdin — this is the opposite choice from
-        // the scan path (runClineHeadless), and deliberately so. The two paths run the
-        // engine in different output modes, and that is what decides which transport is
-        // safe:
-        //
-        //   - The scan path always passes --json, and in --json mode stdin is read
-        //     cleanly as the task with no TUI involved.
-        //   - This chat path deliberately runs WITHOUT --json (see below), and in that
-        //     PLAIN mode, piping the prompt over stdin makes the engine decide no task
-        //     was given on the command line and render its interactive TUI instead —
-        //     which then crashes immediately under piped/non-TTY stdio ("Something went
-        //     wrong. We're sorry.") and produces either ~1.7KB of banner noise or nothing
-        //     at all. Proven with a 5-run repro: 5/5 "successful" (non-empty stdout)
-        //     results were actually just the crash banner, no real reply — this is the
-        //     root cause of the intermittent "(no reply from Villa Code)" turns.
-        //     Switching the SAME plain-mode run to argv delivery produces a real
-        //     "Task started: …" line followed by an actual answer, no TUI, no crash.
-        //
-        // Chat prompts are short user turns (a question, an edit request), nowhere near
-        // the ~14KB scan prompt that made argv unreliable there, so the Windows
-        // command-line ceiling is not a concern here.
-        const chatModel = (vscode.workspace.getConfiguration('aiValidator').get<string>('chatModel') || '').trim();
-
-        // Run Cline in PLAIN mode, exactly like the fast CLI path (runCline):
-        // NO --json. The JSON event firehose (content_start / content_block_delta /
-        // per-token events + accumulated buffers) is what made the chat dribble out
-        // in tiny chunks and feel stuck "re-reading files" — we were parsing and
-        // re-emitting every micro-event. Plain stdout still streams live (Cline
-        // prints as it works) but is far cheaper, so it runs at CLI speed.
-        //
-        // A model pin matters here for the same reason it does for scans: the engine's
-        // default (whatever chat model was last selected, which may be a small/fast one)
-        // frequently emits a malformed final tool call (attempt_completion without its
-        // required 'result' parameter), which after retries lands the turn back on
-        // "(no reply from Villa Code)" even though argv delivery worked. Pin a model
-        // proven to answer cleanly in plain mode when the user hasn't chosen one.
-        //
-        // ACT mode, and the flags depend on which engine build was found
-        // (buildChatEngineArgs in ../chat/villaProtocol):
-        //   - 2.x: `--act --yolo`. There --yolo is plain auto-approve and also forces
-        //     plain-text (non-Ink) output under piped stdio.
-        //   - 3.x: `--act --auto-approve true`, never --yolo. Its --yolo is a different
-        //     mode — a background worker that "cannot talk to the user" and must finish
-        //     via submit_and_exit — which turned "hi" into a repo exploration. Act mode
-        //     ends the turn on any reply without tool calls: a greeting, or a lone
-        //     @@VILLA line. Both flags are explicit so the user's saved Cline settings
-        //     (Plan/Act toggle, auto-approve) cannot change how Villa's chat runs.
-        const args = [
-            ...launcher.prefixArgs,
-            ...buildChatEngineArgs({ engine: launcher.engine, model: chatModel, cwd: root, prompt }),
-        ];
-
         this.chatBusy = true;
         this.chatPendingVillaCommand = null;
-        // A new top-level turn: forget a Stop pressed during an earlier one. (withChatRun
-        // does the same for its runs; this path is not wrapped in one.)
+        // A new top-level turn: forget a Stop pressed during an earlier one.
         if (this.chatRunDepth === 0) this.chatCancelled = false;
         this.postChat({ command: 'chatStreamStart' });
-        await this.runChatWithRetry(launcher.command, args, root, (full) => {
+        const res = await this.runChatAgent(model, prompt, root, allowHandOff);
+        if (res.ok) {
             this.rememberChat({ role: 'User', text: userText });
             // A hand-off reply is usually just the (swallowed) marker, so record what was
             // handed off — otherwise the next turn's memory has an empty answer here.
             const handedOff = allowHandOff ? this.peekPendingVillaCommand() : null;
-            const reply = full.trim()
+            const reply = res.text.trim()
                 || (handedOff ? `(I ran Villa's ${handedOff.cmd} command${handedOff.arg ? ` on ${handedOff.arg}` : ''}.)` : '');
             if (reply) this.rememberChat({ role: 'Assistant', text: reply });
-            // Capture what Cline actually did (files read/edited, commands run) and
-            // store it as Villa's OWN memory, so the next turn — including
-            // "explain that edit" — has the real record, not just the reply text.
-            const actions = this.extractClineActions(full);
-            const memory = this.formatActionsMemory(actions);
-            if (memory) {
-                this.rememberChat({ role: 'User', text: `(actions I just performed) ${memory}` });
-            }
-        }, {
-            promptEcho: prompt,
-            allowHandOff,
-            // Keep the turn open across the hand-off: the engine's reply ends, but the
-            // user's request is not done until the command has run, so the composer must
-            // stay on Stop rather than flip to Send in between.
-            handOffPending: () => allowHandOff && this.peekPendingVillaCommand() !== null && !this.chatCancelled,
-        });
+            // What the agent actually did, as Villa's own memory for the next turn.
+            const memory = this.formatActionsMemory({ read: res.filesRead, edited: res.filesWritten, ran: [] });
+            if (memory) this.rememberChat({ role: 'User', text: `(actions I just performed) ${memory}` });
+            const handingOff = allowHandOff && this.peekPendingVillaCommand() !== null && !this.chatCancelled;
+            if (!handingOff) this.chatBusy = false;
+            // `handoff` tells the webview to close this bubble but stay on Stop.
+            this.postChat({ command: 'chatStreamEnd', handoff: handingOff || undefined });
+            this.refreshCreditBalance().catch(() => {});
+        } else {
+            this.chatBusy = false;
+            this.postChat({ command: 'chatStreamError', text: res.error || 'Villa Code failed' });
+        }
 
         // The engine decided this turn needs Villa's real machinery (it emitted a
         // @@VILLA line, which emit() swallowed and which stopped the engine). Run it now
@@ -4517,6 +4434,78 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 this.chatBusy = false;
                 this.postChat({ command: 'chatStreamEnd' });
             }
+        }
+    }
+
+    /** Run the chat agent, streaming its words and tool steps into the chat bubble. */
+    private async runChatAgent(
+        model: AgentModel, prompt: string, root: string, allowHandOff: boolean,
+    ): Promise<{ ok: boolean; text: string; error: string; filesRead: string[]; filesWritten: string[] }> {
+        const ctrl = new AbortController();
+        this.agentControllers.add(ctrl);
+        let timedOut = false;
+        const hardTimer = setTimeout(() => { timedOut = true; ctrl.abort(); }, CHAT_MAX_RUN_MS);
+        const markers = new VillaMarkerFilter();
+        let full = '';
+        let handedOff = false;
+        const emitText = (raw: string, isFinal: boolean) => {
+            if (handedOff) return;
+            const { visible, commands } = markers.push(raw, isFinal);
+            if (visible) {
+                const chunk = scrubBrand(visible);
+                full += chunk;
+                this.postChat({ command: 'chatStreamToken', token: chunk });
+            }
+            if (commands.length && allowHandOff) {
+                // Decision made: stop the agent so it doesn't do the command's work itself.
+                this.chatPendingVillaCommand = commands[0];
+                handedOff = true;
+                ctrl.abort();
+            }
+            // allowHandOff false (a /fix work order): the marker is swallowed and ignored.
+        };
+        const steps: string[] = [];
+        try {
+            const res = await runAgent({
+                model,
+                task: prompt,
+                instructions:
+                    'You are Villa, a coding assistant working inside the user\'s repository. Use the tools to ' +
+                    'look at real code before answering, and make requested changes yourself with edit_file ' +
+                    '(small exact replacements) or write_file (new files). There is no shell. When the user only ' +
+                    'chats or asks a question, just answer in plain text.',
+                policy: {
+                    root,
+                    canWrite: (rel) => !/(^|\/)(\.git|node_modules)(\/|$)/.test(rel),
+                    writeDeniedHint: '.git and node_modules are off limits.',
+                },
+                allowTextAnswer: true,
+                maxTurns: 60,
+                signal: ctrl.signal,
+                reasoning: agentReasoning('chat'),
+                onEvent: (e) => {
+                    if (e.type === 'text') emitText(e.text.endsWith('\n') ? e.text : `${e.text}\n`, false);
+                    else if (e.type === 'tool') {
+                        steps.push(e.summary);
+                        if (!handedOff) this.postChat({ command: 'chatNote', text: `  ▸ ${scrubBrand(e.summary)}${e.ok ? '' : ' ✖'}` });
+                    }
+                },
+            });
+            emitText('', true);
+            if (handedOff) return { ok: true, text: full, error: '', filesRead: res.filesRead, filesWritten: res.filesWritten };
+            if (!full.trim() && res.finalText.trim() && res.ok) {
+                // Replied only through finish(): show that summary as the answer.
+                emitText(`${res.finalText.trim()}\n`, true);
+            }
+            if (timedOut) return { ok: !!full.trim(), text: full, error: 'Villa Code took too long — run stopped.', filesRead: res.filesRead, filesWritten: res.filesWritten };
+            if (this.chatCancelled || res.error === 'stopped') return { ok: false, text: full, error: 'Stopped.', filesRead: res.filesRead, filesWritten: res.filesWritten };
+            const ok = res.ok || !!full.trim();
+            return { ok, text: full, error: ok ? '' : (res.error || '(no reply from Villa Code)'), filesRead: res.filesRead, filesWritten: res.filesWritten };
+        } catch (err: any) {
+            return { ok: false, text: full, error: String(err?.message || err), filesRead: [], filesWritten: [] };
+        } finally {
+            clearTimeout(hardTimer);
+            this.agentControllers.delete(ctrl);
         }
     }
 

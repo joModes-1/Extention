@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { logger } from '../config/logger';
 import { CreditService } from '../services/CreditService';
+import { ModelProvider } from '../models/ModelProvider';
+import { decrypt } from '../utils/encryption';
 
 /**
  * Agent router — turns a natural-language request from the CLI chatbot into a
@@ -175,6 +177,79 @@ router.post('/plan', authenticate, async (req: AuthRequest, res, next) => {
     res.json({ success: true, data: { ...plan, creditBalance } });
   } catch (error) {
     next(error);
+  }
+});
+
+/**
+ * OpenAI-compatible proxy for the extension's built-in agent (chat, /fix, /validate-full,
+ * /guard). Signed-in users without their own (BYOK) key run through the platform key here;
+ * the model's tool calls are passed through untouched and credits are charged on real usage.
+ * The extension points its agent at <api>/api/v1/agent/v1 with the user's JWT as the key.
+ */
+router.post('/v1/chat/completions', authenticate, async (req: AuthRequest, res, next) => {
+  try {
+    // A user with their own (BYOK) key runs on it — decrypted here, so the raw key never has to
+    // live in the extension. Everyone else runs on the platform key and pays in credits.
+    const own = req.user?.id ? await ModelProvider.findOne({ userId: req.user.id }).sort({ updatedAt: -1 }).lean().catch(() => null) : null;
+    let ownKey = '';
+    if (own?.apiKey) { try { ownKey = decrypt(own.apiKey); } catch { ownKey = ''; } }
+    const isByok = !!ownKey;
+    const apiKey = ownKey || process.env.PLATFORM_AGENT_API_KEY || process.env.PLATFORM_API_KEY;
+    if (!apiKey) {
+      res.status(503).json({ error: { message: 'The Villa platform AI is not configured on the server (PLATFORM_API_KEY).' } });
+      return;
+    }
+    const userId = req.user?.id;
+    const BYOK_URLS: Record<string, string> = {
+      openrouter: 'https://openrouter.ai/api/v1', openai: 'https://api.openai.com/v1', anthropic: 'https://api.anthropic.com/v1',
+      deepseek: 'https://api.deepseek.com/v1', groq: 'https://api.groq.com/openai/v1', mistral: 'https://api.mistral.ai/v1',
+    };
+    const baseUrl = (isByok
+      ? (own?.baseUrl || BYOK_URLS[String(own?.provider || '').toLowerCase()] || 'https://openrouter.ai/api/v1')
+      : (process.env.PLATFORM_AGENT_BASE_URL || process.env.PLATFORM_BASE_URL || 'https://openrouter.ai/api/v1')
+    ).replace(/\/$/, '');
+    const body = { ...(req.body || {}) };
+    // The platform decides the model unless the server allows overrides.
+    if (isByok) body.model = own?.defaultModel || body.model;
+    else if (!body.model || process.env.PLATFORM_AGENT_ALLOW_MODEL !== 'true') body.model = process.env.PLATFORM_AGENT_MODEL || process.env.PLATFORM_MODEL || 'deepseek/deepseek-chat-v3.1';
+    delete body.stream;
+    // OpenRouter-only knobs: real cost in usage, and the unified reasoning control the
+    // extension sends. Other OpenAI-compatible upstreams may reject unknown fields.
+    if (/openrouter.ai/i.test(baseUrl)) body.usage = { include: true };
+    else { delete body.reasoning; delete body.usage; }
+    const upstream = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://villacode.site',
+        'X-Title': 'Villa Code Agent',
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(240_000),
+    });
+    const text = await upstream.text();
+    if (!upstream.ok) {
+      logger.warn(`[agent/v1] platform error ${upstream.status}: ${text.slice(0, 200)}`);
+      // Never forward the platform's auth failure as the user's: it is a server misconfiguration.
+      const keyRejected = upstream.status === 401 || upstream.status === 403;
+      const status = keyRejected && !isByok ? 502 : upstream.status;
+      const msg = keyRejected
+        ? (isByok ? 'Your provider rejected your saved key. Save a working key with /byok.' : 'The Villa platform AI key was rejected by the provider. An admin must fix PLATFORM_API_KEY.')
+        : text.slice(0, 500);
+      res.status(status).json({ error: { message: msg } });
+      return;
+    }
+    let data: any = {};
+    try { data = JSON.parse(text); } catch { /* pass through */ }
+    const inTok = data?.usage?.prompt_tokens ?? 0;
+    const outTok = data?.usage?.completion_tokens ?? 0;
+    if (userId && !isByok && (inTok || outTok)) {
+      try { await CreditService.deductActual(userId, inTok, outTok); } catch (err) { logger.error('[agent/v1] credit deduction failed', err); }
+    }
+    res.status(200).type('application/json').send(text);
+  } catch (err) {
+    next(err);
   }
 });
 

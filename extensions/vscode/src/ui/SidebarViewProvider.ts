@@ -41,6 +41,7 @@ import {
     readGitUser,
 } from '../chat/villaProtocol';
 import { stripAnsi, renderEngineEvent, extractEngineCostUsd, scanGuardHookScript } from '../chat/engineOutput';
+import { discoverServices, splitServiceIntoLayers, listSourceFiles, planMisplacedDocMoves, type ScanService } from '../chat/serviceDiscovery';
 
 /**
  * THE command registry — one source for the slash menu, `/help`, the dispatcher and the
@@ -195,7 +196,7 @@ const scanVerboseStreaming = (): boolean =>
 // via REMAINING.md and resume next pass, so this bounds "loop until done" so a broken
 // unit can't loop forever. ~15 passes × ~60 files/pass covers ~900 files per unit.
 const MAX_UNIT_PASSES = 15;
-// A layer bigger than this is split further (see splitUnitIntoLayers). One agent works in
+// A layer bigger than this is split further (see splitServiceIntoLayers in chat/serviceDiscovery.ts). One agent works in
 // one context window; a layer it cannot finish burns every pass, holds a pool slot for the
 // whole run, and by never completing forces the expensive full-synthesis path instead of
 // the cheap incremental merge. ~120 files is roughly what one unit finished reliably in
@@ -2172,13 +2173,20 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             return { documented: false, reason: 'the MAP/REDUCE scan prompts were not found' };
         }
 
+        // The workspace-level home. Not created up front: in a single-service repo it IS the
+        // service's home and its first unit creates it; in a multi-service repo only the
+        // cross-service synthesis (REDUCE) and the shared state file live here. Creating it
+        // eagerly left an empty folder next to docs that had been written somewhere else.
         const scanRoot = path.join(root, 'scan-results', 'full-validation');
-        try { fs.mkdirSync(scanRoot, { recursive: true }); } catch { /* ignore */ }
-        const services = this.enumerateScanUnits(root);
+        // Services are where dependencies are declared (composer.json, package.json, go.mod…),
+        // not top-level folders. See serviceDiscovery.ts.
+        const excludes = this.scanExcludes(root);
+        const discovery = discoverServices(root, { skip: excludes });
+        const services = discovery.services;
         if (services.length === 0) {
             // Distinguish "this workspace has no code" from "your excludes removed it all" —
             // excluding a container like `apps` silently eliminates every unit under it.
-            const excl = [...this.scanExcludes(root)];
+            const excl = [...excludes];
             this.postChat({
                 command: 'chatNote',
                 text: excl.length
@@ -2189,19 +2197,33 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
         // Split each service into layers so several agents work inside it at once. One agent
         // per 300+ file service cannot fit that in a context window — which is exactly why
-        // backend died writing nothing. See splitUnitIntoLayers.
-        const units = services.flatMap((s) => this.splitUnitIntoLayers(s, root));
-        if (units.length > services.length) {
+        // backend died writing nothing. See splitServiceIntoLayers.
+        // A layer never crosses into a nested service (discovery.boundaries).
+        const units = services.flatMap((s) => splitServiceIntoLayers(s, {
+            skip: excludes, boundaries: discovery.boundaries, maxFiles: LAYER_MAX_FILES, maxDepth: LAYER_MAX_DEPTH,
+        }));
+        {
+            // Say what was detected BEFORE any money is spent, so a wrong split is visible.
             const perService = new Map<string, number>();
             for (const u of units) {
                 const svc = u.name.split('/')[0];
                 perService.set(svc, (perService.get(svc) || 0) + 1);
             }
+            const SHOW = 20;
+            const lines = services.slice(0, SHOW).map((s) =>
+                `  • ${s.name}${s.rel && s.rel !== s.name ? ` (${s.rel})` : ''} — ${s.manifests.join(' + ') || 'no manifest'}, ` +
+                `${s.sourceFiles} source file(s) → ${perService.get(s.name) || 0} layer(s)`);
+            if (services.length > SHOW) lines.push(`  • …and ${services.length - SHOW} more`);
+            const unowned = discovery.unowned;
             this.postChat({
                 command: 'chatNote',
-                text: `⛶ ${services.length} service(s) split into ${units.length} layers — ` +
-                      [...perService].map(([s, n]) => `${s}: ${n}`).join(', ') +
-                      `. Up to ${scanConcurrency()} agents work in parallel.`,
+                text: `⛶ ${services.length} service(s), ${units.length} layer(s) — up to ${scanConcurrency()} agents in parallel.\n` +
+                      lines.join('\n') +
+                      (discovery.fallback ? '\n  (no dependency manifest found — the workspace is scanned as one service)' : '') +
+                      (unowned.files
+                          ? `\n  ⚠ ${unowned.files} source file(s) belong to no service (no package.json / composer.json / go.mod … above them) ` +
+                            `and are NOT scanned: ${unowned.where.slice(0, 6).join(', ')}${unowned.where.length > 6 ? ', …' : ''}.`
+                          : ''),
             });
         }
 
@@ -2215,21 +2237,21 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         //
         // A unit that IS the workspace root (single-service repo) keeps the root layout,
         // so nothing changes for the simple case.
-        // A layer's docs belong to its SERVICE, not to the layer folder — otherwise
-        // backend/app/Http would grow its own scan-results/ deep inside the source tree.
-        // The service is the first segment of the layer name (`backend/app/Http` → the
-        // `backend` service directory), so every layer of one service shares one home and
-        // one baseline, and the whole service's docs commit together.
+        // A layer's docs belong to its SERVICE (its manifest root), not to the layer folder —
+        // otherwise app/Http would grow its own scan-results/ deep inside the source tree.
+        // Service names are unique and slash-free, so the service is the first segment of
+        // the layer name (`core-service/app/Http` → the core-service directory); every layer
+        // of one service shares one home and one baseline, and its docs commit together.
         const serviceDirOf = new Map<string, string>();
         for (const s of services) serviceDirOf.set(s.name, s.path);
         const unitServiceDir = (u: { name: string; path: string }): string =>
             serviceDirOf.get(u.name.split('/')[0]) || u.path;
-        const unitHome = (u: { name: string; path: string }): string => {
-            const svcDir = unitServiceDir(u);
-            return path.resolve(svcDir) === path.resolve(root)
-                ? scanRoot
-                : path.join(svcDir, 'scan-results', 'full-validation');
-        };
+        const homeOfDir = (svcDir: string): string =>
+            path.resolve(svcDir) === path.resolve(root) ? scanRoot : path.join(svcDir, 'scan-results', 'full-validation');
+        const unitHome = (u: { name: string; path: string }): string => homeOfDir(unitServiceDir(u));
+        // Docs a previous build wrote under the folder-as-service layout move to their
+        // service's home before anything reads baselines, so that work is kept.
+        this.adoptMisplacedScanDocs(services, (s) => homeOfDir(s.path), discovery.boundaries, excludes, root);
         // Layer names carry '/' (backend/app/Http) — that is deliberate: it mirrors the
         // source tree under services/, so the docs are laid out the way the code is.
         const unitOutDir = (u: { name: string; path: string }): string =>
@@ -2302,6 +2324,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         for (const u of units) {
             const home = unitHome(u);
             let commit = home === scanRoot ? prevState.commit : this.readScanState(home).commit;
+            // A home's baseline is written when ANY of its layers completes, so by itself it
+            // does not prove THIS layer was ever finished. A run cut off mid-way (reload,
+            // expired session, Stop) left the unfinished sibling layers looking validated:
+            // the next run diffed baseline..HEAD, saw no change, and never documented them.
+            // Require this layer's own completion evidence.
+            if (commit && !this.unitWasCompleted(unitOutDir(u))) commit = undefined;
             // MIGRATION: per-unit homes are newer than the root state file. A unit whose own
             // home has no state yet, but which HAS documentation on disk from the old
             // root-level layout, has genuinely been validated before — it just predates the
@@ -2310,7 +2338,9 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             // unit writes its own from then on.
             if (!commit && home !== scanRoot && prevState.commit) {
                 const legacyDir = path.join(scanRoot, 'services', ...u.name.split('/'));
-                if (this.unitHasLedgerEvidence(legacyDir) || this.unitHasLedgerEvidence(unitOutDir(u))) {
+                // Partial evidence in the unit's own dir is an unfinished layer, not a
+                // validated one — only a completed layer may adopt the baseline.
+                if (this.unitHasLedgerEvidence(legacyDir) || this.unitWasCompleted(unitOutDir(u))) {
                     commit = prevState.commit;
                     adopted++;
                 }
@@ -2348,6 +2378,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     // exists to prevent.
                     const isRootLayer = /\/\(root\)$/.test(u.name);
                     const inUnit = (f: string) => {
+                        // A unit AT the workspace root (an unsplit single-service repo, or
+                        // its (root) layer) has rel '' — `rel + '/'` matched nothing, so no
+                        // change was ever attributed to it.
+                        if (rel === '') return isRootLayer ? !f.includes('/') : true;
                         if (f === rel) return true;
                         if (!f.startsWith(rel + '/')) return false;
                         return isRootLayer ? !f.slice(rel.length + 1).includes('/') : true;
@@ -2520,11 +2554,28 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             // Fall back to the full prompt only if the incremental one is missing from disk.
             const bodyForUnit = inc && mapIncBody ? mapIncBody : mapBody;
 
+            // Stamp the stub with THIS unit's own repo/baseline, so a polyrepo service's
+            // ledger cites a commit that exists in the repo the docs are committed to.
+            const seedRepo = unitRepo.get(u.name) || root;
+            const seedHead = (seedRepo === root ? head : await this.gitHead(seedRepo)) || head || '';
+            // RESUME ACROSS RUNS. A full pass of a layer whose previous run was cut off
+            // (reload, expired session, Stop) at THIS SAME commit keeps the entries it already
+            // filled: the code they describe has not changed, so wiping them only pays for the
+            // same work twice. Any other case — a different commit, `fresh`, or nothing filled
+            // yet — clears the old output as before.
+            const resume = !inc && !opts?.fresh && !!seedHead
+                && this.ledgerSeededAt(outDir) === seedHead
+                && this.unitHasLedgerEvidence(outDir);
+
             // Full/fresh run (not incremental): clear STALE output from a previous scan so
             // "complete" reflects THIS run. Otherwise a leftover UNIT-COMPLETE.md from an
             // earlier run makes the loop declare the unit done WITHOUT re-scanning it — the
             // stale-reuse bug (old Aug-2 ledgers being trusted on a new run).
-            if (!inc) {
+            if (resume) {
+                // Same commit: keep the filled entries, drop only the old run's markers.
+                try { fs.rmSync(completePath, { force: true }); } catch { /* ignore */ }
+                try { fs.rmSync(remainingPath, { force: true }); } catch { /* ignore */ }
+            } else if (!inc) {
                 try { fs.rmSync(completePath, { force: true }); } catch { /* ignore */ }
                 try { fs.rmSync(remainingPath, { force: true }); } catch { /* ignore */ }
                 for (const d of ['file-ledger', 'discovery']) {
@@ -2556,25 +2607,55 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             // would seed every file twice and have two agents writing the same ledger entry.
             const rootOnly = /\/\(root\)$/.test(u.name);
             const SEED_FILE_CAP = 2000;
-            const unitFilesForSeed = inc
+            // Same walker the layer split counted with (same skips, user excludes, and never
+            // into a nested service), so a layer seeds exactly the files it was sized by.
+            const allUnitFiles = inc
                 ? []
-                : (rootOnly ? this.listLooseSourceFiles(u.path) : scanSourceFiles(u.path, SEED_FILE_CAP))
-                      .map((f) => path.relative(seedPathBase, path.resolve(u.path, f)).replace(/\\/g, '/'))
+                : listSourceFiles(u.path, { skip: excludes, boundaries: discovery.boundaries, recursive: !rootOnly, cap: SEED_FILE_CAP })
+                      .map((f) => path.relative(seedPathBase, f).replace(/\\/g, '/'))
                       .filter((f) => f && !f.startsWith('..'));
-            // scanSourceFiles stops silently at its limit. Layers are capped near
+            // The walk stops silently at its limit. Layers are capped near
             // LAYER_MAX_FILES so this should never trigger, but a silent truncation would
             // seed a partial ledger and then report the unit "complete" over files nobody
             // ever looked at — exactly the class of lie this whole pass is meant to remove.
-            if (!inc && !rootOnly && unitFilesForSeed.length >= SEED_FILE_CAP) {
+            if (!inc && !rootOnly && allUnitFiles.length >= SEED_FILE_CAP) {
                 this.postChat({
                     command: 'chatNote',
                     text: `⚠ ${u.name} — hit the ${SEED_FILE_CAP}-file seeding cap; files beyond it are NOT documented in this run. Split this area or add an exclude.`,
                 });
             }
-            // Stamp the stub with THIS unit's own repo/baseline, so a polyrepo service's
-            // ledger cites a commit that exists in the repo the docs are committed to.
-            const seedRepo = unitRepo.get(u.name) || root;
-            const seedHead = (seedRepo === root ? head : await this.gitHead(seedRepo)) || head || '';
+            // On resume only the files not yet documented are seeded (and preloaded).
+            const unitFilesForSeed = resume
+                ? allUnitFiles.filter((f) => !this.ledgerEntryFilled(outDir, f))
+                : allUnitFiles;
+            if (resume) {
+                const kept = allUnitFiles.length - unitFilesForSeed.length;
+                if (unitFilesForSeed.length === 0) {
+                    // Everything was documented before the cut — nothing for an agent to do.
+                    try {
+                        fs.writeFileSync(completePath,
+                            `# UNIT-COMPLETE (written by the orchestrator)\n\n` +
+                            `Every source file in this layer was already documented at ${seedHead.slice(0, 7)} ` +
+                            `by an earlier run that was cut off before writing this marker.\n`, 'utf-8');
+                    } catch { /* ignore */ }
+                    if (home !== scanRoot && this.unitIsSufficientlyDocumented(outDir).ok) {
+                        this.writeScanState(home, { commit: seedHead, timestamp: new Date().toISOString() });
+                    }
+                    this.postChat({ command: 'chatNote', text: `  ✓ ${u.name} — already documented at ${seedHead.slice(0, 7)} (${kept} entr${kept === 1 ? 'y' : 'ies'} kept)` });
+                    return { u, done: true };
+                }
+                this.postChat({
+                    command: 'chatNote',
+                    text: `  ↻ ${u.name} — resuming: ${kept} entr${kept === 1 ? 'y' : 'ies'} already documented at ${seedHead.slice(0, 7)} kept, ${unitFilesForSeed.length} to go`,
+                });
+            }
+            // An unfilled stub from the cut-off run is re-created, not appended to — a second
+            // "Documented: NO" line would survive the agent filling the first one.
+            if (resume) {
+                for (const f of unitFilesForSeed) {
+                    try { fs.rmSync(path.join(outDir, 'file-ledger', `${f}.md`), { force: true }); } catch { /* ignore */ }
+                }
+            }
             const seedBase = unitBaseline.get(u.name) || prevState.commit || '';
             const seededCount = this.seedUnitLedger(outDir, u.name, seedBase, seedHead, inc, unitFilesForSeed);
 
@@ -3583,149 +3664,108 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         return out;
     }
 
-    private enumerateScanUnits(root: string): Array<{ name: string; path: string }> {
-        const skip = new Set(['node_modules', 'vendor', 'dist', '.next', '.nuxt', '.git', '.turbo', 'scan-results', 'system-validation', 'logs', 'outputs', 'coverage', 'build', 'storage']);
-        for (const e of this.scanExcludes(root)) skip.add(e);
-        const CONTAINERS = ['services', 'apps', 'packages'];
-        const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|vue|php|py|go|rb|java|cs|rs|kt|swift)$/i;
-
-        const listDirs = (dir: string): string[] => {
-            try {
-                return fs.readdirSync(dir, { withFileTypes: true })
-                    .filter((d) => d.isDirectory() && !skip.has(d.name) && !d.name.startsWith('.') && !/scan-result|reverse-scan/i.test(d.name))
-                    .map((d) => d.name);
-            } catch { return []; }
-        };
-        // Cheap bounded check: does this tree contain at least one source file?
-        const hasSource = (dir: string, depth = 0): boolean => {
-            if (depth > 4) return false;
-            let entries: fs.Dirent[];
-            try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return false; }
-            for (const e of entries) if (e.isFile() && CODE.test(e.name)) return true;
-            for (const e of entries) {
-                if (e.isDirectory() && !skip.has(e.name) && !e.name.startsWith('.')) {
-                    if (hasSource(path.join(dir, e.name), depth + 1)) return true;
-                }
-            }
-            return false;
-        };
-
-        const units: Array<{ name: string; path: string }> = [];
-        const seen = new Set<string>();
-        const add = (name: string, p: string) => {
-            if (seen.has(p) || !hasSource(p)) return;
-            seen.add(p);
-            units.push({ name, path: p });
-        };
-        const emitContainer = (containerDir: string, prefix: string) => {
-            for (const svc of listDirs(containerDir)) add(`${prefix}${svc}`, path.join(containerDir, svc));
-        };
-
-        for (const child of listDirs(root)) {
-            const childPath = path.join(root, child);
-            if (CONTAINERS.includes(child)) {
-                emitContainer(childPath, `${child}-`);                 // root/services/*
-                continue;
-            }
-            const nested = listDirs(childPath).filter((d) => CONTAINERS.includes(d));
-            if (nested.length > 0) {
-                for (const c of nested) emitContainer(path.join(childPath, c), `${child}-`); // backend/services/*
-                for (const d of listDirs(childPath)) {                 // non-container source (e.g. backend/gateway)
-                    if (!CONTAINERS.includes(d)) add(`${child}-${d}`, path.join(childPath, d));
-                }
-            } else {
-                add(child, childPath);                                 // plain top-level source dir (frontend)
-            }
-        }
-
-        if (units.length === 0 && hasSource(root)) units.push({ name: path.basename(root) || 'root', path: root });
-        return units;
-    }
-
-    /** Source files sitting DIRECTLY in a directory — no recursion. Used by a `(root)`
-     *  layer, whose siblings already own every subfolder. */
-    private listLooseSourceFiles(dir: string): string[] {
-        const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|vue|php|py|go|rb|java|cs|rs|kt|swift)$/i;
-        try {
-            return fs.readdirSync(dir, { withFileTypes: true })
-                .filter((e) => e.isFile() && CODE.test(e.name))
-                .map((e) => path.join(dir, e.name));
-        } catch { return []; }
+    /** Services of this workspace, found by dependency manifest (see serviceDiscovery.ts). */
+    private enumerateScanUnits(root: string): ScanService[] {
+        return discoverServices(root, { skip: this.scanExcludes(root) }).services;
     }
 
     /**
-     * Split each service into its own LAYERS, one level down, so several agents can work
-     * inside one service at once.
-     *
-     * Why: a unit is one agent in one context window. `backend` here is 323 files — far
-     * more than any single context can hold, so the pass died with nothing written, which
-     * is exactly the "0 of 2 units completed" failure. Laravel and Nuxt already express
-     * their architecture as top-level folders (app, database, routes, tests / components,
-     * pages, stores), so splitting one level yields real layers rather than arbitrary
-     * chunks: each agent gets a coherent slice it can actually finish, and four run at once.
-     *
-     * Layers stay SCOPED to their service: the unit name is `backend/app`, its docs land
-     * under that service's own scan-results, and its baseline is that service's commit.
-     * A layer that is still too big to finish is split again (bounded by LAYER_MAX_DEPTH),
-     * because one level was not enough for a vendored monorepo with a single top-level dir.
-     *
-     * Files sitting directly in the service root (backend/artisan, frontend/app.vue) are
-     * collected into a `<service>/(root)` layer so nothing is dropped.
+     * Did this layer ever finish? Its own UNIT-COMPLETE.md, or a ledger the agent actually
+     * filled in to the completion ratio. `unitIsSufficientlyDocumented` alone is not enough:
+     * it passes an EMPTY ledger (nothing to do), which would count a never-run layer as done.
      */
-    private splitUnitIntoLayers(unit: { name: string; path: string }, root?: string, depth = 0): Array<{ name: string; path: string }> {
-        const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|vue|php|py|go|rb|java|cs|rs|kt|swift)$/i;
-        const skip = new Set([
-            'node_modules', 'vendor', 'dist', '.next', '.nuxt', '.git', '.turbo', 'scan-results',
-            'system-validation', 'logs', 'outputs', 'coverage', 'build', 'storage', '.idea', '.vscode',
-        ]);
-        if (root) for (const e of this.scanExcludes(root)) skip.add(e);
-        const countSource = (dir: string, depth = 0): number => {
-            if (depth > 8) return 0;
-            let entries: fs.Dirent[];
-            try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return 0; }
-            let n = 0;
-            for (const e of entries) {
-                if (e.name.startsWith('.') || skip.has(e.name)) continue;
-                if (e.isDirectory()) n += countSource(path.join(dir, e.name), depth + 1);
-                else if (CODE.test(e.name)) n++;
+    private unitWasCompleted(outDir: string): boolean {
+        if (fs.existsSync(path.join(outDir, 'UNIT-COMPLETE.md'))) return true;
+        return this.unitHasLedgerEvidence(outDir) && this.unitIsSufficientlyDocumented(outDir).ok;
+    }
+
+    /** The commit a layer's ledger was last seeded at (SCAN-MANIFEST.md "Head:"), if any. */
+    private ledgerSeededAt(outDir: string): string | undefined {
+        try {
+            const m = /^Head:\s*([0-9a-f]{7,40})\s*$/im.exec(fs.readFileSync(path.join(outDir, 'SCAN-MANIFEST.md'), 'utf-8'));
+            return m ? m[1] : undefined;
+        } catch { return undefined; }
+    }
+
+    /** Has the agent filled in this file's ledger entry (not a seeded stub, not a tombstone)? */
+    private ledgerEntryFilled(outDir: string, rel: string): boolean {
+        let body = '';
+        try { body = fs.readFileSync(path.join(outDir, 'file-ledger', `${rel}.md`), 'utf-8'); } catch { return false; }
+        return !/Documented:\s*NO/i.test(body) && !/Status:\s*DELETED/i.test(body);
+    }
+
+    /**
+     * Move docs written under the old folder-as-service layout
+     * (`<service>/app/scan-results/full-validation/services/app/…`) to the service's own home
+     * (`<home>/services/<service>/app/…`). Never overwrites: a unit whose target already
+     * exists stays where it is. The stray home's baseline is carried over only when the real
+     * home has none (the earliest one, so the next diff covers at least everything since).
+     * Per-layer completion is still checked on its own (unitWasCompleted), so carrying a
+     * baseline cannot mark an unfinished layer validated.
+     */
+    private adoptMisplacedScanDocs(
+        services: ScanService[],
+        homeOf: (s: ScanService) => string,
+        boundaries: string[],
+        skip: Set<string>,
+        root: string,
+    ): void {
+        let moved = 0;
+        const homes: string[] = [];
+        for (const s of services) {
+            const home = homeOf(s);
+            const plan = planMisplacedDocMoves(s, home, { skip, boundaries });
+            if (!plan.strayHomes.length) continue;
+            let movedHere = 0;
+            for (const m of plan.moves) {
+                try {
+                    fs.mkdirSync(path.dirname(m.to), { recursive: true });
+                    fs.renameSync(m.from, m.to);
+                    movedHere++;
+                } catch { /* locked or cross-device — leave it; the layer simply re-runs */ }
             }
-            return n;
-        };
-
-        let entries: fs.Dirent[];
-        try { entries = fs.readdirSync(unit.path, { withFileTypes: true }); } catch { return [unit]; }
-
-        const layers: Array<{ name: string; path: string }> = [];
-        let looseFiles = 0;
-        for (const e of entries) {
-            if (e.name.startsWith('.') || skip.has(e.name)) continue;
-            if (e.isDirectory()) {
-                const p = path.join(unit.path, e.name);
-                const n = countSource(p);
-                if (n === 0) continue;
-                const child = { name: `${unit.name}/${e.name}`, path: p };
-                // Splitting exactly ONE level is not enough when a child is itself huge:
-                // a vendored monorepo with a single top-level folder collapsed back into one
-                // layer holding ~1200 files. One agent cannot finish that, so it burned all
-                // MAX_UNIT_PASSES, held a pool slot for the whole run, and — by never
-                // completing — forced the expensive full-synthesis fallback instead of the
-                // cheap merge. Keep descending while a layer is too big to finish, bounded
-                // by depth so a deep tree cannot explode into thousands of layers.
-                if (n > LAYER_MAX_FILES && depth < LAYER_MAX_DEPTH) {
-                    const sub = this.splitUnitIntoLayers(child, root, depth + 1);
-                    // Only accept the split if it actually divided the work.
-                    if (sub.length > 1) { layers.push(...sub); continue; }
+            if (!this.readScanState(home).commit) {
+                const carried = plan.strayHomes
+                    .map((h) => this.readScanState(h))
+                    .filter((st) => st.commit)
+                    .sort((a, b) => String(a.timestamp || '').localeCompare(String(b.timestamp || '')))[0];
+                if (carried && movedHere) {
+                    try { fs.mkdirSync(home, { recursive: true }); } catch { /* ignore */ }
+                    this.writeScanState(home, { commit: carried.commit, timestamp: carried.timestamp });
                 }
-                layers.push(child);
-            } else if (CODE.test(e.name)) {
-                looseFiles++;
             }
+            // Tidy what is now empty. Anything else left there (a stray note, a unit whose
+            // target already existed) stays put — it is the user's to look at.
+            for (const h of plan.strayHomes) {
+                const svcDir = path.join(h, 'services');
+                this.removeEmptyDirs(svcDir);
+                if (!fs.existsSync(svcDir)) {
+                    try { fs.rmSync(path.join(h, '.validation-state.json'), { force: true }); } catch { /* ignore */ }
+                    this.removeEmptyDirs(h);
+                    this.removeEmptyDirs(path.dirname(h));   // …/scan-results
+                }
+            }
+            if (movedHere) { moved += movedHere; homes.push(path.relative(root, home).replace(/\\/g, '/') || '.'); }
         }
+        if (moved) {
+            this.postChat({
+                command: 'chatNote',
+                text: `↪ Moved ${moved} layer doc folder(s) that an earlier build wrote inside source folders into their service's home: ${homes.join(', ')}. Work already done there is kept.`,
+            });
+        }
+    }
 
-        // Nothing to split (a flat service, or only loose files) — keep the unit whole.
-        if (layers.length === 0) return [unit];
-        if (looseFiles > 0) layers.push({ name: `${unit.name}/(root)`, path: unit.path });
-        return layers;
+    /** Remove `dir` and its subdirectories if they contain no files. Returns true if removed. */
+    private removeEmptyDirs(dir: string): boolean {
+        let entries: fs.Dirent[];
+        try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return false; }
+        let empty = true;
+        for (const e of entries) {
+            if (e.isDirectory() && this.removeEmptyDirs(path.join(dir, e.name))) continue;
+            empty = false;
+        }
+        if (!empty) return false;
+        try { fs.rmdirSync(dir); return true; } catch { return false; }
     }
 
     /** Run worker(item) over all items, at most `limit` in flight. Never rejects. */

@@ -29,7 +29,7 @@ export interface ChatPlan {
 
 // ── fileScan port ───────────────────────────────────────────────────────────
 
-const SOURCE_EXTS = new Set([
+export const SOURCE_EXTS = new Set([
   '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs',
   '.py', '.java', '.go', '.rs', '.rb', '.php', '.cs', '.cpp', '.c', '.h',
   // Single-file-component and mobile sources. Without these, a Vue/Nuxt or
@@ -39,7 +39,7 @@ const SOURCE_EXTS = new Set([
   '.vue', '.svelte', '.kt', '.swift', '.scala',
 ]);
 
-const SKIP_DIRS = new Set([
+export const SKIP_DIRS = new Set([
   'node_modules', 'dist', 'build', '.git', 'coverage', '.next', 'out', '.turbo', 'vendor',
   'cline-main', 'scan-results', 'dist-autofix', 'logs',
   // Framework-generated output, not source. Laravel's storage/ holds compiled Blade views

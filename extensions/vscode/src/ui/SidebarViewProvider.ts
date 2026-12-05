@@ -3928,7 +3928,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             const token = await this.authManager.ensureValidToken().catch(() => null);
             if (token) {
                 const apiUrl = (cfg.get<string>('apiUrl') || 'https://extention-4ky7.onrender.com').replace(/\/+$/, '');
-                return { baseUrl: `${apiUrl}/api/v1/agent/v1`, apiKey: token, model: 'villa-platform' };
+                const auth = this.authManager;
+                return {
+                    baseUrl: `${apiUrl}/api/v1/agent/v1`, apiKey: token, model: 'villa-platform',
+                    // Session tokens last 30 min; a scan pass can run longer. Re-read per request.
+                    getApiKey: async (force) => (force ? await auth.refreshAccessToken() : null) || await auth.ensureValidToken(),
+                };
             }
         }
         // chatModel ships with an OpenRouter-only default; honour it only when the user set it.

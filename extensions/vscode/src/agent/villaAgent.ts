@@ -20,6 +20,11 @@ export interface AgentModel {
     baseUrl: string;
     apiKey: string;
     model: string;
+    /**
+     * Fresh key per request (e.g. a 30-minute session token behind Villa's proxy, which a long
+     * scan pass outlives). Called before each request; called again with force=true after a 401.
+     */
+    getApiKey?: (force?: boolean) => Promise<string | null | undefined>;
 }
 
 export type AgentEvent =
@@ -161,6 +166,11 @@ export const httpComplete: CompletionFn = async (req) => {
         'X-Title': 'Villa Code',
     };
     const delays = [2000, 6000, 15000];
+    let refreshed = false;
+    if (req.model.getApiKey) {
+        const k = await req.model.getApiKey(false).catch(() => null);
+        if (k) headers.Authorization = `Bearer ${k}`;
+    }
     for (let attempt = 0; ; attempt++) {
         if (req.signal?.aborted) throw new LlmError('stopped', 0, false);
         try {
@@ -174,6 +184,12 @@ export const httpComplete: CompletionFn = async (req) => {
             const data: any = res.data;
             if (status >= 200 && status < 300 && data && !data.error) return parseCompletion(data);
             const msg = errorText(data) || `HTTP ${status}`;
+            // Expired session token mid-run: refresh once and retry the same request.
+            if (status === 401 && req.model.getApiKey && !refreshed) {
+                refreshed = true;
+                const k = await req.model.getApiKey(true).catch(() => null);
+                if (k) { headers.Authorization = `Bearer ${k}`; attempt--; continue; }
+            }
             // A model that cannot turn reasoning off/down: drop the control and retry as-is.
             if (body.reasoning && (status === 400 || status === 422) && /reason/i.test(msg)) { delete body.reasoning; attempt--; continue; }
             const toolsRejected = !!req.tools && (status === 400 || status === 404 || status === 422) && /tool|function/i.test(msg);

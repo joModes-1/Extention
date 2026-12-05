@@ -234,3 +234,32 @@ describe('speed: fewer round trips, smaller requests', () => {
         assert.deepEqual(seen, ['low', 'off']);
     });
 });
+
+describe('session token refresh', () => {
+    test('a 401 mid-run refreshes the key and retries the same request', async () => {
+        const http = require('http');
+        let calls = 0;
+        const auths: string[] = [];
+        const server = http.createServer((req: any, res: any) => {
+            let body = '';
+            req.on('data', (c: any) => (body += c));
+            req.on('end', () => {
+                calls++;
+                auths.push(String(req.headers.authorization));
+                if (req.headers.authorization !== 'Bearer fresh') { res.writeHead(401, { 'Content-Type': 'application/json' }); res.end('{"error":{"message":"Invalid or expired token"}}'); return; }
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ choices: [{ message: { content: 'hello' }, finish_reason: 'stop' }], usage: {} }));
+            });
+        });
+        await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+        const port = server.address().port;
+        try {
+            const res = await runAgent({
+                model: { baseUrl: `http://127.0.0.1:${port}/api/v1/agent/v1`, apiKey: 'stale', model: 'm', getApiKey: async (force) => (force ? 'fresh' : 'stale') },
+                task: 'hi', policy: scanPolicy(tempRepo()), allowTextAnswer: true,
+            });
+            assert.equal(res.ok, true, res.error);
+            assert.deepEqual(auths, ['Bearer stale', 'Bearer fresh']);
+        } finally { server.close(); }
+    });
+});

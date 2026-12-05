@@ -108,6 +108,24 @@ async function listModelsBestEffort(input: { provider: string; apiKey: string; b
     return ids;
   }
 
+  // Any OpenAI-compatible endpoint (TokenHarbor, DeepSeek, Groq, a local server...): GET {baseUrl}/models.
+  if (provider === 'custom') {
+    const baseUrl = (input.baseUrl || '').trim().replace(/\/+$/, '');
+    if (!baseUrl) throw { status: 400, body: 'Base URL is required for an OpenAI-compatible provider.' };
+    const res = await fetch(`${baseUrl}/models`, {
+      headers: { 'Authorization': `Bearer ${input.apiKey}` },
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS)
+    });
+    if (!res.ok) {
+      const body = await res.text();
+      console.error('[listModelsBestEffort] custom provider error:', res.status, body.slice(0, 300));
+      throw { status: res.status, body };
+    }
+    const json: any = await res.json();
+    const list = Array.isArray(json?.data) ? json.data : Array.isArray(json?.models) ? json.models : Array.isArray(json) ? json : [];
+    return list.map((m: any) => (typeof m === 'string' ? m : m?.id || m?.name)).filter(Boolean);
+  }
+
   return [];
 }
 
@@ -185,7 +203,25 @@ async function testModelBestEffort(input: { provider: string; apiKey: string; mo
     return true;
   }
 
-  // Unknown/custom providers: can't reliably test without a standardized interface.
+  // OpenAI-compatible endpoint: a 1-token chat completion.
+  if (provider === 'custom') {
+    const baseUrl = (input.baseUrl || '').trim().replace(/\/+$/, '');
+    if (!baseUrl) throw { status: 400, body: 'Base URL is required for an OpenAI-compatible provider.' };
+    const res = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${input.apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: input.model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 1 }),
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS)
+    });
+    if (!res.ok) {
+      const errorBody = await res.text();
+      console.error('[testModelBestEffort] custom provider error:', res.status, errorBody.slice(0, 300));
+      throw { status: res.status, body: errorBody };
+    }
+    return true;
+  }
+
+  // Unknown providers: can't reliably test without a standardized interface.
   throw { status: 400 };
 }
 

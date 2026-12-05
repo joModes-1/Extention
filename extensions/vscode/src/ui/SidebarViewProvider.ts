@@ -436,10 +436,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     break;
                 }
                 case 'fetchModels':
-                    await this.fetchModels(message.provider, message.apiKey);
+                    await this.fetchModels(message.provider, message.apiKey, message.baseUrl);
                     break;
                 case 'saveApiKey':
-                    await this.saveApiKey(message.provider, message.apiKey, message.model, message.source);
+                    await this.saveApiKey(message.provider, message.apiKey, message.model, message.source, message.baseUrl);
                     break;
                 case 'validateFile':
                     await vscode.commands.executeCommand('aiValidator.validateFile');
@@ -958,7 +958,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         this.view?.webview.postMessage({ command: 'showSettingsPanel' });
     }
 
-    private async fetchModels(provider: string, apiKey: string) {
+    private async fetchModels(provider: string, apiKey: string, baseUrl?: string) {
         if (!this.authManager) {
             this.view?.webview.postMessage({ command: 'modelFetchError', message: 'Not authenticated' });
             return;
@@ -980,7 +980,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${token}`
                 },
-                body: JSON.stringify({ provider, apiKey })
+                body: JSON.stringify({ provider, apiKey, ...(baseUrl ? { baseUrl } : {}) })
             });
 
             const data = await response.json();
@@ -1005,7 +1005,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
     }
 
-    private async saveApiKey(provider: string, apiKey: string, model: string, source?: string) {
+    private async saveApiKey(provider: string, apiKey: string, model: string, source?: string, baseUrl?: string) {
         if (!this.authManager) {
             vscode.window.showErrorMessage('Not authenticated');
             return;
@@ -1033,7 +1033,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     provider,
                     name: `${provider} - ${model}`,
                     apiKey,
-                    defaultModel: model
+                    defaultModel: model,
+                    ...(baseUrl ? { baseUrl } : {}),
                 })
             });
 
@@ -1051,6 +1052,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 await secretsManager.setByokApiKey(apiKey);
                 await config.update('provider', provider, vscode.ConfigurationTarget.Global);
                 await config.update('model', model, vscode.ConfigurationTarget.Global);
+                // OpenAI-compatible providers need their endpoint; others use the known one.
+                await config.update('byokBaseUrl', provider === 'custom' ? (baseUrl || '') : '', vscode.ConfigurationTarget.Global);
 
                 vscode.window.showInformationMessage('API key saved successfully!');
 
@@ -3935,7 +3938,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             kind,
             byokKey: isMaskedKey(ownKey) ? '' : ownKey,
             provider: cfg.get<string>('provider') || '',
-            agentBaseUrl: cfg.get<string>('agentBaseUrl') || '',
+            agentBaseUrl: cfg.get<string>('agentBaseUrl') || (cfg.get<string>('provider') === 'custom' ? cfg.get<string>('byokBaseUrl') || '' : ''),
             scanModel: cfg.get<string>('scanModel') || '',
             chatModel: chatExplicit,
             model: cfg.get<string>('model') || '',
@@ -5983,7 +5986,9 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     '<option value="openrouter" selected>OpenRouter</option>' +
                     '<option value="google">Google</option>' +
                     '<option value="azure">Azure</option>' +
+                    '<option value="custom">OpenAI-compatible (custom URL)</option>' +
                   '</select>' +
+                  '<input id="chat-byok-baseurl" type="text" placeholder="Base URL, e.g. https://tokenharbor.ai/v1" style="display:none;width:100%;box-sizing:border-box;margin-bottom:8px;padding:7px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:#0f1120;color:#e6e8f2;">' +
                   '<input id="chat-byok-key" type="password" placeholder="Enter your API key" style="width:100%;box-sizing:border-box;margin-bottom:8px;padding:7px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:#0f1120;color:#e6e8f2;">' +
                   '<button type="button" id="chat-byok-fetch-btn" onclick="chatFetchByokModels()" style="width:100%;background:linear-gradient(135deg,#8b7bff,#5eead4);color:#0f1120;border:none;border-radius:8px;padding:8px;font-weight:700;cursor:pointer;margin-bottom:8px;">🔍 Fetch Models</button>' +
                   '<div id="chat-byok-model-row" style="display:none;margin-bottom:8px;">' +
@@ -6006,16 +6011,26 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         }
         function chatResetByokModels() {
             var row = document.getElementById('chat-byok-model-row'); if (row) row.style.display = 'none';
+            var custom = document.getElementById('chat-byok-provider').value === 'custom';
+            var bu = document.getElementById('chat-byok-baseurl'); if (bu) bu.style.display = custom ? 'block' : 'none';
             chatByokStatus('');
+        }
+        function chatByokBaseUrl() {
+            if (document.getElementById('chat-byok-provider').value !== 'custom') return '';
+            var v = ((document.getElementById('chat-byok-baseurl') || {}).value || '').trim();
+            while (v.length && v.charAt(v.length - 1) === '/') v = v.slice(0, -1);
+            return v;
         }
         function chatFetchByokModels() {
             var provider = document.getElementById('chat-byok-provider').value;
             var apiKey = (document.getElementById('chat-byok-key').value || '').trim();
             if (!apiKey) { chatByokStatus('Please enter an API key', true); return; }
+            var bu = chatByokBaseUrl().toLowerCase();
+            if (provider === 'custom' && bu.indexOf('https://') !== 0 && bu.indexOf('http://') !== 0) { chatByokStatus('Enter the base URL (starting with https://)', true); return; }
             chatActiveByokRequest = 'fetch';
             chatByokStatus('⏳ Fetching models…');
             document.getElementById('chat-byok-model-row').style.display = 'none';
-            vscode.postMessage({ command: 'fetchModels', provider: provider, apiKey: apiKey });
+            vscode.postMessage({ command: 'fetchModels', provider: provider, apiKey: apiKey, baseUrl: chatByokBaseUrl() });
         }
         function chatSaveByokKey() {
             var provider = document.getElementById('chat-byok-provider').value;
@@ -6026,7 +6041,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             chatActiveByokRequest = 'save';
             var b = document.getElementById('chat-byok-save-btn'); if (b) { b.disabled = true; b.textContent = 'Saving…'; }
             chatByokStatus('');
-            vscode.postMessage({ command: 'saveApiKey', provider: provider, apiKey: apiKey, model: model, source: 'chat' });
+            vscode.postMessage({ command: 'saveApiKey', provider: provider, apiKey: apiKey, model: model, source: 'chat', baseUrl: chatByokBaseUrl() });
         }
         function chatDisplayByokModels(models) {
             var row = document.getElementById('chat-byok-model-row');

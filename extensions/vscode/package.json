@@ -289,6 +289,11 @@
           "maximum": 12,
           "markdownDescription": "How many `/validate-full` units are documented at the same time. Higher is faster in wall time for the same total tokens; lower it if your provider rate-limits you."
         },
+        "aiValidator.byokBaseUrl": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Endpoint of your OpenAI-compatible BYOK provider (set by /byok when you choose \"OpenAI-compatible (custom URL)\"), e.g. `https://tokenharbor.ai/v1`."
+        },
         "aiValidator.agentBaseUrl": {
           "type": "string",
           "default": "",

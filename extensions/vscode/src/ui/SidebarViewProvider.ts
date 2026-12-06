@@ -2288,6 +2288,57 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         };
         const unitDone = (u: { name: string; path: string }): boolean => ledgerTodo(u).length === 0;
 
+        // ── Ground truth on disk ──
+        // Anyone reading scan-results (a person, another tool) sees ledger FILES, and "no
+        // PENDING stubs" looks like "done". So after every pass the orchestrator rewrites,
+        // per service home, a COVERAGE.md computed against the real source files, and keeps
+        // each layer's marker honest: UNIT-COMPLETE.md only while nothing is missing (with
+        // the counts), REMAINING.md only while something is (the real list, never stale).
+        const refreshCoverage = (home: string): void => {
+            try {
+                const mine = units.filter((u) => unitHome(u) === home);
+                if (mine.length === 0) return;
+                let totalSrc = 0, totalDone = 0;
+                const rows: string[] = [];
+                const gaps: string[] = [];
+                for (const u of mine) {
+                    const out = unitOutDir(u);
+                    const exp = expectedFilesOf(u);
+                    const todo = exp.filter((f) => !this.ledgerEntryFilled(out, f));
+                    totalSrc += exp.length; totalDone += exp.length - todo.length;
+                    const pct = exp.length ? Math.round(((exp.length - todo.length) / exp.length) * 100) : 100;
+                    rows.push(`| ${u.name} | ${exp.length} | ${exp.length - todo.length} | ${pct}% | ${todo.length === 0 ? 'complete' : `${todo.length} missing`} |`);
+                    if (todo.length) gaps.push(`### ${u.name} — ${todo.length} missing\n\n` + todo.map((f) => `- ${f}`).join('\n'));
+                    const completeP = path.join(out, 'UNIT-COMPLETE.md');
+                    const remainP = path.join(out, 'REMAINING.md');
+                    if (todo.length === 0) {
+                        if (fs.existsSync(out)) {
+                            let cur = ''; try { cur = fs.readFileSync(completeP, 'utf-8'); } catch { /* none */ }
+                            if (!cur.includes(`All ${exp.length} source file(s)`)) {
+                                fs.writeFileSync(completeP, `# UNIT-COMPLETE (written by the orchestrator)\n\nAll ${exp.length} source file(s) of ${u.name} have a real ledger entry.\n`, 'utf-8');
+                            }
+                            fs.rmSync(remainP, { force: true });
+                        }
+                    } else if (fs.existsSync(out)) {
+                        fs.rmSync(completeP, { force: true });
+                        fs.writeFileSync(remainP,
+                            `# REMAINING (written by the orchestrator)\n\n${exp.length - todo.length} of ${exp.length} source file(s) have a real ledger entry. Still missing:\n\n` +
+                            todo.map((f) => `- ${f}`).join('\n') + '\n', 'utf-8');
+                    }
+                }
+                fs.mkdirSync(home, { recursive: true });
+                const pctAll = totalSrc ? Math.round((totalDone / totalSrc) * 100) : 100;
+                fs.writeFileSync(path.join(home, 'COVERAGE.md'),
+                    `# COVERAGE (written by the orchestrator — ${new Date().toISOString()})\n\n` +
+                    `Computed from the real source files, not from ledger file counts. A file counts only if its ledger entry exists and is a real, filled entry (not PENDING, DELETED, a placeholder or empty).\n\n` +
+                    `**${totalDone} of ${totalSrc} source files documented (${pctAll}%)**${totalDone === totalSrc ? ' — complete' : ' — INCOMPLETE'}\n\n` +
+                    `| Layer | Source files | Documented | Coverage | Status |\n|---|---|---|---|---|\n${rows.join('\n')}\n\n` +
+                    (gaps.length ? `## Missing\n\n${gaps.join('\n\n')}\n` : ''), 'utf-8');
+            } catch { /* coverage is a report; never break a scan for it */ }
+        };
+        const refreshAllCoverage = (): void => { for (const h of new Set(units.map((u) => unitHome(u)))) refreshCoverage(h); };
+        refreshAllCoverage();   // fixes stale markers left by an earlier run before anything reads them
+
         // ── Billing gate: deep validation draws down the dollar validation wallet.
         // If the balance is empty, offer the pay form ($2–$8) and wait for payment.
         const bal = await this.getValidationBalance();
@@ -2797,6 +2848,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 const documented = expected.length - todo.length;
                 // Incremental passes are judged on their changed files having been amended.
                 const incTodo = inc ? inc.changed.filter((f) => !this.ledgerEntryFilled(outDir, f)) : [];
+                if (!inc) refreshCoverage(home);   // live, honest COVERAGE.md after every pass
                 const missing = [...new Set([...todo, ...incTodo])];
 
                 // ── Finished: every source file has a real entry (and, incremental, every
@@ -2883,6 +2935,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // because a chat can only render one stream coherently — four interleaved streams
         // are unreadable. Which agent streams is whichever claims the slot first.
         const mapResults = await this.runScanPool(unitsToRun, scanConcurrency(), runUnitToCompletion);
+        if (!incremental) refreshAllCoverage();
 
         if (this.scanCancelled) {
             this.postChat({ command: 'chatNote', text: '■ Deep validation stopped.' });

@@ -478,7 +478,21 @@ function searchFiles(args: Record<string, unknown>, policy: ToolPolicy): ToolOut
     return { ok: true, output: (hits.join('\n') || 'No matches.') + note, summary: `searched "${pattern.slice(0, 40)}"` };
 }
 
+/**
+ * The note runAgent leaves in history in place of content it already wrote (see
+ * stubWrittenContent). A model that later re-writes the file sometimes copies the NOTE as the
+ * content — 21 ledger entries of one real scan held nothing but this line. Never let it land.
+ */
+export function isWritePlaceholder(text: unknown): boolean {
+    const t = String(text ?? '').trim();
+    return t.length < 600 && /^\[(\d+ chars — already applied to|content omitted:)/.test(t);
+}
+const PLACEHOLDER_REFUSAL =
+    'That text is the placeholder left in your history for content you wrote earlier — it is NOT file content. ' +
+    'Write the real, complete content for this file (read_file it first if you need what was there).';
+
 function writeFile(args: Record<string, unknown>, policy: ToolPolicy): ToolOutcome {
+    if (isWritePlaceholder(args.content)) return { ok: false, output: PLACEHOLDER_REFUSAL, summary: `write ${String(args.path ?? '')} (placeholder refused)` };
     const r = resolveInRoot(policy.root, args.path);
     if ('error' in r) return { ok: false, output: r.error, summary: 'write (bad path)' };
     if (r.rel === '.') return { ok: false, output: 'write_file needs a file path.', summary: 'write (no path)' };
@@ -514,6 +528,7 @@ function editFile(args: Record<string, unknown>, policy: ToolPolicy): ToolOutcom
         pairs.push({ old: args.old, new: args.new });
     }
     for (const p of pairs) {
+        if (isWritePlaceholder(p.new)) return { ok: false, output: PLACEHOLDER_REFUSAL, summary: `edit ${r.rel} (placeholder refused)` };
         const res = applyEdit(content, p.old, p.new, args.replace_all === true);
         if (!res.ok) return { ok: false, output: `Edit not applied to ${r.rel}: ${res.error}`, summary: `edit ${r.rel} (no match)` };
         content = res.content!;

@@ -88,6 +88,8 @@ export interface AgentResult {
     completionTokens: number;
     protocol: 'native' | 'text';
     finished: boolean;
+    /** Set when the run ended on a provider error: 'quota' (out of credit) or 'throttle' (busy). */
+    errorKind?: LlmErrorKind;
 }
 
 // ── LLM client ────────────────────────────────────────────────────────────────
@@ -121,10 +123,92 @@ export interface CompletionResponse {
 
 export type CompletionFn = (req: CompletionRequest) => Promise<CompletionResponse>;
 
+/** quota: out of credit/allowance — every further request fails the same way, stop the run.
+ *  throttle: busy/overloaded/rate-limited — wait and retry. */
+export type LlmErrorKind = 'quota' | 'throttle' | 'other';
+
 export class LlmError extends Error {
-    constructor(message: string, readonly status: number, readonly retryable: boolean, readonly toolsRejected = false) {
+    constructor(message: string, readonly status: number, readonly retryable: boolean, readonly toolsRejected = false, readonly kind: LlmErrorKind = 'other') {
         super(message);
     }
+}
+
+/** Out of credit or allowance (not "busy"): retrying cannot help until the user acts. */
+export function isQuotaError(status: number, msg: string): boolean {
+    if (status === 402) return true;
+    return /free_tier_limit_reached|insufficient_quota|quota[_ ]?(exceeded|exhausted)|allowance[^.]{0,40}used up|out of credits?|insufficient (credits?|balance|funds)|credit balance is too low|billing/i.test(msg);
+}
+
+/** Retry-After as milliseconds (seconds or an HTTP date), or null. */
+export function retryAfterMs(header: unknown): number | null {
+    const v = Array.isArray(header) ? header[0] : header;
+    if (v === undefined || v === null || v === '') return null;
+    const secs = Number(v);
+    if (Number.isFinite(secs)) return Math.max(0, secs * 1000);
+    const at = Date.parse(String(v));
+    return Number.isFinite(at) ? Math.max(0, at - Date.now()) : null;
+}
+
+/**
+ * Shared, self-tuning limit on in-flight requests to ONE model. Six scan agents firing at a
+ * provider that admits two meant four got refused, burned their retries in seconds and gave
+ * up. When the provider pushes back the limit halves (at most every 15s), so the others queue
+ * here instead of failing; after a run of successes it grows by one again.
+ */
+export class AdaptiveGate {
+    private limit = Number.POSITIVE_INFINITY;
+    private inFlight = 0;
+    private waiters: Array<() => void> = [];
+    private okStreak = 0;
+    private lastCut = 0;
+
+    get currentLimit(): number { return this.limit; }
+
+    acquire(signal?: AbortSignal): Promise<void> {
+        if (this.inFlight < this.limit && this.waiters.length === 0) { this.inFlight++; return Promise.resolve(); }
+        return new Promise<void>((resolve, reject) => {
+            const go = () => { signal?.removeEventListener('abort', onAbort); this.inFlight++; resolve(); };
+            const onAbort = () => {
+                const i = this.waiters.indexOf(go);
+                if (i >= 0) this.waiters.splice(i, 1);
+                reject(new LlmError('stopped', 0, false));
+            };
+            if (signal?.aborted) return onAbort();
+            signal?.addEventListener('abort', onAbort, { once: true });
+            this.waiters.push(go);
+        });
+    }
+
+    release(): void {
+        this.inFlight = Math.max(0, this.inFlight - 1);
+        this.pump();
+    }
+
+    throttled(): void {
+        this.okStreak = 0;
+        const now = Date.now();
+        if (now - this.lastCut < 15_000) return;
+        this.lastCut = now;
+        const base = Number.isFinite(this.limit) ? this.limit : this.inFlight;
+        this.limit = Math.max(1, Math.floor(base / 2));
+    }
+
+    succeeded(): void {
+        if (!Number.isFinite(this.limit)) return;
+        if (++this.okStreak >= 4) { this.okStreak = 0; this.limit++; this.pump(); }
+    }
+
+    private pump(): void {
+        while (this.waiters.length && this.inFlight < this.limit) this.waiters.shift()!();
+    }
+}
+
+const gates = new Map<string, AdaptiveGate>();
+function gateFor(base: string, model: string): AdaptiveGate {
+    const key = `${base}|${model}`;
+    let g = gates.get(key);
+    if (!g) { g = new AdaptiveGate(); gates.set(key, g); }
+    return g;
 }
 
 /** Normalise a base URL: no trailing slash, no pasted /chat/completions suffix. */
@@ -165,7 +249,14 @@ export const httpComplete: CompletionFn = async (req) => {
         'HTTP-Referer': 'https://villacode.dev',
         'X-Title': 'Villa Code',
     };
+    // Server faults get a short retry. Busy / overloaded / unreachable providers get a patient
+    // one (~9 min, or exactly what Retry-After asks): an overnight run on a provider throwing
+    // 502 pages gave up after 23 s per layer and left whole services undocumented.
     const delays = [2000, 6000, 15000];
+    const throttleDelays = [5, 10, 20, 30, 45, 60, 60, 90, 120, 120].map((s) => s * 1000);
+    const jitter = (ms: number) => Math.round(ms * (0.8 + Math.random() * 0.4));
+    const gate = gateFor(base, req.model.model);
+    let throttles = 0;
     let refreshed = false;
     if (req.model.getApiKey) {
         const k = await req.model.getApiKey(false).catch(() => null);
@@ -173,6 +264,9 @@ export const httpComplete: CompletionFn = async (req) => {
     }
     for (let attempt = 0; ; attempt++) {
         if (req.signal?.aborted) throw new LlmError('stopped', 0, false);
+        await gate.acquire(req.signal);
+        let released = false;
+        const release = () => { if (!released) { released = true; gate.release(); } };
         try {
             const res = await axios.post(`${base}/chat/completions`, body, {
                 headers,
@@ -180,10 +274,27 @@ export const httpComplete: CompletionFn = async (req) => {
                 signal: req.signal as any,
                 validateStatus: () => true,
             });
+            release();
             const status = res.status;
             const data: any = res.data;
-            if (status >= 200 && status < 300 && data && !data.error) return parseCompletion(data);
+            if (status >= 200 && status < 300 && data && !data.error) { gate.succeeded(); return parseCompletion(data); }
             const msg = errorText(data) || `HTTP ${status}`;
+            if (isQuotaError(status, msg)) {
+                throw new LlmError(describeHttpError(status, msg, req.model), status, false, false, 'quota');
+            }
+            const busy = status === 429 || status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 529);
+            if (busy) {
+                gate.throttled();
+                if (throttles < throttleDelays.length) {
+                    const asked = retryAfterMs(res.headers?.['retry-after']);
+                    const wait = asked !== null ? Math.min(Math.max(asked, 1000), 180_000) : jitter(throttleDelays[throttles]);
+                    throttles++;
+                    attempt--;
+                    await sleep(wait, req.signal);
+                    continue;
+                }
+                throw new LlmError(describeHttpError(status, msg, req.model), status, true, false, 'throttle');
+            }
             // Expired session token mid-run: refresh once and retry the same request.
             if (status === 401 && req.model.getApiKey && !refreshed) {
                 refreshed = true;
@@ -197,10 +308,12 @@ export const httpComplete: CompletionFn = async (req) => {
             if (retryable && attempt < delays.length) { await sleep(delays[attempt], req.signal); continue; }
             throw new LlmError(describeHttpError(status, msg, req.model), status, retryable, toolsRejected);
         } catch (err: any) {
+            release();
             if (err instanceof LlmError) throw err;
             if (req.signal?.aborted || err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError') throw new LlmError('stopped', 0, false);
             const transient = /ECONNRESET|ETIMEDOUT|ECONNABORTED|EAI_AGAIN|ENOTFOUND|socket hang up|timeout/i.test(String(err?.code || err?.message));
-            if (transient && attempt < delays.length) { await sleep(delays[attempt], req.signal); continue; }
+            // Network drops get the same patience as a busy provider.
+            if (transient && throttles < throttleDelays.length) { await sleep(jitter(throttleDelays[throttles++]), req.signal); attempt--; continue; }
             throw new LlmError(`could not reach ${base}: ${err?.code || ''} ${err?.message || err}`.trim(), 0, transient);
         }
     }
@@ -208,10 +321,15 @@ export const httpComplete: CompletionFn = async (req) => {
 
 function errorText(data: any): string {
     if (!data) return '';
-    if (typeof data === 'string') return data.slice(0, 400);
-    const e = data.error;
-    if (typeof e === 'string') return e;
-    return String(e?.message || e?.metadata?.raw || data.message || data.detail || '').slice(0, 400);
+    let t: string;
+    if (typeof data === 'string') t = data;
+    else {
+        const e = data.error;
+        t = typeof e === 'string' ? e : String(e?.message || e?.metadata?.raw || data.message || data.detail || '');
+    }
+    // A gateway's HTML error page (Cloudflare 502 etc.) is noise in a chat note.
+    if (/<!doctype html|<html/i.test(t)) return 'the provider returned an HTML error page (gateway down or overloaded)';
+    return t.slice(0, 400);
 }
 
 function describeHttpError(status: number, msg: string, model: AgentModel): string {
@@ -225,7 +343,9 @@ function describeHttpError(status: number, msg: string, model: AgentModel): stri
     }
     if (status === 404) return `model "${model.model}" or endpoint not found at ${normalizeBaseUrl(model.baseUrl)} (${status}). ${msg}`;
     if (status === 402) return `the model provider says the account has no credit (${status}). ${msg}`;
-    if (status === 429) return `rate limited by the model provider after retries (${status}). ${msg}`;
+    if (status === 429 || status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 529)) {
+        return `the model provider stayed busy or unavailable through ~9 min of retries (${status}). ${msg}`;
+    }
     return `model provider error ${status}: ${msg}`;
 }
 
@@ -609,6 +729,7 @@ export async function runAgent(opts: AgentOptions): Promise<AgentResult> {
         }
     } catch (err: any) {
         result.error = err?.message === 'stopped' ? 'stopped' : String(err?.message || err);
+        if (err instanceof LlmError && err.kind !== 'other') result.errorKind = err.kind;
     }
 
     result.filesRead = [...read];
@@ -635,7 +756,9 @@ function stubWrittenContent(messages: ChatMessage[], protocol: 'native' | 'text'
         const out: Record<string, unknown> = { ...args };
         for (const k of ['content', 'new', 'old', 'diff']) {
             const v = out[k];
-            if (typeof v === 'string' && v.length > STUB_OVER) out[k] = `[${v.length} chars — already applied to ${String(out.path ?? 'the file')}; read_file it if you need it again]`;
+            // Worded so it cannot pass for content, and refused by write_file/edit_file if a
+            // model copies it back anyway (isWritePlaceholder).
+            if (typeof v === 'string' && v.length > STUB_OVER) out[k] = `[content omitted: ${v.length} chars were already written to ${String(out.path ?? 'the file')}. This note is not file content — never write it into a file; read_file the file if you need its text.]`;
         }
         return out;
     };

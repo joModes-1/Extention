@@ -217,27 +217,53 @@ router.post('/v1/chat/completions', authenticate, async (req: AuthRequest, res, 
     // extension sends. Other OpenAI-compatible upstreams may reject unknown fields.
     if (/openrouter.ai/i.test(baseUrl)) body.usage = { include: true };
     else { delete body.reasoning; delete body.usage; }
-    const upstream = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': 'https://villacode.site',
-        'X-Title': 'Villa Code Agent',
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(240_000),
-    });
+    const who = isByok ? 'BYOK' : 'platform';
+    let upstream: Response;
+    try {
+      upstream = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': 'https://villacode.site',
+          'X-Title': 'Villa Code Agent',
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(240_000),
+      });
+    } catch (e: any) {
+      // Upstream unreachable / timed out: a gateway problem (retryable), not our crash.
+      const reason = e?.name === 'TimeoutError' ? 'timed out after 240 s' : (e?.cause?.code || e?.message || 'network error');
+      logger.warn(`[agent/v1] ${who} provider unreachable (${baseUrl}): ${reason}`);
+      res.status(502).json({ error: { message: `${isByok ? 'Your' : 'The Villa platform'} AI provider could not be reached (${reason}).`, code: 'upstream_unreachable' } });
+      return;
+    }
     const text = await upstream.text();
     if (!upstream.ok) {
-      logger.warn(`[agent/v1] platform error ${upstream.status}: ${text.slice(0, 200)}`);
+      logger.warn(`[agent/v1] ${who} provider error ${upstream.status} (${baseUrl}): ${text.slice(0, 200)}`);
+      // Pass the provider's own pacing hint through so the agent waits the right amount.
+      const retryAfter = upstream.headers.get('retry-after');
+      if (retryAfter) res.setHeader('Retry-After', retryAfter);
       // Never forward the platform's auth failure as the user's: it is a server misconfiguration.
       const keyRejected = upstream.status === 401 || upstream.status === 403;
       const status = keyRejected && !isByok ? 502 : upstream.status;
-      const msg = keyRejected
-        ? (isByok ? 'Your provider rejected your saved key. Save a working key with /byok.' : 'The Villa platform AI key was rejected by the provider. An admin must fix PLATFORM_API_KEY.')
-        : text.slice(0, 500);
-      res.status(status).json({ error: { message: msg } });
+      let msg: string;
+      let code: string | undefined;
+      if (keyRejected) {
+        msg = isByok ? 'Your provider rejected your saved key. Save a working key with /byok.' : 'The Villa platform AI key was rejected by the provider. An admin must fix PLATFORM_API_KEY.';
+      } else if (/^\s*</.test(text)) {
+        msg = `The ${who} AI provider returned an HTML error page (HTTP ${upstream.status}) — its gateway is down or overloaded.`;
+      } else {
+        // Unwrap the provider's JSON error so the extension sees its real message and code
+        // (quota vs throttle detection depends on them), not a JSON string inside a string.
+        try {
+          const j = JSON.parse(text);
+          const e = j?.error ?? j;
+          msg = String((typeof e === 'string' ? e : e?.message) || j?.message || text).slice(0, 500);
+          code = (typeof e === 'object' && (e?.code || e?.type)) ? String(e.code || e.type) : undefined;
+        } catch { msg = text.slice(0, 500); }
+      }
+      res.status(status).json({ error: { message: msg, ...(code ? { code } : {}) } });
       return;
     }
     let data: any = {};

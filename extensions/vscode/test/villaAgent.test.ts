@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { applyEdit, resolveInRoot, resolveForRead, runTool, type ToolPolicy } from '../src/agent/agentTools';
-import { runAgent, parseTextToolCalls, LlmError, type CompletionFn, type CompletionResponse } from '../src/agent/villaAgent';
+import { runAgent, parseTextToolCalls, LlmError, AdaptiveGate, retryAfterMs, isQuotaError, type CompletionFn, type CompletionResponse } from '../src/agent/villaAgent';
 import { resolveAgentModel } from '../src/agent/agentModel';
 
 function tempRepo(): string {
@@ -261,5 +261,85 @@ describe('session token refresh', () => {
             assert.equal(res.ok, true, res.error);
             assert.deepEqual(auths, ['Bearer stale', 'Bearer fresh']);
         } finally { server.close(); }
+    });
+});
+
+describe('provider pushback', () => {
+    test('isQuotaError separates out-of-credit from busy', () => {
+        assert.equal(isQuotaError(402, ''), true);
+        assert.equal(isQuotaError(429, 'free_tier_limit_reached: allowance used up'), true);
+        assert.equal(isQuotaError(429, 'Rate limit exceeded, slow down'), false);
+        assert.equal(isQuotaError(503, 'model_concurrency limit'), false);
+    });
+
+    test('retryAfterMs reads seconds and HTTP dates', () => {
+        assert.equal(retryAfterMs('3'), 3000);
+        assert.equal(retryAfterMs(undefined), null);
+        assert.equal(retryAfterMs('soon'), null);
+        const d = retryAfterMs(new Date(Date.now() + 10_000).toUTCString())!;
+        assert.ok(d > 5000 && d <= 10_000, String(d));
+    });
+
+    test('AdaptiveGate halves on throttle and queues the rest', async () => {
+        const g = new AdaptiveGate();
+        for (let i = 0; i < 4; i++) await g.acquire();
+        g.throttled();
+        assert.equal(g.currentLimit, 2);
+        let fifth = false;
+        const p = g.acquire().then(() => { fifth = true; });
+        g.release(); g.release();
+        await new Promise((r) => setImmediate(r));
+        assert.equal(fifth, false, 'still 2 in flight at limit 2');
+        g.release();
+        await p;
+        assert.equal(fifth, true);
+        for (let i = 0; i < 4; i++) g.succeeded();
+        assert.equal(g.currentLimit, 3, 'grows back after a run of successes');
+    });
+
+    async function serve(handler: (n: number, res: any) => void): Promise<{ url: string; close: () => void; count: () => number }> {
+        const http = require('http');
+        let n = 0;
+        const server = http.createServer((req: any, res: any) => { req.on('data', () => {}); req.on('end', () => handler(++n, res)); });
+        await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+        return { url: `http://127.0.0.1:${server.address().port}/v1`, close: () => server.close(), count: () => n };
+    }
+    const ok = (res: any) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { content: 'hello' }, finish_reason: 'stop' }], usage: {} })); };
+
+    test('a 502 gateway page is retried after Retry-After, not given up', async () => {
+        const s = await serve((n, res) => {
+            if (n === 1) { res.writeHead(502, { 'Content-Type': 'text/html', 'Retry-After': '1' }); res.end('<html><body>Bad gateway</body></html>'); return; }
+            ok(res);
+        });
+        try {
+            const res = await runAgent({ model: { baseUrl: s.url, apiKey: 'k', model: 'gw-test' }, task: 'hi', policy: scanPolicy(tempRepo()), allowTextAnswer: true });
+            assert.equal(res.ok, true, res.error);
+            assert.equal(s.count(), 2);
+        } finally { s.close(); }
+    });
+
+    test('a quota refusal stops at once with errorKind quota', async () => {
+        const s = await serve((_n, res) => { res.writeHead(429, { 'Content-Type': 'application/json' }); res.end('{"error":{"message":"free_tier_limit_reached"}}'); });
+        try {
+            const res = await runAgent({ model: { baseUrl: s.url, apiKey: 'k', model: 'quota-test' }, task: 'hi', policy: scanPolicy(tempRepo()), allowTextAnswer: true });
+            assert.equal(res.ok, false);
+            assert.equal(res.errorKind, 'quota');
+            assert.equal(s.count(), 1, 'no retries on quota');
+        } finally { s.close(); }
+    });
+});
+
+describe('history placeholder guard', () => {
+    test('write_file / edit_file refuse the history placeholder text', () => {
+        const root = tempRepo();
+        const ph = '[content omitted: 5120 chars were already written to scan-results/a.md. This note is not file content — never write it into a file; read_file the file if you need its text.]';
+        assert.equal(runTool('write_file', { path: 'scan-results/a.md', content: ph }, scanPolicy(root)).ok, false);
+        assert.equal(fs.existsSync(path.join(root, 'scan-results', 'a.md')), false);
+        assert.equal(runTool('write_file', { path: 'scan-results/b.md', content: '[5120 chars — already applied to scan-results/b.md]' }, scanPolicy(root)).ok, false);
+        fs.mkdirSync(path.join(root, 'scan-results'), { recursive: true });
+        fs.writeFileSync(path.join(root, 'scan-results', 'c.md'), 'real text here\n');
+        assert.equal(runTool('edit_file', { path: 'scan-results/c.md', old: 'real text here', new: ph }, scanPolicy(root)).ok, false);
+        assert.equal(fs.readFileSync(path.join(root, 'scan-results', 'c.md'), 'utf-8'), 'real text here\n');
+        assert.equal(runTool('write_file', { path: 'scan-results/d.md', content: '# Real doc\n\nreal content' }, scanPolicy(root)).ok, true);
     });
 });

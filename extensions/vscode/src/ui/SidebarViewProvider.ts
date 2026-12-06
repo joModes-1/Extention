@@ -42,6 +42,7 @@ import {
 } from '../chat/villaProtocol';
 import { stripAnsi, renderEngineEvent, extractEngineCostUsd, scanGuardHookScript } from '../chat/engineOutput';
 import { discoverServices, splitServiceIntoLayers, listSourceFiles, planMisplacedDocMoves, type ScanService } from '../chat/serviceDiscovery';
+import { isWritePlaceholder } from '../agent/agentTools';
 
 /**
  * THE command registry — one source for the slash menu, `/help`, the dispatcher and the
@@ -2261,6 +2262,32 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         const unitRepo = new Map<string, string>();
         for (const u of units) unitRepo.set(u.name, (await this.gitRootFor(unitServiceDir(u))) || root);
 
+        // ── The completeness check: what each layer MUST cover, and what is really done ──
+        // Expected = the layer's actual source files today (same walker the split sized it
+        // with), as repo-relative ledger paths. Done = a real entry exists for that file
+        // (ledgerEntryFilled). This, not a marker file and not a ratio, decides whether a
+        // layer is finished — an agent's UNIT-COMPLETE.md or an old baseline cannot hide
+        // files that were never documented.
+        const expectedCache = new Map<string, string[]>();
+        const expectedFilesOf = (u: { name: string; path: string }): string[] => {
+            let hit = expectedCache.get(u.name);
+            if (!hit) {
+                const base = unitRepo.get(u.name) || root;
+                hit = listSourceFiles(u.path, {
+                    skip: excludes, boundaries: discovery.boundaries, recursive: !/\/\(root\)$/.test(u.name), cap: 2000,
+                })
+                    .map((f) => path.relative(base, f).replace(/\\/g, '/'))
+                    .filter((f) => f && !f.startsWith('..'));
+                expectedCache.set(u.name, hit);
+            }
+            return hit;
+        };
+        const ledgerTodo = (u: { name: string; path: string }): string[] => {
+            const out = unitOutDir(u);
+            return expectedFilesOf(u).filter((f) => !this.ledgerEntryFilled(out, f));
+        };
+        const unitDone = (u: { name: string; path: string }): boolean => ledgerTodo(u).length === 0;
+
         // ── Billing gate: deep validation draws down the dollar validation wallet.
         // If the balance is empty, offer the pay form ($2–$8) and wait for payment.
         const bal = await this.getValidationBalance();
@@ -2328,8 +2355,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             // does not prove THIS layer was ever finished. A run cut off mid-way (reload,
             // expired session, Stop) left the unfinished sibling layers looking validated:
             // the next run diffed baseline..HEAD, saw no change, and never documented them.
-            // Require this layer's own completion evidence.
-            if (commit && !this.unitWasCompleted(unitOutDir(u))) commit = undefined;
+            // A layer is validated only when EVERY one of its source files has a real ledger
+            // entry — whatever marker or baseline says otherwise. A layer with gaps runs again
+            // (resuming: what is documented is kept), even if a run already called it finished.
+            if (commit && !unitDone(u)) commit = undefined;
             // MIGRATION: per-unit homes are newer than the root state file. A unit whose own
             // home has no state yet, but which HAS documentation on disk from the old
             // root-level layout, has genuinely been validated before — it just predates the
@@ -2340,7 +2369,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 const legacyDir = path.join(scanRoot, 'services', ...u.name.split('/'));
                 // Partial evidence in the unit's own dir is an unfinished layer, not a
                 // validated one — only a completed layer may adopt the baseline.
-                if (this.unitHasLedgerEvidence(legacyDir) || this.unitWasCompleted(unitOutDir(u))) {
+                if (this.unitHasLedgerEvidence(legacyDir) || unitDone(u)) {
                     commit = prevState.commit;
                     adopted++;
                 }
@@ -2520,7 +2549,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // passes — so a 600-file unit reaches 100% instead of stopping at one
         // checkpoint. Small units finish in a single pass. A stall guard bails if
         // resume stops advancing, and MAX_UNIT_PASSES bounds the loop.
+        // Set when the provider says the account is out of quota/credit. Every further request
+        // would fail the same way, so no new layer starts (one message instead of one per layer).
+        let providerHalt = '';
         const runUnitToCompletion = async (u: { name: string; path: string }) => {
+            if (providerHalt) return { u, done: false };
             const outDir = unitOutDir(u);
             const home = unitHome(u);
             try { fs.mkdirSync(path.join(outDir, 'file-ledger'), { recursive: true }); } catch { /* ignore */ }
@@ -2539,12 +2572,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                   `BASELINE:  ${prevState.commit || '(unknown)'}\n` +
                   `Paths below are REPO-relative — use them verbatim with git and to locate ` +
                   `ledger entries (file-ledger/<path>.md). Do not add or remove a path prefix.\n\n` +
-                  `A ledger entry ALREADY EXISTS on disk for every path below — it was created ` +
-                  `for you before this pass started, and each one ends with a "Changed lines:" ` +
-                  `block and the line "Documented: NO". Open that entry, replace that line with ` +
-                  `your findings for the listed line ranges, and tick the file's box in ` +
-                  `SCAN-MANIFEST.md. Do NOT create ledger entries from scratch and do NOT ` +
-                  `re-read whole files: the line ranges below are the only regions that changed.\n\n` +
+                  `For a path that was documented before, its ledger entry exists and now ends with a ` +
+                  `"Changed lines:" block and the line "Documented: NO": replace that line with your ` +
+                  `findings for the listed line ranges. For a NEW file (no entry yet), write a full ` +
+                  `entry at file-ledger/<path>.md. Tick each file's box in SCAN-MANIFEST.md. Do NOT ` +
+                  `re-read whole files you are amending: the line ranges below are the only regions that changed.\n\n` +
                   `CHANGED (${inc.changed.length}):\n${inc.changed.map((f) => {
                       const spans = inc.ranges.get(f) || [];
                       return `- ${f}${spans.length ? ` — changed lines: ${spans.join(', ')}` : ''}`;
@@ -2558,14 +2590,25 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             // ledger cites a commit that exists in the repo the docs are committed to.
             const seedRepo = unitRepo.get(u.name) || root;
             const seedHead = (seedRepo === root ? head : await this.gitHead(seedRepo)) || head || '';
-            // RESUME ACROSS RUNS. A full pass of a layer whose previous run was cut off
-            // (reload, expired session, Stop) at THIS SAME commit keeps the entries it already
-            // filled: the code they describe has not changed, so wiping them only pays for the
-            // same work twice. Any other case — a different commit, `fresh`, or nothing filled
-            // yet — clears the old output as before.
-            const resume = !inc && !opts?.fresh && !!seedHead
-                && this.ledgerSeededAt(outDir) === seedHead
-                && this.unitHasLedgerEvidence(outDir);
+            // RESUME ACROSS RUNS. A full pass of a layer that already has real entries — a run
+            // cut off by a reload, an expired session, a provider outage, Stop, or one that
+            // wrongly called itself finished — keeps them and documents only what is missing.
+            // Entries written at an older commit are kept too, except for the files that
+            // changed since then (those are re-documented). Only `fresh`, or an older commit
+            // git cannot diff against, starts the layer from zero.
+            let resume = false;
+            let changedSinceLedger: string[] = [];
+            if (!inc && !opts?.fresh && seedHead && this.unitHasLedgerEvidence(outDir)) {
+                const ledgerHead = this.ledgerSeededAt(outDir);
+                if (ledgerHead === seedHead) resume = true;
+                else if (ledgerHead) {
+                    const d = await this.gitChangedFiles(seedRepo, ledgerHead);
+                    if (d) { resume = true; changedSinceLedger = [...d.changed, ...d.deleted]; }
+                }
+            }
+            for (const f of changedSinceLedger) {
+                try { fs.rmSync(path.join(outDir, 'file-ledger', `${f}.md`), { force: true }); } catch { /* ignore */ }
+            }
 
             // Full/fresh run (not incremental): clear STALE output from a previous scan so
             // "complete" reflects THIS run. Otherwise a leftover UNIT-COMPLETE.md from an
@@ -2609,11 +2652,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             const SEED_FILE_CAP = 2000;
             // Same walker the layer split counted with (same skips, user excludes, and never
             // into a nested service), so a layer seeds exactly the files it was sized by.
-            const allUnitFiles = inc
-                ? []
-                : listSourceFiles(u.path, { skip: excludes, boundaries: discovery.boundaries, recursive: !rootOnly, cap: SEED_FILE_CAP })
-                      .map((f) => path.relative(seedPathBase, f).replace(/\\/g, '/'))
-                      .filter((f) => f && !f.startsWith('..'));
+            const allUnitFiles = inc ? [] : expectedFilesOf(u);
             // The walk stops silently at its limit. Layers are capped near
             // LAYER_MAX_FILES so this should never trigger, but a silent truncation would
             // seed a partial ledger and then report the unit "complete" over files nobody
@@ -2638,19 +2677,21 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                             `Every source file in this layer was already documented at ${seedHead.slice(0, 7)} ` +
                             `by an earlier run that was cut off before writing this marker.\n`, 'utf-8');
                     } catch { /* ignore */ }
-                    if (home !== scanRoot && this.unitIsSufficientlyDocumented(outDir).ok) {
+                    try { fs.rmSync(remainingPath, { force: true }); } catch { /* ignore */ }
+                    if (home !== scanRoot) {
                         this.writeScanState(home, { commit: seedHead, timestamp: new Date().toISOString() });
                     }
-                    this.postChat({ command: 'chatNote', text: `  ✓ ${u.name} — already documented at ${seedHead.slice(0, 7)} (${kept} entr${kept === 1 ? 'y' : 'ies'} kept)` });
+                    this.postChat({ command: 'chatNote', text: `  ✓ ${u.name} — already documented (${kept} entr${kept === 1 ? 'y' : 'ies'} kept)` });
                     return { u, done: true };
                 }
                 this.postChat({
                     command: 'chatNote',
-                    text: `  ↻ ${u.name} — resuming: ${kept} entr${kept === 1 ? 'y' : 'ies'} already documented at ${seedHead.slice(0, 7)} kept, ${unitFilesForSeed.length} to go`,
+                    text: `  ↻ ${u.name} — resuming: ${kept} of ${allUnitFiles.length} file(s) already documented are kept` +
+                          `${changedSinceLedger.length ? ` (${changedSinceLedger.length} changed since they were written are redone)` : ''}, ${unitFilesForSeed.length} to go`,
                 });
             }
-            // An unfilled stub from the cut-off run is re-created, not appended to — a second
-            // "Documented: NO" line would survive the agent filling the first one.
+            // Anything standing in for a missing entry — an old "PENDING" stub, a placeholder
+            // line — is removed, so the agent writes a fresh entry instead of editing a husk.
             if (resume) {
                 for (const f of unitFilesForSeed) {
                     try { fs.rmSync(path.join(outDir, 'file-ledger', `${f}.md`), { force: true }); } catch { /* ignore */ }
@@ -2693,37 +2734,37 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                   `${u.path.replace(/\\/g, '/')} — NOT anything in its subdirectories. Every subdirectory is a\n` +
                   `separate layer, already assigned to another agent, and is OUT OF SCOPE for you.\n` +
                   `The completeness contract above applies only to those direct files, which are exactly\n` +
-                  `the ones already seeded in your ledger. Do NOT create ledger entries for files in\n` +
+                  `the ones listed in SCAN-MANIFEST.md. Do NOT create ledger entries for files in\n` +
                   `subdirectories; doing so duplicates another agent's work.\n`
                 : '';
             // Full runs need the same "the entries already exist" instruction the
             // incremental note carries — otherwise the agent treats a seeded stub as
             // someone else's file and writes its own alongside it.
             const seedNote = (!inc && seededCount)
-                ? `\n\n===== LEDGER ALREADY SEEDED =====\n` +
-                  `${seededCount} ledger entr${seededCount === 1 ? 'y has' : 'ies have'} been created for you at ` +
-                  `${path.join(outDir, 'file-ledger').replace(/\\/g, '/')}/<repo-relative-path>.md, one per source file ` +
-                  `in this unit. Each currently says "Documented: NO". Your job is to FILL THEM IN — open each entry, ` +
-                  `replace that line with your findings for that file, and tick its box in SCAN-MANIFEST.md ` +
-                  `(${path.join(outDir, 'SCAN-MANIFEST.md').replace(/\\/g, '/')}). Do not invent a different ledger layout. ` +
-                  `Write UNIT-COMPLETE.md only once every box in SCAN-MANIFEST.md is ticked; if you run out of room, ` +
-                  `write REMAINING.md listing the paths still saying "Documented: NO".\n`
+                ? `\n\n===== FILES YOU MUST DOCUMENT =====\n` +
+                  `${seededCount} source file(s) in this unit still need a ledger entry; they are listed in ` +
+                  `${path.join(outDir, 'SCAN-MANIFEST.md').replace(/\\/g, '/')}. For EACH one, write the entry with write_file at ` +
+                  `${path.join(outDir, 'file-ledger').replace(/\\/g, '/')}/<repo-relative-path>.md (exactly that path, e.g. ` +
+                  `file-ledger/${unitFilesForSeed[0] || 'src/example.ts'}.md) containing your real findings for that file, and tick ` +
+                  `its box in SCAN-MANIFEST.md. Entries already on disk for other files are finished — leave them. ` +
+                  `Do not invent a different ledger layout. The orchestrator checks every listed file for a real entry: ` +
+                  `UNIT-COMPLETE.md is ignored while any is missing. If you run out of room, write REMAINING.md listing ` +
+                  `the files you did not reach.\n`
                 : '';
 
-            for (let pass = 1; pass <= MAX_UNIT_PASSES && !this.scanCancelled; pass++) {
-                // Surgical resume: after pass 1, feed the prior checkpoint back so the
-                // agent CONTINUES with the files still remaining instead of redoing the
-                // ones already in the ledger.
+            for (let pass = 1; pass <= MAX_UNIT_PASSES && !this.scanCancelled && !providerHalt; pass++) {
+                // What is still missing BEFORE this pass — measured against the real source
+                // files, so progress and completion never depend on what the agent claims.
+                const todoBefore = ledgerTodo(u);
+                // Surgical resume: after pass 1, hand the agent the exact files still missing.
                 let resumeNote = '';
                 if (pass > 1) {
-                    let rem = '';
-                    try { rem = fs.readFileSync(remainingPath, 'utf-8'); } catch { /* ignore */ }
                     resumeNote =
                         `\n\n===== RESUME MODE (pass ${pass}) =====\n` +
-                        `A previous pass already documented some files and left the checkpoint below. ` +
-                        `Do NOT re-scan files already captured in the ledger — continue ONLY with the files ` +
-                        `still listed as remaining, then update REMAINING.md, or write UNIT-COMPLETE.md when ` +
-                        `nothing remains.\n\n----- PREVIOUS CHECKPOINT -----\n${rem}\n`;
+                        `Earlier passes already wrote real entries for the other files — leave those alone. ` +
+                        `These ${todoBefore.length} file(s) still have NO real ledger entry; document ONLY these, ` +
+                        `then write UNIT-COMPLETE.md (or REMAINING.md if you run out of room):\n` +
+                        todoBefore.map((f) => `- ${f}`).join('\n') + '\n';
                 }
                 const prompt = bodyForUnit
                     .replace(/\{\{UNIT_NAME\}\}/g, u.name)
@@ -2732,144 +2773,103 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                     // Framework files (07-issue-taxonomy.md) live in reverseDir, NOT in the
                     // unit being scanned — without this the agent guesses and never finds them.
                     .replace(/\{\{RULES_DIR\}\}/g, reverseDir.replace(/\\/g, '/')) + rootScopeNote + incNote + seedNote + cssNote + resumeNote;
-                // No "▸ unit…" placeholder here: runClineHeadless posts its own header and
-                // then streams the AI's real narration, so a second static line before it
-                // was just noise sitting above a spinner.
                 const passStart = Date.now();
                 // Hand the agent its unit's source up front: one request instead of one round
-                // trip per file. Pass 1 gets every file; resume passes only what is still undone.
+                // trip per file. Pass 1 gets every file it must document; resume passes only
+                // what is still missing.
                 const unitFiles = inc ? inc.changed : unitFilesForSeed;
-                const undone = pass > 1 ? new Set(this.unfilledLedgerPaths(outDir)) : null;
+                const undone = pass > 1 ? new Set(todoBefore) : null;
                 const preload = [
                     path.join(reverseDir, '07-issue-taxonomy.md'),
                     ...unitFiles.filter((f) => !undone || undone.has(f)).map((f) => path.resolve(seedPathBase, f)),
                 ];
                 const res = await this.runClineHeadless(prompt, root, `${u.name}${pass > 1 ? ` pass ${pass}` : ''}`, { preload });
                 await this.meterScanCost(res.costUsd, u.name);
-                // The live token stream shows Cline's OWN truncated one-line summary of each
-                // write ("{"path":"...LRE..."), never the actual content — defeating the point
-                // of verbose mode for the thing that matters most. Read the real files it just
-                // wrote off disk instead and post their actual content.
+                // The live token stream shows only a one-line summary of each write; in verbose
+                // mode read the real files it just wrote off disk and post their content.
                 if (scanVerboseStreaming()) await this.postWrittenFiles(outDir, passStart);
 
-                // WRONG-TASK DETECTOR. If the agent never got the scan prompt — the failure
-                // mode where a stale Extension Host passes the CLI's own path as the task —
-                // it does not fail loudly. It improvises: reads package.json and README,
-                // invents work from architecture docs, and burns money for many minutes
-                // writing nothing. The tell is unmistakable: it never touched this unit's
-                // ledger, and it talked about the engine binary. Catch it on pass 1 and stop,
-                // instead of repeating it for MAX_UNIT_PASSES across every unit.
-                if (pass === 1 && !inc) {
-                    const touchedLedger = this.unfilledLedgerPaths(outDir).length < seededCount;
-                    const readEngine = /cline[\\/]dist[\\/]cli\.mjs|node_modules[\\/]cline/i.test(res.text);
-                    if (!touchedLedger && readEngine) {
-                        this.postChat({
-                            command: 'chatNote',
-                            text:
-                                `✖ ${u.name} — the agent did not receive the scan prompt (it read the engine's own file instead) ` +
-                                `and wrote nothing. Stopping this unit rather than burning ${MAX_UNIT_PASSES} passes on it.\n` +
-                                `   The prompt is handed over on stdin (build ${SCAN_BUILD_ID}). If this still appears, the ` +
-                                `engine is not reading piped stdin — turn on aiValidator.verboseScanStreaming and re-run: ` +
-                                `the "⚙ launch:" line will show the exact command and the prompt size that was sent.`,
-                        });
-                        return { u, done: false };
-                    }
-                }
-
-                // A marker only counts if THIS pass wrote it. An incremental unit already has
-                // UNIT-COMPLETE.md on disk from the scan that first documented it, so a plain
-                // existsSync would report "complete" for a pass that did nothing at all — and
-                // conversely a unit that was never fully scanned has neither file, which is how
-                // every unit came back "no progress marker" while real ledger edits were made.
                 const writtenThisPass = (p: string): boolean => {
                     try { return fs.statSync(p).mtimeMs >= passStart - 1000; } catch { return false; }
                 };
-                if (writtenThisPass(completePath)) {
-                    // Stamp THIS unit's own baseline next to its own docs, using a commit
-                    // from the repo that owns it. Done per-unit and only on real completion,
-                    // so frontend and backend advance independently and a unit that failed
-                    // keeps its old baseline (its files stay queued) even when the other
-                    // unit in the same run succeeded.
-                    if (home !== scanRoot) {
-                        const repo = unitRepo.get(u.name) || root;
-                        const unitHead = await this.gitHead(repo);
-                        // Stricter than "wrote something": advancing a baseline marks every
-                        // file in this unit validated forever, so most of the ledger must
-                        // actually be filled in. See unitIsSufficientlyDocumented.
-                        const doc = this.unitIsSufficientlyDocumented(outDir);
-                        if (!doc.ok) {
-                            this.postChat({
-                                command: 'chatNote',
-                                text: `  ⚠ ${u.name} — only ${doc.filled} of ${doc.total} ledger entries documented; baseline NOT advanced (the remaining ${doc.total - doc.filled} stay queued for the next run).`,
-                            });
-                        }
-                        if (unitHead && doc.ok) {
-                            this.writeScanState(home, { commit: unitHead, timestamp: new Date().toISOString() });
-                        }
-                    }
-                    this.postChat({
-                        command: 'chatNote',
-                        text: `  ✓ ${u.name} complete${pass > 1 ? ` (${pass} passes)` : ''} → ${path.relative(root, outDir).replace(/\\/g, '/')}`,
-                    });
-                    return { u, done: true, delta: this.parseFlawDelta(res.text) };
-                }
-                // No fresh completion marker — we need a checkpoint written this pass to resume from.
-                let rem = '';
-                if (writtenThisPass(remainingPath)) {
-                    try { rem = fs.readFileSync(remainingPath, 'utf-8'); } catch { /* ignore */ }
-                }
-                if (!rem) {
-                    // The agent may have documented real files and then died before writing
-                    // any marker (context exhaustion, a provider drop, a kill). Treating that
-                    // as "nothing to resume from" THREW AWAY completed work and re-did it
-                    // from zero next pass. Reconstruct the checkpoint ourselves from the
-                    // ledger — we seeded it, so we know exactly which entries are still
-                    // unfilled — and let the loop resume on those.
-                    const stillTodo = this.unfilledLedgerPaths(outDir);
-                    const anyDone = this.unitHasLedgerEvidence(outDir);
-                    if (anyDone && stillTodo.length) {
-                        rem = `# REMAINING (reconstructed by the orchestrator)\n\n` +
-                              `The previous pass ended without writing a checkpoint, but these ledger entries ` +
-                              `are still marked "Documented: NO":\n\n` +
-                              stillTodo.map((p) => `- ${p}`).join('\n') + '\n';
-                        try { fs.writeFileSync(remainingPath, rem, 'utf-8'); } catch { /* ignore */ }
-                        this.postChat({
-                            command: 'chatNote',
-                            text: `  ↻ ${u.name} — pass ended without a checkpoint, but ${stillTodo.length} entr${stillTodo.length === 1 ? 'y is' : 'ies are'} still undocumented; resuming on those (work already done is kept).`,
-                        });
-                    } else if (anyDone && !stillTodo.length) {
-                        // Everything is documented; the agent just never wrote the marker.
+                const expected = expectedFilesOf(u);
+                const todo = ledgerTodo(u);
+                const documented = expected.length - todo.length;
+                // Incremental passes are judged on their changed files having been amended.
+                const incTodo = inc ? inc.changed.filter((f) => !this.ledgerEntryFilled(outDir, f)) : [];
+                const missing = [...new Set([...todo, ...incTodo])];
+
+                // ── Finished: every source file has a real entry (and, incremental, every
+                // changed file was amended). Nothing else counts — not the agent's marker.
+                if (todo.length === 0 && incTodo.length === 0) {
+                    if (!writtenThisPass(completePath)) {
                         try {
                             fs.writeFileSync(completePath,
                                 `# UNIT-COMPLETE (written by the orchestrator)\n\n` +
-                                `Every ledger entry for this unit is filled in, but the agent ended without ` +
-                                `writing this marker itself. Counts were not recomputed.\n`, 'utf-8');
+                                `All ${expected.length} source file(s) of ${u.name} have a real ledger entry.\n`, 'utf-8');
                         } catch { /* ignore */ }
-                        this.postChat({ command: 'chatNote', text: `  ✓ ${u.name} complete (all entries documented; marker written for it)` });
-                        return { u, done: true, delta: this.parseFlawDelta(res.text) };
-                    } else {
-                        // Genuinely nothing was produced — say WHY. runClineHeadless reports
-                        // the exit code, provider errors, and model-capability aborts.
+                    }
+                    try { fs.rmSync(remainingPath, { force: true }); } catch { /* ignore */ }   // stale checkpoint
+                    // Stamp THIS unit's own baseline next to its own docs, using a commit from
+                    // the repo that owns it, only on real completion.
+                    if (home !== scanRoot) {
+                        const unitHead = await this.gitHead(unitRepo.get(u.name) || root);
+                        if (unitHead) this.writeScanState(home, { commit: unitHead, timestamp: new Date().toISOString() });
+                    }
+                    this.postChat({
+                        command: 'chatNote',
+                        text: `  ✓ ${u.name} complete — ${expected.length}/${expected.length} files documented${pass > 1 ? ` (${pass} passes)` : ''} → ${path.relative(root, outDir).replace(/\\/g, '/')}`,
+                    });
+                    return { u, done: true, delta: this.parseFlawDelta(res.text) };
+                }
+
+                // ── Not finished. An agent that wrote UNIT-COMPLETE.md over missing files does
+                // not get to close the layer: drop the marker and carry on with what is missing.
+                if (writtenThisPass(completePath)) {
+                    try { fs.rmSync(completePath, { force: true }); } catch { /* ignore */ }
+                    this.postChat({
+                        command: 'chatNote',
+                        text: `  ⚠ ${u.name} — the agent marked it complete, but ${missing.length} file(s) have no real entry; not accepted, continuing on those.`,
+                    });
+                }
+                if (res.errorKind === 'quota' && !providerHalt) {
+                    providerHalt = res.error;
+                    this.postChat({
+                        command: 'chatNote',
+                        text: `✖ The model provider refused for quota/credit: ${res.error.trim()}\n   No further layers will start — every request would fail the same way. ` +
+                              `What is documented is kept; switch the model or key (/byok) and run /validate-full again to continue.`,
+                    });
+                }
+                const progressed = todo.length < todoBefore.length;
+                if (!progressed) {
+                    if (res.error || documented === 0) {
+                        // Nothing written this pass — say WHY (provider error, timeout, …).
                         this.postChat({
                             command: 'chatNote',
-                            text: `  ⚠ ${u.name} — the pass wrote nothing at all — ${(res.error || '').trim() || 'engine reported no error; check the unit prompt and output dir'}`,
+                            text: `  ⚠ ${u.name} — the pass documented nothing (${documented}/${expected.length} done) — ${(res.error || '').trim() || 'no error reported; check the unit prompt and output dir'}. It is queued for the next run.`,
                         });
                         return { u, done: false };
                     }
-                }
-                // Stall guard: if the checkpoint didn't change, resume isn't advancing.
-                if (rem === lastRemaining) {
                     if (++stall >= 2) {
-                        this.postChat({ command: 'chatNote', text: `  ⚠ ${u.name} — not advancing; stopping unit` });
+                        this.postChat({ command: 'chatNote', text: `  ⚠ ${u.name} — not advancing (${documented}/${expected.length} documented); stopping unit, queued for the next run` });
                         return { u, done: false };
                     }
                 } else {
                     stall = 0;
-                    lastRemaining = rem;
                 }
-                this.postChat({ command: 'chatNote', text: `  … ${u.name} checkpointed, resuming` });
+                if (providerHalt) return { u, done: false };
+                // The checkpoint is ours, built from what is really missing — not the agent's list.
+                try {
+                    fs.writeFileSync(remainingPath,
+                        `# REMAINING (written by the orchestrator)\n\n` +
+                        `${documented} of ${expected.length} source file(s) have a real ledger entry. Still missing:\n\n` +
+                        missing.map((p) => `- ${p}`).join('\n') + '\n', 'utf-8');
+                } catch { /* ignore */ }
+                this.postChat({ command: 'chatNote', text: `  … ${u.name} — ${documented}/${expected.length} documented, resuming on ${missing.length}` });
             }
-            this.postChat({ command: 'chatNote', text: `  ⚠ ${u.name} — hit max passes (${MAX_UNIT_PASSES}), still incomplete` });
+            if (!providerHalt && !this.scanCancelled) {
+                this.postChat({ command: 'chatNote', text: `  ⚠ ${u.name} — hit max passes (${MAX_UNIT_PASSES}), still incomplete` });
+            }
             return { u, done: false };
         };
 
@@ -2915,7 +2915,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
                 this.postChat({ command: 'chatNote', text: '✓ No new or resolved findings — bug register already current. Skipping synthesis.' });
                 // Same evidence gate as every other baseline advance: a unit can only report
                 // "nothing changed" credibly if it has documentation backing that claim.
-                if (completedUnits.every((r) => this.unitIsSufficientlyDocumented(unitOutDir(r.u)).ok)) {
+                if (completedUnits.every((r) => unitDone(r.u))) {
                     writeBaseline(scanRoot, { commit: head || undefined, timestamp: new Date().toISOString() });
                 } else {
                     this.postChat({
@@ -2934,6 +2934,19 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // this run's output, and advancing the baseline would mark every changed file in this
         // diff as validated forever — they would never be offered again. Stop, keep the
         // baseline where it is, and say plainly that nothing was captured.
+        // Out of quota/credit: synthesis would be refused the same way. Keep everything that
+        // was documented; every unfinished layer re-runs (resuming) next time on its own,
+        // because completion is checked per file, not by a baseline.
+        if (providerHalt && completedUnits.length > 0) {
+            const left = unitsToRun.length - completedUnits.length;
+            this.postChat({
+                command: 'chatNote',
+                text: `⚠ Deep validation partial — ${completedUnits.length} of ${unitsToRun.length} layer(s) fully documented; ` +
+                      `${left} stopped because the provider is out of quota. Synthesis skipped. Run /validate-full again after switching the model or key — it continues from here.`,
+            });
+            endRun();
+            return { documented: false, reason: 'the model provider is out of quota — partial results kept' };
+        }
         if (completedUnits.length === 0) {
             const failed = unitsToRun.map((u) => u.name).join(', ');
             this.postChat({
@@ -3031,12 +3044,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // anything — carry it forward as pending rather than letting the baseline move past
         // its files, which would make them invisible to every future diff.
         const undocumented = completedUnits
-            .filter((r) => !this.unitIsSufficientlyDocumented(unitOutDir(r.u)).ok)
+            .filter((r) => !unitDone(r.u))
             .map((r) => r.u.name);
         if (undocumented.length) {
             this.postChat({
                 command: 'chatNote',
-                text: `⚠ ${undocumented.length} unit(s) finished without writing any ledger entries (${undocumented.join(', ')}) — re-queued for the next run.`,
+                text: `⚠ ${undocumented.length} unit(s) finished with source files still undocumented (${undocumented.join(', ')}) — re-queued for the next run.`,
             });
         }
         const carryForward = [...new Set([...stillPending, ...undocumented])];
@@ -3053,7 +3066,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         const homes = [...new Set(completedUnits.map((r) => path.relative(root, unitOutDir(r.u)).replace(/\\/g, '/')))];
         this.postChat({
             command: 'chatNote',
-            text: homes.length
+            text: carryForward.length
+                ? `⚠ Deep validation partial — ${completedUnits.length - undocumented.length} of ${unitsToRun.length} layer(s) fully documented${head ? ` · baseline @ ${head.slice(0, 7)}` : ''}. ` +
+                  `${carryForward.length} layer(s) still have undocumented files; run /validate-full again and they continue from where they stopped.`
+                : homes.length
                 ? `✓ Deep validation complete${head ? ` · baseline @ ${head.slice(0, 7)}` : ''}\n` +
                   homes.map((h) => `   • ${h}`).join('\n') +
                   (homes.length > 1 ? '\n   Each service keeps its own docs and baseline — commit them with that service.' : '')
@@ -3239,15 +3255,19 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
 
         for (const rel of files) {
             const entryPath = path.join(ledgerDir, `${rel}.md`);
-            try { fs.mkdirSync(path.dirname(entryPath), { recursive: true }); } catch { /* ignore */ }
             const spans = inc?.ranges.get(rel) || [];
             // An entry already filled in by a previous run is evidence we must not destroy —
             // append this run's changed-lines block to it instead of overwriting the findings.
             let existing = '';
-            try { existing = fs.readFileSync(entryPath, 'utf-8'); } catch { /* not yet seeded */ }
-            const header = existing
-                ? existing.replace(/\n*$/, '\n')
-                : `# ${rel}\n\nUnit: ${unitName}\nStatus: PENDING — not yet documented by the agent.\n`;
+            try { existing = fs.readFileSync(entryPath, 'utf-8'); } catch { /* not documented yet */ }
+            // No placeholder files. Pre-creating a "PENDING" stub for every source file filled
+            // the tree with hundreds of empty-looking entries that read as output, and an
+            // interrupted run left whole layers of them behind. The file list lives in
+            // SCAN-MANIFEST.md (below); the agent creates each entry, and completeness is
+            // checked against the real source files (ledgerTodo), not against stubs.
+            if (!inc || !existing) { seeded++; continue; }
+            try { fs.mkdirSync(path.dirname(entryPath), { recursive: true }); } catch { /* ignore */ }
+            const header = existing.replace(/\n*$/, '\n');
             const block =
                 `\n## Changed @ ${head.slice(0, 7)} (baseline ${baseline ? baseline.slice(0, 7) : 'none'})\n` +
                 `Recorded: ${stamp}\n` +
@@ -3687,11 +3707,19 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         } catch { return undefined; }
     }
 
-    /** Has the agent filled in this file's ledger entry (not a seeded stub, not a tombstone)? */
+    /**
+     * Is this file's ledger entry REAL documentation? Not missing, not a "PENDING" stub left
+     * by an older build, not an entry still carrying a "Documented: NO" changed-lines block,
+     * and not the history placeholder a model once copied back into a file instead of its
+     * findings ("[2719 chars — already applied to …]").
+     */
     private ledgerEntryFilled(outDir: string, rel: string): boolean {
         let body = '';
         try { body = fs.readFileSync(path.join(outDir, 'file-ledger', `${rel}.md`), 'utf-8'); } catch { return false; }
-        return !/Documented:\s*NO/i.test(body) && !/Status:\s*DELETED/i.test(body);
+        if (/Status:\s*DELETED/i.test(body)) return false;
+        if (/Documented:\s*NO/i.test(body) || /Status:\s*PENDING/i.test(body)) return false;
+        if (isWritePlaceholder(body)) return false;
+        return body.replace(/\s+/g, ' ').trim().length >= 80;
     }
 
     /**
@@ -3882,7 +3910,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
      * confined to scan-results/ — a scan can never touch source files. Same result shape the
      * old engine path returned, so every caller works unchanged.
      */
-    private async runClineHeadless(prompt: string, cwd: string, label?: string, opts?: { preload?: string[] }): Promise<{ ok: boolean; text: string; error: string; costUsd: number }> {
+    private async runClineHeadless(prompt: string, cwd: string, label?: string, opts?: { preload?: string[] }): Promise<{ ok: boolean; text: string; error: string; costUsd: number; errorKind?: 'quota' | 'throttle' | 'other' }> {
         const model = await this.agentModelFor('scan');
         if ('error' in model) return { ok: false, text: '', error: model.error, costUsd: 0 };
 
@@ -3939,7 +3967,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
             const error = timedOut
                 ? `pass exceeded ${Math.round(SCAN_MAX_PASS_MS / 60000)} min — stopped (work already written is kept)`
                 : res.error;
-            return { ok: res.ok && !timedOut, text: res.transcript, error, costUsd: res.costUsd };
+            return { ok: res.ok && !timedOut, text: res.transcript, error, costUsd: res.costUsd, errorKind: res.errorKind };
         } catch (err: any) {
             return { ok: false, text: '', error: String(err?.message || err), costUsd: 0 };
         } finally {

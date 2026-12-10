@@ -1,0 +1,11 @@
+{
+  "name": "villa",
+  "owner": { "name": "Villa" },
+  "plugins": [
+    {
+      "name": "villa-validate",
+      "source": "./plugins/villa-validate",
+      "description": "Villa's /validate-full for Claude Code: documents every source file layer by layer, verifies nothing was skipped, then writes the cross-service docs and a master bug register."
+    }
+  ]
+}

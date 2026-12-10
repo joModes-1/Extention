@@ -42,7 +42,7 @@ import {
 } from '../chat/villaProtocol';
 import { stripAnsi, renderEngineEvent, extractEngineCostUsd, scanGuardHookScript } from '../chat/engineOutput';
 import { discoverServices, splitServiceIntoLayers, listSourceFiles, planMisplacedDocMoves, type ScanService } from '../chat/serviceDiscovery';
-import { isWritePlaceholder } from '../agent/agentTools';
+import { ledgerEntryFilled as ledgerEntryFilledAt, writeCoverage } from '../chat/scanCoverage';
 
 /**
  * THE command registry — one source for the slash menu, `/help`, the dispatcher and the
@@ -2295,46 +2295,9 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
         // each layer's marker honest: UNIT-COMPLETE.md only while nothing is missing (with
         // the counts), REMAINING.md only while something is (the real list, never stale).
         const refreshCoverage = (home: string): void => {
-            try {
-                const mine = units.filter((u) => unitHome(u) === home);
-                if (mine.length === 0) return;
-                let totalSrc = 0, totalDone = 0;
-                const rows: string[] = [];
-                const gaps: string[] = [];
-                for (const u of mine) {
-                    const out = unitOutDir(u);
-                    const exp = expectedFilesOf(u);
-                    const todo = exp.filter((f) => !this.ledgerEntryFilled(out, f));
-                    totalSrc += exp.length; totalDone += exp.length - todo.length;
-                    const pct = exp.length ? Math.round(((exp.length - todo.length) / exp.length) * 100) : 100;
-                    rows.push(`| ${u.name} | ${exp.length} | ${exp.length - todo.length} | ${pct}% | ${todo.length === 0 ? 'complete' : `${todo.length} missing`} |`);
-                    if (todo.length) gaps.push(`### ${u.name} — ${todo.length} missing\n\n` + todo.map((f) => `- ${f}`).join('\n'));
-                    const completeP = path.join(out, 'UNIT-COMPLETE.md');
-                    const remainP = path.join(out, 'REMAINING.md');
-                    if (todo.length === 0) {
-                        if (fs.existsSync(out)) {
-                            let cur = ''; try { cur = fs.readFileSync(completeP, 'utf-8'); } catch { /* none */ }
-                            if (!cur.includes(`All ${exp.length} source file(s)`)) {
-                                fs.writeFileSync(completeP, `# UNIT-COMPLETE (written by the orchestrator)\n\nAll ${exp.length} source file(s) of ${u.name} have a real ledger entry.\n`, 'utf-8');
-                            }
-                            fs.rmSync(remainP, { force: true });
-                        }
-                    } else if (fs.existsSync(out)) {
-                        fs.rmSync(completeP, { force: true });
-                        fs.writeFileSync(remainP,
-                            `# REMAINING (written by the orchestrator)\n\n${exp.length - todo.length} of ${exp.length} source file(s) have a real ledger entry. Still missing:\n\n` +
-                            todo.map((f) => `- ${f}`).join('\n') + '\n', 'utf-8');
-                    }
-                }
-                fs.mkdirSync(home, { recursive: true });
-                const pctAll = totalSrc ? Math.round((totalDone / totalSrc) * 100) : 100;
-                fs.writeFileSync(path.join(home, 'COVERAGE.md'),
-                    `# COVERAGE (written by the orchestrator — ${new Date().toISOString()})\n\n` +
-                    `Computed from the real source files, not from ledger file counts. A file counts only if its ledger entry exists and is a real, filled entry (not PENDING, DELETED, a placeholder or empty).\n\n` +
-                    `**${totalDone} of ${totalSrc} source files documented (${pctAll}%)**${totalDone === totalSrc ? ' — complete' : ' — INCOMPLETE'}\n\n` +
-                    `| Layer | Source files | Documented | Coverage | Status |\n|---|---|---|---|---|\n${rows.join('\n')}\n\n` +
-                    (gaps.length ? `## Missing\n\n${gaps.join('\n\n')}\n` : ''), 'utf-8');
-            } catch { /* coverage is a report; never break a scan for it */ }
+            const mine = units.filter((u) => unitHome(u) === home);
+            if (mine.length === 0) return;
+            writeCoverage(home, mine.map((u) => ({ name: u.name, outDir: unitOutDir(u), expected: expectedFilesOf(u) })));
         };
         const refreshAllCoverage = (): void => { for (const h of new Set(units.map((u) => unitHome(u)))) refreshCoverage(h); };
         refreshAllCoverage();   // fixes stale markers left by an earlier run before anything reads them
@@ -3767,12 +3730,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider {
      * findings ("[2719 chars — already applied to …]").
      */
     private ledgerEntryFilled(outDir: string, rel: string): boolean {
-        let body = '';
-        try { body = fs.readFileSync(path.join(outDir, 'file-ledger', `${rel}.md`), 'utf-8'); } catch { return false; }
-        if (/Status:\s*DELETED/i.test(body)) return false;
-        if (/Documented:\s*NO/i.test(body) || /Status:\s*PENDING/i.test(body)) return false;
-        if (isWritePlaceholder(body)) return false;
-        return body.replace(/\s+/g, ' ').trim().length >= 80;
+        return ledgerEntryFilledAt(outDir, rel);
     }
 
     /**

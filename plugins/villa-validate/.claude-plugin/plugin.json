@@ -1,0 +1,7 @@
+{
+  "name": "villa-validate",
+  "version": "0.1.0",
+  "description": "Villa's /validate-full for Claude Code: documents every source file of a repository layer by layer, verifies nothing was skipped, then synthesizes the cross-service docs and a master bug register.",
+  "author": { "name": "Villa" },
+  "keywords": ["validation", "code-review", "documentation", "bugs", "audit"]
+}

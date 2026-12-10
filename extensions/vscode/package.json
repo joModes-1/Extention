@@ -350,8 +350,9 @@
   "scripts": {
     "build": "node build.js",
     "compile": "tsc -p ./",
+    "build:plugin": "webpack --config webpack.validate.config.js && node scripts/sync-plugin-references.js",
     "watch": "webpack --mode development --watch",
-    "test": "tsc -p tsconfig.test.json && node --test out/tests/test/villaProtocol.test.js out/tests/test/inlineDiffModel.test.js out/tests/test/villaAgent.test.js out/tests/test/serviceDiscovery.test.js",
+    "test": "tsc -p tsconfig.test.json && node --test out/tests/test/villaProtocol.test.js out/tests/test/inlineDiffModel.test.js out/tests/test/villaAgent.test.js out/tests/test/serviceDiscovery.test.js out/tests/test/validateCli.test.js",
     "test:live": "tsc -p tsconfig.test.json && node --test --test-concurrency=4 --test-reporter=spec out/tests/test/agent.live.test.js",
     "test:bench": "tsc -p tsconfig.test.json && node --test --test-reporter=spec out/tests/test/agent.bench.test.js",
     "test:engine": "tsc -p tsconfig.test.json && node --test --test-reporter=spec out/tests/test/engine.live.test.js",
